@@ -242,6 +242,34 @@ describe("flushOutbox", () => {
     }
   });
 
+  it("queues a send that hangs past the timeout instead of waiting for the network", async () => {
+    const store = memoryStore();
+    const hangingFetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Timed out", "TimeoutError")));
+      })) as unknown as typeof fetch;
+
+    const result = await postWithOutbox("/api/transactions", { n: 1 }, { store, fetch: hangingFetch, timeoutMs: 20 });
+
+    expect(result.outcome).toBe("queued");
+    expect(await store.list()).toHaveLength(1);
+  });
+
+  it("does not try to send while the browser reports it is offline", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      const store = memoryStore();
+      const { calls, fetchFn } = fakeFetch(201);
+      const result = await postWithOutbox("/api/transactions", { n: 1 }, { store, fetch: fetchFn as unknown as typeof fetch });
+
+      expect(result.outcome).toBe("queued");
+      expect(calls).toHaveLength(0);
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("calls the global fetch with the window as receiver, as a browser requires", async () => {
     // A browser's fetch throws "Illegal invocation" when called as a property of another
     // object; this fake reproduces that rule.

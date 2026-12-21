@@ -21,7 +21,13 @@ export type OutboxPostResult =
 export interface OutboxDeps {
   store: OutboxStore;
   fetch: typeof fetch;
+  /** How long one send may wait before it counts as a dropped connection. */
+  timeoutMs?: number;
 }
+
+/** Without a limit, a request with no route can hang for about a minute while the form
+ * shows "Saving…". Eight seconds is far longer than a healthy send takes. */
+export const SEND_TIMEOUT_MS = 8_000;
 
 export interface OutboxFlushResult {
   /** Entries the server accepted (2xx); removed from the outbox. */
@@ -37,12 +43,18 @@ export interface OutboxFlushResult {
 
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
-function postInit(key: string, body: unknown): RequestInit {
+function postInit(key: string, body: unknown, timeoutMs: number): RequestInit {
   return {
     method: "POST",
     headers: { "Content-Type": "application/json", [IDEMPOTENCY_KEY_HEADER]: key },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   };
+}
+
+/** The browser says it is offline: there is no point waiting for a send to fail. */
+function browserIsOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 /** Calls the global fetch with the window as receiver. A browser rejects a fetch that is
@@ -70,9 +82,11 @@ export function newIdempotencyKey(): string {
 /** Sends body to url now, or queues it under a new key when that is impossible. */
 export async function postWithOutbox(url: string, body: unknown, deps: OutboxDeps = defaultDeps()): Promise<OutboxPostResult> {
   const key = newIdempotencyKey();
+  const timeoutMs = deps.timeoutMs ?? SEND_TIMEOUT_MS;
   let response: Response;
   try {
-    response = await deps.fetch(url, postInit(key, body));
+    if (browserIsOffline()) throw new TypeError("Browser is offline");
+    response = await deps.fetch(url, postInit(key, body, timeoutMs));
   } catch {
     // Network down: keep the body under the same key, so the flush resend (with the
     // same Idempotency-Key) can never create the transaction twice.
@@ -129,7 +143,7 @@ async function runFlush(deps: OutboxDeps): Promise<OutboxFlushResult> {
   for (const entry of entries) {
     let response: Response;
     try {
-      response = await deps.fetch(entry.url, postInit(entry.id, entry.body));
+      response = await deps.fetch(entry.url, postInit(entry.id, entry.body, deps.timeoutMs ?? SEND_TIMEOUT_MS));
     } catch (error) {
       await deps.store.update(entry.id, { lastError: error instanceof Error ? error.message : "Network error" });
       stopped = "network";
