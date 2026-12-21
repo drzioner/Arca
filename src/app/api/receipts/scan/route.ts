@@ -8,6 +8,7 @@ import { defaultCategoryNames } from "@/lib/config-sync";
 import { getReceiptScanConfig } from "@/lib/ai-provider";
 import { parseJsonAnswer } from "@/lib/ai-schema";
 import { chatCompletion } from "@/lib/openai-compatible";
+import { fieldsFromTranscript, receiptScanStrategy } from "@/lib/receipt-scan-result";
 
 // Receipt OCR on the user's own AI server — no cloud vision API. Sends the photo to the
 // vision model set under Settings › AI › Local server (OpenAI chat format, the photo as an
@@ -41,7 +42,39 @@ export async function POST(req: NextRequest) {
   if (!ALLOWED_TYPES.includes(file.type)) return NextResponse.json({ error: "badType" }, { status: 400 });
   if (file.size > MAX_SIZE_BYTES) return NextResponse.json({ error: "tooLarge" }, { status: 400 });
 
+  const strategy = receiptScanStrategy(config.model);
   const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+
+  if (strategy === "transcribe") {
+    const result = await chatCompletion(
+      config,
+      [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Text Recognition:" },
+            { type: "image_url", image_url: { url: `data:${file.type};base64,${base64}` } },
+          ],
+        },
+      ],
+      null,
+      SCAN_TIMEOUT_MS,
+    );
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error, model: config.model }, { status: 502 });
+    }
+    const fields = fieldsFromTranscript(result.text);
+    return NextResponse.json({
+      name: fields.name,
+      amount: fields.amount,
+      date: fields.date,
+      categoryId: null,
+      categoryName: null,
+      needsReview: fields.needsReview,
+      reviewReason: fields.reviewReason,
+    });
+  }
+
   const result = await chatCompletion(
     config,
     [
@@ -106,5 +139,7 @@ export async function POST(req: NextRequest) {
     date,
     categoryId,
     categoryName: matchedCategoryName ?? categoryName ?? null,
+    needsReview: false,
+    reviewReason: null,
   });
 }
