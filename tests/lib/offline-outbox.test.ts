@@ -5,7 +5,7 @@
 // continues, and the flush order is FIFO by createdAt.
 
 import { describe, expect, it, vi } from "vitest";
-import { flushOutbox, postWithOutbox, type OutboxDeps } from "@/lib/offline-outbox";
+import { callGlobalFetch, flushOutbox, postWithOutbox, type OutboxDeps } from "@/lib/offline-outbox";
 import type { OutboxEntry, OutboxStore } from "@/lib/offline-outbox-store";
 
 function memoryStore(): OutboxStore {
@@ -224,6 +224,21 @@ describe("flushOutbox", () => {
     expect(calls).toHaveLength(1);
     expect(first).toEqual(second);
     expect(first).toMatchObject({ sent: 1, remaining: 0 });
+  });
+
+  it("calls the global fetch with the window as receiver, as a browser requires", async () => {
+    // A browser's fetch throws "Illegal invocation" when called as a property of another
+    // object; this fake reproduces that rule.
+    vi.stubGlobal("fetch", function (this: unknown) {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(new Response("{}", { status: 201 }));
+    });
+    try {
+      const response = await callGlobalFetch("/api/transactions", { method: "POST" });
+      expect(response.status).toBe(201);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("makes a server-valid key where crypto.randomUUID is missing (plain http)", async () => {

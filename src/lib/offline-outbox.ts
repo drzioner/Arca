@@ -45,8 +45,15 @@ function postInit(key: string, body: unknown): RequestInit {
   };
 }
 
+/** Calls the global fetch with the window as receiver. A browser rejects a fetch that is
+ * called as a property of another object ("Illegal invocation"), and postWithOutbox would
+ * read that as a dropped network and queue every request without sending it. */
+export function callGlobalFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return globalThis.fetch(input, init);
+}
+
 function defaultDeps(): OutboxDeps {
-  return { store: defaultOutboxStore(), fetch: globalThis.fetch };
+  return { store: defaultOutboxStore(), fetch: callGlobalFetch };
 }
 
 /** A random UUID v4 for the Idempotency-Key. crypto.randomUUID() is missing outside a
