@@ -20,6 +20,8 @@ const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 /** Reading a photo on a local CPU is slow. */
 const SCAN_TIMEOUT_MS = 90_000;
+/** Enough for a long supermarket slip; a transcript that runs on is cut here, not timed out. */
+const TRANSCRIPT_MAX_TOKENS = 1024;
 
 const PROMPT = `You are reading a photo of a receipt for a personal finance app. Extract:
 - name: the merchant/store name (short, e.g. "Albert Heijn")
@@ -59,6 +61,8 @@ export async function POST(req: NextRequest) {
       ],
       null,
       SCAN_TIMEOUT_MS,
+      // Long till receipts run past the timeout without a cap on the transcript length.
+      { maxTokens: TRANSCRIPT_MAX_TOKENS },
     );
     if (!result.ok) {
       return NextResponse.json({ error: result.error, model: config.model }, { status: 502 });
