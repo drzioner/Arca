@@ -312,8 +312,9 @@ export function AddTransactionClient({
     // would file the same expense a second time (the queued leg already has its key).
     clearForm();
     if (queued) {
+      // No router.refresh() here: offline it falls back to a full navigation, which
+      // replaces the page with the browser's error page and loses the form.
       setQueuedSaved(true);
-      router.refresh();
       amountRef.current?.focus();
       return;
     }
