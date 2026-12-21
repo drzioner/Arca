@@ -182,10 +182,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </GuideProvider>
           </FinishTransitionProvider>
         </SettingsPortalProvider>
-      </NextIntlClientProvider>
         {/* The offline outbox flush runs only for a signed-in session: queued
-            transaction creates belong to a user, and the login page has nothing to send. */}
+            transaction creates belong to a user, and the login page has nothing to send.
+            Inside the intl provider: the component translates its pill. */}
         {user && <OutboxSync />}
+      </NextIntlClientProvider>
         <ServiceWorkerRegister />
         <RefreshOnReturn />
       </body>
