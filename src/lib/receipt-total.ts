@@ -101,7 +101,9 @@ export function extractReceiptTotal(text: string): ReceiptTotal {
     if (!LABEL_RE.test(lines[i])) continue;
     for (let offset = 1; offset <= 2 && i + offset < lines.length; offset++) {
       const match = NUMBER_RE.exec(lines[i + offset]);
-      if (!match) continue;
+      // A bare integer on the next line is usually a date, a phone or a quantity, not the
+      // amount: only "$" or a thousands/decimal separator counts when the label is above.
+      if (!match || !(match[0].includes("$") || /[.,]/.test(match[1]))) continue;
       const token = stripTrailingSeparators(match[1]);
       const parsed = parseCopAmount(token);
       if (parsed.ok) return { ok: true, amount: parsed.amount, source: "next-line" };

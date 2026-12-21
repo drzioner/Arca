@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { extractReceiptTotal, parseCopAmount } from "@/lib/receipt-total";
 
 describe("extractReceiptTotal", () => {
+  it("does not take a date on the line after a label as the amount", () => {
+    expect(extractReceiptTotal("Valor\nMarzo 01 de 2024 - 01:00 p.m.")).toEqual({ ok: false, reason: "no-label-amount" });
+  });
+
+  it("does not take a phone number on the line after a label as the amount", () => {
+    expect(extractReceiptTotal("Total\n000 000 0000")).toEqual({ ok: false, reason: "no-label-amount" });
+  });
+
   it("reads the amount on the line after a bare Valor label", () => {
     expect(extractReceiptTotal("Valor\n$40.000")).toEqual({ ok: true, amount: 40000, source: "next-line" });
   });
