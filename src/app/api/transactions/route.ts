@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { transactions, categories, transactionSplits } from "@/db/schema";
-import { eq, desc, and, gte, lte, inArray, like } from "drizzle-orm";
+import { transactions, categories, transactionSplits, idempotencyKeys } from "@/db/schema";
+import { eq, desc, and, gte, lte, inArray, like, lt, sql } from "drizzle-orm";
 import { amountsMatch, getTransactionSplitTotal, roundToCents } from "@/lib/transaction-splits";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, getCurrentUser } from "@/lib/auth";
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { resolveMerchantIdFor } from "@/lib/merchants";
 import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
@@ -72,6 +72,11 @@ function pickWritable(body: unknown): TransactionPatch | null {
 
 /** A row that gets a category no longer needs the AI pick Needs a category kept for it. */
 const clearAiPick = (categoryId: unknown) => (categoryId != null ? { aiSuggestedCategoryId: null } : {});
+
+// Offline outbox support (src/lib/offline-outbox.ts): the client sends a UUID it
+// generated before submitting as the Idempotency-Key header. A resend with the same
+// key returns the stored response instead of creating the transaction again.
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 function parseId(value: unknown): number | null {
   const id = Number(value);
@@ -324,8 +329,30 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAuth();
-  if (denied) return denied;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const idempotencyKey = req.headers.get("idempotency-key");
+  if (idempotencyKey !== null && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+    return NextResponse.json({ error: "Invalid Idempotency-Key." }, { status: 400 });
+  }
+  if (idempotencyKey) {
+    // Prune keys older than 30 days: the outbox flushes within minutes of the
+    // connection returning, so a month of replays is more than enough.
+    await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, sql`datetime('now', '-30 days')`));
+    const [seen] = await db
+      .select({ status: idempotencyKeys.status, responseBody: idempotencyKeys.responseBody })
+      .from(idempotencyKeys)
+      .where(and(eq(idempotencyKeys.userId, user.id), eq(idempotencyKeys.key, idempotencyKey)))
+      .limit(1);
+    if (seen) {
+      // Already seen for this user: replay the stored response, insert nothing.
+      return new NextResponse(seen.responseBody, {
+        status: seen.status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+  }
 
   let data: TransactionPatch | null;
   try {
@@ -355,6 +382,12 @@ export async function POST(req: NextRequest) {
   }
   // The sidebar's account balances (root layout) include this row now.
   revalidatePath("/", "layout");
+  if (idempotencyKey) {
+    // Stored only after everything above succeeded, so a crash in between (documented
+    // limitation) may duplicate on resend instead of losing the expense.
+    await db.insert(idempotencyKeys).values({ key: idempotencyKey, userId: user.id, status: 201, responseBody: JSON.stringify(row) });
+    return new NextResponse(JSON.stringify(row), { status: 201, headers: { "content-type": "application/json" } });
+  }
   return NextResponse.json(row, { status: 201 });
 }
 

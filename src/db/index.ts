@@ -14,7 +14,7 @@ import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { DEFAULT_CATEGORIES, normalizeMatchingPattern } from "@/config/categories";
-import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, createSchema } from "./create-schema";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
 // full schema for fresh databases — run on first start and by `npm run db:init`). Any
@@ -686,6 +686,10 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   sqlite.exec(NOTIFICATION_TABLES_SQL);
   // "Clear all" on /notifications hides rows instead of deleting them (dedupe needs them).
   addColumnIfMissing("notifications", "cleared_at", "TEXT");
+
+  // Auto-migrate: idempotency keys for the offline outbox (POST /api/transactions with
+  // an Idempotency-Key header, see src/lib/offline-outbox.ts).
+  sqlite.exec(IDEMPOTENCY_KEYS_TABLE_SQL);
 
   // The old detector's items, re-tested against the new rules (one time).
   migrateAutoRecurringItems(sqlite);

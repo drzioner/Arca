@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -864,3 +865,22 @@ export const pushSubscriptions = sqliteTable("push_subscriptions", {
   uniqueIndex("push_subscriptions_endpoint_unique").on(t.endpoint),
 ]);
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+
+// ─── Idempotency keys ───────────────────────────────────────────────────────
+// Offline outbox support for POST /api/transactions (see src/lib/offline-outbox.ts):
+// the client generates a UUID before submitting and sends it as the Idempotency-Key
+// header. When a response is lost (offline resend, flaky connection), resending with
+// the same key returns the stored response instead of creating the transaction again.
+// One row per (user, key): a key belongs to the session's user and nobody else can
+// replay it. `responseBody` is the JSON the first request answered with, `status` its
+// HTTP status. The route stores the row only after the transaction insert fully
+// succeeded, and prunes rows older than 30 days on every keyed create.
+export const idempotencyKeys = sqliteTable("idempotency_keys", {
+  key: text("key").notNull(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: integer("status").notNull(),
+  responseBody: text("response_body").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.key] }),
+]);

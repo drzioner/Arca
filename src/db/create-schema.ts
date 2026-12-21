@@ -609,6 +609,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(RECURRING_SUGGESTIONS_TABLE_SQL);
   sqlite.exec(DEBT_PAYMENTS_TABLE_SQL);
   sqlite.exec(NOTIFICATION_TABLES_SQL);
+  sqlite.exec(IDEMPOTENCY_KEYS_TABLE_SQL);
   try {
     sqlite.exec(`ALTER TABLE banks ADD COLUMN match_names TEXT`);
   } catch { /* column already exists */ }
@@ -726,6 +727,21 @@ export const INVITES_TABLE_SQL = `
     used_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT    DEFAULT (datetime('now'))
   );
+`;
+
+// Idempotency keys for the offline outbox (POST /api/transactions with an
+// Idempotency-Key header, see src/db/schema.ts idempotencyKeys and
+// src/lib/offline-outbox.ts). Shared with the runtime auto-migrate in src/db/index.ts.
+export const IDEMPOTENCY_KEYS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key           TEXT    NOT NULL,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status        INTEGER NOT NULL,
+    response_body TEXT    NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
 `;
 
 // Bank connection (Enable Banking): one row per bank consent, one per account it gave
