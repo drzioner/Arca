@@ -49,9 +49,20 @@ function defaultDeps(): OutboxDeps {
   return { store: defaultOutboxStore(), fetch: globalThis.fetch };
 }
 
+/** A random UUID v4 for the Idempotency-Key. crypto.randomUUID() is missing outside a
+ * secure context (plain http on the LAN or a Tailscale address), so this uses only
+ * getRandomValues, which every context has. */
+export function newIdempotencyKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Sends body to url now, or queues it under a new key when that is impossible. */
 export async function postWithOutbox(url: string, body: unknown, deps: OutboxDeps = defaultDeps()): Promise<OutboxPostResult> {
-  const key = crypto.randomUUID();
+  const key = newIdempotencyKey();
   let response: Response;
   try {
     response = await deps.fetch(url, postInit(key, body));

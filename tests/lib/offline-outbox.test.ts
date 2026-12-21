@@ -225,4 +225,21 @@ describe("flushOutbox", () => {
     expect(first).toEqual(second);
     expect(first).toMatchObject({ sent: 1, remaining: 0 });
   });
+
+  it("makes a server-valid key where crypto.randomUUID is missing (plain http)", async () => {
+    const realCrypto = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: (array: Uint8Array) => realCrypto.getRandomValues(array) });
+    try {
+      const store = memoryStore();
+      const deps: OutboxDeps = { store, fetch: (async () => { throw new TypeError("network down"); }) as unknown as typeof fetch };
+      const result = await postWithOutbox("/api/transactions", { n: 1 }, deps);
+
+      expect(result.outcome).toBe("queued");
+      const key = result.outcome === "queued" ? result.key : "";
+      expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(key).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
