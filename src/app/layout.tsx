@@ -20,6 +20,7 @@ import { getBuildInfo } from "@/lib/build-info";
 import { getBankSyncStatus } from "@/lib/bank-sync";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { ServiceWorkerRegister } from "@/components/sw-register";
+import { OutboxSync } from "@/components/outbox-sync";
 import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { MotionProvider } from "@/components/motion-provider";
 import { GooFilterDefs } from "@/components/ui/goo-filter-defs";
@@ -182,6 +183,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </FinishTransitionProvider>
         </SettingsPortalProvider>
       </NextIntlClientProvider>
+        {/* The offline outbox flush runs only for a signed-in session: queued
+            transaction creates belong to a user, and the login page has nothing to send. */}
+        {user && <OutboxSync />}
         <ServiceWorkerRegister />
         <RefreshOnReturn />
       </body>

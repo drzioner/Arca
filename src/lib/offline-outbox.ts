@@ -1,0 +1,154 @@
+// The offline outbox for transaction creates (phase 1, design: the offline queue
+// analysis). postWithOutbox() sends a body with a freshly generated Idempotency-Key;
+// if the network (or a 5xx) makes the send impossible, it keeps the body in the outbox
+// store under that key and reports "queued". flushOutbox() later resends the queued
+// bodies in order; the server (POST /api/transactions) replays the stored response for
+// a key it has already seen, so a resend can never create the transaction twice.
+//
+// Both functions take the store and fetch as parameters (deps), so they are testable
+// without a browser; the app passes the IndexedDB store and the global fetch.
+
+import { defaultOutboxStore, type OutboxEntry, type OutboxStore } from "./offline-outbox-store";
+
+export type { OutboxEntry, OutboxStatus, OutboxStore } from "./offline-outbox-store";
+
+/** What postWithOutbox did with the body. */
+export type OutboxPostResult =
+  | { outcome: "sent" }
+  | { outcome: "queued"; key: string }
+  | { outcome: "failed"; status: number };
+
+export interface OutboxDeps {
+  store: OutboxStore;
+  fetch: typeof fetch;
+}
+
+export interface OutboxFlushResult {
+  /** Entries the server accepted (2xx); removed from the outbox. */
+  sent: number;
+  /** Entries a permanent 4xx rejected; kept but never resent. */
+  rejected: number;
+  /** Entries still pending (waiting to be sent) after this flush; rejected ones are
+   * kept in the store but never resent. */
+  remaining: number;
+  /** Why the flush stopped early, if it did. */
+  stopped: "network" | "auth" | "server" | null;
+}
+
+const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
+function postInit(key: string, body: unknown): RequestInit {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json", [IDEMPOTENCY_KEY_HEADER]: key },
+    body: JSON.stringify(body),
+  };
+}
+
+function defaultDeps(): OutboxDeps {
+  return { store: defaultOutboxStore(), fetch: globalThis.fetch };
+}
+
+/** Sends body to url now, or queues it under a new key when that is impossible. */
+export async function postWithOutbox(url: string, body: unknown, deps: OutboxDeps = defaultDeps()): Promise<OutboxPostResult> {
+  const key = crypto.randomUUID();
+  let response: Response;
+  try {
+    response = await deps.fetch(url, postInit(key, body));
+  } catch {
+    // Network down: keep the body under the same key, so the flush resend (with the
+    // same Idempotency-Key) can never create the transaction twice.
+    await queueEntry(deps.store, key, url, body, null);
+    return { outcome: "queued", key };
+  }
+  if (response.ok) return { outcome: "sent" };
+  if (response.status >= 500) {
+    // The server is up but failing: the expense may not have been stored, so queue it
+    // under the same key — the resend replays the stored response instead of duplicating.
+    await queueEntry(deps.store, key, url, body, `HTTP ${response.status}`);
+    return { outcome: "queued", key };
+  }
+  // A 4xx is a rejected request (validation, auth…): resending would fail the same way.
+  return { outcome: "failed", status: response.status };
+}
+
+async function queueEntry(store: OutboxStore, key: string, url: string, body: unknown, lastError: string | null) {
+  const entry: OutboxEntry = { id: key, url, body, createdAt: Date.now(), status: "pending", lastError };
+  await store.add(entry);
+}
+
+/** Sends every pending entry, oldest first, and stops at the first failure that a
+ * retry could still fix: a network drop, a 5xx (server down) or a 401/403 (sign-in
+ * needed). A different 4xx is permanent: the entry is marked rejected and the flush
+ * moves on to the next one. A flush already running for the same store is joined, not
+ * repeated: two concurrent flushes could resend one entry twice at the same moment. */
+const flushesInProgress = new WeakMap<OutboxStore, Promise<OutboxFlushResult>>();
+
+export function flushOutbox(deps: OutboxDeps = defaultDeps()): Promise<OutboxFlushResult> {
+  const running = flushesInProgress.get(deps.store);
+  if (running) return running;
+  const flush = runFlush(deps).finally(() => flushesInProgress.delete(deps.store));
+  flushesInProgress.set(deps.store, flush);
+  return flush;
+}
+
+async function runFlush(deps: OutboxDeps): Promise<OutboxFlushResult> {
+  const entries = (await deps.store.list()).filter((entry) => entry.status === "pending");
+  let sent = 0;
+  let rejected = 0;
+  let stopped: OutboxFlushResult["stopped"] = null;
+  for (const entry of entries) {
+    let response: Response;
+    try {
+      response = await deps.fetch(entry.url, postInit(entry.id, entry.body));
+    } catch (error) {
+      await deps.store.update(entry.id, { lastError: error instanceof Error ? error.message : "Network error" });
+      stopped = "network";
+      break; // The connection is down: stop here and keep the rest for the next flush.
+    }
+    if (response.ok) {
+      await deps.store.delete(entry.id);
+      sent += 1;
+      continue;
+    }
+    if (response.status >= 500 || response.status === 401 || response.status === 403) {
+      await deps.store.update(entry.id, { lastError: `HTTP ${response.status}` });
+      stopped = response.status >= 500 ? "server" : "auth";
+      break; // The server is down or the session ended: keep everything.
+    }
+    await deps.store.update(entry.id, { status: "rejected", lastError: await rejectReason(response) });
+    rejected += 1;
+  }
+  const summary = await outboxSummary(deps);
+  return { sent, rejected, remaining: summary.pending, stopped };
+}
+
+/** The server's error message when it gave one we can show, "HTTP n" otherwise. */
+async function rejectReason(response: Response): Promise<string> {
+  const fallback = `HTTP ${response.status}`;
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return fallback;
+  }
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown };
+    if (typeof parsed.error === "string" && parsed.error) return parsed.error;
+  } catch {
+    if (text) return text.slice(0, 200);
+  }
+  return fallback;
+}
+
+/** How many entries are waiting ("pending") and how many were permanently rejected. */
+export async function outboxSummary(deps: OutboxDeps = defaultDeps()): Promise<{ pending: number; rejected: number }> {
+  const entries = await deps.store.list();
+  let pending = 0;
+  let rejected = 0;
+  for (const entry of entries) {
+    if (entry.status === "pending") pending += 1;
+    else if (entry.status === "rejected") rejected += 1;
+  }
+  return { pending, rejected };
+}

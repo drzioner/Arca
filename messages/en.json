@@ -89,6 +89,10 @@
       "tryAgain": "Try again"
     }
   },
+  "outbox": {
+    "pending": "{count, plural, one {# transaction waiting to be sent} other {# transactions waiting to be sent}}",
+    "rejected": "{count, plural, one {# transaction couldn't be sent} other {# transactions couldn't be sent}}"
+  },
   "common": {
     "fields": {
       "description": "Description",
@@ -881,6 +885,7 @@
       "saveAnother": "Save and add another",
       "savedAnother": "Saved. Ready for the next one.",
       "saveFailed": "That didn't save. Try again.",
+      "queuedSaved": "Saved on this phone. It will be sent when you're back online.",
       "done": "Done",
       "close": "Close",
       "fallbackDescription": "Transaction",

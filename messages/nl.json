@@ -89,6 +89,10 @@
       "tryAgain": "Opnieuw proberen"
     }
   },
+  "outbox": {
+    "pending": "{count, plural, one {# transactie die nog verstuurd moet worden} other {# transacties die nog verstuurd moeten worden}}",
+    "rejected": "{count, plural, one {# transactie kon niet worden verstuurd} other {# transacties konden niet worden verstuurd}}"
+  },
   "common": {
     "fields": {
       "description": "Omschrijving",
@@ -881,6 +885,7 @@
       "saveAnother": "Opslaan en nog een",
       "savedAnother": "Opgeslagen. Klaar voor de volgende.",
       "saveFailed": "Opslaan is niet gelukt. Probeer het opnieuw.",
+      "queuedSaved": "Opgeslagen op deze telefoon. Wordt verstuurd zodra je weer online bent.",
       "done": "Klaar",
       "close": "Sluiten",
       "fallbackDescription": "Transactie",

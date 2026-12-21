@@ -36,6 +36,7 @@ import { acquireNavHidden } from "@/lib/nav-visibility";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
 import { isOperator, evaluateExpression, formatAmount, pressKey } from "@/lib/amount-expression";
+import { postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
 import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { currencySymbol, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,9 @@ export function AddTransactionClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [savedOne, setSavedOne] = useState(false);
+  // A leg went to the offline outbox instead of the server: it is safe on this phone
+  // and OutboxSync sends it when the connection returns.
+  const [queuedSaved, setQueuedSaved] = useState(false);
   const [scanOpen, setScanOpen] = useState(openScanner);
 
   // The phone page is full screen: hide the tab bar while it is open.
@@ -246,20 +250,28 @@ export function AddTransactionClient({
     });
   }
 
-  async function post(body: Record<string, unknown>) {
-    const res = await fetch("/api/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.ok;
+  async function post(body: Record<string, unknown>): Promise<OutboxPostResult> {
+    // Generates the Idempotency-Key and queues the body when the network is down
+    // (see lib/offline-outbox.ts); the server replays a key it has already seen.
+    return postWithOutbox("/api/transactions", body);
+  }
+
+  function clearForm() {
+    // Keep the type, account and date — the next one is usually from the same day.
+    setExpr("");
+    setDescription("");
+    setNotes("");
+    setCategoryId("");
   }
 
   async function save(another = false) {
     if (!canSave || result === null) return;
     setLoading(true);
     setError(false);
-    let ok: boolean;
+    setSavedOne(false);
+    setQueuedSaved(false);
+    let failed = false;
+    let queued = false;
     if (mode === "transfer") {
       // A transfer needs a row on each side to keep both balances right — the same
       // shape as imported transfers, where each bank reports its own side.
@@ -271,9 +283,10 @@ export function AddTransactionClient({
         post({ ...base, description: desc, direction: "expense", account: transferFrom, counterAccount: transferTo }),
         post({ ...base, description: desc, direction: "income", account: transferTo, counterAccount: transferFrom }),
       ]);
-      ok = sides.every(Boolean);
+      failed = sides.some((side) => side.outcome === "failed");
+      queued = sides.some((side) => side.outcome === "queued");
     } else {
-      ok = await post({
+      const outcome = await post({
         date,
         description: description.trim() || selectedCategory?.name || t("fallbackDescription"),
         amount: result,
@@ -284,20 +297,27 @@ export function AddTransactionClient({
         account: accountNumber,
         source: "manual",
       });
+      failed = outcome.outcome === "failed";
+      queued = outcome.outcome === "queued";
     }
-    // Balances changed: refresh the layout (the sidebar's accounts) too.
-    await refreshLayoutAction();
+    // Balances changed: refresh the layout (the sidebar's accounts) too. A queued save
+    // changed nothing on the server yet, and the refresh would fail offline anyway.
+    if (!queued) await refreshLayoutAction();
     setLoading(false);
-    if (!ok) {
+    if (failed) {
       setError(true);
       return;
     }
+    // Clear the form in both remaining paths: pressing Save again after a queued save
+    // would file the same expense a second time (the queued leg already has its key).
+    clearForm();
+    if (queued) {
+      setQueuedSaved(true);
+      router.refresh();
+      amountRef.current?.focus();
+      return;
+    }
     if (another) {
-      // Keep the type, account and date — the next one is usually from the same day.
-      setExpr("");
-      setDescription("");
-      setNotes("");
-      setCategoryId("");
       setSavedOne(true);
       router.refresh();
       amountRef.current?.focus();
@@ -320,9 +340,9 @@ export function AddTransactionClient({
     />
   );
 
-  const status = (error || savedOne) && (
+  const status = (error || savedOne || queuedSaved) && (
     <p role="status" className={cn("m-0 text-[13px] font-semibold", error ? "text-clear-negative" : "text-clear-positive")}>
-      {error ? t("saveFailed") : t("savedAnother")}
+      {error ? t("saveFailed") : queuedSaved ? t("queuedSaved") : t("savedAnother")}
     </p>
   );
 

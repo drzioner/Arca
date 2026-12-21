@@ -1,0 +1,228 @@
+// The offline outbox (src/lib/offline-outbox.ts) against an in-memory store and a
+// fake fetch: no browser, no IndexedDB, no network. Covers the exact semantics of the
+// design: sent removes the entry, a network drop keeps it and stops the flush, 401/403
+// and 5xx stop the flush and keep everything, another 4xx marks the entry rejected and
+// continues, and the flush order is FIFO by createdAt.
+
+import { describe, expect, it, vi } from "vitest";
+import { flushOutbox, postWithOutbox, type OutboxDeps } from "@/lib/offline-outbox";
+import type { OutboxEntry, OutboxStore } from "@/lib/offline-outbox-store";
+
+function memoryStore(): OutboxStore {
+  const entries: OutboxEntry[] = [];
+  return {
+    async add(entry) {
+      entries.push({ ...entry });
+    },
+    async list() {
+      return entries.map((entry) => ({ ...entry })).sort((a, b) => a.createdAt - b.createdAt);
+    },
+    async delete(id) {
+      const index = entries.findIndex((entry) => entry.id === id);
+      if (index !== -1) entries.splice(index, 1);
+    },
+    async update(id, patch) {
+      const entry = entries.find((candidate) => candidate.id === id);
+      if (entry) Object.assign(entry, patch);
+    },
+  };
+}
+
+type FetchCall = { url: string; key: string | null; body: unknown };
+
+/** A fetch fake that answers call n with statuses[n] (the last one repeats), recording
+ * the calls — so a test can script "first 400, then 201". */
+function fakeFetch(statuses: number | number[]) {
+  const queue = Array.isArray(statuses) ? [...statuses] : [statuses];
+  const calls: FetchCall[] = [];
+  const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+      key: headers.get("Idempotency-Key"),
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    });
+    const status = queue.length > 1 ? (queue.shift() as number) : queue[0];
+    return new Response(JSON.stringify({ ok: true }), { status });
+  });
+  return { calls, fetchFn };
+}
+
+/** A fetch fake whose every call throws — the network is down. */
+function failingFetch() {
+  const calls: FetchCall[] = [];
+  const fetchFn = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    calls.push({ url: String(_input), key: headers.get("Idempotency-Key"), body: null });
+    throw new TypeError("Failed to fetch");
+  });
+  return { calls, fetchFn };
+}
+
+function deps(store: OutboxStore, fetchFn: typeof fetch): OutboxDeps {
+  return { store, fetch: fetchFn };
+}
+
+const BODY = { date: "2026-12-21", description: "Coffee", amount: 3.5, direction: "expense", type: "variabel" };
+
+function entry(id: string, createdAt: number): OutboxEntry {
+  return { id, url: "/api/transactions", body: BODY, createdAt, status: "pending", lastError: null };
+}
+
+describe("postWithOutbox", () => {
+  it("sends the body and reports sent, leaving the store empty", async () => {
+    const store = memoryStore();
+    const { calls, fetchFn } = fakeFetch(201);
+
+    const result = await postWithOutbox("/api/transactions", BODY, deps(store, fetchFn));
+
+    expect(result).toEqual({ outcome: "sent" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls[0].body).toEqual(BODY);
+    expect((await store.list())).toHaveLength(0);
+  });
+
+  it("queues the entry under the generated key when the network is down", async () => {
+    const store = memoryStore();
+    const { calls, fetchFn } = failingFetch();
+
+    const result = await postWithOutbox("/api/transactions", BODY, deps(store, fetchFn));
+
+    expect(result).toEqual({ outcome: "queued", key: calls[0].key });
+    const pending = await store.list();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].id).toBe(calls[0].key);
+    expect(pending[0].status).toBe("pending");
+    expect(pending[0].body).toEqual(BODY);
+  });
+
+  it("reports failed without queueing on a 4xx", async () => {
+    const store = memoryStore();
+    const { fetchFn } = fakeFetch(400);
+
+    const result = await postWithOutbox("/api/transactions", BODY, deps(store, fetchFn));
+
+    expect(result).toEqual({ outcome: "failed", status: 400 });
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it("queues the entry on a 5xx, so a resend replays instead of duplicating", async () => {
+    const store = memoryStore();
+    const { calls, fetchFn } = fakeFetch(503);
+
+    const result = await postWithOutbox("/api/transactions", BODY, deps(store, fetchFn));
+
+    expect(result).toEqual({ outcome: "queued", key: calls[0].key });
+    expect(await store.list()).toHaveLength(1);
+  });
+});
+
+describe("flushOutbox", () => {
+  it("removes an entry the server accepted", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    const { fetchFn } = fakeFetch(201);
+
+    const result = await flushOutbox(deps(store, fetchFn));
+
+    expect(result).toMatchObject({ sent: 1, rejected: 0, remaining: 0, stopped: null });
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it("keeps every entry and stops at the first network drop", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    await store.add(entry("22222222-2222-4222-8222-222222222222", 2));
+    const { calls, fetchFn } = failingFetch();
+
+    const result = await flushOutbox(deps(store, fetchFn));
+
+    expect(result).toMatchObject({ sent: 0, remaining: 2, stopped: "network" });
+    expect(calls).toHaveLength(1); // it never tried the second entry
+    expect(await store.list()).toHaveLength(2);
+  });
+
+  it("keeps the entries and stops on a 401", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    await store.add(entry("22222222-2222-4222-8222-222222222222", 2));
+    const { calls, fetchFn } = fakeFetch(401);
+
+    const result = await flushOutbox(deps(store, fetchFn));
+
+    expect(result).toMatchObject({ sent: 0, remaining: 2, stopped: "auth" });
+    expect(calls).toHaveLength(1);
+    expect(await store.list()).toHaveLength(2);
+  });
+
+  it("keeps the entries and stops on a 5xx", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    const { fetchFn } = fakeFetch(500);
+
+    const result = await flushOutbox(deps(store, fetchFn));
+
+    expect(result).toMatchObject({ sent: 0, remaining: 1, stopped: "server" });
+    expect(await store.list()).toHaveLength(1);
+  });
+
+  it("marks an entry rejected on another 4xx and continues with the next one", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    await store.add(entry("22222222-2222-4222-8222-222222222222", 2));
+    const { calls, fetchFn } = fakeFetch([400, 201]);
+
+    const result = await flushOutbox(deps(store, fetchFn));
+
+    expect(result).toMatchObject({ sent: 1, rejected: 1, remaining: 0, stopped: null });
+    expect(calls).toHaveLength(2); // the rejected entry did not block the queue
+    const left = await store.list();
+    expect(left).toHaveLength(1);
+    expect(left[0].id).toBe("11111111-1111-4111-8111-111111111111"); // the first stays, rejected
+    expect(left[0].status).toBe("rejected");
+    expect(left[0].lastError).toBe("HTTP 400");
+  });
+
+  it("sends pending entries in FIFO order by createdAt", async () => {
+    const store = memoryStore();
+    // Added out of order on purpose: the older entry goes first regardless.
+    await store.add(entry("22222222-2222-4222-8222-222222222222", 200));
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 100));
+    const { calls, fetchFn } = fakeFetch(201);
+
+    await flushOutbox(deps(store, fetchFn));
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0].key).toBe("11111111-1111-4111-8111-111111111111");
+    expect(calls[1].key).toBe("22222222-2222-4222-8222-222222222222");
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it("never sends a rejected entry again", async () => {
+    const store = memoryStore();
+    await store.add(entry("11111111-1111-4111-8111-111111111111", 1));
+    const first = fakeFetch(400);
+    await flushOutbox(deps(store, first.fetchFn));
+    expect(await store.list()).toHaveLength(1);
+
+    const second = fakeFetch(201);
+    const result = await flushOutbox(deps(store, second.fetchFn));
+
+    expect(second.calls).toHaveLength(0); // the rejected entry is skipped
+    expect(result).toMatchObject({ sent: 0, rejected: 0, remaining: 0 });
+  });
+
+  it("joins a flush already running instead of resending the same entry", async () => {
+    const store = memoryStore();
+    const { calls, fetchFn } = fakeFetch(201);
+    const deps: OutboxDeps = { store, fetch: fetchFn as unknown as typeof fetch };
+    await store.add({ id: "key-1", url: "/api/transactions", body: { n: 1 }, createdAt: 1, status: "pending", lastError: null });
+
+    const [first, second] = await Promise.all([flushOutbox(deps), flushOutbox(deps)]);
+
+    expect(calls).toHaveLength(1);
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({ sent: 1, remaining: 0 });
+  });
+});
