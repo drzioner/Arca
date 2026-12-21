@@ -36,7 +36,7 @@ import { acquireNavHidden } from "@/lib/nav-visibility";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
 import { isOperator, evaluateExpression, formatAmount, pressKey } from "@/lib/amount-expression";
-import { postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
+import { OUTBOX_CHANGED_EVENT, outboxSummary, postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
 import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { currencySymbol, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -152,6 +152,17 @@ export function AddTransactionClient({
   // A leg went to the offline outbox instead of the server: it is safe on this phone
   // and OutboxSync sends it when the connection returns.
   const [queuedSaved, setQueuedSaved] = useState(false);
+  // The notice stays until the outbox has sent everything, then it is no longer true.
+  useEffect(() => {
+    if (!queuedSaved) return;
+    const clearWhenSent = () => {
+      void outboxSummary().then(({ pending }) => {
+        if (pending === 0) setQueuedSaved(false);
+      });
+    };
+    window.addEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
+    return () => window.removeEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
+  }, [queuedSaved]);
   const [scanOpen, setScanOpen] = useState(openScanner);
 
   // The phone page is full screen: hide the tab bar while it is open.

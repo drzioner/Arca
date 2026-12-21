@@ -95,6 +95,14 @@ async function queueEntry(store: OutboxStore, key: string, url: string, body: un
   await store.add(entry);
 }
 
+/** Event fired on window after every flush, so a screen that showed "saved on this
+ * phone" can clear that notice once nothing is pending. */
+export const OUTBOX_CHANGED_EVENT = "arca:outbox-changed";
+
+function notifyOutboxChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(OUTBOX_CHANGED_EVENT));
+}
+
 /** Sends every pending entry, oldest first, and stops at the first failure that a
  * retry could still fix: a network drop, a 5xx (server down) or a 401/403 (sign-in
  * needed). A different 4xx is permanent: the entry is marked rejected and the flush
@@ -105,7 +113,10 @@ const flushesInProgress = new WeakMap<OutboxStore, Promise<OutboxFlushResult>>()
 export function flushOutbox(deps: OutboxDeps = defaultDeps()): Promise<OutboxFlushResult> {
   const running = flushesInProgress.get(deps.store);
   if (running) return running;
-  const flush = runFlush(deps).finally(() => flushesInProgress.delete(deps.store));
+  const flush = runFlush(deps).finally(() => {
+    flushesInProgress.delete(deps.store);
+    notifyOutboxChanged();
+  });
   flushesInProgress.set(deps.store, flush);
   return flush;
 }

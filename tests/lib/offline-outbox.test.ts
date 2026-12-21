@@ -5,7 +5,7 @@
 // continues, and the flush order is FIFO by createdAt.
 
 import { describe, expect, it, vi } from "vitest";
-import { callGlobalFetch, flushOutbox, postWithOutbox, type OutboxDeps } from "@/lib/offline-outbox";
+import { callGlobalFetch, flushOutbox, OUTBOX_CHANGED_EVENT, postWithOutbox, type OutboxDeps } from "@/lib/offline-outbox";
 import type { OutboxEntry, OutboxStore } from "@/lib/offline-outbox-store";
 
 function memoryStore(): OutboxStore {
@@ -224,6 +224,22 @@ describe("flushOutbox", () => {
     expect(calls).toHaveLength(1);
     expect(first).toEqual(second);
     expect(first).toMatchObject({ sent: 1, remaining: 0 });
+  });
+
+  it("announces each finished flush on window so the form can clear its notice", async () => {
+    const target = new EventTarget();
+    let announced = 0;
+    target.addEventListener(OUTBOX_CHANGED_EVENT, () => { announced += 1; });
+    vi.stubGlobal("window", target);
+    try {
+      const store = memoryStore();
+      const { fetchFn } = fakeFetch(201);
+      await store.add({ id: "key-2", url: "/api/transactions", body: {}, createdAt: 1, status: "pending", lastError: null });
+      await flushOutbox({ store, fetch: fetchFn as unknown as typeof fetch });
+      expect(announced).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("calls the global fetch with the window as receiver, as a browser requires", async () => {
