@@ -7,7 +7,7 @@ describe("extractReceiptTotal", () => {
   });
 
   it("does not take a phone number on the line after a label as the amount", () => {
-    expect(extractReceiptTotal("Total\n000 000 0000")).toEqual({ ok: false, reason: "no-label-amount" });
+    expect(extractReceiptTotal("Total\n300 123 4567")).toEqual({ ok: false, reason: "no-label-amount" });
   });
 
   it("reads the amount on the line after a bare Valor label", () => {
