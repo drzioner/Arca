@@ -77,7 +77,7 @@ function PreviewLine({ row: r }: { row: PreviewRowData }) {
   const d = useDates();
   const skips = r.kind === "skips";
   const part = r.part != null && r.parts != null ? t("part", { part: r.part, parts: r.parts }) : null;
-  const freq = r.frequency !== "monthly" && ["weekly", "four_weekly", "quarterly", "yearly"].includes(r.frequency) ? tFreq(r.frequency) : null;
+  const freq = r.frequency !== "monthly" && ["weekly", "four_weekly", "every_30_days", "quarterly", "yearly"].includes(r.frequency) ? tFreq(r.frequency) : null;
 
   let meta: React.ReactNode;
   if (skips) {

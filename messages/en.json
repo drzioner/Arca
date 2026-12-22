@@ -2939,8 +2939,12 @@
       "monthly": "Monthly",
       "quarterly": "Quarterly",
       "yearly": "Yearly",
-      "four_weekly": "Every 4 weeks"
+      "four_weekly": "Every 4 weeks",
+      "every_30_days": "Every 30 days"
     },
+    "nextDates": "Next charge dates",
+    "nextDatesNote": "In {month} it charges on the {day}.",
+    "nextDatesNote30": "Months with 30 days charge on the 30.",
     "endDate": "Ends on a date",
     "endHint": "After this date the recurring item switches off by itself.",
     "noEnd": "No end date — it runs until you stop it.",
@@ -3777,7 +3781,8 @@
           "goalBy": "{current} of {target} · {date}",
           "budget": "Monthly budget",
           "subOf": "Part of {parent}",
-          "four_weekly": "{amount} every four weeks"
+          "four_weekly": "{amount} every four weeks",
+          "every_30_days": "{amount} every 30 days"
         }
       },
       "override": {
@@ -4322,7 +4327,8 @@
       "quarterly": "quarterly",
       "yearly": "yearly",
       "once": "one-off",
-      "four_weekly": "every four weeks"
+      "four_weekly": "every four weeks",
+      "every_30_days": "every 30 days"
     },
     "merchantPicker": {
       "title": "Merchant",
@@ -4485,6 +4491,7 @@
           "daily": "daily",
           "weekly": "weekly",
           "four_weekly": "every four weeks",
+          "every_30_days": "every 30 days",
           "quarterly": "quarterly",
           "yearly": "yearly"
         }

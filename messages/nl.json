@@ -2939,8 +2939,12 @@
       "monthly": "Maandelijks",
       "quarterly": "Per kwartaal",
       "yearly": "Jaarlijks",
-      "four_weekly": "Elke 4 weken"
+      "four_weekly": "Elke 4 weken",
+      "every_30_days": "Elke 30 dagen"
     },
+    "nextDates": "Volgende afschrijvingen",
+    "nextDatesNote": "In {month} wordt het bedrag op de {day} afgeschreven.",
+    "nextDatesNote30": "In maanden van 30 dagen wordt op de 30 afgeschreven.",
     "endDate": "Stopt op een datum",
     "endHint": "Na deze datum zet de vaste last zichzelf uit.",
     "noEnd": "Geen einddatum — loopt door tot je hem stopt.",
@@ -3777,7 +3781,8 @@
           "goalBy": "{current} van {target} · {date}",
           "budget": "Maandbudget",
           "subOf": "Onderdeel van {parent}",
-          "four_weekly": "{amount} per vier weken"
+          "four_weekly": "{amount} per vier weken",
+          "every_30_days": "{amount} elke 30 dagen"
         }
       },
       "override": {
@@ -4322,7 +4327,8 @@
       "quarterly": "per kwartaal",
       "yearly": "jaarlijks",
       "once": "eenmalig",
-      "four_weekly": "elke vier weken"
+      "four_weekly": "elke vier weken",
+      "every_30_days": "elke 30 dagen"
     },
     "merchantPicker": {
       "title": "Winkel",
@@ -4485,6 +4491,7 @@
           "daily": "dagelijks",
           "weekly": "wekelijks",
           "four_weekly": "elke vier weken",
+          "every_30_days": "elke 30 dagen",
           "quarterly": "per kwartaal",
           "yearly": "jaarlijks"
         }

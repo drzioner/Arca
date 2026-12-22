@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import type { UpcomingBill, UpcomingData } from "./upcoming-view";
 import { daysBetween, useDates } from "./use-dates";
 
-const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "quarterly", "yearly"]);
+const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "every_30_days", "quarterly", "yearly"]);
 
 /**
  * Still due: what is left to pay this month, under Overdue, This week and Later this

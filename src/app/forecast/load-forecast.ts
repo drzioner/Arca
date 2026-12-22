@@ -245,6 +245,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         return item.dueDay ? t("monthlyOn", { day: item.dueDay }) : t("monthly");
       case "four_weekly":
         return t("four_weekly", { amount });
+      case "every_30_days":
+        return t("every_30_days", { amount });
       case "weekly":
         return t("weekly", { amount });
       case "quarterly":

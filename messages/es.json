@@ -2939,8 +2939,12 @@
       "monthly": "Mensual",
       "quarterly": "Trimestral",
       "yearly": "Anual",
-      "four_weekly": "Cada 4 semanas"
+      "four_weekly": "Cada 4 semanas",
+      "every_30_days": "Cada 30 días"
     },
+    "nextDates": "Próximos cobros",
+    "nextDatesNote": "En {month} se cobra el {day}.",
+    "nextDatesNote30": "Los meses de 30 días se cobran el 30.",
     "endDate": "Termina en una fecha",
     "endHint": "Después de esta fecha, el elemento recurrente se apaga solo.",
     "noEnd": "Sin fecha final: sigue hasta que lo detengas.",
@@ -3777,7 +3781,8 @@
           "goalBy": "{current} de {target} · {date}",
           "budget": "Presupuesto mensual",
           "subOf": "Parte de {parent}",
-          "four_weekly": "{amount} cada cuatro semanas"
+          "four_weekly": "{amount} cada cuatro semanas",
+          "every_30_days": "{amount} cada 30 días"
         }
       },
       "override": {
@@ -4322,7 +4327,8 @@
       "quarterly": "trimestral",
       "yearly": "anual",
       "once": "una sola vez",
-      "four_weekly": "cada cuatro semanas"
+      "four_weekly": "cada cuatro semanas",
+      "every_30_days": "cada 30 días"
     },
     "merchantPicker": {
       "title": "Comercio",
@@ -4485,6 +4491,7 @@
           "daily": "diario",
           "weekly": "semanal",
           "four_weekly": "cada cuatro semanas",
+          "every_30_days": "cada 30 días",
           "quarterly": "trimestral",
           "yearly": "anual"
         }

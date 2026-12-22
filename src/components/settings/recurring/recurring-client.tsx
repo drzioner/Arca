@@ -23,6 +23,8 @@ import { defaultRecurringPart } from "@/lib/budget-parts";
 import { currencySymbol, formatEur } from "@/lib/format";
 import { hasMoneyExpression, parseMoneyInput } from "@/lib/money-input";
 import { isValidISODate } from "@/lib/date-valid";
+import { shiftDate } from "@/lib/date-range";
+import { occurrencesBetween } from "@/lib/recurring-occurrence";
 import { PLAN_MAX_PARTS, PLAN_MIN_PARTS, planPartAmount, planSchedule } from "@/lib/payment-plan";
 import { cn } from "@/lib/utils";
 import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
@@ -81,7 +83,7 @@ interface EditProps {
 type Props = AddProps | EditProps;
 
 const TYPES = ["bill", "subscription", "income", "debt", "plan", "savings"] as const;
-const FREQUENCIES = ["daily", "weekly", "four_weekly", "monthly", "quarterly", "yearly"] as const;
+const FREQUENCIES = ["daily", "weekly", "four_weekly", "every_30_days", "monthly", "quarterly", "yearly"] as const;
 const BUDGET_TYPES = [
   { value: "nodig", key: "needs" },
   { value: "schulden", key: "commitments" },
@@ -419,8 +421,40 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
 
   const catObj = cats.find((c) => String(c.id) === form.categoryId);
   const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const monthFmt = new Intl.DateTimeFormat(locale, { month: "long" });
   const dateLabel = (iso: string) => (isValidISODate(iso) ? dateFmt.format(new Date(`${iso}T12:00:00`)) : iso);
   const sumResult = hasMoneyExpression(amountExpr) ? amountVal : null;
+
+  // The next three charge dates, live as the start date and frequency are picked: the
+  // same occurrence math the forecast and the bill tracker use, so the dialog promises
+  // exactly what those surfaces will list — including the currency rule (with COP,
+  // subscriptions and income nothing moves to the Monday). A monthly, quarterly or
+  // yearly day beyond a month's length charges on its last day; the note names the
+  // first such month ahead.
+  const today = todayISO();
+  const previewDueDay = form.startDate ? Number(form.startDate.slice(8, 10)) : (form.dueDay ? parseInt(form.dueDay, 10) : null);
+  const upcomingDates =
+    previewDueDay != null || form.startDate
+      ? occurrencesBetween(
+          { frequency: form.frequency, type: form.type, startDate: form.startDate || null, dueDay: previewDueDay },
+          today,
+          shiftDate(today, 800),
+        ).slice(0, 3)
+      : [];
+  const shortMonth = (() => {
+    if (!["monthly", "quarterly", "yearly"].includes(form.frequency) || previewDueDay == null || previewDueDay <= 28) return null;
+    let year = Number(today.slice(0, 4));
+    let month = Number(today.slice(5, 7));
+    for (let i = 0; i < 12; i++) {
+      const lastDay = new Date(year, month, 0).getDate();
+      if (lastDay < previewDueDay) {
+        return { month: monthFmt.format(new Date(year, month - 1, 1)), day: Math.min(previewDueDay, lastDay) };
+      }
+      month += 1;
+      if (month > 12) { month = 1; year += 1; }
+    }
+    return null;
+  })();
 
   const subtitle = prefill
     ? [
@@ -563,6 +597,19 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
           />
         </div>
       </div>
+
+      {upcomingDates.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-clear-tile bg-clear-tile px-4 py-3">
+          <span className="text-[13px] font-bold text-clear-ink-2">{t("nextDates")}</span>
+          <span className="text-[15px] font-bold text-clear-ink">{upcomingDates.map(dateLabel).join(" · ")}</span>
+          {shortMonth && (
+            <span className="text-[13px] text-clear-muted">
+              {t("nextDatesNote", { month: shortMonth.month, day: shortMonth.day })}
+              {previewDueDay != null && previewDueDay > 30 ? ` ${t("nextDatesNote30")}` : ""}
+            </span>
+          )}
+        </div>
+      )}
 
       {isPlan ? (
         <div className="flex flex-col gap-3 rounded-clear-tile border border-clear-line px-4 py-3">

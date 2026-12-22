@@ -196,7 +196,7 @@ export const recurringItems = sqliteTable("recurring_items", {
   // bill | debt | subscription | income | savings | plan
   type: text("type").notNull(),
   amount: real("amount"),
-  // daily | weekly | monthly | quarterly | yearly | once
+  // daily | weekly | four_weekly | every_30_days | monthly | quarterly | yearly | once
   frequency: text("frequency").notNull().default("monthly"),
   dueDay: integer("due_day"), // day of month (1-31); derived from startDate's day when set
   // Period: the recurrence's start (anchor/first due date) and an optional end date.
