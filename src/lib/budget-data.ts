@@ -4,6 +4,7 @@ import { eq, and, gte, lte, asc, inArray } from "drizzle-orm";
 import { outOfReportsExpr } from "@/lib/internal-transfers";
 import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
 import { getSharedCostMode } from "@/lib/app-settings";
+import { BUDGET_PARTS } from "@/lib/budget-parts";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
@@ -12,7 +13,7 @@ function toDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Per-day spend for each budget bucket (nodig/willen/sparen), for the last N days within the
+/** Per-day spend for each budget bucket (BUDGET_PARTS), for the last N days within the
  * selected financial month — drives the small heatmap on the income card. */
 export function getDailyBucketSplit(
   allocations: { date: string; direction: string; amount: number; outOfReports: boolean; categoryId: number | null }[],
@@ -71,10 +72,10 @@ export async function getBudgetData(
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .where(and(gte(transactions.date, start), lte(transactions.date, end))),
     db.select().from(categories)
-      .where(inArray(categories.budgetType, ["nodig", "willen", "sparen"]))
+      .where(inArray(categories.budgetType, BUDGET_PARTS))
       .orderBy(asc(categories.name)),
     db.select().from(categories)
-      .where(inArray(categories.budgetType, ["nodig", "willen", "sparen"])),
+      .where(inArray(categories.budgetType, BUDGET_PARTS)),
     getSharedCostMode(),
   ]);
 
@@ -191,7 +192,7 @@ export async function getBudgetData(
     };
   });
 
-  // Needs / wants / savings across ALL expense categories (bills, subscriptions, debts,
+  // Needs / commitments / wants / savings across ALL expense categories (bills, subscriptions, debts,
   // savings, variable): a transaction's own override first, then money moved to a savings
   // category as savings, else the category's budget type. Income categories are never
   // spending.

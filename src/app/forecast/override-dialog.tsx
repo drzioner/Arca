@@ -13,24 +13,14 @@ import { cn } from "@/lib/utils";
 import type { PlanItem, PlanMonth } from "./load-forecast";
 import { amountFor, usualFor } from "./plan-amounts";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 const ENDPOINT = {
   recurring: { url: "/api/prognose/overrides", id: "recurringItemId", amount: "amount" },
   savings: { url: "/api/savings-overrides", id: "goalId", amount: "overrideAmount" },
   budget: { url: "/api/prognose/variable-overrides", id: "categoryId", amount: "overrideAmount" },
 } as const;
-
-/** "1.234,56", "1234.56" or "12,5" → a number; null when it isn't one. */
-function parseAmount(raw: string): number | null {
-  let s = raw.replace(/[\s€$£]/g, "");
-  if (s.includes(",") && s.includes(".")) {
-    s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  } else {
-    s = s.replace(",", ".");
-  }
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  return Number(s);
-}
 
 function inputValue(n: number) {
   return n.toFixed(2).replace(".", ",");
@@ -71,7 +61,7 @@ export function OverrideDialog({
   const label = months[month];
   const usual = usualFor(shown, month);
   const saved = shown.overrides[month];
-  const parsed = parseAmount(value);
+  const parsed = parseMoneyInput(value, { allowExpressions: false, allowNegative: false });
   const diff = parsed != null ? parsed - usual : 0;
   const index = allowedMonths.indexOf(month);
   const prev = index > 0 ? allowedMonths[index - 1] : undefined;
@@ -204,13 +194,12 @@ export function OverrideDialog({
             <span aria-hidden className="text-xl font-extrabold text-clear-muted">
               {currencySymbol()}
             </span>
-            <input
+            <MoneyTextInput
               id={inputId}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={setValue}
+              allowExpressions={false}
+              allowNegative={false}
               onKeyDown={(e) => {
                 if (e.key === "Enter") save();
               }}

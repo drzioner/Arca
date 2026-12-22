@@ -154,7 +154,7 @@ describe("budget-overview: getBudgetOverview", () => {
     // the household, a repayment that stops once he has paid it all back.
     expect(o.income).toBe(2500);
     expect(o.incomeSource).toBe("recurring");
-    expect(o.strategy).toEqual({ nodig: 60, willen: 25, sparen: 15 });
+    expect(o.strategy).toEqual({ nodig: 60, schulden: 0, willen: 25, sparen: 15 });
 
     const byId = new Map(o.categories.map((c) => [c.categoryId, c]));
     // Groceries rolls up Snacks (which has no budget of its own) and its 20 split share.

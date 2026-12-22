@@ -8,6 +8,7 @@ import { Amount } from "@/components/clear/amount";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
+import { MoneyTextInput } from "@/components/clear/money-input";
 import { Segmented } from "@/components/clear/segmented";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { previewQuery } from "@/components/rule-actions";
@@ -16,6 +17,7 @@ import { RuleTest } from "@/components/rule-test";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { Bank, Category, CategoryRule } from "@/db/schema";
 import { currencySymbol } from "@/lib/format";
+import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 
 export type RuleMatchType = "contains" | "word" | "exact";
@@ -59,12 +61,7 @@ export interface RuleMatches {
 
 /** "12.5" → "12,50": amount inputs take a comma as the decimal separator. */
 export const toRuleAmountInput = (n: number) => Math.abs(n).toFixed(2).replace(".", ",");
-const AMOUNT_CHARS = /[^0-9.,]/g;
-const parseAmount = (v: string) => {
-  if (!v.trim()) return null;
-  const n = parseFloat(v.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-};
+const parseAmount = (v: string) => (v.trim() ? parseMoneyInput(v, { allowExpressions: false, allowNegative: false }) : null);
 
 export function emptyRuleDraft(categoryId: number | null = null): RuleDraft {
   return { categoryId, pattern: "", matchType: "contains", amountMode: "none", amountExact: "", amountMin: "", amountMax: "", direction: "", bankId: "" };
@@ -258,13 +255,13 @@ function RuleBody({
         <span aria-hidden className="text-[15px] font-bold text-clear-muted">
           {currencySymbol()}
         </span>
-        <input
+        <MoneyTextInput
           id={id}
-          inputMode="decimal"
-          autoComplete="off"
           value={value}
           placeholder="0,00"
-          onChange={(e) => onChange(e.target.value.replace(AMOUNT_CHARS, ""))}
+          onChange={onChange}
+          allowExpressions={false}
+          allowNegative={false}
           className="h-full min-w-0 flex-1 bg-transparent p-0 text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
         />
       </div>

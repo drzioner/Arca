@@ -10,6 +10,8 @@ import { Icon } from "@/components/icon";
 import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { Segmented } from "@/components/clear/segmented";
 import { ClearInput } from "@/components/clear/field";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 import { ClearSwitch } from "@/components/clear/switch";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useActivityNavigation } from "./_activity/filter-transition";
@@ -208,20 +210,23 @@ export function TransactionFilters({ layout, ...props }: Props & { layout: "tool
         <AccountsField banks={props.banks} value={props.account} onChange={(v) => push({ account: v })} />
         <CategoriesField cats={props.cats} value={props.category} onChange={(v) => push({ category: v })} />
         <FilterGroup label={t("filters.nature")}>
-          <Segmented
-            label={t("filters.nature")}
-            surface="tile"
-            size="sm"
-            value={props.budgetType ?? "all"}
-            onChange={(v) => push({ budgetType: v === "all" ? undefined : v })}
-            items={[
-              { value: "all", label: t("filters.all") },
-              { value: "nodig", label: t("filters.needs") },
-              { value: "willen", label: t("filters.wants") },
-              { value: "sparen", label: t("filters.save") },
-            ]}
-            className="flex w-full [&>button]:flex-1 [&>button]:px-2"
-          />
+          <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+            <Segmented
+              label={t("filters.nature")}
+              surface="tile"
+              size="sm"
+              value={props.budgetType ?? "all"}
+              onChange={(v) => push({ budgetType: v === "all" ? undefined : v })}
+              items={[
+                { value: "all", label: t("filters.all") },
+                { value: "nodig", label: t("filters.needs") },
+                { value: "schulden", label: t("filters.commitments") },
+                { value: "willen", label: t("filters.wants") },
+                { value: "sparen", label: t("filters.save") },
+              ]}
+              className="flex w-full min-w-max [&>button]:flex-1 [&>button]:px-2"
+            />
+          </div>
         </FilterGroup>
         <FilterGroup label={t("filters.operationType")}>
           <Segmented
@@ -348,8 +353,8 @@ function AmountField({ min, max, onChange }: { min?: string; max?: string; onCha
   const sym = currencySymbol();
 
   function clean(v: string) {
-    const n = Number(v.replace(",", "."));
-    return v.trim() !== "" && Number.isFinite(n) && n >= 0 ? String(n) : undefined;
+    const n = parseMoneyInput(v, { allowExpressions: false, allowNegative: false });
+    return v.trim() !== "" && n != null && n >= 0 ? String(n) : undefined;
   }
   function apply() {
     const nextMin = clean(draftMin);
@@ -361,11 +366,12 @@ function AmountField({ min, max, onChange }: { min?: string; max?: string; onCha
     <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-3.5 focus-within:border-clear-ink">
       <span className="text-[13px] font-bold text-clear-ink-2">{label}</span>
       <span aria-hidden className="text-sm font-bold text-clear-muted">{sym}</span>
-      <input
-        inputMode="decimal"
+      <MoneyTextInput
         value={value}
-        onChange={(e) => set(e.target.value)}
+        onChange={set}
         onBlur={apply}
+        allowExpressions={false}
+        allowNegative={false}
         placeholder={placeholder}
         className="h-11 min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
       />

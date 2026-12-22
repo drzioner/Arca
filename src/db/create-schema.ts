@@ -8,7 +8,7 @@
  * existing deployed databases on boot. Any new column MUST be added in BOTH files.
  */
 import type Database from "better-sqlite3";
-import { DEFAULT_CATEGORIES, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
+import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
 
 /** The change log (Settings › Data health › Recent changes). Also run on boot by
  * src/db/index.ts so existing databases get it. */
@@ -322,7 +322,7 @@ export function createSchema(sqlite: Database.Database): void {
   const seedMany = sqlite.transaction((rows: typeof DEFAULT_CATEGORIES) => {
     for (const row of rows) {
       // An entry without a parentKey is a group.
-      const res = insertCategory.run({ ...row, kind: defaultCategoryKind(row), isGroup: row.parentKey ? 0 : 1 });
+      const res = insertCategory.run({ ...row, budgetType: defaultBudgetPart(row), kind: defaultCategoryKind(row), isGroup: row.parentKey ? 0 : 1 });
       if (res.changes === 0 || !row.matchingPatterns?.length) continue;
       const categoryId = Number(res.lastInsertRowid);
       for (const raw of row.matchingPatterns) {
@@ -335,26 +335,20 @@ export function createSchema(sqlite: Database.Database): void {
   // Only seed when the database is brand new (no categories at all), and record that the
   // first-run seed happened: config-sync never seeds defaults again after this.
   const catCount = (sqlite.prepare(`SELECT COUNT(*) as c FROM categories`).get() as { c: number }).c;
-  if (catCount === 0) seedMany(DEFAULT_CATEGORIES);
+  if (catCount === 0) seedMany(defaultCategoriesFor());
   sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_categories_seeded', '1')`).run();
-
-  // Backfill is_default on pre-existing databases that already had these categories
-  // seeded before is_default existed, so they retroactively become read-only too.
-  const markDefault = sqlite.prepare(`
-    UPDATE categories SET is_default = 1 WHERE name = @name AND is_default = 0
-  `);
-  for (const row of DEFAULT_CATEGORIES) markDefault.run(row);
 
   // Link sub-categories to their parents (parentKey -> parent_category_id). config-sync
   // only sets parents for rows IT freshly creates, so when db:init seeds the categories
   // first (as it does in the Docker entrypoint) the parent links would otherwise never be
   // made and every category would render as a top-level one. Nesting is capped at 2 levels,
   // matching config-sync: a parentKey pointing at an entry that itself has a parent is skipped.
+  // A category that sits in a group already stays there: the user may have moved it.
   const idByKey = new Map<string, number>();
   for (const r of sqlite.prepare(`SELECT id, config_key FROM categories WHERE config_key IS NOT NULL`).all() as { id: number; config_key: string }[]) {
     idByKey.set(r.config_key, r.id);
   }
-  const setParent = sqlite.prepare(`UPDATE categories SET parent_category_id = ? WHERE id = ?`);
+  const setParent = sqlite.prepare(`UPDATE categories SET parent_category_id = ? WHERE id = ? AND parent_category_id IS NULL`);
   for (const def of DEFAULT_CATEGORIES) {
     if (!def.parentKey) continue;
     const parent = DEFAULT_CATEGORIES.find((d) => d.key === def.parentKey);

@@ -17,6 +17,7 @@ import {
   monthsBefore,
   parseTrendsRange,
   planSplit,
+  spendingFilter,
   trendsMonths,
   type TrendsRow,
 } from "@/lib/trends";
@@ -95,6 +96,7 @@ describe("classifyRow and monthFlows", () => {
     expect(classifyRow(row({ outOfReports: true, savedTransfer: true, direction: "income" }))).toBe("saved");
     expect(classifyRow(row({ direction: "income", budgetType: null }))).toBe("income");
     expect(classifyRow(row({ budgetType: "needs" }))).toBe("needs");
+    expect(classifyRow(row({ budgetType: "schulden" }))).toBe("commitments");
     expect(classifyRow(row({ budgetType: "willen" }))).toBe("wants");
     expect(classifyRow(row({ budgetType: null, categoryId: null }))).toBe("wants");
   });
@@ -104,6 +106,7 @@ describe("classifyRow and monthFlows", () => {
       [
         row({ amount: 100.1 }),
         row({ amount: 50.2, budgetType: "willen" }),
+        row({ amount: 25.5, budgetType: "schulden" }),
         row({ direction: "income", amount: 3000, budgetType: null }),
         row({ categoryGroup: "savings", amount: 200 }),
         row({ outOfReports: true, savedTransfer: true, amount: 300 }),
@@ -112,11 +115,11 @@ describe("classifyRow and monthFlows", () => {
       ],
       ["2026-05", "2026-06"],
     );
-    expect(flows[0]).toEqual({ month: "2026-05", income: 3000, needs: 100.1, wants: 50.2, saved: 380, expense: 150.3 });
-    expect(flows[1]).toEqual({ month: "2026-06", income: 0, needs: 0, wants: 0, saved: 0, expense: 0 });
+    expect(flows[0]).toEqual({ month: "2026-05", income: 3000, needs: 100.1, commitments: 25.5, wants: 50.2, saved: 380, expense: 175.8 });
+    expect(flows[1]).toEqual({ month: "2026-06", income: 0, needs: 0, commitments: 0, wants: 0, saved: 0, expense: 0 });
   });
 
-  it("totals spending per category per month, needs and wants only", () => {
+  it("totals spending per category per month, savings and income left out", () => {
     const map = categoryMonthly(
       [row({ amount: 10 }), row({ amount: 5 }), row({ categoryGroup: "savings", amount: 50 }), row({ direction: "income", amount: 9, budgetType: null }), row({ categoryId: null })],
       ["2026-05"],
@@ -127,7 +130,7 @@ describe("classifyRow and monthFlows", () => {
 });
 
 describe("fromFirstData", () => {
-  const empty = { income: 0, needs: 0, wants: 0, saved: 0, expense: 0 };
+  const empty = { income: 0, needs: 0, commitments: 0, wants: 0, saved: 0, expense: 0 };
   it("drops the months before the first one with data", () => {
     const flows = [
       { month: "2026-05", ...empty },
@@ -145,10 +148,10 @@ describe("fromFirstData", () => {
 
 describe("keptSummary", () => {
   const flows = [
-    { month: "2026-05", income: 5000, needs: 1800, wants: 1000, saved: 0, expense: 2800 },
-    { month: "2026-06", income: 3000, needs: 1800, wants: 1300, saved: 0, expense: 3100 },
-    { month: "2026-07", income: 3000, needs: 1500, wants: 900, saved: 0, expense: 2400 },
-    { month: "2026-08", income: 500, needs: 900, wants: 100, saved: 0, expense: 1000 },
+    { month: "2026-05", income: 5000, needs: 1800, commitments: 0, wants: 1000, saved: 0, expense: 2800 },
+    { month: "2026-06", income: 3000, needs: 1800, commitments: 0, wants: 1300, saved: 0, expense: 3100 },
+    { month: "2026-07", income: 3000, needs: 1500, commitments: 0, wants: 900, saved: 0, expense: 2400 },
+    { month: "2026-08", income: 500, needs: 900, commitments: 0, wants: 100, saved: 0, expense: 1000 },
   ];
 
   it("averages the finished months only", () => {
@@ -175,14 +178,32 @@ describe("keptSummary", () => {
   });
 });
 
+describe("spendingFilter", () => {
+  it("offers the parts in use and drops a pick the period has nothing in", () => {
+    expect(spendingFilter(["wants", "needs", "needs"], "wants")).toEqual({ groups: ["needs", "wants"], group: "wants" });
+    expect(spendingFilter(["wants", "needs"], "commitments").group).toBe("all");
+    // One part left: the filter is hidden, so it can't stay on.
+    expect(spendingFilter(["needs"], "needs")).toEqual({ groups: ["needs"], group: "all" });
+  });
+});
+
 describe("planSplit", () => {
+  const month = { month: "m", income: 1000, needs: 520, commitments: 90, wants: 280, saved: 180, expense: 890 };
+  const strategy = { nodig: 50, schulden: 10, willen: 30, sparen: 10 };
+
   it("compares the shares of income with the plan", () => {
-    const split = planSplit([{ month: "m", income: 1000, needs: 520, wants: 280, saved: 180, expense: 800 }], { nodig: 50, willen: 30, sparen: 20 });
-    expect(split).toEqual({ needs: 52, wants: 28, savings: 18, needsOk: false, wantsOk: true, savingsOk: false });
+    expect(planSplit([month], strategy)).toEqual({
+      needs: 52, commitments: 9, wants: 28, savings: 18, needsOk: false, commitmentsOk: true, wantsOk: true, savingsOk: true,
+    });
+    expect(planSplit([{ ...month, commitments: 120 }], strategy)?.commitmentsOk).toBe(false);
+  });
+
+  it("doesn't judge commitments that have no share yet", () => {
+    expect(planSplit([month], { nodig: 60, schulden: 0, willen: 25, sparen: 15 })?.commitmentsOk).toBe(true);
   });
 
   it("is null without income", () => {
-    expect(planSplit([{ month: "m", income: 0, needs: 10, wants: 0, saved: 0, expense: 10 }], { nodig: 50, willen: 30, sparen: 20 })).toBeNull();
+    expect(planSplit([{ ...month, income: 0 }], strategy)).toBeNull();
   });
 });
 

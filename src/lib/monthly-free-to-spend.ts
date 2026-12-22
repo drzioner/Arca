@@ -11,15 +11,13 @@ import {
   variablePrognoseOverrides,
 } from "@/db/schema";
 import { getBudgetRecurringMode, type BudgetRecurringMode } from "@/lib/app-settings";
+import { isBudgetPart } from "@/lib/budget-parts";
 import { currentFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { toMonthly } from "@/lib/format";
 import { recurringCountsToward } from "@/lib/safe-to-spend";
 
 /** The recurring item types that count as fixed costs in a month's plan. */
 export const PLAN_EXPENSE_TYPES = ["bill", "subscription", "debt", "plan"] as const;
-
-/** The variable (budgetable) category types. */
-const BUDGET_TYPES = ["nodig", "willen", "sparen"] as const;
 
 export interface FreeToSpendParts {
   /** Recurring income for the month. */
@@ -78,7 +76,7 @@ export function budgetCategoryInfo(
     cats.map((c) => [
       c.id,
       {
-        variable: (BUDGET_TYPES as readonly string[]).includes(c.budgetType ?? "") && c.group !== "savings" && c.group !== "income",
+        variable: isBudgetPart(c.budgetType) && c.group !== "savings" && c.group !== "income",
         budgeted: hasTarget(c.id) || (c.parentCategoryId != null && hasTarget(c.parentCategoryId)),
       },
     ]),

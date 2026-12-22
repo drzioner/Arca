@@ -14,7 +14,8 @@ import { MoneyText } from "@/components/clear/money";
 import { DatePicker } from "@/components/date-picker";
 import type { ComputedDebt } from "./debt-shared";
 import { DebtIcon } from "./debt-ui";
-import { MoneyInput, parseAmountInput } from "./debt-form-dialog";
+import { MoneyInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 import { logDebtPaymentAction } from "./actions";
 
 const DATE_TRIGGER =
@@ -47,7 +48,7 @@ export function LogPaymentDialog({
   const [failed, setFailed] = useState(false);
 
   const chosen = debts.find((c) => c.debt.id === debtId) ?? null;
-  const value = parseAmountInput(amount);
+  const value = parseMoneyInput(amount, { allowExpressions: true, allowNegative: false });
   const amountOk = value != null && value > 0;
   const dateOk = date <= todayStr();
   const after = chosen && amountOk ? Math.max(0, chosen.currentBalance - value) : null;
@@ -130,7 +131,7 @@ export function LogPaymentDialog({
                 : undefined
             }
           >
-            <MoneyInput id="log-payment-amount" value={amount} onChange={setAmount} />
+            <MoneyInput id="log-payment-amount" value={amount} onChange={setAmount} allowNegative={false} />
           </ClearField>
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold text-clear-ink-2">{t("date")}</span>

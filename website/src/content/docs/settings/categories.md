@@ -1,6 +1,6 @@
 ---
 title: Categories and groups
-description: How your transactions are grouped, and what counts as needs, wants or savings.
+description: How your transactions are grouped, and what counts as needs, commitments, wants or savings.
 ---
 
 Categories say what a transaction was for. Groups add categories up, like everything for the house. Find both in Settings → **Categories**.
@@ -22,7 +22,7 @@ A group also has a colour (every category in it uses that colour) and a budget t
 Choose **New category** (or the **+** add menu → **Category**) and set:
 
 - **Name**, **Icon** and the **Group** it belongs to.
-- **Budget type**: **Needs**, **Wants** or **Savings**. This decides which part of your [budget strategy](/Arca/plan/budget/#your-strategy-needs-wants-and-savings) it counts towards.
+- **Budget type**: **Needs**, **Commitments**, **Wants** or **Savings**. This decides which part of your [budget strategy](/Arca/plan/budget/#your-strategy-needs-commitments-wants-and-savings) it counts towards.
 - **Rules**: which transactions go here automatically. See [Rules and merchants](/Arca/transactions/rules-and-merchants/#rules).
 
 Each category shows how many rules it has and what it spent this month.

@@ -10,7 +10,7 @@ export interface FinishTransitionOptions {
   summary: {
     imported: number;
     bills: number;
-    strategy: { needs: number; wants: number; savings: number };
+    strategy: { needs: number; commitments: number; wants: number; savings: number };
   };
 }
 

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { budgetTargets, categories, categoryRules, recurringItems, transactions, transactionSplits } from "@/db/schema";
 import { asc, eq, inArray } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { toBudgetPart } from "@/lib/budget-parts";
 import { findNameConflict, type NameConflict, type NameConflictResponse } from "@/lib/category-name-conflict";
 import { recordActivity, snapshotDelete, type ReferencingEdge } from "@/lib/activity-log";
 import { categoryDeletedEntry } from "@/lib/activity-log-entries";
@@ -56,7 +57,7 @@ function conflictResponse(conflict: NameConflict | null) {
 function editable(body: Record<string, unknown>) {
   const out: Partial<typeof categories.$inferInsert> = {};
   if (typeof body.name === "string") out.name = body.name.trim();
-  if ("budgetType" in body) out.budgetType = (body.budgetType as string | null) ?? null;
+  if ("budgetType" in body) out.budgetType = toBudgetPart(body.budgetType) ?? null;
   if ("icon" in body) out.icon = (body.icon as string | null) ?? null;
   if ("color" in body) out.color = (body.color as string | null) ?? null;
   if (typeof body.group === "string" && KINDS.has(body.group)) out.group = body.group;
@@ -64,11 +65,19 @@ function editable(body: Record<string, unknown>) {
   return out;
 }
 
+/** A 400 when the body names a budget part that doesn't exist. */
+function badBudgetType(body: Record<string, unknown>) {
+  if (toBudgetPart(body.budgetType) !== undefined) return null;
+  return NextResponse.json({ error: "Unknown budget type" }, { status: 400 });
+}
+
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
   const body = await req.json();
+  const bad = badBudgetType(body);
+  if (bad) return bad;
   const data = editable(body);
   if (!data.name) return NextResponse.json({ error: "A name is required" }, { status: 400 });
 
@@ -98,6 +107,8 @@ export async function PATCH(req: NextRequest) {
   if (denied) return denied;
 
   const body = await req.json();
+  const bad = badBudgetType(body);
+  if (bad) return bad;
   // Bulk update: { ids: number[], ...data } — plain fields only (e.g. hiding categories
   // from the spending row); moving between groups goes one at a time.
   if (Array.isArray(body.ids)) {

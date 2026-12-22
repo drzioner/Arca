@@ -9,6 +9,9 @@ function cents(amount: number): number {
   return Math.round(Math.abs(amount) * 100);
 }
 
+/** Lower case without accents, so the rule "exito" finds "Éxito". */
+const foldText = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
 /** Returns the categoryId of the first matching rule, or null. */
 export function matchRules(
   description: string,
@@ -18,13 +21,13 @@ export function matchRules(
   rules: CategoryRule[],
   banksByAccountNumber: Map<string, Bank>,
 ): number | null {
-  const desc = description.trim().toLowerCase();
+  const desc = foldText(description.trim());
   for (const rule of rules) {
     const directionOk = rule.direction ? rule.direction === direction : true;
 
     const nameOk = rule.namePattern
       ? (() => {
-          const pat = rule.namePattern.trim().toLowerCase();
+          const pat = foldText(rule.namePattern.trim());
           if (rule.nameWholeWord) {
             // Escape regex special chars then wrap in word boundaries
             const escaped = pat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

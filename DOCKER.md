@@ -73,6 +73,23 @@ Set these via the `environment:` block in `docker-compose.yml`:
 | `COOKIE_SECURE` | `false`               | Set to `true` only if a reverse proxy in front of the container terminates TLS. Leave `false` for plain-HTTP/LAN access, otherwise login sessions won't work. |
 | `PORT`          | `3000`                | The port the server listens on inside the container. |
 | `ALLOW_OPEN_SIGNUP` | unset             | `true` reopens the sign-up page after the first user (normally new people join by invite link). |
+| `ARCA_EXTRA_CATEGORIES` | unset         | Categories of your own, added once each to a new or an existing database; see below. |
+
+### Your own categories
+
+`ARCA_EXTRA_CATEGORIES` is a JSON array. Each entry has a `name`, the `group` it goes in
+(made when there is none by that name) and a `budgetPart`: `needs`, `commitments`, `wants`
+or `savings`:
+
+```yaml
+- 'ARCA_EXTRA_CATEGORIES=[{"name":"Aunt Example","group":"Family support","budgetPart":"needs"},{"name":"Money for Robin","group":"Personal money","budgetPart":"wants"}]'
+```
+
+Every entry is added one time. Rename, move or delete it in the app afterwards and it
+stays that way; a category you already have under that name is left alone. With the
+variable set, new installs and updates leave out the default **Personal money 1** and
+**2**. They stay if they were added before you set it. **Reset to defaults** adds the
+whole list again.
 
 Change the published port by editing the `ports:` mapping, e.g. `"8080:3000"` to expose
 the app on port 8080 instead.

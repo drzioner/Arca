@@ -10,8 +10,10 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
 import { ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { daysBetween, parseValueInput } from "@/lib/net-worth-history";
+import { currencySymbol } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { updateManualBalancesAction } from "./actions";
 
@@ -76,13 +78,13 @@ function UpdateBalancesForm({ items, today, lastImport, onSaved }: { items: Manu
                 </span>
               </label>
               <span className="relative shrink-0">
-                <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm font-semibold text-clear-muted">€</span>
-                <input
+                <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm font-semibold text-clear-muted">{currencySymbol()}</span>
+                <MoneyTextInput
                   id={id}
-                  inputMode="decimal"
-                  autoComplete="off"
                   value={draft[item.id] ?? inputValue(item.value)}
-                  onChange={(e) => setDraft((d) => ({ ...d, [item.id]: e.target.value }))}
+                  onChange={(value) => setDraft((d) => ({ ...d, [item.id]: value }))}
+                  allowExpressions={false}
+                  allowNegative
                   aria-invalid={bad || undefined}
                   className={cn(
                     "h-9 w-[120px] rounded-clear-row border-[1.5px] border-transparent bg-clear-tile pr-3 pl-7 text-right font-clear text-sm font-semibold tabular-nums text-clear-ink outline-none transition-colors focus:border-clear-ink",

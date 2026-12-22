@@ -76,8 +76,19 @@ import * as _klm from "@thesvg/icons/klm";
 import * as _vinted from "@thesvg/icons/vinted";
 import * as _amazon_prime from "@thesvg/icons/amazon-prime";
 import * as _subway from "@thesvg/icons/subway";
+// Colombian banks and services that DO have artwork in the package. The rest of the
+// Colombian list (Bancolombia, Nequi, …) has none, and no trademark artwork is invented
+// for them — see FALLBACK_BRANDS below.
+import * as _bbva from "@thesvg/icons/bbva";
+import * as _itau from "@thesvg/icons/itau";
+import * as _nubank from "@thesvg/icons/nubank";
+import * as _movistar from "@thesvg/icons/movistar";
+import * as _uber from "@thesvg/icons/uber";
 
-export type BrandEntry = { slug: string; hex: string; svg: string; title: string };
+/** A brand in the picker and the auto-detection: `svg` is the package's artwork.
+ *  A fallback brand (FALLBACK_BRANDS) has no artwork anywhere in the repo, so instead of
+ *  inventing any it carries a `letter` that renders as a lettered disc in `hex`. */
+export type BrandEntry = { slug: string; hex: string; svg: string; title: string; letter?: string };
 
 export const BRAND_MAP: Record<string, BrandEntry> = {
   spotify: _spotify as unknown as BrandEntry,
@@ -153,4 +164,58 @@ export const BRAND_MAP: Record<string, BrandEntry> = {
   vinted: _vinted as unknown as BrandEntry,
   "amazon-prime": _amazon_prime as unknown as BrandEntry,
   "subway": _subway as unknown as BrandEntry,
+
+  // Colombia: the banks, wallets and services that have artwork in the package.
+  bbva: _bbva as unknown as BrandEntry,
+  itau: _itau as unknown as BrandEntry,
+  nubank: _nubank as unknown as BrandEntry,
+  movistar: _movistar as unknown as BrandEntry,
+  uber: _uber as unknown as BrandEntry,
 };
+
+/**
+ * Colombian brands with no artwork in @thesvg/icons and nowhere else in the repo. They
+ * still show up in the picker, the auto-detection and the global search — as the app's
+ * existing lettered fallback (a first letter on a disc of the brand's own colour), never
+ * as invented trademark artwork. The colours are the brands' own primary colours.
+ * `slug` follows the same hyphenated convention as the package, so candidateKeys() in
+ * brand-detect.ts finds them the same way it finds package brands.
+ */
+type FallbackBrand = Omit<BrandEntry, "svg"> & { svg?: string };
+
+export const FALLBACK_BRANDS: Record<string, FallbackBrand> = {
+  bancolombia: { slug: "bancolombia", hex: "FCD200", letter: "B", title: "Bancolombia" },
+  nequi: { slug: "nequi", hex: "8E24AA", letter: "N", title: "Nequi" },
+  davivienda: { slug: "davivienda", hex: "EC1C24", letter: "D", title: "Davivienda" },
+  daviplata: { slug: "daviplata", hex: "E4002B", letter: "D", title: "Daviplata" },
+  "banco-de-bogota": { slug: "banco-de-bogota", hex: "004B8D", letter: "B", title: "Banco de Bogotá" },
+  "banco-de-occidente": { slug: "banco-de-occidente", hex: "0095D8", letter: "O", title: "Banco de Occidente" },
+  "banco-popular": { slug: "banco-popular", hex: "F26722", letter: "P", title: "Banco Popular" },
+  "av-villas": { slug: "av-villas", hex: "005A9C", letter: "A", title: "AV Villas" },
+  "caja-social": { slug: "caja-social", hex: "00A19B", letter: "C", title: "Caja Social" },
+  scotiabank: { slug: "scotiabank", hex: "C8102E", letter: "S", title: "Scotiabank Colpatria" },
+  falabella: { slug: "falabella", hex: "007A55", letter: "F", title: "Falabella" },
+  lulo: { slug: "lulo", hex: "00B86B", letter: "L", title: "Lulo" },
+  claro: { slug: "claro", hex: "DA291C", letter: "C", title: "Claro" },
+  tigo: { slug: "tigo", hex: "0072CE", letter: "T", title: "Tigo" },
+  rappi: { slug: "rappi", hex: "FF441F", letter: "R", title: "Rappi" },
+  didi: { slug: "didi", hex: "FF8A00", letter: "D", title: "DiDi" },
+};
+
+// Fallback entries live in BRAND_MAP itself, so every consumer (the picker list, the
+// auto-detection, brandColorForIconKey, the global search) treats them like any other
+// brand and only the render sites need to know a letter can stand in for artwork.
+Object.assign(BRAND_MAP, FALLBACK_BRANDS as unknown as Record<string, BrandEntry>);
+
+/** An entry's artwork at `size`px: the package SVG, or the lettered disc for a fallback. */
+export function brandEntrySvg(entry: BrandEntry, size: number): string {
+  if (entry.svg) return entry.svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+  const letter = entry.letter ?? "?";
+  const half = size / 2;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+    `<circle cx="${half}" cy="${half}" r="${half}" fill="#${entry.hex}"/>` +
+    `<text x="${half}" y="${half}" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="${Math.round(size * 0.56)}" font-weight="700" text-anchor="middle" dominant-baseline="central">${letter}</text>` +
+    `</svg>`
+  );
+}

@@ -4,6 +4,7 @@ import { debts, debtRecurring, recurringItems } from "@/db/schema";
 import { eq, asc, inArray } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { applyAllRules } from "@/lib/apply-rules";
+import { toBudgetPart } from "@/lib/budget-parts";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
 import { computeDebtBillEndDate } from "@/app/debts/debt-shared";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
@@ -38,6 +39,15 @@ function withStoredPatterns<T extends Record<string, unknown>>(data: T): T {
   const main = typeof data.matchPattern === "string" ? data.matchPattern : null;
   return { ...data, ...normalizeMatchPatterns(main, data.altMatchPatterns) };
 }
+
+/** The body with its budget type in the stored form, or null when it names one that doesn't exist. */
+function withStoredBudgetType<T extends Record<string, unknown>>(data: T): T | null {
+  if (!("budgetType" in data)) return data;
+  const budgetType = toBudgetPart(data.budgetType);
+  return budgetType === undefined ? null : { ...data, budgetType };
+}
+
+const unknownBudgetType = () => NextResponse.json({ error: "Unknown budget type" }, { status: 400 });
 
 export async function GET() {
   const denied = await requireAuth();
@@ -87,7 +97,8 @@ export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const body = await req.json();
+  const body = withStoredBudgetType(await req.json());
+  if (!body) return unknownBudgetType();
   const existing = await findRecurringItemByName(body.name ?? "");
   if (existing) {
     return NextResponse.json(
@@ -105,7 +116,9 @@ export async function PATCH(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const { id, ...body } = await req.json();
+  const { id, ...raw } = await req.json();
+  const body = withStoredBudgetType(raw);
+  if (!body) return unknownBudgetType();
   const data = withStoredPatterns(body);
   // Switching Active by hand pauses or resumes the item, which the date lifecycle then
   // respects. Only a real change counts: the editor always sends `active`, and an item

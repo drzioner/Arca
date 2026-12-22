@@ -28,6 +28,8 @@ import type { FinancialMonthConfig } from "@/lib/date-range";
 import type { CategoryDetail } from "@/lib/category-detail";
 import type { Category, CategoryRule, Bank } from "@/db/schema";
 import { MoneyText, SvgMoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 export interface CategorySpendingCard {
   categoryId: number;
@@ -225,7 +227,7 @@ export function CategoryDetailPortal({
   );
 }
 
-const BUDGET_TYPE_KEY: Record<string, "need" | "want" | "saving"> = { nodig: "need", willen: "want", sparen: "saving" };
+const BUDGET_TYPE_KEY: Record<string, "need" | "commitment" | "want" | "saving"> = { nodig: "need", schulden: "commitment", willen: "want", sparen: "saving" };
 
 function DetailBody({
   category,
@@ -819,8 +821,9 @@ function BudgetForm({ name, current, weekly, onSave, onClose }: { name: string; 
   const t = useTranslations("categoryDetail.budgetDialog");
   const [value, setValue] = useState(current && current > 0 ? String(Math.round(current * 100) / 100).replace(".", ",") : "");
   const [busy, setBusy] = useState(false);
-  const parsed = value.trim() === "" ? 0 : parseFloat(value.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
-  const valid = Number.isFinite(parsed) && parsed >= 0;
+  const parsedValue = value.trim() === "" ? 0 : parseMoneyInput(value, { allowExpressions: false, allowNegative: false });
+  const parsed = parsedValue ?? NaN;
+  const valid = parsedValue != null && parsed >= 0;
 
   async function submit(amount: number) {
     if (busy) return;
@@ -836,14 +839,13 @@ function BudgetForm({ name, current, weekly, onSave, onClose }: { name: string; 
       <ClearField label={t("amount")} htmlFor="category-budget" hint={t("hint")}>
         <div className="flex h-12 items-center gap-1.5 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 transition-colors focus-within:border-clear-ink">
           <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
-          <input
+          <MoneyTextInput
             id="category-budget"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
             autoFocus
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={setValue}
+            allowExpressions={false}
+            allowNegative={false}
             placeholder="0"
             className="w-full min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder"
           />

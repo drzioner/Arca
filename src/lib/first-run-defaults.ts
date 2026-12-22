@@ -4,19 +4,22 @@ import { db } from "@/db";
 import { appSettings, banks } from "@/db/schema";
 import { locales, type Locale } from "@/i18n/config";
 import { getCategoryNamesLocale, localizeDefaultCategories } from "@/lib/config-sync";
+import { applyExtraCategories } from "@/lib/extra-categories";
 import { isSupportedCurrency } from "@/lib/format";
 
 /**
  * Defaults an operator sets through the environment, so a new household does not have to:
  * ARCA_DEFAULT_LOCALE, ARCA_DEFAULT_CURRENCY and ARCA_SEED_ACCOUNTS (a JSON array of
  * {"name", "type"}). Each one only fills what is still empty, so nothing a person chose
- * or deleted comes back on the next start.
+ * or deleted comes back on the next start. ARCA_EXTRA_CATEGORIES (a JSON array of
+ * {"name", "group", "budgetPart"}) also reaches a household that has data; it adds each
+ * category once (see extra-categories.ts).
  */
 export async function applyFirstRunDefaults(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const sqlite = (db as unknown as { $client: Database }).$client;
   const locale = env.ARCA_DEFAULT_LOCALE?.trim();
   if (locale) {
     if (!locales.includes(locale as Locale)) throw new Error(`ARCA_DEFAULT_LOCALE: unsupported locale "${locale}"`);
-    const sqlite = (db as unknown as { $client: Database }).$client;
     if (getCategoryNamesLocale(sqlite) === null) localizeDefaultCategories(sqlite, locale as Locale);
   }
 
@@ -26,6 +29,8 @@ export async function applyFirstRunDefaults(env: NodeJS.ProcessEnv = process.env
     const rows = await db.select().from(appSettings).where(eq(appSettings.key, "default_currency")).limit(1);
     if (rows.length === 0) await db.insert(appSettings).values({ key: "default_currency", value: currency });
   }
+
+  applyExtraCategories(sqlite, env.ARCA_EXTRA_CATEGORIES);
 
   const accounts = env.ARCA_SEED_ACCOUNTS?.trim();
   if (accounts) await seedAccounts(parseAccounts(accounts));

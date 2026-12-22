@@ -11,6 +11,8 @@ import { ContextualTip } from "@/components/contextual-tip";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyClearInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 export interface ScannedReceipt {
   name: string | null;
@@ -79,8 +81,8 @@ export function ReceiptScanDialog({
 
   function apply() {
     if (!result) return;
-    const amount = parseFloat(amountText.replace(",", "."));
-    onApply({ ...result, amount: Number.isFinite(amount) && amount > 0 ? amount : null });
+    const amount = parseMoneyInput(amountText, { allowExpressions: false, allowNegative: false });
+    onApply({ ...result, amount: amount != null && amount > 0 ? amount : null });
     handleOpenChange(false);
   }
 
@@ -179,11 +181,12 @@ export function ReceiptScanDialog({
             </ClearField>
             <div className="grid grid-cols-2 gap-3">
               <ClearField label={t("amount")} htmlFor={`${ids}-amount`}>
-                <ClearInput
+                <MoneyClearInput
                   id={`${ids}-amount`}
-                  inputMode="decimal"
                   value={amountText}
-                  onChange={(e) => setAmountText(e.target.value.replace(/[^0-9.,]/g, ""))}
+                  onChange={setAmountText}
+                  allowExpressions={false}
+                  allowNegative={false}
                   placeholder="0,00"
                   className="font-extrabold tabular-nums"
                 />

@@ -8,6 +8,7 @@ import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
+import { BUDGET_PARTS } from "@/lib/budget-parts";
 import { toMonthly } from "@/lib/format";
 import {
   currentFinancialMonth,
@@ -44,10 +45,6 @@ const LIQUID_VERMOGEN_TYPES = ["spaarrekening", "betaalrekening", "gezamenlijk"]
 /** Recurring item types that are commitments going out. Mirrors the Forecast page's
  * EXPENSE_TYPES; "income" recurring items are the counterpart and never counted here. */
 const RECURRING_EXPENSE_TYPES = ["bill", "subscription", "debt", "plan"];
-
-/** Category budget types that make up "variable spending" — the spend an overall
- * budget is measured against (same set as budget-overview.ts). */
-const VARIABLE_BUDGET_TYPES = ["nodig", "willen", "sparen"];
 
 export interface MonthTotals {
   month: string; // YYYY-MM (financial month)
@@ -139,7 +136,7 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
     db
       .select({ id: categories.id })
       .from(categories)
-      .where(and(inArray(categories.budgetType, VARIABLE_BUDGET_TYPES), notInArray(categories.group, ["savings", "income"]))),
+      .where(and(inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"]))),
     getSharedCostMode(),
   ]);
 

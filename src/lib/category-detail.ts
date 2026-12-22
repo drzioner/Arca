@@ -87,7 +87,7 @@ export interface CategoryDetail {
   excludeFromSpendingRow: boolean;
   /** A group: the totals cover every category in it. */
   isGroup: boolean;
-  /** The category's own budget type ("nodig" / "willen" / "sparen", or legacy English). */
+  /** The category's own budget type (one of BUDGET_PARTS, or legacy English). */
   budgetType: string | null;
   /** The stored, period-agnostic budget target (one budget period's worth), unscaled. */
   budgetTarget: number | null;

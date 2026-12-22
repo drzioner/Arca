@@ -2,7 +2,8 @@ import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import path from "path";
-import { runConfigSync, applyDefaultCategoryRulesSync } from "@/lib/config-sync";
+import { runConfigSync } from "@/lib/config-sync";
+import { upgradeDefaultCategories } from "@/lib/default-categories-upgrade";
 import { migrateCategoryGroups } from "@/lib/category-groups-migration";
 import { migrateCategoryKinds } from "@/lib/category-kinds-migration";
 import { deriveMerchantName, normalizeMerchantKey } from "@/lib/merchant-name";
@@ -13,7 +14,6 @@ import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { DEFAULT_CATEGORIES, normalizeMatchingPattern } from "@/config/categories";
 import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, createSchema } from "./create-schema";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
@@ -595,41 +595,6 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
     }
   }
 
-  // Auto-migrate: short config-seeded patterns become whole-word matches. They were
-  // seeded as "contains", so a 2–5 character pattern matched inside unrelated words —
-  // "MBO" (Education) swallowed every "Jumbo" transaction, "Spa" every "Spar", etc.
-  // Only touches rules on config-managed (is_default) categories whose pattern still
-  // matches the config verbatim, so a user-edited or user-created rule is left alone.
-  {
-    const shortDefaults = new Set(
-      DEFAULT_CATEGORIES.flatMap((def) => def.matchingPatterns ?? [])
-        .map((raw) => normalizeMatchingPattern(raw))
-        .filter((p) => p.match === "word")
-        .map((p) => p.pattern.trim().toLowerCase()),
-    );
-    if (shortDefaults.size > 0) {
-      const candidates = sqlite
-        .prepare(`
-          SELECT r.id, r.name_pattern AS namePattern
-          FROM category_rules r JOIN categories c ON c.id = r.category_id
-          WHERE c.is_default = 1 AND r.name_whole_word = 0 AND r.name_pattern IS NOT NULL
-        `)
-        .all() as Array<{ id: number; namePattern: string }>;
-      const promote = sqlite.prepare(`UPDATE category_rules SET name_whole_word = 1 WHERE id = ?`);
-      const run = sqlite.transaction(() => {
-        let n = 0;
-        for (const rule of candidates) {
-          if (shortDefaults.has(rule.namePattern.trim().toLowerCase())) n += promote.run(rule.id).changes;
-        }
-        return n;
-      });
-      // Re-apply the default rules to existing transactions, so rows already filed under
-      // the wrong category by the old contains-match (every "Jumbo" in Education) are
-      // corrected on this boot rather than only on the next import.
-      if (run() > 0) applyDefaultCategoryRulesSync(sqlite);
-    }
-  }
-
   // Seed src/config/categories.ts (first run only) and repair rules and parents.
   // Runs synchronously as part of db init so it's guaranteed to complete before any
   // query in the app — see src/lib/config-sync.ts for why (layout/page render in
@@ -648,20 +613,23 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   // Brand icon rules become merchant patterns, logos and colours (one time).
   migrateBrandRulesToMerchants(sqlite);
 
-  // Backfill: normalize budget types to their canonical Dutch keys (nodig/willen/sparen).
-  // The category seed (src/config/categories.ts) stores English labels ("Needs"/"Wants"/
-  // "Savings") and config-sync inserts them verbatim, but every runtime query filters on
+  // Backfill: normalize budget types to their canonical Dutch keys (BUDGET_PARTS).
+  // The category seed (src/config/categories.ts) stores English labels ("Needs"/
+  // "Commitments"/"Wants"/"Savings") and config-sync inserts them verbatim, but every runtime query filters on
   // the Dutch keys — so an un-normalized row silently drops out of the dashboard and
   // analytics (it still shows on Trends, which groups by category regardless). Runs after
   // runConfigSync so freshly-seeded rows are healed on the same boot, and every boot so
   // existing databases self-heal. Idempotent — canonical rows already match and are skipped.
   sqlite.exec(`UPDATE categories        SET budget_type = 'nodig'  WHERE lower(budget_type) IN ('needs','need')`);
+  sqlite.exec(`UPDATE categories        SET budget_type = 'schulden' WHERE lower(budget_type) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE categories        SET budget_type = 'willen' WHERE lower(budget_type) IN ('wants','want')`);
   sqlite.exec(`UPDATE categories        SET budget_type = 'sparen' WHERE lower(budget_type) IN ('savings','saving')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'nodig'  WHERE lower(budget_type) IN ('needs','need')`);
+  sqlite.exec(`UPDATE recurring_items   SET budget_type = 'schulden' WHERE lower(budget_type) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'willen' WHERE lower(budget_type) IN ('wants','want')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'sparen' WHERE lower(budget_type) IN ('savings','saving')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'nodig'  WHERE lower(budget_type_override) IN ('needs','need')`);
+  sqlite.exec(`UPDATE transactions      SET budget_type_override = 'schulden' WHERE lower(budget_type_override) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'willen' WHERE lower(budget_type_override) IN ('wants','want')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'sparen' WHERE lower(budget_type_override) IN ('savings','saving')`);
 
@@ -693,6 +661,10 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
 
   // The old detector's items, re-tested against the new rules (one time).
   migrateAutoRecurringItems(sqlite);
+
+  // What this release adds to or changes in the default categories (each step one time).
+  // After everything above: it compares stored budget types, groups and kinds.
+  upgradeDefaultCategories(sqlite);
 
   // Auto-migrate: accounts are recognised in the transactions (src/lib/internal-transfers.ts):
   // a hand-kept account by its number and other names, an imported one by other names

@@ -19,13 +19,15 @@ import { ContextualTip } from "@/components/contextual-tip";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringCharges, useLinkedTransactions, useMatchPreview, type MatchCriteria } from "./recurring-charges";
+import { defaultRecurringPart } from "@/lib/budget-parts";
 import { currencySymbol, formatEur } from "@/lib/format";
-import { evaluateExpression } from "@/lib/amount-expression";
+import { hasMoneyExpression, parseMoneyInput } from "@/lib/money-input";
 import { isValidISODate } from "@/lib/date-valid";
 import { PLAN_MAX_PARTS, PLAN_MIN_PARTS, planPartAmount, planSchedule } from "@/lib/payment-plan";
 import { cn } from "@/lib/utils";
 import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyClearInput, MoneyTextInput } from "@/components/clear/money-input";
 
 /** Starting values for a new recurrence, for callers that already know some of them —
  *  "make this transaction recurring" fills in the name, amount, category and so on.
@@ -82,6 +84,7 @@ const TYPES = ["bill", "subscription", "income", "debt", "plan", "savings"] as c
 const FREQUENCIES = ["daily", "weekly", "four_weekly", "monthly", "quarterly", "yearly"] as const;
 const BUDGET_TYPES = [
   { value: "nodig", key: "needs" },
+  { value: "schulden", key: "commitments" },
   { value: "willen", key: "wants" },
   { value: "sparen", key: "savings" },
 ] as const;
@@ -93,24 +96,16 @@ const FIELD_INPUT =
 const LABEL = "text-[13px] font-bold text-clear-ink-2";
 const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
-const OPERATOR = /\d\s*[+\-*/×÷−]\s*\d/;
-
-/** Typed amounts: whichever of "," and "." comes last is the decimal separator, the
- *  other a thousands separator; sums ("12+3") still work like the old keypad. */
+/** Typed amounts: grouped COP ("1.250,50") and sums ("12+3") both parse. */
 function parseAmount(raw: string): number | null {
-  const s = raw.replace(/[\s€$£]/g, "");
-  if (!s) return null;
-  const comma = s.lastIndexOf(",");
-  const dot = s.lastIndexOf(".");
-  const cleaned = comma > dot ? s.replace(/\./g, "") : comma !== -1 ? s.replace(/,/g, "") : s;
-  return evaluateExpression(cleaned);
+  return parseMoneyInput(raw, { allowExpressions: true, allowNegative: false });
 }
 
 /** Your own share of a shared bill: the gross charge minus what everyone else pays back. */
 function ownShare(amount: number | null, reimbursed: string): number | null {
   if (amount == null) return null;
-  const back = parseFloat(reimbursed.replace(",", "."));
-  if (!Number.isFinite(back) || back <= 0) return amount;
+  const back = parseMoneyInput(reimbursed, { allowExpressions: false, allowNegative: false });
+  if (back == null || back <= 0) return amount;
   return Math.max(0, Math.round((amount - back) * 100) / 100);
 }
 
@@ -124,8 +119,7 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 /** A typed match amount as a number, the way save() sends it; null when empty. */
 function matchNumber(raw: string): number | null {
   if (!raw.trim()) return null;
-  const n = parseFloat(raw.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+  return parseMoneyInput(raw, { allowExpressions: false, allowNegative: false });
 }
 
 // For a debt-linked bill whose end date is fixed-duration (end = start + N months), keep
@@ -255,7 +249,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     name: item?.name ?? prefill?.name ?? "",
     type: item?.type ?? prefill?.type ?? "bill",
     frequency: item?.frequency ?? prefill?.frequency ?? "monthly",
-    budgetType: item?.budgetType ?? prefill?.budgetType ?? "nodig",
+    budgetType: item?.budgetType ?? prefill?.budgetType ?? defaultRecurringPart(prefill?.type ?? "bill"),
     active: item?.active ?? true,
     notes: item?.notes ?? "",
     dueDay: item?.dueDay?.toString() ?? "",
@@ -277,6 +271,12 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
   });
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+  // The budget part follows the type (a debt is a commitment) until one is picked by hand.
+  const [partPicked, setPartPicked] = useState(false);
+  function setType(type: string) {
+    const own = item?.type === "debt" ? null : (item?.budgetType ?? prefill?.budgetType);
+    setForm((f) => ({ ...f, type, budgetType: partPicked ? f.budgetType : defaultRecurringPart(type, own) }));
   }
 
   // More names the item goes by (a renamed payee), each its own field under the pattern.
@@ -367,13 +367,13 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       // main pattern is empty).
       altMatchPatterns: criteria.alts.length ? criteria.alts : null,
       matchWholeWord: form.matchWholeWord,
-      matchAmount: form.matchMode === "exact" && form.matchAmount ? parseFloat(form.matchAmount.replace(",", ".")) : null,
-      matchAmountMin: form.matchMode === "range" && form.matchAmountMin ? parseFloat(form.matchAmountMin.replace(",", ".")) : null,
-      matchAmountMax: form.matchMode === "range" && form.matchAmountMax ? parseFloat(form.matchAmountMax.replace(",", ".")) : null,
+      matchAmount: form.matchMode === "exact" && form.matchAmount ? matchNumber(form.matchAmount) : null,
+      matchAmountMin: form.matchMode === "range" && form.matchAmountMin ? matchNumber(form.matchAmountMin) : null,
+      matchAmountMax: form.matchMode === "range" && form.matchAmountMax ? matchNumber(form.matchAmountMax) : null,
       categoryId: form.categoryId ? parseInt(form.categoryId) : null,
       friendlyName: form.friendlyName.trim() || null,
       // Shared costs only apply to money going out; the payback flag only to money coming in.
-      sharedReimbursedAmount: isSharedCost && form.sharedReimbursedAmount ? parseFloat(form.sharedReimbursedAmount.replace(",", ".")) : null,
+      sharedReimbursedAmount: isSharedCost && form.sharedReimbursedAmount ? matchNumber(form.sharedReimbursedAmount) : null,
       sharedWithCount: isSharedCost && form.sharedWithCount ? parseInt(form.sharedWithCount) : null,
       isReimbursement: isIncome && form.isReimbursement,
       ...(isEdit ? { id: item!.id } : {}),
@@ -420,7 +420,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
   const catObj = cats.find((c) => String(c.id) === form.categoryId);
   const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const dateLabel = (iso: string) => (isValidISODate(iso) ? dateFmt.format(new Date(`${iso}T12:00:00`)) : iso);
-  const sumResult = OPERATOR.test(amountExpr) ? amountVal : null;
+  const sumResult = hasMoneyExpression(amountExpr) ? amountVal : null;
 
   const subtitle = prefill
     ? [
@@ -474,13 +474,12 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
         <ClearField label={isPlan ? t("planTotal") : t("amount")} htmlFor="rec-amount">
           <div className={FIELD_BOX}>
             <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
-            <input
+            <MoneyTextInput
               id="rec-amount"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
               value={amountExpr}
-              onChange={(e) => setAmountExpr(e.target.value)}
+              onChange={setAmountExpr}
+              allowExpressions
+              allowNegative={false}
               placeholder="0,00"
               className={FIELD_INPUT}
             />
@@ -524,7 +523,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
             label={t("type")}
             surface="tile"
             value={form.type}
-            onChange={(v) => set("type", v)}
+            onChange={setType}
             className="flex w-full min-w-max [&>button]:flex-1"
             items={TYPES.map((v) => ({ value: v, label: t(`types.${v}`) }))}
           />
@@ -534,14 +533,16 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       {!isIncome && (
         <div className="flex flex-col gap-2">
           <span className={LABEL}>{t("budgetType")}</span>
-          <Segmented
-            label={t("budgetType")}
-            surface="tile"
-            value={form.budgetType}
-            onChange={(v) => set("budgetType", v)}
-            className="flex w-full [&>button]:flex-1"
-            items={BUDGET_TYPES.map((b) => ({ value: b.value, label: t(`budgetTypes.${b.key}`) }))}
-          />
+          <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+            <Segmented
+              label={t("budgetType")}
+              surface="tile"
+              value={form.budgetType}
+              onChange={(v) => { setPartPicked(true); set("budgetType", v); }}
+              className="flex w-full min-w-max [&>button]:flex-1"
+              items={BUDGET_TYPES.map((b) => ({ value: b.value, label: t(`budgetTypes.${b.key}`) }))}
+            />
+          </div>
         </div>
       )}
 
@@ -686,18 +687,19 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
           />
         </div>
         {form.matchMode === "exact" ? (
-          <ClearInput
+          <MoneyClearInput
             aria-label={t("exact")}
-            inputMode="decimal"
             value={form.matchAmount}
-            onChange={(e) => set("matchAmount", e.target.value)}
+            onChange={(v) => set("matchAmount", v)}
+            allowExpressions={false}
+            allowNegative={false}
             placeholder={t("anyAmount")}
             className="font-bold tabular-nums"
           />
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            <ClearInput aria-label={t("min")} inputMode="decimal" value={form.matchAmountMin} onChange={(e) => set("matchAmountMin", e.target.value)} placeholder={t("min")} className="font-bold tabular-nums" />
-            <ClearInput aria-label={t("max")} inputMode="decimal" value={form.matchAmountMax} onChange={(e) => set("matchAmountMax", e.target.value)} placeholder={t("max")} className="font-bold tabular-nums" />
+            <MoneyClearInput aria-label={t("min")} value={form.matchAmountMin} onChange={(v) => set("matchAmountMin", v)} allowExpressions={false} allowNegative={false} placeholder={t("min")} className="font-bold tabular-nums" />
+            <MoneyClearInput aria-label={t("max")} value={form.matchAmountMax} onChange={(v) => set("matchAmountMax", v)} allowExpressions={false} allowNegative={false} placeholder={t("max")} className="font-bold tabular-nums" />
           </div>
         )}
         {/* The recurrence's own amount, for reference: the match amount is a separate
@@ -733,7 +735,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <ClearField label={tShared("paidBackLabel")} htmlFor="rec-paidback">
-                <ClearInput id="rec-paidback" inputMode="decimal" value={form.sharedReimbursedAmount} onChange={(e) => set("sharedReimbursedAmount", e.target.value)} placeholder="0,00" className="font-bold tabular-nums" />
+                <MoneyClearInput id="rec-paidback" value={form.sharedReimbursedAmount} onChange={(v) => set("sharedReimbursedAmount", v)} allowExpressions={false} allowNegative={false} placeholder="0,00" className="font-bold tabular-nums" />
               </ClearField>
               <ClearField label={tShared("peopleLabel")} htmlFor="rec-people">
                 <div className="flex gap-2">

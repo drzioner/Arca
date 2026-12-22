@@ -1,6 +1,6 @@
 ---
 title: Budget
-description: An overall budget, budgets per category, and a needs, wants and savings strategy.
+description: An overall budget, budgets per category, and a needs, commitments, wants and savings strategy.
 ---
 
 Your budget is what [Safe to spend](/Arca/everyday/home/#safe-to-spend) is built on. Set one overall limit, fine-tune it per category if you like, and Arca keeps track of your pace through the month.
@@ -52,14 +52,15 @@ The bills section lists this budget month's bills: paid ones above the **Today**
 
 Use the arrows next to the dates to see how an earlier budget month ended: what you spent, which categories went over, and which bills were paid.
 
-## Your strategy: needs, wants and savings
+## Your strategy: needs, commitments, wants and savings
 
-The **Budget strategy** splits your overall budget into three parts. Without an overall budget it splits your regular income: your salary and benefits (the [recurring](/Arca/plan/recurring/) income items in the Salary and Benefits categories), averaged to a month, so it's there before payday and a one-off refund, a share of a bill paid back or a loan being repaid doesn't change it. Without recurring income, Arca uses what came in this month. The advised budget and the "more than your regular income" heads-up use that same income.
+The **Budget strategy** splits your overall budget into four parts. Without an overall budget it splits your regular income: your salary and benefits (the [recurring](/Arca/plan/recurring/) income items in the Salary and Benefits categories), averaged to a month, so it's there before payday and a one-off refund, a share of a bill paid back or a loan being repaid doesn't change it. Without recurring income, Arca uses what came in this month. The advised budget and the "more than your regular income" heads-up use that same income.
 
 - **Needs**: things you can't skip, like rent, groceries and insurance.
+- **Commitments**: your debts, like loans, a mortgage, interest, and a credit card's overdue balance or instalments. What you buy with a card counts where the purchase belongs.
 - **Wants**: everything that's nice but optional.
 - **Savings**: what you put aside.
 
-Common splits are **50 / 30 / 20**, **60 / 20 / 20** and **70 / 20 / 10**, or set your own (the three must add up to 100%). Choose **Adjust** to change it. Arca turns the split into an advised monthly budget, and shows each part's target (striped) next to what you actually spent or saved.
+Common splits are **50 / 10 / 30 / 10**, **60 / 10 / 20 / 10** and **70 / 5 / 20 / 5**, or set your own (whole percentages that add up to 100%). A strategy from before version 1.10 keeps its split, with commitments at 0% until you give them a share. Choose **Adjust** to change it. Arca turns the split into an advised monthly budget, and shows each part's target (striped) next to what you actually spent or saved.
 
 Which part a category belongs to is its **budget type**, set per category in [Categories and groups](/Arca/settings/categories/).

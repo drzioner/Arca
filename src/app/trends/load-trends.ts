@@ -8,7 +8,6 @@ import { getBillStatuses } from "@/lib/bill-status";
 import { currentFinancialMonth, financialMonthForDate, financialMonthRangeByMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
-import { normalizeBudgetType } from "@/lib/format";
 import {
   biggestMovers,
   categoryMonthly,
@@ -18,12 +17,15 @@ import {
   fromFirstData,
   hasData,
   incomeStandsOut,
+  isSpendingKind,
   keptSummary,
   monthFlows,
   monthsBefore,
   planSplit,
+  spendingKind,
   trendsMonths,
   type CategoryTrend,
+  type SpendingKind,
   type TrendsRange,
   type TrendsRow,
 } from "@/lib/trends";
@@ -33,7 +35,7 @@ export interface TrendsCategory {
   name: string;
   color: string | null;
   icon: string | null;
-  group: "needs" | "wants";
+  group: SpendingKind;
   trend: CategoryTrend;
   /** Share of all spending in the period, whole percent. */
   share: number;
@@ -202,7 +204,7 @@ export async function loadTrends({
   for (const r of rows) {
     if (r.categoryId == null || !monthly.has(r.categoryId)) continue;
     const kind = classifyRow(r);
-    if (kind !== "needs" && kind !== "wants") continue;
+    if (!isSpendingKind(kind)) continue;
     const merchant = txById.get(r.transactionId)?.merchantName ?? null;
     if (months.includes(r.month) && merchant) {
       const m = merchantSpend.get(r.categoryId) ?? new Map<string, number>();
@@ -223,7 +225,7 @@ export async function loadTrends({
         name: c?.name ?? "",
         color: c?.color ?? null,
         icon: c?.icon ?? null,
-        group: normalizeBudgetType(c?.budgetType) === "nodig" ? ("needs" as const) : ("wants" as const),
+        group: spendingKind(c?.budgetType),
         trend,
         share: totalExpense > 0 ? Math.min(100, Math.round((trend.total / totalExpense) * 100)) : 0,
         merchants: topMerchants,
@@ -256,7 +258,7 @@ export async function loadTrends({
       if (r.month !== ym) continue;
       const kind = classifyRow(r);
       if (kind === "income") income += r.amount;
-      if (kind !== "needs" && kind !== "wants") continue;
+      if (!isSpendingKind(kind)) continue;
       expense += r.amount;
       if (r.categoryId == null) continue;
       const rid = rollupId(r.categoryId);

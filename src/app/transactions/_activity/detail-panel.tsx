@@ -41,6 +41,7 @@ import {
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
+import { MoneyTextInput } from "@/components/clear/money-input";
 import { ClearChip } from "@/components/clear/chip";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { ClearDialogFooter, ClearDialogHeader } from "@/components/clear/dialog-chrome";
@@ -61,6 +62,8 @@ import { IconPickerDialog } from "@/components/icon-picker";
 import { TeachRuleStrip, type TeachMoment } from "@/components/teach-rule-strip";
 import { MerchantDetailPortal, type MerchantRef } from "@/components/merchant-detail-portal";
 import { RecurringClient } from "@/components/settings/recurring/recurring-client";
+import { BUDGET_PARTS } from "@/lib/budget-parts";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
 import { formatEur, normalizeBudgetType, currencySymbol } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveDisplayName } from "@/lib/friendly-names";
@@ -94,7 +97,7 @@ const RecurringDetailDialog = dynamic(
 // Nested sheets open above the phone detail sheet (z-50); harmless on desktop.
 const NESTED = { sheetClassName: "z-[85]", overlayClassName: "z-[85] backdrop-blur-lg bg-clear-primary/20" } as const;
 
-const BUDGET_KEY: Record<string, "needs" | "wants" | "save"> = { nodig: "needs", willen: "wants", sparen: "save" };
+const BUDGET_KEY: Record<string, "needs" | "commitments" | "wants" | "save"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "save" };
 
 type ReimbursementLink = { amount: number; reimbursementTransactionId: number; originalTransactionId: number };
 type Charge = { date: string; amount: number; correctedAmount: number | null };
@@ -753,7 +756,7 @@ export function TransactionDetailPanel({
               aria-label={t("budgetTypeChange", { type: budgetLabel })}
               className={cn(
                 "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[13px] font-extrabold disabled:cursor-default",
-                effectiveBudgetType === "nodig" ? "bg-clear-sky text-clear-sky-ink" : effectiveBudgetType === "sparen" ? "bg-clear-mint text-clear-mint-ink" : "bg-clear-butter text-clear-butter-ink",
+                effectiveBudgetType === "nodig" ? "bg-clear-sky text-clear-sky-ink" : effectiveBudgetType === "schulden" ? "bg-clear-rose text-clear-rose-ink" : effectiveBudgetType === "sparen" ? "bg-clear-mint text-clear-mint-ink" : "bg-clear-butter text-clear-butter-ink",
               )}
             >
               {budgetLabel}
@@ -1042,9 +1045,9 @@ export function TransactionDetailPanel({
               : "—",
           })}
         </ChoiceRow>
-        {(["nodig", "willen", "sparen"] as const).map((key) => (
+        {BUDGET_PARTS.map((key) => (
           <ChoiceRow key={key} active={normalizeBudgetType(budgetTypeOverride) === key} onClick={() => saveBudgetType(key)}>
-            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", key === "nodig" ? "bg-clear-sky-ink" : key === "sparen" ? "bg-clear-mint-ink" : "bg-clear-butter-ink")} />
+            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", key === "nodig" ? "bg-clear-sky-ink" : key === "schulden" ? "bg-clear-rose-ink" : key === "sparen" ? "bg-clear-mint-ink" : "bg-clear-butter-ink")} />
             {t(`budgetType.${BUDGET_KEY[key]}`)}
           </ChoiceRow>
         ))}
@@ -1599,8 +1602,7 @@ function TxIcon({
 
 /** "12.5" → "12,50": amount inputs take a comma as the decimal separator. */
 const toAmountInput = (n: number) => n.toFixed(2).replace(".", ",");
-const parseAmountInput = (v: string) => parseFloat(v.replace(",", "."));
-const AMOUNT_INPUT_CHARS = /[^0-9.,]/g;
+const parseAmountInput = (v: string) => parseMoneyInput(v, { allowExpressions: false, allowNegative: false });
 
 /** A short choice list (savings goal, budget type, transfer type) in a Clear dialog. */
 function ChoiceDialog({
@@ -1826,8 +1828,8 @@ function AmountBody({
   const t = useTranslations("activity.detail");
   const [value, setValue] = useState(initial != null ? toAmountInput(initial) : "");
   const parsed = parseAmountInput(value);
-  const valid = value.trim() !== "" && !isNaN(parsed);
-  const next = valid ? parsed : original;
+  const valid = value.trim() !== "" && parsed != null;
+  const next = valid && parsed != null ? parsed : original;
   const diff = Math.round((next - original) * 100) / 100;
 
   // The budget before and after: the spend loses what this payment counts for now
@@ -1863,14 +1865,14 @@ function AmountBody({
             <span aria-hidden className="clear-amount text-[26px] text-clear-muted">
               {currencySymbol()}
             </span>
-            <input
+            <MoneyTextInput
               id={`${formId}-amount`}
-              inputMode="decimal"
-              autoComplete="off"
               autoFocus
               value={value}
-              onChange={(e) => setValue(e.target.value.replace(AMOUNT_INPUT_CHARS, ""))}
-              placeholder={toAmountInput(original)}
+              onChange={setValue}
+              allowExpressions={false}
+              allowNegative={false}
+              placeholder={formatMoneyInput(toAmountInput(original))}
               aria-describedby={`${formId}-help`}
               className="clear-amount h-full min-w-0 flex-1 bg-transparent p-0 text-[26px] tracking-[-0.02em] text-clear-ink outline-none placeholder:text-clear-placeholder"
             />

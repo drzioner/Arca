@@ -76,6 +76,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
   // 3. Keyword fallback: match category names against the description.
   const cats = await db.select().from(categories);
   const catMap = new Map(cats.map((c) => [c.name.toLowerCase(), c.id]));
+  // Only a real category of the row's own direction can be guessed from its name.
+  const guessable = cats.filter((c) => !c.isGroup);
 
   // Look up the "Tikkies Inkomst" category ID for auto-assigning reimbursements
   const tikkiesInkomstId = catMap.get("tikkies inkomst") ?? null;
@@ -90,8 +92,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
 
     // Priority 3: keyword match against category names
     const combined = (name + " " + rawDescription).toLowerCase();
-    for (const [catName, id] of catMap) {
-      if (combined.includes(catName)) return id;
+    for (const cat of guessable) {
+      if ((cat.group === "income") !== (direction === "income")) continue;
+      if (combined.includes(cat.name.toLowerCase())) return cat.id;
     }
 
     return null;

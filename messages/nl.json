@@ -267,11 +267,13 @@
       "budgetType": "Budgettype",
       "budgetTypes": {
         "nodig": "Nodig",
+        "schulden": "Schulden",
         "willen": "Willen",
         "sparen": "Sparen"
       },
       "budgetTypeHints": {
         "nodig": "Telt mee voor het deel 'nodig' van je budgetplan.",
+        "schulden": "Aflossingen: leningen, een achterstallig saldo of termijnen van een creditcard en andere schulden. Wat je met de kaart koopt houdt zijn eigen categorie. Telt mee voor het deel 'schulden' van je budgetplan.",
         "willen": "Telt mee voor het deel 'willen' van je budgetplan.",
         "sparen": "Telt mee voor wat je elke maand opzijzet."
       },
@@ -719,7 +721,7 @@
     "last7": "Laatste 7 dagen: {amount}",
     "removeBudget": "Budget verwijderen",
     "strategyTitle": "Budgetstrategie",
-    "strategyDesc": "Hoe je inkomen wordt verdeeld over Nodig, Willen en Sparen.",
+    "strategyDesc": "Hoe je inkomen wordt verdeeld over Nodig, Schulden, Willen en Sparen.",
     "strategyBasedOn": "{source, select, budget {Op basis van je totale budget van <b>{income}</b> per maand} recurring {Op basis van je vaste inkomen van <b>{income}</b> per maand} other {Op basis van <b>{income}</b> die deze maand binnenkwam}}",
     "strategyNoIncome": "Geen vast inkomen ingesteld en nog geen inkomen deze maand, dus nog geen bedragen.",
     "advisedBudget": "{source, select, recurring {Aanbevolen budget: <b>{amount}</b> per maand ({pct}% van je vaste inkomen van {income})} other {Aanbevolen budget: <b>{amount}</b> per maand ({pct}% van de {income} die deze maand binnenkwam)}}",
@@ -733,13 +735,7 @@
     "confirmDelete": "Dit budget verwijderen?",
     "confirmDeleteBody": "Je categoriebudgetten worden ook gewist. Je transacties blijven in Activiteit staan.",
     "confirmRemoveCategory": "Het budget voor {name} verwijderen?",
-    "confirmRemoveCategoryBody": "De categorie zelf blijft bestaan, alleen zonder budget.",
-    "strategyLabels": {
-      "nodig": "Nodig",
-      "willen": "Willen",
-      "sparen": "Sparen & schulden",
-      "mustTotal": "Samen moet het 100% zijn"
-    }
+    "confirmRemoveCategoryBody": "De categorie zelf blijft bestaan, alleen zonder budget."
   },
   "financialHealth": {
     "title": "Financiële Gezondheid",
@@ -796,6 +792,7 @@
       "apply": "Toepassen",
       "period": "Periode",
       "needs": "Nodig",
+      "commitments": "Schulden",
       "wants": "Willen",
       "save": "Sparen",
       "amount": "Bedrag",
@@ -1232,7 +1229,7 @@
     },
     "budgetStrategy": {
       "title": "Budgetstrategie",
-      "body": "Verdeel je inkomen over nodig, willen en sparen. Arca maakt daar een geadviseerd maandbudget van."
+      "body": "Verdeel je inkomen over nodig, schulden, willen en sparen. Arca maakt daar een geadviseerd maandbudget van."
     },
     "importBalance": {
       "title": "Neem je saldo mee",
@@ -1482,7 +1479,7 @@
         },
         "find": {
           "title": "Een transactie vinden",
-          "body": "Zoek op naam, of verfijn de lijst op rekening, categorie, nodig/willen/sparen, bedrag of terugkerend. Het getal laat zien hoeveel filters er aan staan."
+          "body": "Zoek op naam, of verfijn de lijst op rekening, categorie, nodig/schulden/willen/sparen, bedrag of terugkerend. Het getal laat zien hoeveel filters er aan staan."
         },
         "row": {
           "title": "Elke transactie",
@@ -2564,11 +2561,11 @@
     },
     "strategy": {
       "title": "Je budgetverdeling",
-      "subtitle": "Hoe wil je je inkomen verdelen? 50 / 30 / 20 werkt voor de meeste huishoudens.",
+      "subtitle": "Hoe wil je je inkomen verdelen? Dit is de 50 / 30 / 20-regel, met de 20 verdeeld over schulden en sparen.",
       "presets": "Verdeling",
       "custom": "Eigen",
       "later": "Je kunt dit altijd bijstellen bij Plan, onder Budget.",
-      "mustTotal": "De drie delen moeten samen 100% zijn voordat je verder kunt."
+      "mustTotal": "De vier delen moeten samen 100% zijn voordat je verder kunt."
     },
     "bill": {
       "title": "Voeg een vaste last toe",
@@ -2643,8 +2640,8 @@
       "bills": "{count, plural, =0 {Geen vaste lasten} one {# vaste last} other {# vaste lasten}}",
       "billsHint": "Toegevoegd aan Binnenkort",
       "billsNone": "Voeg ze later toe bij Binnenkort",
-      "strategy": "Verdeling {needs} / {wants} / {savings}",
-      "strategyHint": "Nodig, willen, sparen",
+      "strategy": "Verdeling {needs} / {commitments} / {wants} / {savings}",
+      "strategyHint": "Nodig, schulden, willen, sparen",
       "lockOn": "App-vergrendeling aan",
       "lockOnHint": "Pincode bij het openen van de app",
       "lockOff": "Geen app-vergrendeling",
@@ -2657,7 +2654,7 @@
       "welcomeNoName": "Welkom bij {app}",
       "ready": "Je huishouden staat klaar.",
       "transactions": "{count, plural, one {# transactie} other {# transacties}} gesorteerd",
-      "plan": "Plan {needs} / {wants} / {savings} staat klaar",
+      "plan": "Plan {needs} / {commitments} / {wants} / {savings} staat klaar",
       "bills": "{count, plural, one {# rekening} other {# rekeningen}} in Binnenkort"
     }
   },
@@ -2740,6 +2737,7 @@
     "income": "Inkomsten",
     "budgetTypes": {
       "need": "Nodig",
+      "commitment": "Schuld",
       "want": "Willen",
       "saving": "Sparen"
     },
@@ -2921,6 +2919,7 @@
     "budgetType": "Budgettype",
     "budgetTypes": {
       "needs": "Nodig",
+      "commitments": "Schulden",
       "wants": "Willen",
       "savings": "Sparen"
     },
@@ -3263,9 +3262,9 @@
       "finishedOnly": "alleen afgeronde maanden",
       "noFinished": "Telt de lopende maand mee tot er een is afgerond",
       "split": "Verdeling tegenover je plan",
-      "splitPlan": "{needs} · {wants} · {savings}",
+      "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Sparen",
-      "splitDescription": "Nodig {needs}%, willen {wants}% en sparen {savings}% van inkomen",
+      "splitDescription": "Nodig {needs}%, schulden {commitments}%, willen {wants}% en sparen {savings}% van inkomen",
       "splitNone": "Geen inkomen in deze maanden om mee te vergelijken.",
       "chartTitle": "Uitgaven per maand",
       "chartSubtitle": "Tegenover inkomen, met wat er overbleef eronder",
@@ -3274,6 +3273,7 @@
       "chart": {
         "all": "Alle uitgaven",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "income": "Inkomen",
         "avgSpend": "Gem. uitgaven",
@@ -3314,6 +3314,7 @@
         "filter": "Filter op budgettype",
         "all": "Alles",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "seeTransactions": "Transacties bekijken",
         "category": "Categorie",
@@ -3330,6 +3331,7 @@
         "metaShare": "{pct}% van de uitgaven · {group}",
         "metaMerchants": "{pct}% · {merchants}",
         "groupNeeds": "nodig",
+        "groupCommitments": "schulden",
         "groupWants": "willen",
         "due": "verwacht {date}"
       },
@@ -3347,7 +3349,7 @@
         "body": "Importeer de transacties van je bank en Trends laat zien hoe uitgaven, inkomen en categorieën per maand bewegen.",
         "action": "Transacties importeren",
         "chart": "Uitgaven per maand verschijnen hier",
-        "chartBody": "Nodig en willen tegenover inkomen",
+        "chartBody": "Nodig, schulden en willen tegenover inkomen",
         "movers": "Grootste verschuivingen verschijnen hier",
         "moversBody": "Wat per maand steeg of daalde"
       },
@@ -3702,9 +3704,10 @@
       },
       "strategy": {
         "title": "Budgetverdeling",
-        "setTo": "Je budget staat op <b>{needs} / {wants} / {savings}</b>",
+        "setTo": "Je budget staat op <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Strategie aanpassen",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "savings": "Sparen",
         "ofTarget": "Doel {target}%",
@@ -4117,6 +4120,7 @@
       },
       "budgetType": {
         "needs": "Nodig",
+        "commitments": "Schuld",
         "wants": "Willen",
         "save": "Sparen"
       },
@@ -4391,12 +4395,13 @@
         "subtitle": "Aandeel van je inkomen tot nu toe, tegen het doel",
         "adjust": "Aanpassen",
         "nodig": "Nodig",
+        "schulden": "Schulden",
         "willen": "Willen",
         "sparen": "Sparen",
         "of": "<b>{actual}</b> van {target}",
         "target": "Doel",
         "actual": "Werkelijk",
-        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, willen {wants}, sparen {savings}.} recurring {Bij je vaste inkomen van {income} per maand: nodig {needs}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand binnenkwam: nodig {needs}, willen {wants}, sparen {savings}.}}",
+        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} recurring {Bij je vaste inkomen van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand binnenkwam: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.}}",
         "noIncome": "Geen vast inkomen ingesteld en nog geen inkomen deze maand, dus er valt nog niets te verdelen. Voeg je salaris toe als vast inkomen, of de percentages gelden zodra er inkomen binnenkomt."
       },
       "categories": {

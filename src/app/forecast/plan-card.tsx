@@ -6,6 +6,7 @@ import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/componen
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { isOverShare } from "@/lib/budget-parts";
 import { formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ForecastData } from "./load-forecast";
@@ -13,12 +14,12 @@ import { MonthStepper } from "./month-stepper";
 import { MoneyText } from "@/components/clear/money";
 import { AddRecurringButton } from "@/components/settings/recurring/add-recurring-button";
 
-const KIND_FILL = { needs: "bg-clear-primary", wants: "bg-clear-ember", savings: "bg-clear-info-fill" } as const;
+const KIND_FILL = { needs: "bg-clear-primary", commitments: "bg-clear-rose-ink", wants: "bg-clear-ember", savings: "bg-clear-info-fill" } as const;
 
 /**
  * The plan for one budget month, built from the recurring items: the expected income
  * split into recurring bills, savings, category budgets and what is left free, then
- * the same month against the needs / wants / savings strategy. The month stepper in
+ * the same month against the needs / commitments / wants / savings strategy. The month stepper in
  * the header drives this card and Recurring items.
  */
 export async function PlanCard({ data }: { data: ForecastData }) {
@@ -83,9 +84,10 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
   const strategy = data.strategy;
   const kinds = [
-    { key: "needs" as const, amount: p.needs, target: strategy.nodig },
-    { key: "wants" as const, amount: p.wants, target: strategy.willen },
-    { key: "savings" as const, amount: p.savingsKind, target: strategy.sparen },
+    { key: "needs" as const, part: "nodig" as const, amount: p.needs, target: strategy.nodig },
+    { key: "commitments" as const, part: "schulden" as const, amount: p.commitments, target: strategy.schulden },
+    { key: "wants" as const, part: "willen" as const, amount: p.wants, target: strategy.willen },
+    { key: "savings" as const, part: "sparen" as const, amount: p.savingsKind, target: strategy.sparen },
   ];
   const savingsPct = p.income > 0 ? Math.round((p.savingsKind / p.income) * 100) : 0;
   const savingsGoal = (p.income * strategy.sparen) / 100;
@@ -148,6 +150,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
               <span className="text-sm text-clear-ink-2">
                 {ts.rich("setTo", {
                   needs: strategy.nodig,
+                  commitments: strategy.schulden,
                   wants: strategy.willen,
                   savings: strategy.sparen,
                   b: (c) => <b className="text-clear-ink">{c}</b>,
@@ -156,14 +159,14 @@ export async function PlanCard({ data }: { data: ForecastData }) {
             </span>
             <ClearCardLink href="/budget">{ts("change")}</ClearCardLink>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {kinds.map((k) => {
               const share = (k.amount / p.income) * 100;
               return (
                 <div key={k.key} className="flex min-w-0 flex-col gap-2 rounded-clear-icon bg-clear-card p-3">
                   <span className="flex justify-between gap-1 text-[13px] font-bold text-clear-ink-2">
                     <span className="truncate">{ts(k.key)}</span>
-                    <span className={cn("shrink-0 tabular-nums", share > k.target && k.key !== "savings" && "text-clear-negative")}>{Math.round(share)}%</span>
+                    <span className={cn("shrink-0 tabular-nums", isOverShare(k.part, share, k.target) && "text-clear-negative")}>{Math.round(share)}%</span>
                   </span>
                   <span className="clear-amount truncate text-lg"><MoneyText>{formatEurWhole(k.amount)}</MoneyText></span>
                   <ClearProgress size="sm" value={share / 100} marker={k.target / 100} fillClassName={KIND_FILL[k.key]} className="bg-clear-tile" />

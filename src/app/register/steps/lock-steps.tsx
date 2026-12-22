@@ -9,7 +9,7 @@ import { ClearChip } from "@/components/clear/chip";
 import { IconTile } from "@/components/clear/icon-tile";
 import type { ClearTone } from "@/components/clear/tones";
 import { setPinAction, setAppLockEnabledAction } from "@/app/actions/app-lock";
-import type { BudgetStrategyDraft } from "@/app/budget/budget-strategy-editor";
+import type { BudgetStrategy } from "@/lib/budget-parts";
 import { cn } from "@/lib/utils";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
 import { CodeBoxes, StepFooter, StepHeading } from "../onboarding-ui";
@@ -175,7 +175,7 @@ export function FinishStep({
   firstName: string;
   imported: number;
   bills: number;
-  strategy: BudgetStrategyDraft;
+  strategy: BudgetStrategy;
   appLock: boolean;
   finishing: boolean;
   /** Gets the check circle's centre and radius (viewport px), where the bloom starts. */
@@ -205,7 +205,7 @@ export function FinishStep({
       key: "strategy",
       tone: "peach",
       icon: <IconChartPie stroke={1.9} />,
-      title: t("strategy", { needs: strategy.nodig, wants: strategy.willen, savings: strategy.sparen }),
+      title: t("strategy", { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen }),
       hint: t("strategyHint"),
     },
     {

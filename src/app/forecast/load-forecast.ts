@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import type { Category, Goal, RecurringItem, SavingsGoal } from "@/db/schema";
 import { getBudgetRecurringMode, getBudgetStrategy, getFinancialMonthConfig } from "@/lib/app-settings";
+import { isBudgetPart, plannedByPart, type BudgetStrategy } from "@/lib/budget-parts";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { getCashFlowForecast, type CashFlowForecast } from "@/lib/cash-flow-forecast";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr } from "@/lib/date-range";
@@ -104,10 +105,11 @@ export interface ForecastData {
     free: number;
     days: number;
     needs: number;
+    commitments: number;
     wants: number;
     savingsKind: number;
   };
-  strategy: { nodig: number; willen: number; sparen: number };
+  strategy: BudgetStrategy;
   projection: { history: { date: string; netWorth: number }[]; forecast: { date: string; netWorth: number }[] } | null;
 }
 
@@ -327,7 +329,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     else monthTarget.set(`${row.categoryId}:${row.year}-${String(row.month).padStart(2, "0")}`, row.targetAmount);
   }
   const budgetCats = allCategories
-    .filter((c) => c.budgetType === "nodig" || c.budgetType === "willen" || c.budgetType === "sparen")
+    .filter((c) => isBudgetPart(c.budgetType))
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const cat of budgetCats) {
     const defaults: Record<string, number> = {};
@@ -358,7 +360,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   // part of it, not counted again; plus the debt minimums no bill pays (paid from the
   // overall budget when there is one, like any other spending).
   const [overallBudget, debtsData, recurringMode] = await Promise.all([getOverallMonthlyBudget(), loadDebtsData(), getBudgetRecurringMode()]);
-  const unlinkedDebts = overallBudget != null ? 0 : unlinkedDebtMinimums(debtsData.computed);
+  const unlinkedMinimums = unlinkedDebtMinimums(debtsData.computed);
+  const unlinkedDebts = overallBudget != null ? 0 : unlinkedMinimums;
   const budgetFor = (list: PlanItem[], month: string) => overallBudget ?? sum(list, month);
   const byAmount = (list: PlanItem[]) => [...list].sort((a, b) => amountFor(b, baseMonth) - amountFor(a, baseMonth)).filter((i) => amountFor(i, baseMonth) > 0).map((i) => i.name);
 
@@ -383,12 +386,25 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   const budgets = budgetFor(budgetItems, baseMonth);
   const free = freeToSpend({ income, recurring: recurring + unlinkedDebts, savings: savingsTotal, budget: budgets });
 
-  // Needs / wants / savings against the budget strategy: recurring items by their own
-  // budget type, category budgets by the category's, savings goals count as savings.
+  // Needs / commitments / wants / savings against the budget strategy (plannedByPart):
+  // recurring items by their own budget type, category budgets by the category's for what
+  // those items leave of them, debt minimums no bill pays as commitments (an overall
+  // budget pays for them, but they stay commitments) and savings goals as savings. A bill
+  // linked to a debt owed to the household is money coming in, not a commitment.
   const itemBudgetType = new Map(itemsRaw.map((i) => [i.id, i.budgetType]));
-  const kindTotal = (kind: "nodig" | "willen" | "sparen") =>
-    allCostItems.filter((i) => itemBudgetType.get(i.id) === kind).reduce((s, i) => s + amountFor(i, baseMonth), 0) +
-    budgetItems.filter((i) => categoriesById.get(i.id)?.budgetType === kind).reduce((s, i) => s + amountFor(i, baseMonth), 0);
+  const owedBillIds = new Set(debtsData.computedOwed.flatMap((c) => c.linkedBillIds));
+  const budgetPaying = (i: PlanItem) => {
+    const category = categoriesById.get(itemCategory.get(i.id) ?? -1);
+    if (!category || !coveredByBudget(categoryInfo.get(category.id) ?? null, "categories", recurringMode)) return null;
+    return (budgetTargetFor.get(category.id) ?? 0) > 0 ? category.id : category.parentCategoryId;
+  };
+  const byPart = plannedByPart(
+    allCostItems
+      .filter((i) => !owedBillIds.has(i.id))
+      .map((i) => ({ part: itemBudgetType.get(i.id) ?? null, amount: amountFor(i, baseMonth), budgetId: budgetPaying(i) })),
+    budgetItems.map((i) => ({ id: i.id, part: categoriesById.get(i.id)?.budgetType ?? null, amount: amountFor(i, baseMonth) })),
+    unlinkedMinimums,
+  );
 
   const range = months[baseMonth];
   const days = Math.max(1, Math.round((new Date(`${range.to}T12:00:00`).getTime() - new Date(`${range.from}T12:00:00`).getTime()) / 86_400_000) + 1);
@@ -440,9 +456,10 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       debts: unlinkedDebts,
       free,
       days,
-      needs: kindTotal("nodig"),
-      wants: kindTotal("willen"),
-      savingsKind: savingsTotal + kindTotal("sparen"),
+      needs: byPart.nodig,
+      commitments: byPart.schulden,
+      wants: byPart.willen,
+      savingsKind: savingsTotal + byPart.sparen,
     },
     strategy,
     projection,

@@ -267,12 +267,14 @@
       "budgetType": "Tipo de presupuesto",
       "budgetTypes": {
         "nodig": "Necesidades",
-        "willen": "Deseos",
+        "schulden": "Compromisos",
+        "willen": "Gustos",
         "sparen": "Ahorros"
       },
       "budgetTypeHints": {
         "nodig": "Las necesidades cuentan en la parte de necesidades de tu plan de presupuesto.",
-        "willen": "Los deseos cuentan en la parte de deseos de tu plan de presupuesto.",
+        "schulden": "Los compromisos son tus deudas: préstamos, el saldo vencido o las cuotas de una tarjeta y otros pagos pendientes. Lo que compras con la tarjeta conserva su propia categoría. Cuentan en la parte de compromisos de tu plan de presupuesto.",
+        "willen": "Los gustos cuentan en la parte de gustos de tu plan de presupuesto.",
         "sparen": "Los ahorros cuentan en lo que apartas cada mes."
       },
       "name": "Nombre",
@@ -719,7 +721,7 @@
     "last7": "Últimos 7 días: {amount}",
     "removeBudget": "Quitar el presupuesto",
     "strategyTitle": "Estrategia de presupuesto",
-    "strategyDesc": "Cómo se reparte tu ingreso entre Necesidades, Deseos y Ahorros.",
+    "strategyDesc": "Cómo se reparte tu ingreso entre Necesidades, Compromisos, Gustos y Ahorros.",
     "strategyBasedOn": "{source, select, budget {Basado en tu presupuesto general de <b>{income}</b> al mes} recurring {Basado en tu ingreso regular de <b>{income}</b> al mes} other {Basado en <b>{income}</b> que entraron este mes}}",
     "strategyNoIncome": "No hay ingresos recurrentes configurados ni ingresos este mes, así que no hay montos que mostrar.",
     "advisedBudget": "{source, select, recurring {Presupuesto sugerido: <b>{amount}</b> al mes ({pct}% de tu ingreso regular de {income})} other {Presupuesto sugerido: <b>{amount}</b> al mes ({pct}% de los {income} que entraron este mes)}}",
@@ -733,13 +735,7 @@
     "confirmDelete": "¿Eliminar este presupuesto?",
     "confirmDeleteBody": "Tus presupuestos por categoría se borran también. Tus movimientos quedan en Actividad.",
     "confirmRemoveCategory": "¿Quitar el presupuesto de {name}?",
-    "confirmRemoveCategoryBody": "La categoría sigue ahí, solo deja de tener presupuesto.",
-    "strategyLabels": {
-      "nodig": "Necesidades",
-      "willen": "Deseos",
-      "sparen": "Ahorros y deudas",
-      "mustTotal": "El total debe ser 100%"
-    }
+    "confirmRemoveCategoryBody": "La categoría sigue ahí, solo deja de tener presupuesto."
   },
   "financialHealth": {
     "title": "Salud financiera",
@@ -796,7 +792,8 @@
       "apply": "Aplicar",
       "period": "Período",
       "needs": "Necesidades",
-      "wants": "Deseos",
+      "commitments": "Compromisos",
+      "wants": "Gustos",
       "save": "Ahorros",
       "amount": "Monto",
       "min": "Mín",
@@ -1236,7 +1233,7 @@
     },
     "budgetStrategy": {
       "title": "Estrategia de presupuesto",
-      "body": "Reparte tus ingresos en necesidades, gustos y ahorros. Arca convierte ese reparto en un presupuesto mensual sugerido."
+      "body": "Reparte tus ingresos en necesidades, compromisos (deudas), gustos y ahorros. Arca convierte ese reparto en un presupuesto mensual sugerido."
     },
     "importBalance": {
       "title": "Trae también tu saldo",
@@ -1482,7 +1479,7 @@
         },
         "find": {
           "title": "Encuentra un movimiento",
-          "body": "Busca por nombre, o acota la lista por cuenta, categoría, necesidades/gustos/ahorros, monto o recurrencia. El contador muestra cuántos filtros están activos."
+          "body": "Busca por nombre, o acota la lista por cuenta, categoría, necesidades/compromisos/gustos/ahorros, monto o recurrencia. El contador muestra cuántos filtros están activos."
         },
         "row": {
           "title": "Cada movimiento",
@@ -2564,11 +2561,11 @@
     },
     "strategy": {
       "title": "Tu estrategia de presupuesto",
-      "subtitle": "¿Cómo se debe repartir tu ingreso? 50 / 30 / 20 funciona para la mayoría de los hogares.",
+      "subtitle": "¿Cómo se debe repartir tu ingreso? Es la regla 50 / 30 / 20, con su 20 repartido entre compromisos (tus deudas) y ahorros.",
       "presets": "Preajuste",
       "custom": "Personalizado",
       "later": "Puedes ajustar esto en cualquier momento en Plan, dentro de Presupuesto.",
-      "mustTotal": "Las tres partes deben sumar 100% antes de continuar."
+      "mustTotal": "Las cuatro partes deben sumar 100% antes de continuar."
     },
     "bill": {
       "title": "Agrega un recibo recurrente",
@@ -2643,8 +2640,8 @@
       "bills": "{count, plural, =0 {Sin recibos recurrentes} one {# recibo recurrente} other {# recibos recurrentes}}",
       "billsHint": "Agregados a Próximamente",
       "billsNone": "Agrégalos después en Próximamente",
-      "strategy": "{needs} / {wants} / {savings} de estrategia",
-      "strategyHint": "Necesidades, deseos, ahorros",
+      "strategy": "{needs} / {commitments} / {wants} / {savings} de estrategia",
+      "strategyHint": "Necesidades, compromisos, gustos, ahorros",
       "lockOn": "Bloqueo de la app activado",
       "lockOnHint": "PIN al abrir la app",
       "lockOff": "Sin bloqueo de la app",
@@ -2657,7 +2654,7 @@
       "welcomeNoName": "Te damos la bienvenida a {app}",
       "ready": "Tu hogar está listo.",
       "transactions": "{count, plural, one {# movimiento} other {# movimientos}} ordenados",
-      "plan": "Plan {needs} / {wants} / {savings} listo",
+      "plan": "Plan {needs} / {commitments} / {wants} / {savings} listo",
       "bills": "{count, plural, one {# recibo} other {# recibos}} en Próximamente"
     }
   },
@@ -2740,7 +2737,8 @@
     "income": "Ingreso",
     "budgetTypes": {
       "need": "Necesidad",
-      "want": "Deseo",
+      "commitment": "Compromiso",
+      "want": "Gusto",
       "saving": "Ahorro"
     },
     "budgetMonth": "presupuesto {amount} al mes",
@@ -2921,6 +2919,7 @@
     "budgetType": "Tipo de presupuesto",
     "budgetTypes": {
       "needs": "Necesidades",
+      "commitments": "Compromisos",
       "wants": "Gustos",
       "savings": "Ahorros"
     },
@@ -3263,9 +3262,9 @@
       "finishedOnly": "solo meses terminados",
       "noFinished": "Cuenta el mes en curso hasta que termine uno",
       "split": "Reparto frente a tu plan",
-      "splitPlan": "{needs} · {wants} · {savings}",
+      "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Ahorros",
-      "splitDescription": "Necesidades {needs}%, deseos {wants}% y ahorros {savings}% del ingreso",
+      "splitDescription": "Necesidades {needs}%, compromisos {commitments}%, gustos {wants}% y ahorros {savings}% del ingreso",
       "splitNone": "No hay ingresos en estos meses para comparar.",
       "chartTitle": "Gastos por mes",
       "chartSubtitle": "Frente al ingreso, con lo que sobró debajo",
@@ -3274,7 +3273,8 @@
       "chart": {
         "all": "Todos los gastos",
         "needs": "Necesidades",
-        "wants": "Deseos",
+        "commitments": "Compromisos",
+        "wants": "Gustos",
         "income": "Ingreso",
         "avgSpend": "Gasto prom.",
         "stillDue": "Aún pendiente",
@@ -3314,7 +3314,8 @@
         "filter": "Filtrar por tipo de presupuesto",
         "all": "Todos",
         "needs": "Necesidades",
-        "wants": "Deseos",
+        "commitments": "Compromisos",
+        "wants": "Gustos",
         "seeTransactions": "Ver movimientos",
         "category": "Categoría",
         "avg": "Prom. / mes",
@@ -3330,7 +3331,8 @@
         "metaShare": "{pct}% de los gastos · {group}",
         "metaMerchants": "{pct}% · {merchants}",
         "groupNeeds": "necesidades",
-        "groupWants": "deseos",
+        "groupCommitments": "compromisos",
+        "groupWants": "gustos",
         "due": "vence el {date}"
       },
       "period": {
@@ -3347,7 +3349,7 @@
         "body": "Importa los movimientos de tu banco y Tendencias muestra cómo cambian los gastos, los ingresos y las categorías mes a mes.",
         "action": "Importar movimientos",
         "chart": "Aquí aparecen los gastos por mes",
-        "chartBody": "Necesidades y deseos frente al ingreso",
+        "chartBody": "Necesidades, compromisos y gustos frente al ingreso",
         "movers": "Aquí aparecen los mayores cambios",
         "moversBody": "Qué subió o bajó por mes"
       },
@@ -3702,10 +3704,11 @@
       },
       "strategy": {
         "title": "Distribución del presupuesto",
-        "setTo": "Tu presupuesto está en <b>{needs} / {wants} / {savings}</b>",
+        "setTo": "Tu presupuesto está en <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Cambiar estrategia",
         "needs": "Necesidades",
-        "wants": "Deseos",
+        "commitments": "Compromisos",
+        "wants": "Gustos",
         "savings": "Ahorros",
         "ofTarget": "Meta {target}%",
         "savingsOn": "Tu plan de ahorro de {amount} está justo en la meta del {target}%.",
@@ -4117,7 +4120,8 @@
       },
       "budgetType": {
         "needs": "Necesidad",
-        "wants": "Deseo",
+        "commitments": "Compromiso",
+        "wants": "Gusto",
         "save": "Ahorro"
       },
       "fields": {
@@ -4391,12 +4395,13 @@
         "subtitle": "Parte de los ingresos hasta ahora, contra el objetivo",
         "adjust": "Ajustar",
         "nodig": "Necesidades",
+        "schulden": "Compromisos",
         "willen": "Gustos",
         "sparen": "Ahorros",
         "of": "<b>{actual}</b> de {target}",
         "target": "Objetivo",
         "actual": "Real",
-        "onIncome": "{source, select, budget {Sobre tu presupuesto general de {income} al mes: necesidades {needs}, gustos {wants}, ahorros {savings}.} recurring {Sobre tus ingresos recurrentes de {income} al mes: necesidades {needs}, gustos {wants}, ahorros {savings}.} other {Sobre los {income} que entraron este mes: necesidades {needs}, gustos {wants}, ahorros {savings}.}}",
+        "onIncome": "{source, select, budget {Sobre tu presupuesto general de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} recurring {Sobre tus ingresos recurrentes de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} other {Sobre los {income} que entraron este mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.}}",
         "noIncome": "No hay ingresos recurrentes configurados y aún no hay ingresos este mes, así que no hay nada que repartir. Agrega tu salario como ingreso recurrente, y los porcentajes se aplicarán en cuanto entren ingresos."
       },
       "categories": {

@@ -5,6 +5,7 @@ import { transactions, categories, transactionSplits, idempotencyKeys } from "@/
 import { eq, desc, and, gte, lte, inArray, like, lt, sql } from "drizzle-orm";
 import { amountsMatch, getTransactionSplitTotal, roundToCents } from "@/lib/transaction-splits";
 import { requireAuth, getCurrentUser } from "@/lib/auth";
+import { toBudgetPart } from "@/lib/budget-parts";
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { resolveMerchantIdFor } from "@/lib/merchants";
 import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
@@ -66,6 +67,10 @@ function pickWritable(body: unknown): TransactionPatch | null {
   }
   if (data.notTransfer !== undefined && typeof data.notTransfer !== "boolean") {
     throw new Error("notTransfer must be true or false.");
+  }
+  if (data.budgetTypeOverride !== undefined) {
+    data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
+    if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
   }
   return data as TransactionPatch;
 }

@@ -16,13 +16,14 @@ import { DatePicker } from "@/components/date-picker";
 import { CategoryPicker } from "@/components/category-picker";
 import { IconChoiceRow } from "@/components/icon-picker";
 import { FormTour } from "@/components/page-tour";
-import { evaluateExpression } from "@/lib/amount-expression";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
 import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { differenceInCalendarDays, differenceInCalendarMonths } from "date-fns";
 import { GOAL_COLORS, RECURRENCES, addMonths, monthsUntil, type GoalType } from "./goal-shared";
 import { GoalIcon, ProjectionChart } from "./goal-visuals";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
 
 /** What the form opens with: an existing goal to edit, or a new one of a type. */
 export type GoalFormTarget =
@@ -48,8 +49,6 @@ const SAVING_TOUR_STEPS = [
   "savingSave",
   "savingClose",
 ] as const;
-
-const AMOUNT_CHARS = /[^0-9.,+\-*/×÷−]/g;
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -171,9 +170,10 @@ export function GoalFormDialog({
 
   const isSavings = type === "savings";
   const freq = frequencyOf(recurrence);
-  const targetVal = evaluateExpression(targetExpr);
-  const balanceVal = evaluateExpression(balanceExpr) ?? 0;
-  const perPeriodVal = evaluateExpression(monthlyExpr) ?? 0;
+  const parseAmount = (v: string) => parseMoneyInput(v, { allowExpressions: true, allowNegative: false });
+  const targetVal = parseAmount(targetExpr);
+  const balanceVal = parseAmount(balanceExpr) ?? 0;
+  const perPeriodVal = parseAmount(monthlyExpr) ?? 0;
   // When an end date is set, the contribution is derived from it (remaining amount ÷
   // contributions left before the end date) — it takes priority over a typed value.
   const autoMonthly = isSavings && !!endDate && targetVal != null && targetVal > 0;
@@ -254,7 +254,7 @@ export function GoalFormDialog({
   }
 
   function amountField(id: string, label: string, value: string, onChange: (v: string) => void, opts?: { suffix?: string; anchor?: string; hint?: React.ReactNode; disabled?: boolean }) {
-    const computed = evaluateExpression(value);
+    const computed = parseMoneyInput(value, { allowExpressions: true, allowNegative: false });
     const isSum = /[+\-*/×÷−]/.test(value.replace(/^[-−]/, ""));
     return (
       <ClearField
@@ -272,14 +272,14 @@ export function GoalFormDialog({
           <span aria-hidden className="text-[15px] font-bold text-clear-muted">
             {currencySymbol()}
           </span>
-          <input
+          <MoneyTextInput
             id={id}
-            inputMode="decimal"
-            autoComplete="off"
             value={value}
             disabled={opts?.disabled}
             placeholder="0"
-            onChange={(e) => onChange(e.target.value.replace(AMOUNT_CHARS, ""))}
+            onChange={onChange}
+            allowExpressions
+            allowNegative={false}
             className="h-full w-full min-w-0 flex-1 bg-transparent p-0 text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder"
           />
           {opts?.suffix && <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">{opts.suffix}</span>}
@@ -387,7 +387,7 @@ export function GoalFormDialog({
             {isSavings &&
               amountField(`${ids}-balance`, goal ? t("currentBalance") : t("startingBalance"), balanceExpr, setBalanceExpr, { anchor: "savingBalance" })}
             {isSavings &&
-              amountField(`${ids}-monthly`, t("form.contribution", { period: freq }), autoMonthly ? toInput(perPeriod) : monthlyExpr, setMonthlyExpr, {
+              amountField(`${ids}-monthly`, t("form.contribution", { period: freq }), autoMonthly ? formatMoneyInput(toInput(perPeriod)) : monthlyExpr, setMonthlyExpr, {
                 suffix: t("form.per", { period: freq }),
                 anchor: "savingMonthly",
                 disabled: autoMonthly,

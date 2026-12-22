@@ -8,7 +8,7 @@ import { ClearChip } from "@/components/clear/chip";
 import { MoneyText } from "@/components/clear/money";
 import { currentFinancialMonth, financialMonthForDate, financialMonthRangeByMonth, offsetFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { formatEurWhole } from "@/lib/format";
-import { parseTrendsRange, trendsMonths } from "@/lib/trends";
+import { parseTrendsRange, SPENDING_KINDS, trendsMonths } from "@/lib/trends";
 import { cn } from "@/lib/utils";
 import { loadTrends, type TrendsData } from "./load-trends";
 import { SpendingChart, type SpendingFocus } from "./spending-chart";
@@ -27,7 +27,7 @@ const CUSTOM_MONTHS = 36;
 
 /**
  * Insights › Trends, per budget month: what you keep per month as the hero, income and
- * expenses, the needs / wants / savings split against the plan, one chart of spending
+ * expenses, the needs / commitments / wants / savings split against the plan, one chart of spending
  * against income, the biggest movers against the months before, and every category as
  * a table that scrolls inside its card. The period is `range=3|6|12` or a `from`/`to`
  * pair in the URL; its control (<TrendsPeriodSlot>) sits in the Insights Filters panel.
@@ -122,6 +122,7 @@ export async function TrendsTab({
           action={
             <span aria-hidden className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold text-clear-ink-2">
               <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-ink" />{t("chart.needs")}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-rose-ink" />{t("chart.commitments")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-placeholder" />{t("chart.wants")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-[2.2px] w-4 rounded-full bg-clear-positive" />{t("chart.income")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-[1.5px] border-dashed border-clear-placeholder" />{t("chart.avgSpend")}</span>
@@ -174,7 +175,7 @@ export async function TrendsTab({
           spike: c.trend.spike,
           meta: c.merchants.length > 0
             ? t("table.metaMerchants", { pct: c.share, merchants: c.merchants.join(", ") })
-            : t("table.metaShare", { pct: c.share, group: c.group === "needs" ? t("table.groupNeeds") : t("table.groupWants") }),
+            : t("table.metaShare", { pct: c.share, group: t(GROUP_KEY[c.group]) }),
           due: c.dueDate ? t("table.due", { date: dayMonth(c.dueDate) }) : null,
         }))}
         subtitle={t("table.subtitle", { count: data.categories.length })}
@@ -253,12 +254,14 @@ function customMonths(current: string, financialMonth: FinancialMonthConfig, lon
   });
 }
 
-/** All spending (needs + wants), Needs, Wants, then every category, largest first. */
+/** How a category row names its part of spending ("38% of expenses · needs"). */
+const GROUP_KEY = { needs: "table.groupNeeds", commitments: "table.groupCommitments", wants: "table.groupWants" } as const;
+
+/** All spending (stacked by part), each part, then every category, largest first. */
 function chartFocuses(data: TrendsData, t: T): SpendingFocus[] {
   return [
-    { key: "all", label: t("chart.all"), needs: data.flows.map((f) => f.needs), wants: data.flows.map((f) => f.wants) },
-    { key: "needs", label: t("chart.needs"), values: data.flows.map((f) => f.needs) },
-    { key: "wants", label: t("chart.wants"), values: data.flows.map((f) => f.wants) },
+    { key: "all", label: t("chart.all"), parts: SPENDING_KINDS.map((kind) => ({ kind, values: data.flows.map((f) => f[kind]) })) },
+    ...SPENDING_KINDS.map((kind) => ({ key: kind, label: t(`chart.${kind}`), values: data.flows.map((f) => f[kind]) })),
     ...data.categories.map((c) => ({ key: `cat-${c.id}`, label: c.name, values: c.trend.values })),
   ];
 }
@@ -324,29 +327,31 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
   );
 }
 
-/** Needs, wants and savings as shares of income, against the plan's split. */
+/** Needs, commitments, wants and savings as shares of income, against the plan's split. */
 function SplitCard({ data, t, className }: { data: TrendsData; t: T; className?: string }) {
   const { split, strategy } = data;
   return (
     <ClearCard aria-labelledby="trends-split-title" className={cn("gap-0 px-5 py-[18px]", className)}>
       <div className="flex items-baseline justify-between gap-2">
         <span id="trends-split-title" className="text-[13px] font-semibold text-clear-ink-2">{t("split")}</span>
-        <span className="text-xs text-clear-muted">{t("splitPlan", { needs: strategy.nodig, wants: strategy.willen, savings: strategy.sparen })}</span>
+        <span className="text-xs text-clear-muted">{t("splitPlan", { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen })}</span>
       </div>
       {split ? (
         <>
           <div
             role="img"
-            aria-label={t("splitDescription", { needs: split.needs, wants: split.wants, savings: split.savings })}
+            aria-label={t("splitDescription", { needs: split.needs, commitments: split.commitments, wants: split.wants, savings: split.savings })}
             className="mt-2.5 flex h-2.5 gap-[3px]"
           >
             {split.needs > 0 && <span className="rounded-full bg-clear-ink" style={{ width: `${Math.min(100, split.needs)}%` }} />}
+            {split.commitments > 0 && <span className="rounded-full bg-clear-rose-ink" style={{ width: `${Math.min(100, split.commitments)}%` }} />}
             {split.wants > 0 && <span className="rounded-full bg-clear-placeholder" style={{ width: `${Math.min(100, split.wants)}%` }} />}
             {split.savings > 0 && <span className="rounded-full bg-clear-positive-fill" style={{ width: `${Math.min(100, split.savings)}%` }} />}
             <span className="min-w-0 flex-1 rounded-full bg-clear-stone" />
           </div>
-          <div className="mt-2 flex justify-between gap-2 text-xs font-semibold">
+          <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs font-semibold">
             <span>{t("chart.needs")} <span className={split.needsOk ? "text-clear-positive" : "text-clear-warning"}>{split.needs}%</span></span>
+            <span>{t("chart.commitments")} <span className={split.commitmentsOk ? "text-clear-positive" : "text-clear-warning"}>{split.commitments}%</span></span>
             <span>{t("chart.wants")} <span className={split.wantsOk ? "text-clear-positive" : "text-clear-warning"}>{split.wants}%</span></span>
             <span>{t("savings")} <span className={split.savingsOk ? "text-clear-positive" : "text-clear-warning"}>{split.savings}%</span></span>
           </div>

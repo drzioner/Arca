@@ -25,7 +25,7 @@ import { UNCATEGORIZED_ICON, UNCATEGORIZED_COLOR } from "@/lib/auto-brand";
 import type { RecurringItem, Category } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
 
-const BUDGET_TYPE_KEY: Record<string, "needs" | "wants" | "savings"> = { nodig: "needs", willen: "wants", sparen: "savings" };
+const BUDGET_TYPE_KEY: Record<string, "needs" | "commitments" | "wants" | "savings"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "savings" };
 
 /** A payment plan's progress (see getPlanProgress); null while loading or for any other type. */
 function usePlanProgress(item: RecurringItem): PlanProgress | null {

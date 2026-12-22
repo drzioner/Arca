@@ -33,14 +33,15 @@ import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { DatePicker } from "@/components/date-picker";
 import { IconPickerDialog } from "@/components/icon-picker";
 import { Icon, softIconColors } from "@/components/icon";
-import { parseAmountInput } from "@/app/debts/debt-form-dialog";
-import { currencySymbol, formatEur } from "@/lib/format";
+import { parseMoneyInput } from "@/lib/money-input";
+import { formatEur } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
 import { MIN_MATCH_NAME_LENGTH, hasNoBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
 import { cn } from "@/lib/utils";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyInput } from "@/components/clear/money-input";
 
 // ─── Account vocabularies ────────────────────────────────────────────────────
 // banks.cardType and vermogen_accounts.type keep their stored values; only the
@@ -126,62 +127,16 @@ function todayISO() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** An amount as typed, a leading minus allowed ("−420,00", "-1.950,50", "100+25"). */
-export function parseMoney(raw: string): number | null {
-  const s = raw.trim();
-  const negative = /^[-−]/.test(s);
-  const value = parseAmountInput(negative ? s.slice(1) : s);
-  return value == null ? null : negative ? -value : value;
-}
-
 /** A number as the money field shows it: "1950,5" → "1950,50"-style, no float noise. */
 export function moneyToExpr(n: number) {
   return String(roundToCents(n)).replace(".", ",");
 }
 
-const OPERATOR = /\d\s*[+*/×÷]\s*\d|\d\s*[-−]\s*\d/;
-
 const FIELD_BOX =
   "flex h-12 items-center gap-1.5 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 transition-colors focus-within:border-clear-ink";
-const FIELD_INPUT =
-  "min-w-0 w-full flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder";
 export const FIELD_LABEL = "text-[13px] font-bold text-clear-ink-2";
 export const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
-
-/** A money field: currency sign, the amount (sums and a leading minus allowed) and what a sum comes to. */
-export function MoneyInput({
-  id,
-  value,
-  onChange,
-  describedBy,
-  className,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  describedBy?: string;
-  className?: string;
-}) {
-  const result = OPERATOR.test(value) ? parseMoney(value) : null;
-  return (
-    <div className={cn(FIELD_BOX, className)}>
-      <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
-      <input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="0,00"
-        aria-describedby={describedBy}
-        className={FIELD_INPUT}
-      />
-      {result != null && <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">= <MoneyText>{formatEur(result)}</MoneyText></span>}
-    </div>
-  );
-}
 
 function useDateLabel() {
   const t = useTranslations("accountForms");
@@ -501,7 +456,7 @@ function BankFormBody({
   }, [bank]);
 
   const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(liveBalance) : "");
-  const enteredBalance = balanceExpr != null ? parseMoney(balanceExpr) : null;
+  const enteredBalance = balanceExpr != null ? parseMoneyInput(balanceExpr) : null;
   const balanceChanged = enteredBalance != null && liveBalance != null && Math.abs(enteredBalance - liveBalance) >= 0.005;
 
   // A real IBAN (not the CUSTOM-<id> placeholder a manual account gets) is shown on edit.
@@ -539,7 +494,7 @@ function BankFormBody({
           expirationDate: expiration || null,
           startingBalance: nextStartingBalance,
           includeInNetWorth,
-          overdraftLimit: parseMoney(overdraftExpr),
+          overdraftLimit: parseMoneyInput(overdraftExpr),
           matchNames,
         }),
       });
@@ -556,11 +511,11 @@ function BankFormBody({
           color: color || null,
           cardType,
           expirationDate: expiration || null,
-          startingBalance: parseMoney(startingExpr),
+          startingBalance: parseMoneyInput(startingExpr),
           startingDate: startingDate || null,
           transferKind: transferKind || null,
           includeInNetWorth,
-          overdraftLimit: parseMoney(overdraftExpr),
+          overdraftLimit: parseMoneyInput(overdraftExpr),
           matchNames,
         }),
       });
@@ -796,7 +751,7 @@ function AssetFormBody({
   const [iconColorOpen, setIconColorOpen] = useState(false);
   const [includeInNetWorth, setIncludeInNetWorth] = useState(account?.includeInNetWorth ?? true);
 
-  const value = parseMoney(valueExpr);
+  const value = parseMoneyInput(valueExpr);
   const canSave = !busy && !!name.trim() && !!type;
 
   async function save() {

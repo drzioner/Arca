@@ -12,8 +12,8 @@ import {
   IconTrendingDown,
   IconTrendingUp,
 } from "@tabler/icons-react";
-import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
-import { evaluateExpression } from "@/lib/amount-expression";
+import { formatEur, formatEurWhole } from "@/lib/format";
+import { parseMoneyInput } from "@/lib/money-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
@@ -32,6 +32,7 @@ import type { Category, Debt, RecurringItem } from "@/db/schema";
 import { amountToExpr, linkedBillsMonthlyTotal } from "./debt-shared";
 import { DebtIcon, PaymentNotice, usePaymentNotice } from "./debt-ui";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyInput } from "@/components/clear/money-input";
 
 // The form tour's running order — the order you fill the form in. Each entry needs
 // matching copy at tips.debtFormTour.steps.<anchor>.
@@ -55,21 +56,10 @@ function todayISO() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/**
- * An amount as typed: "1.200,50", "1,200.50", "420" — and sums ("100+25", "3×75"), so
- * the old keypad's calculator still works by typing. Whichever of "," and "." comes
- * last is the decimal separator; the other is a thousands separator.
- */
+/** An amount as typed: grouped COP ("1.200,50"), plain ("420") and sums ("100+25"). */
 export function parseAmountInput(raw: string): number | null {
-  const s = raw.replace(/[\s€$£]/g, "");
-  if (!s) return null;
-  const comma = s.lastIndexOf(",");
-  const dot = s.lastIndexOf(".");
-  const cleaned = comma > dot ? s.replace(/\./g, "") : comma !== -1 ? s.replace(/,/g, "") : s;
-  return evaluateExpression(cleaned);
+  return parseMoneyInput(raw, { allowExpressions: true, allowNegative: false });
 }
-
-const OPERATOR = /\d\s*[+\-*/×÷−]\s*\d/;
 
 /**
  * Parse the annual-rate text field. Accepts a comma or a period as the decimal
@@ -100,41 +90,6 @@ const FIELD_INPUT =
 const LABEL = "text-[13px] font-bold text-clear-ink-2";
 const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
-
-/** A money field: currency sign, the amount (sums allowed) and what a sum comes to. */
-export function MoneyInput({
-  id,
-  value,
-  onChange,
-  trailing,
-  describedBy,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  trailing?: React.ReactNode;
-  describedBy?: string;
-}) {
-  const result = OPERATOR.test(value) ? parseAmountInput(value) : null;
-  return (
-    <div className={FIELD_BOX}>
-      <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
-      <input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="0,00"
-        aria-describedby={describedBy}
-        className={FIELD_INPUT}
-      />
-      {result != null && <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">= <MoneyText>{formatEur(result)}</MoneyText></span>}
-      {trailing}
-    </div>
-  );
-}
 
 /**
  * Add or edit a debt — one form for both, a Clear sheet. Every field is on the page
@@ -316,7 +271,6 @@ function DebtFormBody({
               ...body,
               createRecurringBill: autoCreateBill,
               recurringCategoryId: autoCreateBill ? recurringCategory?.id ?? null : null,
-              recurringBudgetType: autoCreateBill ? recurringCategory?.budgetType ?? "nodig" : null,
             },
       ),
     });
@@ -392,7 +346,7 @@ function DebtFormBody({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <ClearField label={t("balance")} htmlFor="debt-balance">
-          <MoneyInput id="debt-balance" value={balanceExpr} onChange={setBalanceExpr} />
+          <MoneyInput id="debt-balance" value={balanceExpr} onChange={setBalanceExpr} allowNegative={false} />
         </ClearField>
 
         <div data-tip-anchor="debtBalanceDate" role="group" aria-labelledby="debt-balance-date" className="flex flex-col gap-1.5">
@@ -411,6 +365,7 @@ function DebtFormBody({
         <div data-tip-anchor="debtMinPayment" className="flex flex-col gap-1.5">
           <ClearField label={t("minPayment")} htmlFor="debt-payment">
             <MoneyInput
+              allowNegative={false}
               id="debt-payment"
               value={paymentExpr}
               onChange={(v) => {
@@ -469,6 +424,7 @@ function DebtFormBody({
             <InfoHint label={t("originalInfo")}>{t("originalHint")}</InfoHint>
           </span>
           <MoneyInput
+            allowNegative={false}
             id="debt-original"
             value={originalExpr}
             onChange={setOriginalExpr}

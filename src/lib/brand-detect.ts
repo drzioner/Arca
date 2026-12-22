@@ -5,7 +5,14 @@
 import { BRAND_MAP } from "@/lib/brand-map";
 
 function candidateKeys(name: string): string[] {
-  const lower = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Accents fold ("Bogotá" → "bogota"), so a Colombian bank's accented name finds its
+  // unaccented slug; the keys themselves are plain ASCII.
+  const lower = name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
   const words = lower.split(/\s+/).filter(Boolean);
   if (!words.length) return [];
 

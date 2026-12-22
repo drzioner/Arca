@@ -1,3 +1,5 @@
+import { parseMoneyInput } from "@/lib/money-input";
+
 // Insights › Net worth: how each account's value moved over time, rebuilt from what the
 // app already stores, and the sums the page draws from it. No database access here —
 // src/app/net-worth/load-net-worth.ts loads the rows and hands them over.
@@ -235,13 +237,5 @@ export function whatChanged(items: ChangeInput[]) {
  * it isn't one. A comma is the decimal mark; dots in groups of three are thousands.
  */
 export function parseValueInput(text: string): number | null {
-  const s = text.replace(/[€\s]/g, "");
-  if (!s) return null;
-  let normalised: string;
-  if (s.includes(",")) normalised = s.replace(/\./g, "").replace(",", ".");
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) normalised = s.replace(/\./g, "");
-  else normalised = s;
-  if (!/^-?\d+(\.\d+)?$/.test(normalised)) return null;
-  const n = Number(normalised);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  return parseMoneyInput(text, { allowExpressions: false, allowNegative: true, currency: "COP" });
 }

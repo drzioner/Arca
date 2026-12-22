@@ -34,7 +34,7 @@
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/activity.png" alt="Activity"><br><sub><b>Activity</b>: every transaction, searchable and grouped by day</sub></td>
-    <td width="50%"><img src="docs/screenshots/plan.png" alt="Budget"><br><sub><b>Plan</b>: the budget per category, with needs, wants and savings</sub></td>
+    <td width="50%"><img src="docs/screenshots/plan.png" alt="Budget"><br><sub><b>Plan</b>: the budget per category, with needs, commitments, wants and savings</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/insights.png" alt="Insights overview"><br><sub><b>Insights</b>: any period in numbers, categories and merchants</sub></td>
@@ -66,7 +66,7 @@
 - **Merchants** with logos, friendly names and category groups (Housing, Transport, …).
 
 **Plan ahead**
-- **Budget**: an overall or per-category budget with a needs / wants / savings strategy.
+- **Budget**: an overall or per-category budget with a needs / commitments / wants / savings strategy.
 - **Recurring**: bills, subscriptions, income and savings, matched to transactions automatically (also under a payee's old and new name), suggested from your history for you to accept, with an **Upcoming** calendar and an archive for paused and ended ones.
 - **Notifications**: a bill due or overdue, the forecast running low, the payday check-in, bank consent and sync trouble, new transactions and new versions, in the app and as push to your phone or computer, each kind with its own switch.
 - **Payment plans**: pay one cost in parts (the dentist in three instalments); each part counts in the month it's due.

@@ -11,6 +11,7 @@ import { IconTile } from "@/components/clear/icon-tile";
 import { MoneyText } from "@/components/clear/money";
 import { FIELD_LABEL } from "@/app/settings/account-edit-dialogs";
 import { RowIconButton, SettingsEmpty } from "@/components/settings/settings-ui";
+import { BUDGET_PARTS, isBudgetPart, type BudgetPart } from "@/lib/budget-parts";
 import { normalizeBudgetType, ruleAmountLabel } from "@/lib/format";
 import { compareGroups } from "@/lib/category-tree";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
@@ -21,9 +22,6 @@ import { isNameConflictResponse, type NameConflict } from "@/lib/category-name-c
 
 /** The colour a new top-level category starts with (stored on the category). */
 export const DEFAULT_CATEGORY_COLOR = "#22c55e";
-
-export const BUDGET_TYPES = ["nodig", "willen", "sparen"] as const;
-export type BudgetTypeKey = (typeof BUDGET_TYPES)[number];
 
 /** The group a category belongs to (required), as a select of every group. */
 export function GroupField({ id, categories, value, onChange }: { id: string; categories: Category[]; value: number | null; onChange: (groupId: number) => void }) {
@@ -44,27 +42,29 @@ export function GroupField({ id, categories, value, onChange }: { id: string; ca
 }
 
 /** The budget type a new category in `group` starts with: the group's own. */
-export function groupDefaultBudgetType(group: Category | undefined): BudgetTypeKey {
+export function groupDefaultBudgetType(group: Category | undefined): BudgetPart {
   const type = normalizeBudgetType(group?.budgetType ?? null);
-  return (BUDGET_TYPES as readonly string[]).includes(type) ? (type as BudgetTypeKey) : "willen";
+  return isBudgetPart(type) ? type : "willen";
 }
 
-/** Needs / Wants / Savings as a segmented control, with what the chosen one means. */
-export function BudgetTypeField({ value, onChange }: { value: string; onChange: (v: BudgetTypeKey) => void }) {
+/** The four budget parts as a segmented control, with what the chosen one means. */
+export function BudgetTypeField({ value, onChange }: { value: string; onChange: (v: BudgetPart) => void }) {
   const t = useTranslations("settings.categories");
-  const current = (BUDGET_TYPES as readonly string[]).includes(value) ? (value as BudgetTypeKey) : "willen";
+  const current = isBudgetPart(value) ? value : "willen";
   return (
     <div className="flex flex-col gap-1.5">
       <span className={FIELD_LABEL} aria-hidden>{t("budgetType")}</span>
-      <Segmented
-        label={t("budgetType")}
-        surface="tile"
-        size="sm"
-        value={current}
-        onChange={onChange}
-        className="w-full [&>button]:flex-1"
-        items={BUDGET_TYPES.map((b) => ({ value: b, label: t(`budgetTypes.${b}`) }))}
-      />
+      <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+        <Segmented
+          label={t("budgetType")}
+          surface="tile"
+          size="sm"
+          value={current}
+          onChange={onChange}
+          className="flex w-full min-w-max [&>button]:flex-1"
+          items={BUDGET_PARTS.map((b) => ({ value: b, label: t(`budgetTypes.${b}`) }))}
+        />
+      </div>
       <span className="text-[13px] text-clear-muted">{t(`budgetTypeHints.${current}`)}</span>
     </div>
   );

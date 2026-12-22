@@ -162,6 +162,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     strategyBase: strategyBase(overview.budget, { income: overview.income, source: overview.incomeSource }),
     actuals: {
       nodig: budgetData.byBudgetType.nodig ?? 0,
+      schulden: budgetData.byBudgetType.schulden ?? 0,
       willen: budgetData.byBudgetType.willen ?? 0,
       sparen: budgetData.byBudgetType.sparen ?? 0,
     },

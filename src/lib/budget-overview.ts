@@ -9,8 +9,7 @@ import { getBudgetStrategy, getBudgetRecurringMode, getSharedCostMode } from "@/
 import { recurringCountsToward } from "@/lib/safe-to-spend";
 import { currentFinancialMonth, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { getBudgetIncome, type BudgetIncomeSource } from "@/lib/budget-income";
-
-const VARIABLE_TYPES = ["nodig", "willen", "sparen"] as const;
+import { BUDGET_PARTS, type BudgetStrategy } from "@/lib/budget-parts";
 
 function toDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -96,7 +95,7 @@ export interface BudgetCategoryRow {
   color: string | null;
   icon: string | null;
   parentCategoryId: number | null; // null for a top-level category
-  budgetType: string | null; // "nodig" | "willen" | "sparen" — Need / Want / Save
+  budgetType: string | null; // one of BUDGET_PARTS
   budget: number | null; // category budget (default target), null if unset
   spent: number;         // spend this period — for a top-level category, includes any
                           // of its sub-categories that don't have their own budget set
@@ -121,7 +120,7 @@ export interface BudgetOverview {
    *  financial month. `incomeSource` says which. See getBudgetIncome. */
   income: number;
   incomeSource: BudgetIncomeSource;
-  strategy: { nodig: number; willen: number; sparen: number };
+  strategy: BudgetStrategy;
   categories: BudgetCategoryRow[];
 }
 
@@ -152,7 +151,7 @@ export async function getBudgetOverview(financialMonth: FinancialMonthConfig, op
     db
       .select()
       .from(categories)
-      .where(and(inArray(categories.budgetType, [...VARIABLE_TYPES]), notInArray(categories.group, ["savings", "income"])))
+      .where(and(inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"])))
       .orderBy(asc(categories.name)),
     db.select().from(budgetTargets).where(and(eq(budgetTargets.year, 0), eq(budgetTargets.month, 0))),
     getBudgetStrategy(),

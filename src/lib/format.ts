@@ -146,8 +146,8 @@ export const GROUP_LABELS: Record<string, string> = {
 };
 
 // Budget types are stored inconsistently across the app: the edit form and the
-// recurring seed write Dutch keys ("nodig"/"willen"/"sparen"), while the
-// category seed (src/config/categories.ts) writes English ("Needs"/"Wants"/"Savings").
+// recurring seed write Dutch keys (BUDGET_PARTS in lib/budget-parts.ts), while the
+// category seed (src/config/categories.ts) writes English ("Needs"/"Commitments"/"Wants"/"Savings").
 // Normalize both to the Dutch canonical key so filtering and label lookups work
 // regardless of which vocabulary a given row happens to use.
 export function normalizeBudgetType(value?: string | null): string {
@@ -156,6 +156,10 @@ export function normalizeBudgetType(value?: string | null): string {
     case "needs":
     case "need":
       return "nodig";
+    case "schulden":
+    case "commitments":
+    case "commitment":
+      return "schulden";
     case "willen":
     case "wants":
     case "want":

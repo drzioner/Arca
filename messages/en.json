@@ -267,11 +267,13 @@
       "budgetType": "Budget type",
       "budgetTypes": {
         "nodig": "Needs",
+        "schulden": "Commitments",
         "willen": "Wants",
         "sparen": "Savings"
       },
       "budgetTypeHints": {
         "nodig": "Needs count towards the needs part of your budget plan.",
+        "schulden": "Commitments are your debts: loans, a card's overdue balance or instalments, and other repayments. What you buy with a card keeps its own category. They count towards the commitments part of your budget plan.",
         "willen": "Wants count towards the wants part of your budget plan.",
         "sparen": "Savings count towards what you put aside each month."
       },
@@ -719,7 +721,7 @@
     "last7": "Last 7 days: {amount}",
     "removeBudget": "Remove budget",
     "strategyTitle": "Budget strategy",
-    "strategyDesc": "How your income splits across Needs, Wants, and Savings.",
+    "strategyDesc": "How your income splits across Needs, Commitments, Wants, and Savings.",
     "strategyBasedOn": "{source, select, budget {Based on your overall budget of <b>{income}</b> a month} recurring {Based on your regular income of <b>{income}</b> a month} other {Based on <b>{income}</b> that came in this month}}",
     "strategyNoIncome": "No recurring income set up and no income this month yet, so no amounts to show.",
     "advisedBudget": "{source, select, recurring {Advised budget: <b>{amount}</b> a month ({pct}% of your regular income of {income})} other {Advised budget: <b>{amount}</b> a month ({pct}% of the {income} that came in this month)}}",
@@ -733,13 +735,7 @@
     "confirmDelete": "Delete this budget?",
     "confirmDeleteBody": "Your category budgets are cleared too. Your transactions stay in Activity.",
     "confirmRemoveCategory": "Remove the budget for {name}?",
-    "confirmRemoveCategoryBody": "The category itself stays, it just won't have a budget any more.",
-    "strategyLabels": {
-      "nodig": "Needs",
-      "willen": "Wants",
-      "sparen": "Savings & debts",
-      "mustTotal": "Total must be 100%"
-    }
+    "confirmRemoveCategoryBody": "The category itself stays, it just won't have a budget any more."
   },
   "financialHealth": {
     "title": "Financial Health",
@@ -796,6 +792,7 @@
       "apply": "Apply",
       "period": "Period",
       "needs": "Needs",
+      "commitments": "Commitments",
       "wants": "Wants",
       "save": "Save",
       "amount": "Amount",
@@ -1236,7 +1233,7 @@
     },
     "budgetStrategy": {
       "title": "Budget strategy",
-      "body": "Split your income across needs, wants and savings. Arca turns that split into an advised monthly budget."
+      "body": "Split your income across needs, commitments (debts), wants and savings. Arca turns that split into an advised monthly budget."
     },
     "importBalance": {
       "title": "Bring your balance along",
@@ -1482,7 +1479,7 @@
         },
         "find": {
           "title": "Find a transaction",
-          "body": "Search by name, or narrow the list by account, category, needs/wants/save, amount or recurring. The count shows how many filters are on."
+          "body": "Search by name, or narrow the list by account, category, needs/commitments/wants/save, amount or recurring. The count shows how many filters are on."
         },
         "row": {
           "title": "Every transaction",
@@ -2564,11 +2561,11 @@
     },
     "strategy": {
       "title": "Your budget strategy",
-      "subtitle": "How should your income be split? 50 / 30 / 20 works for most households.",
+      "subtitle": "How should your income be split? This is the 50 / 30 / 20 rule, with its 20 shared between commitments (your debts) and savings.",
       "presets": "Preset",
       "custom": "Custom",
       "later": "You can fine-tune this anytime in Plan, under Budget.",
-      "mustTotal": "The three shares need to add up to 100% before you can continue."
+      "mustTotal": "The four shares need to add up to 100% before you can continue."
     },
     "bill": {
       "title": "Add a recurring bill",
@@ -2643,8 +2640,8 @@
       "bills": "{count, plural, =0 {No recurring bills} one {# recurring bill} other {# recurring bills}}",
       "billsHint": "Added to Upcoming",
       "billsNone": "Add them later in Upcoming",
-      "strategy": "{needs} / {wants} / {savings} strategy",
-      "strategyHint": "Needs, wants, savings",
+      "strategy": "{needs} / {commitments} / {wants} / {savings} strategy",
+      "strategyHint": "Needs, commitments, wants, savings",
       "lockOn": "App lock on",
       "lockOnHint": "PIN when you open the app",
       "lockOff": "No app lock",
@@ -2657,7 +2654,7 @@
       "welcomeNoName": "Welcome to {app}",
       "ready": "Your household is ready.",
       "transactions": "{count, plural, one {# transaction} other {# transactions}} sorted",
-      "plan": "{needs} / {wants} / {savings} plan ready",
+      "plan": "{needs} / {commitments} / {wants} / {savings} plan ready",
       "bills": "{count, plural, one {# bill} other {# bills}} on Upcoming"
     }
   },
@@ -2740,6 +2737,7 @@
     "income": "Income",
     "budgetTypes": {
       "need": "Need",
+      "commitment": "Commitment",
       "want": "Want",
       "saving": "Saving"
     },
@@ -2921,6 +2919,7 @@
     "budgetType": "Budget type",
     "budgetTypes": {
       "needs": "Needs",
+      "commitments": "Commitments",
       "wants": "Wants",
       "savings": "Savings"
     },
@@ -3263,9 +3262,9 @@
       "finishedOnly": "finished months only",
       "noFinished": "Counts the month in progress until one has finished",
       "split": "Split vs your plan",
-      "splitPlan": "{needs} · {wants} · {savings}",
+      "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Savings",
-      "splitDescription": "Needs {needs}%, wants {wants}% and savings {savings}% of income",
+      "splitDescription": "Needs {needs}%, commitments {commitments}%, wants {wants}% and savings {savings}% of income",
       "splitNone": "No income in these months to compare with.",
       "chartTitle": "Spending per month",
       "chartSubtitle": "Against income, with what was left over underneath",
@@ -3274,6 +3273,7 @@
       "chart": {
         "all": "All spending",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "income": "Income",
         "avgSpend": "Avg. spend",
@@ -3314,6 +3314,7 @@
         "filter": "Filter by budget type",
         "all": "All",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "seeTransactions": "See transactions",
         "category": "Category",
@@ -3330,6 +3331,7 @@
         "metaShare": "{pct}% of expenses · {group}",
         "metaMerchants": "{pct}% · {merchants}",
         "groupNeeds": "needs",
+        "groupCommitments": "commitments",
         "groupWants": "wants",
         "due": "due {date}"
       },
@@ -3347,7 +3349,7 @@
         "body": "Import your bank's transactions and Trends shows how spending, income and categories move month by month.",
         "action": "Import transactions",
         "chart": "Spending per month appears here",
-        "chartBody": "Needs and wants against income",
+        "chartBody": "Needs, commitments and wants against income",
         "movers": "Biggest movers appear here",
         "moversBody": "What went up or down per month"
       },
@@ -3702,9 +3704,10 @@
       },
       "strategy": {
         "title": "Budget distribution",
-        "setTo": "Your budget is set to <b>{needs} / {wants} / {savings}</b>",
+        "setTo": "Your budget is set to <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Change strategy",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "savings": "Savings",
         "ofTarget": "Target {target}%",
@@ -4117,6 +4120,7 @@
       },
       "budgetType": {
         "needs": "Need",
+        "commitments": "Commitment",
         "wants": "Want",
         "save": "Save"
       },
@@ -4391,12 +4395,13 @@
         "subtitle": "Share of income so far, against the target",
         "adjust": "Adjust",
         "nodig": "Needs",
+        "schulden": "Commitments",
         "willen": "Wants",
         "sparen": "Savings",
         "of": "<b>{actual}</b> of {target}",
         "target": "Target",
         "actual": "Actual",
-        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, wants {wants}, savings {savings}.} recurring {On your regular income of {income} a month: needs {needs}, wants {wants}, savings {savings}.} other {On the {income} that came in this month: needs {needs}, wants {wants}, savings {savings}.}}",
+        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} recurring {On your regular income of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} other {On the {income} that came in this month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.}}",
         "noIncome": "No recurring income set up and no income this month yet, so there is nothing to split. Add your salary as recurring income, or the percentages apply as soon as income comes in."
       },
       "categories": {

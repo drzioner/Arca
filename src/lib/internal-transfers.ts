@@ -63,13 +63,16 @@ export function isOwnAccountTransfer(row: ImportedTransferRef, ownBanks: BankRef
     const bankAccount = normalizeAccountNumber(bank.accountNumber);
     const bankName = bank.displayName?.trim().toLowerCase();
 
-    if (bankAccount && bankAccount !== account) {
+    // The account a row is in can't be the other side of its own transfer, and a very
+    // short account name would be found inside ordinary shop names.
+    if (bankAccount && bankAccount === account) return false;
+    if (bankAccount) {
       if (counterAccount === bankAccount) return true;
       if (haystack.includes(bankAccount.toLowerCase())) return true;
       if (namesIn(haystack, bank.matchNames)) return true;
     }
 
-    return !!bankName && haystack.includes(bankName.replace(/\s+/g, ""));
+    return !!bankName && compact(bankName).length >= MIN_MATCH_NAME_LENGTH && haystack.includes(compact(bankName));
   });
   return byBank || handKept.some((own) => {
     const number = normalizeAccountNumber(own.accountNumber);
@@ -112,7 +115,8 @@ const bankMatchExpr = sql<boolean>`exists (
       or ${namesMatch(banks.matchNames)}
     )
   ) or (
-    ${normalizedBankName} <> ''
+    length(${normalizedBankName}) >= ${MIN_MATCH_NAME_LENGTH}
+    and ${normalizedBankAccount} <> ${normalizedTransactionAccount}
     and (
       instr(${normalizedDescription}, ${normalizedBankName}) > 0
       or instr(${normalizedRawDescription}, ${normalizedBankName}) > 0

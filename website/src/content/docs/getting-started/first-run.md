@@ -14,7 +14,7 @@ The first time you open Arca, a short setup creates your account and your househ
 5. **Backup codes.** Ten codes that each sign you in once if you lose your phone. Download or copy them and keep them somewhere safe.
 6. **Photo and language.** A profile photo (optional) and English or Dutch.
 7. **Make it yours.** Light, dark, or the same as your device.
-8. **Budget strategy.** How your income is split over needs, wants and savings. 50 / 30 / 20 works for most households; you can pick another preset or set your own.
+8. **Budget strategy.** How your income is split over needs, commitments (your debts), wants and savings. The presets follow the 50 / 30 / 20 rule, with its 20 shared between commitments and savings; you can pick another one or set your own.
 9. **Your first bill.** Rent, energy, a subscription: Arca will expect it every month. Quick picks fill in the name.
 10. **Import transactions.** Upload a CSV export from your bank. ING, Rabobank, ABN AMRO, bunq, Revolut and Knab are recognised automatically.
 11. **App lock.** A 4 to 6 digit PIN that's asked whenever Arca opens.

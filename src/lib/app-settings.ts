@@ -3,6 +3,7 @@ import { appSettings, financialMonthOverrides } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import { isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
 import { asc, eq } from "drizzle-orm";
+import { DEFAULT_BUDGET_STRATEGY, parseBudgetStrategy, type BudgetStrategy } from "@/lib/budget-parts";
 import { parseDebtSort, type DebtSort } from "@/app/debts/debt-shared";
 
 function parseStartDay(value: string | null | undefined) {
@@ -37,17 +38,9 @@ export async function getStartDay(): Promise<number> {
   return config.defaultStartDay;
 }
 
-export async function getBudgetStrategy(): Promise<{ nodig: number; willen: number; sparen: number }> {
+export async function getBudgetStrategy(): Promise<BudgetStrategy> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "budget_strategy")).limit(1);
-  if (row[0]?.value) {
-    try {
-      const p = JSON.parse(row[0].value);
-      if (typeof p.nodig === "number" && typeof p.willen === "number" && typeof p.sparen === "number") {
-        return p;
-      }
-    } catch { /* fall through */ }
-  }
-  return { nodig: 60, willen: 25, sparen: 15 };
+  return parseBudgetStrategy(row[0]?.value) ?? DEFAULT_BUDGET_STRATEGY;
 }
 
 // How transactions matched to a recurring bill count toward a category's budget spend:

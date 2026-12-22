@@ -6,6 +6,7 @@ import type { Debt } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { defaultRecurringPart } from "@/lib/budget-parts";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { computeDebt, computeDebtBillEndDate, debtEffectivePaid } from "@/app/debts/debt-shared";
 
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const { recurringIds, createRecurringBill, recurringCategoryId, recurringBudgetType, ...data } = await req.json();
+  const { recurringIds, createRecurringBill, recurringCategoryId, ...data } = await req.json();
   const [row] = await db.insert(debts).values(data).returning();
 
   const linkIds: number[] = Array.isArray(recurringIds) ? [...recurringIds] : [];
@@ -79,14 +80,17 @@ export async function POST(req: NextRequest) {
       // debt, but the period is written here too so the row is never briefly (or, if
       // linking fails, permanently) left without the start date the user just entered.
       const startDate: string | null = row.startDate ?? (row.startMonth ? `${row.startMonth}-01` : null);
+      // Someone paying the household back is money coming in: no debt payment, and no part
+      // of the budget.
+      const type = row.direction === "owed" ? "income" : "debt";
       const [bill] = await db
         .insert(recurringItems)
         .values({
           name: data.name,
-          type: "debt",
+          type,
           amount: data.minimumPayment || 0,
           frequency: "monthly",
-          budgetType: recurringBudgetType || "nodig",
+          budgetType: type === "income" ? null : defaultRecurringPart(type),
           categoryId: recurringCategoryId ?? null,
           notes: data.notes ?? null,
           startDate,
@@ -112,8 +116,8 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json();
   // { id, settle: true } settles the debt — see settleDebt.
   if (body.settle === true) return settleDebt(Number(body.id));
-  const { id, recurringIds, recurringCategoryId, recurringBudgetType, createRecurringBill, ...data } = body;
-  void recurringCategoryId; void recurringBudgetType; void createRecurringBill;
+  const { id, recurringIds, recurringCategoryId, createRecurringBill, ...data } = body;
+  void recurringCategoryId; void createRecurringBill;
   const [row] = await db.update(debts).set(data).where(eq(debts.id, id)).returning();
   // Replace the recurring-bill links
   await db.delete(debtRecurring).where(eq(debtRecurring.debtId, id));

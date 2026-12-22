@@ -1,6 +1,6 @@
 // Insights › Trends: the maths behind the page, kept free of the database so it can be
 // tested on its own. The page (src/app/trends/trends-tab.tsx) loads the rows; this file
-// turns them into months, averages, the needs / wants split, the biggest movers and the
+// turns them into months, averages, the split over the budget parts, the biggest movers and the
 // category table.
 //
 // Months are budget months, keyed YYYY-MM by the month they start in (lib/date-range).
@@ -12,6 +12,7 @@ import {
   offsetFinancialMonth,
   type FinancialMonthConfig,
 } from "@/lib/date-range";
+import { isOverShare, type BudgetStrategy } from "@/lib/budget-parts";
 import { normalizeBudgetType } from "@/lib/format";
 
 // ── Period ──────────────────────────────────────────────────────────────────
@@ -88,14 +89,38 @@ export interface TrendsRow {
   savedTransfer?: boolean;
 }
 
-export type RowKind = "income" | "needs" | "wants" | "saved";
+/** The parts of spending, in the order they are stacked and listed. */
+export const SPENDING_KINDS = ["needs", "commitments", "wants"] as const;
+export type SpendingKind = (typeof SPENDING_KINDS)[number];
+export type RowKind = "income" | SpendingKind | "saved";
+
+export function isSpendingKind(kind: RowKind | null): kind is SpendingKind {
+  return (SPENDING_KINDS as readonly unknown[]).includes(kind);
+}
+
+/** What spending with this budget type counts as; anything but a need or a commitment is a want. */
+export function spendingKind(budgetType: string | null | undefined): SpendingKind {
+  const part = normalizeBudgetType(budgetType);
+  return part === "nodig" ? "needs" : part === "schulden" ? "commitments" : "wants";
+}
+
+/**
+ * The category table's filter: the parts there is something in, and the one that applies.
+ * A picked part the period on screen has nothing in falls back to all, and so does any
+ * part when there is only one: the filter is hidden then, so nothing could undo it.
+ */
+export function spendingFilter(kinds: readonly SpendingKind[], picked: "all" | SpendingKind): { groups: SpendingKind[]; group: "all" | SpendingKind } {
+  const groups = SPENDING_KINDS.filter((kind) => kinds.includes(kind));
+  return { groups, group: groups.length > 1 && picked !== "all" && groups.includes(picked) ? picked : "all" };
+}
 
 /**
  * What a row counts as, with Home's rules: reimbursements, internal transfers and rows
  * excluded from reports left out, money moved into savings (a savings category, or a
  * savings or investment account) saved rather than spent. "saved" is net: money coming
  * back out of savings counts against it (monthFlows subtracts it). Spending is a need
- * when its budget type says so; everything else (wants, nothing set) counts as wants.
+ * or a commitment when its budget type says so; everything else (wants, nothing set)
+ * counts as wants.
  */
 export function classifyRow(row: Pick<TrendsRow, "direction" | "categoryGroup" | "budgetType" | "isReimbursement" | "outOfReports" | "savedTransfer">): RowKind | null {
   if (row.isReimbursement) return null;
@@ -103,16 +128,17 @@ export function classifyRow(row: Pick<TrendsRow, "direction" | "categoryGroup" |
   if (row.outOfReports) return null;
   if (row.categoryGroup === "savings") return "saved";
   if (row.direction === "income") return "income";
-  return normalizeBudgetType(row.budgetType) === "nodig" ? "needs" : "wants";
+  return spendingKind(row.budgetType);
 }
 
 export interface MonthFlow {
   month: string;
   income: number;
   needs: number;
+  commitments: number;
   wants: number;
   saved: number;
-  /** needs + wants. */
+  /** needs + commitments + wants. */
   expense: number;
 }
 
@@ -120,7 +146,7 @@ const cents = (v: number) => Math.round(v * 100) / 100;
 
 /** Money in and out per month, for every month asked for (zeros where nothing moved). */
 export function monthFlows(rows: TrendsRow[], months: string[]): MonthFlow[] {
-  const byMonth = new Map(months.map((m) => [m, { month: m, income: 0, needs: 0, wants: 0, saved: 0, expense: 0 }]));
+  const byMonth = new Map(months.map((m) => [m, { month: m, income: 0, needs: 0, commitments: 0, wants: 0, saved: 0, expense: 0 }]));
   for (const row of rows) {
     const flow = byMonth.get(row.month);
     const kind = classifyRow(row);
@@ -130,7 +156,15 @@ export function monthFlows(rows: TrendsRow[], months: string[]): MonthFlow[] {
   }
   return months.map((m) => {
     const f = byMonth.get(m)!;
-    return { month: m, income: cents(f.income), needs: cents(f.needs), wants: cents(f.wants), saved: cents(f.saved), expense: cents(f.needs + f.wants) };
+    return {
+      month: m,
+      income: cents(f.income),
+      needs: cents(f.needs),
+      commitments: cents(f.commitments),
+      wants: cents(f.wants),
+      saved: cents(f.saved),
+      expense: cents(f.needs + f.commitments + f.wants),
+    };
   });
 }
 
@@ -148,14 +182,14 @@ export function fromFirstData(flows: MonthFlow[]): MonthFlow[] {
   return first <= 0 ? flows : flows.slice(first);
 }
 
-/** Spending per category per month (needs and wants only), for the months asked for. */
+/** Spending per category per month (savings left out), for the months asked for. */
 export function categoryMonthly(rows: TrendsRow[], months: string[]): Map<number, Record<string, number>> {
   const wanted = new Set(months);
   const out = new Map<number, Record<string, number>>();
   for (const row of rows) {
     if (row.categoryId == null || !wanted.has(row.month)) continue;
     const kind = classifyRow(row);
-    if (kind !== "needs" && kind !== "wants") continue;
+    if (!isSpendingKind(kind)) continue;
     const monthly = out.get(row.categoryId) ?? {};
     monthly[row.month] = cents((monthly[row.month] ?? 0) + row.amount);
     out.set(row.categoryId, monthly);
@@ -213,23 +247,35 @@ export function incomeStandsOut(basis: MonthFlow[], peak: MonthFlow | null): boo
 
 export interface PlanSplit {
   needs: number;
+  commitments: number;
   wants: number;
   savings: number;
   needsOk: boolean;
+  commitmentsOk: boolean;
   wantsOk: boolean;
   savingsOk: boolean;
 }
 
-/** Needs, wants and savings as whole percentages of income, against the plan's targets.
+/** Needs, commitments, wants and savings as whole percentages of income, against the plan's targets.
  *  Null without income to divide by. */
-export function planSplit(basis: MonthFlow[], strategy: { nodig: number; willen: number; sparen: number }): PlanSplit | null {
+export function planSplit(basis: MonthFlow[], strategy: BudgetStrategy): PlanSplit | null {
   const income = basis.reduce((s, f) => s + f.income, 0);
   if (income <= 0) return null;
   const pct = (v: number) => Math.round((v / income) * 100);
   const needs = pct(basis.reduce((s, f) => s + f.needs, 0));
+  const commitments = pct(basis.reduce((s, f) => s + f.commitments, 0));
   const wants = pct(basis.reduce((s, f) => s + f.wants, 0));
   const savings = pct(basis.reduce((s, f) => s + f.saved, 0));
-  return { needs, wants, savings, needsOk: needs <= strategy.nodig, wantsOk: wants <= strategy.willen, savingsOk: savings >= strategy.sparen };
+  return {
+    needs,
+    commitments,
+    wants,
+    savings,
+    needsOk: !isOverShare("nodig", needs, strategy.nodig),
+    commitmentsOk: !isOverShare("schulden", commitments, strategy.schulden),
+    wantsOk: !isOverShare("willen", wants, strategy.willen),
+    savingsOk: savings >= strategy.sparen,
+  };
 }
 
 // ── Biggest movers ──────────────────────────────────────────────────────────

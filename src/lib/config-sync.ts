@@ -1,7 +1,9 @@
 import type { Database } from "better-sqlite3";
-import { DEFAULT_CATEGORIES, defaultCategoryKind, normalizeMatchingPattern, type DefaultCategory } from "@/config/categories";
+import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, type DefaultCategory } from "@/config/categories";
 import { matchRules } from "@/lib/apply-rules";
 import { findNameConflict } from "@/lib/category-name-conflict";
+import { getSetting, insertRules, seedRules, setSetting } from "@/lib/category-store";
+import { applyExtraCategories } from "@/lib/extra-categories";
 import { locales, parseLocale, type Locale } from "@/i18n/config";
 import type { CategoryRule, Bank } from "@/db/schema";
 
@@ -15,27 +17,20 @@ import type { CategoryRule, Bank } from "@/db/schema";
 /** Set once the default categories have been seeded (first run); they never are again. */
 const SEEDED_KEY = "default_categories_seeded";
 
-function getSetting(sqlite: Database, key: string): string | null {
-  const row = sqlite.prepare("SELECT value FROM app_settings WHERE key = ?").get(key) as { value: string | null } | undefined;
-  return row?.value ?? null;
-}
-
-function setSetting(sqlite: Database, key: string, value: string) {
-  sqlite.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
-}
-
 /**
  * Seeds src/config/categories.ts: each entry is inserted by its stable `key` (stored in
  * categories.config_key) only if no row with that key exists yet, with its
  * matchingPatterns as rules. Called only for the first-run seed (see runConfigSync) and
  * the explicit "reset to defaults" — never on a later boot, so a default category the
- * user deleted stays deleted and a new entry in a later release isn't added either.
+ * user deleted stays deleted. What a later release adds for existing databases is
+ * default-categories-upgrade.ts.
  */
 function syncDefaultCategories(sqlite: Database) {
   const idsByKey = new Map<string, number>();
   const newlyCreated = new Set<number>();
+  const defs = defaultCategoriesFor();
 
-  for (const def of DEFAULT_CATEGORIES) {
+  for (const def of defs) {
     // Match by config_key; fall back to name for rows seeded before config_key
     // existed (they get the key backfilled here, but are otherwise left as-is).
     let existing = sqlite.prepare("SELECT id FROM categories WHERE config_key = ?").get(def.key) as { id: number } | undefined;
@@ -52,7 +47,7 @@ function syncDefaultCategories(sqlite: Database) {
       const res = sqlite.prepare(`
         INSERT OR IGNORE INTO categories (name, "group", budget_type, color, icon, is_default, config_key, is_group)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-      `).run(def.name, defaultCategoryKind(def), def.budgetType, def.color, def.icon, def.key, def.parentKey ? 0 : 1);
+      `).run(def.name, defaultCategoryKind(def), defaultBudgetPart(def), def.color, def.icon, def.key, def.parentKey ? 0 : 1);
       if (res.changes > 0) {
         categoryId = Number(res.lastInsertRowid);
         newlyCreated.add(categoryId);
@@ -69,16 +64,7 @@ function syncDefaultCategories(sqlite: Database) {
       // retroactively touch already-seeded rules. Never for an adopted category: it
       // already has its rules (seeded under its old key, or the user's own), and
       // seeding again would copy every one of them.
-      if (newlyCreated.has(categoryId) && def.matchingPatterns?.length) {
-        const insertRule = sqlite.prepare(`
-          INSERT INTO category_rules (category_id, name_pattern, name_wildcard, name_whole_word, direction)
-          VALUES (?, ?, ?, ?, ?)
-        `);
-        for (const raw of def.matchingPatterns) {
-          const { pattern, match, direction } = normalizeMatchingPattern(raw);
-          insertRule.run(categoryId, pattern, match !== "exact" ? 1 : 0, match === "word" ? 1 : 0, direction);
-        }
-      }
+      if (newlyCreated.has(categoryId)) insertRules(sqlite, categoryId, seedRules(def));
     } else {
       categoryId = existing.id;
     }
@@ -89,7 +75,7 @@ function syncDefaultCategories(sqlite: Database) {
   // (an existing category's parent may have been changed by the user). Capped at 2
   // levels: a parentKey pointing at an entry that itself has a parent is ignored.
   const setParent = sqlite.prepare("UPDATE categories SET parent_category_id = ? WHERE id = ?");
-  for (const def of DEFAULT_CATEGORIES) {
+  for (const def of defs) {
     const categoryId = idsByKey.get(def.key)!;
     if (!newlyCreated.has(categoryId) || !def.parentKey) continue;
     const parent = DEFAULT_CATEGORIES.find((d) => d.key === def.parentKey);
@@ -103,8 +89,6 @@ function syncDefaultCategories(sqlite: Database) {
     }
     setParent.run(idsByKey.get(def.parentKey)!, categoryId);
   }
-
-  applyDefaultCategoryRulesSync(sqlite);
 }
 
 /**
@@ -117,8 +101,8 @@ function syncDefaultCategories(sqlite: Database) {
  * likewise unlinked (their FK cascades too) rather than removed. Splits, goals and
  * budget targets lose their category link as well; there's no way to remap a
  * user-created category onto a config entry. Transactions are re-categorized by the
- * freshly seeded default rules at the end (applyDefaultCategoryRulesSync, called from
- * syncDefaultCategories).
+ * freshly seeded default rules at the end (applyDefaultCategoryRulesSync). The install's
+ * own categories (ARCA_EXTRA_CATEGORIES) are part of the fresh set.
  */
 export function resetDefaultCategories(sqlite: Database, locale?: Locale) {
   // The fresh set ends in the caller's language, else the one the names were last put
@@ -137,7 +121,9 @@ export function resetDefaultCategories(sqlite: Database, locale?: Locale) {
     syncDefaultCategories(sqlite);
     backfillDefaultParents(sqlite);
     setSetting(sqlite, SEEDED_KEY, "1");
+    applyDefaultCategoryRulesSync(sqlite);
     localizeDefaultCategories(sqlite, target);
+    applyExtraCategories(sqlite, process.env.ARCA_EXTRA_CATEGORIES, { again: true });
   });
   run();
 }
@@ -232,14 +218,12 @@ function loadBanksByAccountNumber(sqlite: Database): Map<string, Bank> {
 }
 
 /**
- * Applies config-managed (is_default) category rules — and only those — sharing
- * matchRules() with the general apply path. Unlike applyAllRules(), this ignores
- * manually_categorized: these categories are config-authoritative, so a user
- * clearing/reassigning one shouldn't permanently opt it out of future config
- * changes. It still never touches a transaction currently owned by a genuine
- * user-created (non-default) category — that's a real manual choice and stays put.
+ * Files every transaction by the default categories' rules, and clears the category of one
+ * no rule matches. Only for "reset to defaults", which has just emptied every category:
+ * never call it at start-up or in a migration, where it would undo the household's own
+ * choices (it ignores manually_categorized).
  */
-export function applyDefaultCategoryRulesSync(sqlite: Database) {
+function applyDefaultCategoryRulesSync(sqlite: Database) {
   const rules = sqlite.prepare(`
     SELECT r.id, r.category_id AS categoryId, r.name_pattern AS namePattern, r.name_wildcard AS nameWildcard,
            r.name_whole_word AS nameWholeWord, r.amount, r.direction, r.bank_id AS bankId, r.created_at AS createdAt

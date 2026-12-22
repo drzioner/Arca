@@ -18,6 +18,7 @@ import { ClearField, ClearInput } from "@/components/clear/field";
 import { SettingsNotice } from "@/components/settings/settings-ui";
 import { BudgetTypeField, CategoryRuleList, GroupField, nameConflictFrom, useNameConflictMessage, useRuleStats } from "@/components/settings/categories/category-form-parts";
 import { findNameConflict, type NameConflict } from "@/lib/category-name-conflict";
+import { isBudgetPart } from "@/lib/budget-parts";
 import { normalizeBudgetType } from "@/lib/format";
 
 /**
@@ -172,7 +173,7 @@ export function EditCategoryForm({
     <>
       <ClearDialogHeader
         title={shownName}
-        subtitle={[group?.name, isIncome ? t("kindIncome") : t(`budgetTypes.${(["nodig", "willen", "sparen"].includes(budgetType) ? budgetType : "willen") as "willen"}`), t("ruleCount", { count: rules.length })].filter(Boolean).join(" · ")}
+        subtitle={[group?.name, isIncome ? t("kindIncome") : t(`budgetTypes.${isBudgetPart(budgetType) ? budgetType : "willen"}`), t("ruleCount", { count: rules.length })].filter(Boolean).join(" · ")}
         icon={<Icon iconKey={icon} color={effectiveColor} soft size="xl" />}
         onClose={onClose}
         closeLabel={t("close")}

@@ -19,6 +19,7 @@ import { BillStatusControl } from "@/components/bill-status-control";
 import { CategoryDetailPortal } from "@/components/category-detail-portal";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import type { BudgetPeriod } from "@/lib/budget-overview";
+import { BUDGET_PARTS, isOverShare, type BudgetPart, type BudgetStrategy } from "@/lib/budget-parts";
 import type { StrategyBase } from "@/lib/budget-strategy-base";
 import type { SafeToSpend } from "@/lib/safe-to-spend";
 import type { NeedsReviewSummary } from "@/lib/needs-review-summary";
@@ -26,8 +27,6 @@ import type { RecurringItem } from "@/db/schema";
 import { billControl, billsTotal, foldSummary, groupBudgetBills } from "@/lib/bill-groups";
 import { useBudgetEditor } from "./budget-editor";
 import { MoneyText } from "@/components/clear/money";
-
-type Strategy = { nodig: number; willen: number; sparen: number };
 
 export interface BudgetSuggestion {
   categoryId: number;
@@ -78,10 +77,10 @@ export interface BudgetViewData {
   elapsed: number;
   allocated: number;
   unbudgeted: number;
-  strategy: Strategy;
+  strategy: BudgetStrategy;
   /** What the split divides each month: the overall budget, else the income (strategyBase). */
   strategyBase: StrategyBase;
-  actuals: Strategy;
+  actuals: BudgetStrategy;
   rows: {
     categoryId: number;
     name: string;
@@ -109,9 +108,9 @@ export interface BudgetViewData {
   financialMonth: FinancialMonthConfig;
 }
 
-const KINDS = ["nodig", "willen", "sparen"] as const;
-const KIND_FILL: Record<(typeof KINDS)[number], string> = {
+const KIND_FILL: Record<BudgetPart, string> = {
   nodig: "bg-clear-primary",
+  schulden: "bg-clear-rose-ink",
   willen: "bg-clear-ember",
   sparen: "bg-clear-info",
 };
@@ -390,17 +389,17 @@ function EmptyHeroCard() {
 // ── Strategy ──────────────────────────────────────────────────────────────────
 
 /**
- * The Needs / Wants / Savings split, one bar per kind: the share of the base (the overall
+ * The Needs / Commitments / Wants / Savings split, one bar per kind: the share of the base (the overall
  * budget, else the income) actually spent or saved so far (solid) over the target share
  * (hatched, ending in a tick), all on one shared scale. Kept short so the cards beside it
  * don't stretch.
  */
-function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: StrategyBase; actuals: Strategy }) {
+function StrategyCard({ strategy, base, actuals }: { strategy: BudgetStrategy; base: StrategyBase; actuals: BudgetStrategy }) {
   const t = useTranslations("plan.budget.strategy");
   const editor = useBudgetEditor();
   const income = base.amount;
-  const actualPct = (k: (typeof KINDS)[number]) => (income > 0 ? (actuals[k] / income) * 100 : 0);
-  const top = Math.max(...KINDS.map((k) => Math.max(strategy[k], actualPct(k))));
+  const actualPct = (k: BudgetPart) => (income > 0 ? (actuals[k] / income) * 100 : 0);
+  const top = Math.max(...BUDGET_PARTS.map((k) => Math.max(strategy[k], actualPct(k))));
   // The scale runs to the next multiple of 20 (at least 60%), so short bars stay readable.
   const scale = Math.min(100, Math.max(60, Math.ceil(top / 20) * 20));
   const pos = (pct: number) => `${Math.min(100, (pct / scale) * 100)}%`;
@@ -413,14 +412,14 @@ function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: S
         subtitle={t("subtitle")}
         action={
           <ClearChip>
-            {strategy.nodig} / {strategy.willen} / {strategy.sparen}
+            {BUDGET_PARTS.map((k) => strategy[k]).join(" / ")}
           </ClearChip>
         }
       />
       <div className="flex flex-col gap-3">
-        {KINDS.map((k) => {
+        {BUDGET_PARTS.map((k) => {
           const actual = actualPct(k);
-          const over = actual > strategy[k] && k !== "sparen";
+          const over = isOverShare(k, actual, strategy[k]);
           return (
             <div key={k} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -461,7 +460,7 @@ function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: S
       <div className="mt-auto flex items-center justify-between gap-3 rounded-clear-tile bg-clear-tile px-4 py-3.5">
         <span className="text-sm leading-[1.45] text-clear-ink-2">
           <MoneyText>{income > 0
-            ? t("onIncome", { source: base.source, income: formatEurWhole(income), needs: share(strategy.nodig), wants: share(strategy.willen), savings: share(strategy.sparen) })
+            ? t("onIncome", { source: base.source, income: formatEurWhole(income), needs: share(strategy.nodig), commitments: share(strategy.schulden), wants: share(strategy.willen), savings: share(strategy.sparen) })
             : t("noIncome")}</MoneyText>
         </span>
         <button type="button" onClick={editor.openStrategy} className="shrink-0 cursor-pointer text-[15px] font-bold text-clear-ember-text hover:underline">
@@ -620,7 +619,7 @@ function StartCard() {
         {t("title")}
       </h2>
       <div className="mt-auto">
-        <button type="button" onClick={editor.openManage} className={clearButtonVariants()}>
+        <button type="button" onClick={editor.openManage} className={cn(clearButtonVariants(), "h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal")}>
           <IconPlus aria-hidden />
           {t("add")}
         </button>

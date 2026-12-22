@@ -4,6 +4,33 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.10.0 — 2026-12-22
+Commitments in your budget, and categories for more households
+
+Arca 1.10.0 gives your debts a part of the budget of their own, next to needs, wants and savings, and adds the default categories that were missing. Nothing you filed, budgeted or made yourself changes.
+
+### 🧾 Plan
+- **Four parts**: needs, **commitments** (your debts), wants and savings. Your strategy keeps its split, with commitments at 0% until you give them a share under **Adjust**.
+- Recurring debts, the ones suggested to you included, move from needs to commitments. A part you picked yourself stays.
+- The Forecast counts debts without a bill as commitments, also under an overall budget, and no longer counts a bill twice when a category budget already pays it. Money owed to you is never a commitment.
+- A bill made together with a debt someone owes you is now income.
+- Budget, Trends and the Forecast judge a part on the same rounded percentage.
+
+### 🗂️ Categories
+- **New defaults**, added once: rent, building administration, home repairs, tolls, ride apps, insurance, account fees, cafés and more, with the groups **Debts**, **Family support** and **Personal money**. A category you already have under the same name, in any language, stays the only one.
+- **Loans** moves to Debts, and some defaults to another part: bank fees, taxes, life insurance and the vet are needs, travel, cosmetics and massage are wants, savings and investments are savings. Only defaults you never renamed, moved or changed.
+- The new rules sort what comes in from now on. A rule that matches something you filed already is left out.
+- Your own list of categories can come with the install: `ARCA_EXTRA_CATEGORIES`, see DOCKER.md.
+
+### 🔒 Security and data
+- Updating never files a transaction again or changes one of your rules. Older versions could turn a short rule on a default category into a whole-word one at start-up.
+- **Reset to defaults** no longer leaves the budget empty until the next start.
+
+### 🐳 Installing and updating
+No new tables or columns in this release.
+
+As always: Arca backs the database up before the first start on a new version.
+
 ## 1.9.1 — 2026-12-14
 Security updates
 

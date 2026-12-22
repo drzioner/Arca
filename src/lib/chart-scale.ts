@@ -34,3 +34,17 @@ export function compactTick(value: number, locale: string): string {
   const body = abs >= 1_000_000 ? `${fmt.format(abs / 1_000_000)}M` : abs >= 1000 ? `${fmt.format(abs / 1000)}k` : fmt.format(abs);
   return `${value < 0 ? "−" : ""}${body}`;
 }
+
+/**
+ * The segments of one stacked bar, from the bottom up: where each value above zero starts
+ * and ends on the axis. `index` is its place in `values`.
+ */
+export function stackSegments(values: number[]): { index: number; from: number; to: number }[] {
+  let from = 0;
+  return values.flatMap((value, index) => {
+    if (value <= 0) return [];
+    const segment = { index, from, to: from + value };
+    from = segment.to;
+    return [segment];
+  });
+}

@@ -10,7 +10,9 @@ import { ClearChip } from "@/components/clear/chip";
 import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { DatePicker } from "@/components/date-picker";
-import { DATE_TRIGGER, FIELD_LABEL, MoneyInput, parseMoney, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { DATE_TRIGGER, FIELD_LABEL, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { MoneyInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import type { Bank } from "@/db/schema";
 
@@ -61,12 +63,12 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
       accounts
         .filter((a) => {
           const f = fieldsFor(a);
-          return parseMoney(f.balance) != null || f.name.trim() !== (a.displayName ?? "");
+          return parseMoneyInput(f.balance) != null || f.name.trim() !== (a.displayName ?? "");
         })
         .map((a) => {
           const f = fieldsFor(a);
           const body: Record<string, unknown> = { id: a.id };
-          const balance = parseMoney(f.balance);
+          const balance = parseMoneyInput(f.balance);
           if (balance != null) {
             body.startingBalance = balance;
             body.startingDate = f.date || null;

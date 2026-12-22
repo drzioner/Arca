@@ -16,7 +16,7 @@ export const categories = sqliteTable("categories", {
   // What the money counts as: "income", "savings" or "" (spending). A group's kind is
   // the default for its categories. (Older rows may hold bill/debt/… — read as spending.)
   group: text("group").notNull().default(""),
-  // nodig (need) | willen (want) | sparen (save) — not income; that's `group` instead
+  // nodig (need) | schulden (commitment) | willen (want) | sparen (save) — not income; that's `group` instead
   budgetType: text("budget_type"),
   color: text("color"),
   icon: text("icon"),
@@ -108,7 +108,7 @@ export const transactions = sqliteTable("transactions", {
   brandIconBgColor: text("brand_icon_bg_color"),
   notes: text("notes"),
   customName: text("custom_name"),
-  // Per-transaction override of the category's budget type (nodig/willen/sparen).
+  // Per-transaction override of the category's budget type (nodig/schulden/willen/sparen).
   // Only applies to this one transaction; the category's own budgetType is untouched.
   budgetTypeOverride: text("budget_type_override"),
   // true = manually marked as own-account transfer (e.g. Google Pay without counter account)
@@ -205,7 +205,7 @@ export const recurringItems = sqliteTable("recurring_items", {
   startDate: text("start_date"), // ISO date YYYY-MM-DD
   endDate: text("end_date"),     // ISO date YYYY-MM-DD, optional
   categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }),
-  // nodig | willen
+  // nodig | schulden | willen | sparen
   budgetType: text("budget_type"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   // Switched off by the user (Pause, or the editor's Active switch): the date lifecycle

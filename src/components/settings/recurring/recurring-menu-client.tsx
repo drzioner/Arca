@@ -28,7 +28,7 @@ const FILTERS = ["all", "income", "bill", "subscription", "debt", "plan", "savin
 type Filter = (typeof FILTERS)[number];
 
 // Stored budget types are Dutch; the labels live under recurringForm.budgetTypes.
-const BUDGET_KEY: Record<string, "needs" | "wants" | "savings"> = { nodig: "needs", willen: "wants", sparen: "savings" };
+const BUDGET_KEY: Record<string, "needs" | "commitments" | "wants" | "savings"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "savings" };
 
 interface Props {
   items: RecurringItem[];

@@ -9,13 +9,13 @@ import { useTheme } from "@/lib/theme";
 import type { Locale } from "@/i18n/config";
 import { setLocale as saveLocale } from "@/app/actions/locale";
 import { useFinishTransition, type FinishTransitionOptions } from "@/lib/finish-transition-state";
-import type { BudgetStrategyDraft } from "@/app/budget/budget-strategy-editor";
+import type { BudgetStrategy } from "@/lib/budget-parts";
 import { cn } from "@/lib/utils";
 import { OnboardingBrand, OnboardingStepper, StepFooterSlot, StepNotice, StepProgress, type StepperGroup } from "./onboarding-ui";
 import { AboutYouStep, PasswordStep, WelcomeStep, aboutYouValid, passwordValid, type AboutYou } from "./steps/account-steps";
 import { BackupCodesStep, TwoFactorStep } from "./steps/security-steps";
 import { MakeItYoursStep, ProfileStep } from "./steps/you-steps";
-import { BillStep, ImportStep, StrategyStep, type ImportedFile } from "./steps/money-steps";
+import { BillStep, ImportStep, STRATEGY_PRESETS, StrategyStep, type ImportedFile } from "./steps/money-steps";
 import { AppLockStep, FinishStep } from "./steps/lock-steps";
 
 // The Clear onboarding (Onboard-01 … Onboard-12): a black stepper panel on the left
@@ -94,7 +94,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   const [locale, setLocale] = useState<Locale>(currentLocale);
 
   // Money and lock
-  const [strategy, setStrategy] = useState<BudgetStrategyDraft>({ nodig: 50, willen: 30, sparen: 20 });
+  const [strategy, setStrategy] = useState<BudgetStrategy>(STRATEGY_PRESETS[0]);
   const [billsSaved, setBillsSaved] = useState(0);
   const [imports, setImports] = useState<ImportedFile[]>([]);
   const [appLockOn, setAppLockOn] = useState(false);
@@ -204,6 +204,8 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   }
 
   async function saveStrategy() {
+    // The split belongs to the household: someone joining by invite must not replace it.
+    if (inviteToken) return forward();
     setPending(true);
     try {
       const res = await fetch("/api/settings", {
@@ -231,7 +233,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
       summary: {
         imported: imports.reduce((n, f) => n + f.imported, 0),
         bills: billsSaved,
-        strategy: { needs: strategy.nodig, wants: strategy.willen, savings: strategy.sparen },
+        strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
       },
     });
   }

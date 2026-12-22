@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { isCompleteStrategy, parseBudgetStrategy } from "@/lib/budget-parts";
 import { isSupportedCurrency } from "@/lib/format";
 
 // Settings that must never reach the browser or be written through this generic route:
@@ -39,9 +40,18 @@ export async function POST(req: Request) {
   if (key === "default_currency" && !isSupportedCurrency(String(value))) {
     return NextResponse.json({ error: "Unsupported currency" }, { status: 400 });
   }
-  await db.insert(appSettings).values({ key, value: String(value) }).onConflictDoUpdate({
+  let stored = String(value);
+  if (key === "budget_strategy") {
+    const strategy = parseBudgetStrategy(stored);
+    if (!strategy || !isCompleteStrategy(strategy)) {
+      return NextResponse.json({ error: "The strategy must be whole percentages that add up to 100" }, { status: 400 });
+    }
+    // The four parts and nothing else, whatever the caller sent.
+    stored = JSON.stringify(strategy);
+  }
+  await db.insert(appSettings).values({ key, value: stored }).onConflictDoUpdate({
     target: appSettings.key,
-    set: { value: String(value) },
+    set: { value: stored },
   });
   return NextResponse.json({ ok: true });
 }

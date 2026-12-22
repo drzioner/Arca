@@ -1,9 +1,11 @@
 // Default categories seeded from this file on the FIRST RUN only (a brand-new database,
 // see src/lib/config-sync.ts and src/db/create-schema.ts) and by Settings › Categories ›
 // reset to defaults. After that the categories are user-owned: they can be freely edited
-// or deleted from the UI, and nothing here is ever re-added — an entry added to this
-// file in a later release only reaches new installs (and resets), and a default the
-// user deleted stays deleted across updates and restarts.
+// or deleted from the UI, and nothing here is ever re-added: a default the user deleted
+// stays deleted across updates and restarts. An entry added in a later release reaches
+// existing databases once, when it is listed in DEFAULT_CATEGORY_BATCHES (see
+// src/lib/default-categories-upgrade.ts); new matching patterns on an existing entry only
+// reach new installs and resets.
 //
 // `key` is the stable identity of an entry (stored as categories.config_key) — never
 // change it once set. Everything else (including `name`) can be edited freely.
@@ -38,6 +40,9 @@
 //
 // `kind` marks what the money is: "income" or "savings" (spending when left out). A
 // category without its own `kind` takes its group's.
+//
+// `budgetType` is the part of the budget the money counts to, by its English name; the
+// database stores the key in DEFAULT_BUDGET_PARTS (see defaultBudgetPart).
 export type MatchType = "contains" | "word" | "exact";
 export type MatchDirection = "income" | "expense";
 
@@ -69,6 +74,10 @@ export function normalizeMatchingPattern(entry: MatchingPattern): NormalizedPatt
   return { pattern, match: entry.match ?? fallback, direction: entry.direction ?? null };
 }
 
+/** The budget parts by the names this file uses → the keys stored in the database
+ *  (BUDGET_PARTS in src/lib/budget-parts.ts). */
+export const DEFAULT_BUDGET_PARTS = { Needs: "nodig", Commitments: "schulden", Wants: "willen", Savings: "sparen" } as const;
+
 export interface DefaultCategory {
   key: string;
   /** English name (what the seed writes). */
@@ -77,12 +86,17 @@ export interface DefaultCategory {
   nameNl: string;
   /** Colombian Spanish name. */
   nameEs: string;
-  budgetType: string | null;
+  budgetType: keyof typeof DEFAULT_BUDGET_PARTS;
   color: string | null;
   icon: string | null;
   matchingPatterns?: MatchingPattern[];
   parentKey?: string;
   kind?: "income" | "savings";
+}
+
+/** The budget part of a default entry, as the database stores it. */
+export function defaultBudgetPart(def: DefaultCategory) {
+  return DEFAULT_BUDGET_PARTS[def.budgetType];
 }
 
 /** What a default entry's money counts as: its own kind, else its group's. */
@@ -91,6 +105,368 @@ export function defaultCategoryKind(def: DefaultCategory, all: DefaultCategory[]
   const group = def.parentKey ? all.find((d) => d.key === def.parentKey) : undefined;
   return group?.kind ?? "";
 }
+
+/**
+ * Entries added after the first releases for Colombian households: everyday items the
+ * original set had no place for (rent above all). They seed like every other entry on a
+ * first run and reach existing databases once (DEFAULT_CATEGORY_BATCHES). `key`s here are
+ * set once and never reused; patterns for Colombian merchants on an existing key live
+ * inside DEFAULT_CATEGORIES below, because existing databases only ever gain new keys (a
+ * pattern edit would touch categories the user may have altered).
+ */
+export const COLOMBIA_DEFAULT_CATEGORIES: DefaultCategory[] = [
+  // Housing
+  {
+    key: "Rent",
+    name: "Rent",
+    nameNl: "Huur",
+    nameEs: "Arriendo",
+    budgetType: "Needs",
+    color: "#489bd8",
+    icon: "IconKeyFilled",
+    parentKey: "Housing",
+    matchingPatterns: [
+      "arriendo",
+      "arrendamiento"
+    ]
+  },
+  {
+    key: "Building administration",
+    name: "Building administration",
+    nameNl: "Administratie",
+    nameEs: "Administración",
+    budgetType: "Needs",
+    color: "#489bd8",
+    icon: "IconBuildingCommunity",
+    parentKey: "Housing",
+    matchingPatterns: [
+      "cuota de administracion",
+      { pattern: "administracion", match: "word" }
+    ]
+  },
+  {
+    key: "Home repairs",
+    name: "Home repairs",
+    nameNl: "Huishoudelijke reparaties",
+    nameEs: "Reparaciones del hogar",
+    budgetType: "Needs",
+    color: "#489bd8",
+    icon: "IconTool",
+    parentKey: "Housing",
+    matchingPatterns: [
+      "ferreteria"
+    ]
+  },
+
+  // Subscriptions
+  {
+    key: "Music",
+    name: "Music",
+    nameNl: "Muziek",
+    nameEs: "Música",
+    budgetType: "Wants",
+    color: "#6e88eb",
+    icon: "IconMusic",
+    parentKey: "Subscriptions",
+    matchingPatterns: [
+      // Spotify and Apple Music already match Streaming Services (an earlier entry);
+      // these are the music services nothing claims yet.
+      "youtube music",
+      "deezer",
+      "tidal",
+      "amazon music"
+    ]
+  },
+  {
+    key: "Cloud storage",
+    name: "Cloud storage",
+    nameNl: "Cloudopslag",
+    nameEs: "Almacenamiento en la nube",
+    budgetType: "Wants",
+    color: "#6e88eb",
+    icon: "IconCloudComputingFilled",
+    parentKey: "Subscriptions",
+    matchingPatterns: [
+      // Dropbox already matches Apps & Software (an earlier entry).
+      "icloud",
+      "onedrive",
+      "google one",
+      "google drive",
+      "mega.nz"
+    ]
+  },
+  {
+    key: "Memberships",
+    name: "Memberships",
+    nameNl: "Lidmaatschappen",
+    nameEs: "Membresías",
+    budgetType: "Wants",
+    color: "#6e88eb",
+    icon: "IconIdFilled",
+    parentKey: "Subscriptions",
+    matchingPatterns: [
+      "membresia",
+      "membresía",
+      "smart fit",
+      "bodytech"
+    ]
+  },
+
+  // Finance
+  {
+    key: "Account maintenance fee",
+    name: "Account maintenance fee",
+    nameNl: "Rekeningkosten",
+    nameEs: "Cuota de manejo",
+    budgetType: "Needs",
+    color: "#15c556",
+    icon: "IconWallet",
+    parentKey: "Finance",
+    matchingPatterns: [
+      "cuota de manejo",
+      "manejo de cuenta"
+    ]
+  },
+  {
+    key: "4x1000 tax",
+    name: "4x1000 tax",
+    nameNl: "Belasting 4x1000",
+    nameEs: "Impuesto 4x1000",
+    budgetType: "Needs",
+    color: "#15c556",
+    icon: "IconReceiptDollarFilled",
+    parentKey: "Finance",
+    matchingPatterns: [
+      "4x1000",
+      "gravamen"
+    ]
+  },
+  {
+    key: "Insurance",
+    name: "Insurance",
+    nameNl: "Verzekeringen",
+    nameEs: "Seguros",
+    budgetType: "Needs",
+    color: "#15c556",
+    icon: "IconShieldCheckFilled",
+    parentKey: "Finance",
+    matchingPatterns: [
+      // Colombian insurers whose name alone is unambiguous. A bare "sura" would pull
+      // "SOAT SURA" away from SOAT & vehicle inspection, so only the full phrase matches.
+      "aseguradora",
+      "seguros bolivar",
+      "seguros sura",
+      "mapfre"
+    ]
+  },
+
+  // Transportation
+  {
+    key: "Taxi & ride apps",
+    name: "Taxi & ride apps",
+    nameNl: "Taxi en ritapps",
+    nameEs: "Taxi y apps de transporte",
+    budgetType: "Needs",
+    color: "#21cabe",
+    icon: "IconCarFilled",
+    parentKey: "Transportation",
+    matchingPatterns: [
+      // "Uber Eats" is already matched by Food Delivery, an earlier entry, in both a
+      // fresh seed and an existing database's rule order.
+      "uber",
+      "didi",
+      "cabify",
+      "indriver",
+      { pattern: "taxi", match: "word" }
+    ]
+  },
+  {
+    key: "SOAT & vehicle inspection",
+    name: "SOAT & vehicle inspection",
+    nameNl: "SOAT en keuring",
+    nameEs: "SOAT y tecnomecánica",
+    budgetType: "Needs",
+    color: "#21cabe",
+    icon: "IconCertificate",
+    parentKey: "Transportation",
+    matchingPatterns: [
+      "soat",
+      "tecnomecanica"
+    ]
+  },
+  {
+    key: "Tolls",
+    name: "Tolls",
+    nameNl: "Tolwegen",
+    nameEs: "Peajes",
+    budgetType: "Needs",
+    color: "#21cabe",
+    icon: "IconRoad",
+    parentKey: "Transportation",
+    matchingPatterns: [
+      "peaje",
+      "telepeaje"
+    ]
+  },
+
+  // Food & Dining
+  {
+    key: "Corner shop & bakery",
+    name: "Corner shop & bakery",
+    nameNl: "Winkel en bakkerij",
+    nameEs: "Tienda y panadería",
+    budgetType: "Needs",
+    color: "#ef5b3f",
+    icon: "IconBreadFilled",
+    parentKey: "Food & Dining",
+    matchingPatterns: [
+      // Whole-word "tienda" so a chain like "TIENDAS D1" (Groceries) is never taken.
+      "panaderia",
+      "dulceria",
+      "pasteleria",
+      { pattern: "tienda", match: "word" }
+    ]
+  },
+  {
+    key: "Cafés",
+    name: "Cafés",
+    nameNl: "Cafés",
+    nameEs: "Cafés",
+    budgetType: "Wants",
+    color: "#ef5b3f",
+    icon: "IconMugFilled",
+    parentKey: "Food & Dining",
+    matchingPatterns: [
+      // Not a bare "cafe": Restaurants & Bars (an earlier entry) claims that, and a
+      // "CAFETERIA" is a restaurant, not a coffee purchase.
+      "juan valdez",
+      "tostao"
+    ]
+  },
+
+  // Other
+  {
+    key: "Donations & tithe",
+    name: "Donations & tithe",
+    nameNl: "Donaties en tiende",
+    nameEs: "Donaciones y diezmo",
+    budgetType: "Wants",
+    color: "#8a8a96",
+    icon: "IconGiftFilled",
+    parentKey: "Other",
+    matchingPatterns: [
+      "donacion",
+      "diezmo",
+      "iglesia"
+    ]
+  },
+];
+
+/** The group of the generic personal-money categories (see defaultCategoriesFor). */
+const PERSONAL_MONEY_KEY = "Personal money";
+
+/**
+ * The groups that came with the four-part budget: debts (the commitments part), family
+ * support, and each partner's own money.
+ */
+export const BUDGET_GROUP_CATEGORIES: DefaultCategory[] = [
+  // Debts: everything here is a commitment. Loans joined it from Finance.
+  { key: "Debts", name: "Debts", nameNl: "Schulden", nameEs: "Deudas", budgetType: "Commitments", color: "#b4534b", icon: "IconScaleFilled" },
+  {
+    key: "Mortgage payment",
+    name: "Mortgage payment",
+    nameNl: "Hypotheek",
+    nameEs: "Cuota de vivienda",
+    budgetType: "Commitments",
+    color: "#b4534b",
+    icon: "IconBuildingBank",
+    parentKey: "Debts",
+    matchingPatterns: [
+      "credito hipotecario",
+      "hipoteca",
+      "cuota de vivienda"
+    ]
+  },
+  // Only an overdue balance or instalments: what was bought with the card keeps its own
+  // category, and paying the month's statement in full is a transfer. Nothing in a bank's
+  // description tells those apart, so this one has no matching patterns.
+  {
+    key: "Credit cards",
+    name: "Credit cards",
+    nameNl: "Creditcards",
+    nameEs: "Tarjetas de crédito",
+    budgetType: "Commitments",
+    color: "#b4534b",
+    icon: "IconCreditCardFilled",
+    parentKey: "Debts"
+  },
+  {
+    key: "Interest",
+    name: "Interest",
+    nameNl: "Rente",
+    nameEs: "Intereses",
+    budgetType: "Commitments",
+    color: "#b4534b",
+    icon: "IconDiscountFilled",
+    parentKey: "Debts",
+    matchingPatterns: [
+      // Only interest paid: a savings account's interest comes in under the same word.
+      { pattern: "intereses", direction: "expense" },
+      { pattern: "interes", match: "word", direction: "expense" }
+    ]
+  },
+
+  // Family support
+  { key: "Family support", name: "Family support", nameNl: "Familieondersteuning", nameEs: "Apoyo familiar", budgetType: "Needs", color: "#e58a3c", icon: "IconLifebuoyFilled" },
+  {
+    key: "Other family support",
+    name: "Other family support",
+    nameNl: "Overige familieondersteuning",
+    nameEs: "Otro apoyo familiar",
+    budgetType: "Needs",
+    color: "#e58a3c",
+    icon: "IconLifebuoyFilled",
+    parentKey: "Family support",
+    matchingPatterns: [
+      { pattern: "efecty", direction: "expense" },
+      { pattern: "giro", match: "word", direction: "expense" },
+      { pattern: "apoyo", match: "word", direction: "expense" }
+    ]
+  },
+
+  // Personal money: what each partner spends without accounting for it.
+  { key: PERSONAL_MONEY_KEY, name: "Personal money", nameNl: "Persoonlijk geld", nameEs: "Dinero personal", budgetType: "Wants", color: "#5aa9a2", icon: "IconUserFilled" },
+  {
+    key: "Personal money 1",
+    name: "Personal money 1",
+    nameNl: "Persoonlijk geld 1",
+    nameEs: "Dinero personal 1",
+    budgetType: "Wants",
+    color: "#5aa9a2",
+    icon: "IconUserFilled",
+    parentKey: PERSONAL_MONEY_KEY
+  },
+  {
+    key: "Personal money 2",
+    name: "Personal money 2",
+    nameNl: "Persoonlijk geld 2",
+    nameEs: "Dinero personal 2",
+    budgetType: "Wants",
+    color: "#5aa9a2",
+    icon: "IconUserFilled",
+    parentKey: PERSONAL_MONEY_KEY
+  },
+];
+
+/**
+ * What existing databases gain after their first seed, one time per batch: once its `flag`
+ * is an app setting, a batch never runs again, so an entry the user deletes stays deleted.
+ * A later release adds a new batch with its own flag; never extend one that shipped.
+ */
+export const DEFAULT_CATEGORY_BATCHES: { flag: string; entries: DefaultCategory[] }[] = [
+  { flag: "colombia_categories_added", entries: COLOMBIA_DEFAULT_CATEGORIES },
+  { flag: "budget_group_categories_added", entries: BUDGET_GROUP_CATEGORIES },
+];
 
 export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 
@@ -419,14 +795,14 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 },
 
 // Finance
-{ key: "Finance", name: "Finance", nameNl: "Financiën", nameEs: "Finanzas", budgetType: "Wants", color: "#15c556", icon: "IconCashBanknoteFilled" },
+{ key: "Finance", name: "Finance", nameNl: "Financiën", nameEs: "Finanzas", budgetType: "Needs", color: "#15c556", icon: "IconCashBanknoteFilled" },
 
 { 
   key: "Bank Fees", 
   name: "Bank Fees",
   nameNl: "Bankkosten",
   nameEs: "Comisiones bancarias",
-  budgetType: "Wants", 
+  budgetType: "Needs", 
   color: "#15c556", 
   icon: "IconPigFilled",
   parentKey: "Finance",
@@ -448,7 +824,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Investments",
   nameNl: "Beleggingen",
   nameEs: "Inversiones",
-  budgetType: "Wants", 
+  budgetType: "Savings", 
   color: "#15c556", 
   icon: "IconChartAreaLineFilled",
   parentKey: "Finance",
@@ -488,7 +864,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Savings",
   nameNl: "Sparen",
   nameEs: "Ahorros",
-  budgetType: "Wants", 
+  budgetType: "Savings", 
   color: "#15c556", 
   icon: "IconPigFilled",
   parentKey: "Finance",
@@ -506,7 +882,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Taxes",
   nameNl: "Belastingen",
   nameEs: "Impuestos",
-  budgetType: "Wants", 
+  budgetType: "Needs", 
   color: "#15c556", 
   icon: "IconReceiptEuroFilled", 
   parentKey: "Finance",
@@ -546,7 +922,17 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Ekoplaza",
     "Picnic",
     "Crisp",
-    "Boni"
+    "Boni",
+    // Colombian supermarkets and discounters. "exito" stays whole-word: it is a
+    // normal Spanish word and must not swallow "EXITOSO" or similar. "d1", "ara"
+    // and "oxxo" are short enough that only the whole word is safe.
+    { pattern: "exito", match: "word" },
+    "carulla",
+    { pattern: "d1", match: "word" },
+    { pattern: "ara", match: "word" },
+    "tiendas ara",
+    "olimpica",
+    "oxxo"
   ]
 },
 
@@ -565,7 +951,9 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Uber Eats",
     "Deliveroo",
     "Domino",
-    "New York Pizza"
+    "New York Pizza",
+    // Rappi's dominant use in Colombia, and its brand is unambiguous.
+    "rappi"
   ]
 },
 
@@ -746,7 +1134,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Life Insurance",
   nameNl: "Levensverzekering",
   nameEs: "Seguro de vida",
-  budgetType: "Wants", 
+  budgetType: "Needs", 
   color: "#90d731", 
   icon: "IconUmbrellaFilled", 
   parentKey: "Health",
@@ -780,7 +1168,14 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Budget Energie",
     "Vitens",
     "Waternet",
-    "PWN"
+    "PWN",
+    // Colombian utilities: water (Afinia, Acuacar), gas (Surtigas) and the big
+    // providers. "epm" is a common abbreviation, so whole-word only.
+    "afinia",
+    "acuacar",
+    "surtigas",
+    "codensa",
+    { pattern: "epm", match: "word" }
   ]
 },
 
@@ -821,7 +1216,13 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Ben",
     "Simyo",
     "Lebara",
-    "Hollandsnieuwe"
+    "Hollandsnieuwe",
+    // Colombian telecoms. "claro" is a normal Spanish word, so whole-word only;
+    // "etb" is an abbreviation for the same reason.
+    { pattern: "claro", match: "word" },
+    "tigo",
+    "movistar",
+    { pattern: "etb", match: "word" }
   ]
 },
 // Income
@@ -925,10 +1326,10 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Loans",
   nameNl: "Leningen",
   nameEs: "Préstamos",
-  budgetType: "Needs", 
-  color: "#359fde", 
+  budgetType: "Commitments", 
+  color: "#b4534b", 
   icon: "IconReportMoneyFilled",
-  parentKey: "Finance",
+  parentKey: "Debts",
   matchingPatterns: [
     "DUO",
     "Klarna",
@@ -941,7 +1342,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 },
 
 // Personal Care
-{ key: "Personal Care", name: "Personal Care", nameNl: "Verzorging", nameEs: "Cuidado personal", budgetType: "Needs", color: "#faac6c", icon: "IconHeartFilled" },
+{ key: "Personal Care", name: "Personal Care", nameNl: "Verzorging", nameEs: "Cuidado personal", budgetType: "Wants", color: "#faac6c", icon: "IconHeartFilled" },
 
 { 
   key: "Beauty Services", 
@@ -969,7 +1370,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Cosmetics",
   nameNl: "Cosmetica",
   nameEs: "Cosméticos",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#faac6c", 
   icon: "IconDropletFilled", 
   parentKey: "Personal Care",
@@ -989,7 +1390,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Massage & Spa",
   nameNl: "Massage en wellness",
   nameEs: "Masajes y spa",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#faac6c", 
   icon: "IconSparklesFilled", 
   parentKey: "Personal Care",
@@ -1009,7 +1410,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Veterinary",
   nameNl: "Dierenarts",
   nameEs: "Veterinaria",
-  budgetType: "Wants", 
+  budgetType: "Needs", 
   color: "#4a35de", 
   icon: "IconBoneFilled", 
   parentKey: "Pets",
@@ -1096,14 +1497,14 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   ]
 },
 // Travel
-{ key: "Travel", name: "Travel", nameNl: "Reizen", nameEs: "Viajes", budgetType: "Needs", color: "#de3575", icon: "IconWorldFilled" },
+{ key: "Travel", name: "Travel", nameNl: "Reizen", nameEs: "Viajes", budgetType: "Wants", color: "#de3575", icon: "IconWorldFilled" },
 
 { 
   key: "Accommodation", 
   name: "Accommodation",
   nameNl: "Overnachtingen",
   nameEs: "Alojamiento",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#de3575", 
   icon: "IconHome2Filled", 
   parentKey: "Travel",
@@ -1129,7 +1530,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Activities",
   nameNl: "Activiteiten",
   nameEs: "Actividades",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#de3575", 
   icon: "IconSpeedboatFilled", 
   parentKey: "Travel",
@@ -1150,7 +1551,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Car Rentals",
   nameNl: "Autohuur",
   nameEs: "Alquiler de carros",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#de3575", 
   icon: "IconCaravanFilled", 
   parentKey: "Travel",
@@ -1172,7 +1573,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Flights",
   nameNl: "Vluchten",
   nameEs: "Vuelos",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#de3575", 
   icon: "IconPlaneDepartureFilled", 
   parentKey: "Travel",
@@ -1196,7 +1597,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   name: "Travel Insurance",
   nameNl: "Reisverzekering",
   nameEs: "Seguro de viaje",
-  budgetType: "Needs", 
+  budgetType: "Wants", 
   color: "#de3575", 
   icon: "IconShieldFilled", 
   parentKey: "Travel",
@@ -1213,4 +1614,18 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 
   // The group for categories that fit nowhere else.
   { key: "Other", name: "Other", nameNl: "Overig", nameEs: "Otros", budgetType: "Wants", color: "#8a8a96", icon: "IconCategoryFilled" },
+
+  // The entries added later (see DEFAULT_CATEGORY_BATCHES).
+  ...COLOMBIA_DEFAULT_CATEGORIES,
+  ...BUDGET_GROUP_CATEGORIES,
 ];
+
+/**
+ * The entries of `entries` this install adds. A household that names its own categories in
+ * ARCA_EXTRA_CATEGORIES (src/lib/extra-categories.ts) names its personal money there too,
+ * so the numbered placeholders are left out.
+ */
+export function defaultCategoriesFor(entries: DefaultCategory[] = DEFAULT_CATEGORIES, env: Record<string, string | undefined> = process.env): DefaultCategory[] {
+  if (!env.ARCA_EXTRA_CATEGORIES?.trim()) return entries;
+  return entries.filter((d) => d.key !== PERSONAL_MONEY_KEY && d.parentKey !== PERSONAL_MONEY_KEY);
+}

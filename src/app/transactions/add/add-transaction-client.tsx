@@ -35,7 +35,7 @@ import { ReceiptScanDialog, type ScannedReceipt } from "./receipt-scan-dialog";
 import { acquireNavHidden } from "@/lib/nav-visibility";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
-import { isOperator, evaluateExpression, formatAmount, pressKey } from "@/lib/amount-expression";
+import { isOperator, formatAmount, pressKey } from "@/lib/amount-expression";
 import { OUTBOX_CHANGED_EVENT, outboxSummary, postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
 import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { currencySymbol, formatEur } from "@/lib/format";
@@ -43,6 +43,8 @@ import { cn } from "@/lib/utils";
 import type { Category } from "@/db/schema";
 import type { ActivityContext } from "../_activity/context";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
 
 // Add transaction. Desktop: a centred dialog with the amount in a big input (it takes
 // arithmetic too: "12,50+3"), the fields in a two-column grid and a receipt scan box.
@@ -87,15 +89,6 @@ function AccountAvatar({ account, className }: { account: AccountOption; classNa
   );
 }
 
-/** Desktop amount typing → the keypad's characters (comma decimal, ÷ × − +). */
-function normalizeTyped(value: string): string {
-  return value
-    .replace(/\*/g, "×")
-    .replace(/\//g, "÷")
-    .replace(/-/g, "−")
-    .replace(/\./g, ",")
-    .replace(/[^0-9,×÷−+]/g, "");
-}
 
 function todayISO() {
   const d = new Date();
@@ -177,8 +170,9 @@ export function AddTransactionClient({
   const toAccount = accounts.find((a) => a.accountNumber === transferTo);
   const modes: Mode[] = accounts.length > 1 ? ["expense", "income", "transfer"] : ["expense", "income"];
 
+  const moneyOptions = { allowExpressions: true, allowNegative: false, canonicalOperators: true, decimalCommaOnly: true } as const;
   const hasOps = expr.split("").some(isOperator);
-  const result = evaluateExpression(expr);
+  const result = parseMoneyInput(expr, moneyOptions);
 
   const relevantCats = categories.filter((c) => (direction === "income" ? c.group === "income" : c.group !== "income"));
   const selectedCategory = categories.find((c) => String(c.id) === categoryId);
@@ -234,12 +228,12 @@ export function AddTransactionClient({
   }
 
   function press(key: string) {
-    setExpr((prev) => pressKey(prev, key));
+    setExpr((prev) => formatMoneyInput(pressKey(prev, key), { ...moneyOptions, previous: prev }));
   }
 
   function applyScan(fields: ScannedReceipt) {
     if (fields.name) setDescription(fields.name);
-    if (fields.amount != null && fields.amount > 0) setExpr(String(fields.amount).replace(".", ","));
+    if (fields.amount != null && fields.amount > 0) setExpr(formatMoneyInput(String(fields.amount).replace(".", ","), moneyOptions));
     if (fields.date) setDate(fields.date);
     if (fields.categoryId != null) setCategoryId(String(fields.categoryId));
   }
@@ -489,15 +483,17 @@ export function AddTransactionClient({
                 <span aria-hidden className="clear-amount text-[48px] leading-none tracking-[-0.035em] text-clear-muted">
                   {currencySymbol()}
                 </span>
-                <input
+                <MoneyTextInput
                   ref={amountRef}
                   id={`${ids}-amount`}
-                  inputMode="decimal"
-                  autoComplete="off"
                   autoFocus
                   value={expr}
                   placeholder="0"
-                  onChange={(e) => setExpr(normalizeTyped(e.target.value))}
+                  onChange={setExpr}
+                  allowExpressions
+                  allowNegative={false}
+                  canonicalOperators
+                  decimalCommaOnly
                   className="clear-amount h-[60px] min-w-0 flex-1 bg-transparent p-0 text-[48px] leading-none tracking-[-0.035em] text-clear-ink outline-none placeholder:text-clear-placeholder"
                 />
               </div>
@@ -610,7 +606,7 @@ export function AddTransactionClient({
   // ── phone ───────────────────────────────────────────────────────────────────
 
   // The big figure: what was typed (or the expression's result), cents at half size.
-  const shown = hasOps ? (result != null ? formatAmount(result) : "0") : expr || "0";
+  const shown = hasOps ? (result != null ? formatAmount(result) : "0") : formatMoneyInput(expr, moneyOptions) || "0";
   const comma = shown.indexOf(",");
   const whole = comma === -1 ? shown : shown.slice(0, comma);
   const cents = comma === -1 ? "" : shown.slice(comma);
