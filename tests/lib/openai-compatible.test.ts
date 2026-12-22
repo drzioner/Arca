@@ -33,6 +33,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("token cap", () => {
+  it("sends max_tokens only when the caller asks for it", async () => {
+    const calls = fakeFetch(answer("TOTAL 38,200"));
+    await chatCompletion(config, [{ role: "user", content: "Text Recognition:" }], null, 1000, { maxTokens: 1024 });
+    expect(calls[0].body?.max_tokens).toBe(1024);
+
+    const plain = fakeFetch(answer("ok"));
+    await chatCompletion(config, [{ role: "user", content: "hola" }], null, 1000);
+    expect(plain[0].body).not.toHaveProperty("max_tokens");
+  });
+});
+
 describe("addresses", () => {
   it("normalises what is typed", () => {
     expect(normalizeBaseUrl("http://192.168.2.10:11434/")).toBe("http://192.168.2.10:11434");
