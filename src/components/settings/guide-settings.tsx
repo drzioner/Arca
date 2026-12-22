@@ -7,6 +7,7 @@ import { ClearSwitch } from "@/components/clear/switch";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useGuide } from "@/lib/guide-context";
 import { TOURS, TOUR_IDS, type TourId } from "@/lib/guide";
+import { getCurrentCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,7 +57,7 @@ export function GuideSettings() {
 
       <h4 className="m-0 px-2 pt-4 pb-1 text-[13px] font-bold text-clear-ink-2">{t("toursHeading")}</h4>
       <ul className="m-0 flex list-none flex-col p-0">
-        {TOUR_IDS.map((tour) => {
+        {TOUR_IDS.filter((tour) => tour !== "cardCost" || getCurrentCurrency() === "COP").map((tour) => {
           const def = TOURS[tour];
           const count = def.steps.length;
           const seen = state.toursSeen.includes(tour);

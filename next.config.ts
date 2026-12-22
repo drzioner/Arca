@@ -4,6 +4,9 @@ import createNextIntlPlugin from "next-intl/plugin";
 const nextConfig: NextConfig = {
   // Docker: trace only the files the server needs into .next/standalone (see Dockerfile).
   output: "standalone",
+  // Card statement PDFs: pdf.js is loaded at runtime from node_modules (which the
+  // Dockerfile copies) instead of being bundled — see src/lib/pdf-text.ts.
+  serverExternalPackages: ["unpdf"],
   // Every `path.join(process.cwd(), …)` and dynamic fs call in src/ carries a
   // `/*turbopackIgnore: true*/` comment; without it the build warns "Encountered
   // unexpected file in NFT list". The upload routes still trace the project root

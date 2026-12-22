@@ -19,6 +19,7 @@ Arca is built to keep your data at home, so the About panel lists every connecti
 | AI | Only after you [switch it on](/Arca/settings/ai/), per feature. The tile names the provider: **AI (Gemini)** goes to Google, **AI (local server)** to the address of your own server, on your own network | Cleaned descriptions, amounts, dates and your category names; never account numbers |
 | Receipt scanning | Only when your own AI server has a [vision model](/Arca/settings/ai/#receipt-scanning) set | Receipt photos, to your own server only |
 | Map and merchant lookup | Only when you press the button on a transaction | Your browser asks OpenStreetMap for the place by name, or opens Google in a new tab |
+| Usury rate (Colombia) | Only when your currency is the Colombian peso, about once a month | A request to datos.gov.co for the certified consumer rate; nothing of yours goes along |
 | Update check | Only when you turn it on, see below | A request to GitHub's public releases page for the newest version number; nothing of yours goes along |
 | Push notifications | Only when you [turn push on for a device](/Arca/everyday/notifications/#push-to-your-phone-or-computer). The tile is on for you once one of your devices gets pushes | The text of a notification, through your browser's push service (Apple, Google or Mozilla), encrypted so they cannot read it |
 

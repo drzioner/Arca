@@ -33,6 +33,8 @@ import { loadImportOverview } from "@/lib/import-overview";
 import { ImportPanel } from "@/components/settings/import-panel";
 import { getAiSettings, isProviderConfigured } from "@/lib/ai-provider";
 import { getUpdateCheckState } from "@/lib/update-check";
+import { getDefaultCurrency } from "@/lib/app-settings";
+import { isRateReferenceDisabled } from "@/lib/rate-reference-store";
 import { getBuildInfo } from "@/lib/build-info";
 import { loadBetaChanges } from "@/lib/beta-changes";
 import { HEAVY_PANELS, type HeavyPanelKey } from "@/components/settings/settings-sections";
@@ -139,7 +141,7 @@ async function ImportPanelContent() {
 
 /** Version, what leaves the server (with its live state), and the release notes. */
 async function AboutPanelContent({ canManageUpdates, userId }: { canManageUpdates: boolean; userId: number }) {
-  const [connections, ai, updates, betaChanges, pushDevices] = await Promise.all([listBankConnections(), getAiSettings(), getUpdateCheckState(), loadBetaChanges(), countPushDevices(userId)]);
+  const [connections, ai, updates, betaChanges, pushDevices, currency] = await Promise.all([listBankConnections(), getAiSettings(), getUpdateCheckState(), loadBetaChanges(), countPushDevices(userId), getDefaultCurrency()]);
   const status: AboutStatus = {
     bankConnections: connections.filter((c) => !c.expired).length,
     aiProvider: ai.provider,
@@ -148,6 +150,7 @@ async function AboutPanelContent({ canManageUpdates, userId }: { canManageUpdate
     receiptScan: !!ai.local.baseUrl && !!ai.local.visionModel,
     newestBackup: listBackups()[0]?.createdAt ?? null,
     pushDevices,
+    usuryRate: currency === "COP" ? !isRateReferenceDisabled() : null,
   };
   return <AboutPanel version={APP_VERSION} entries={loadChangelog()} status={status} updates={updates} canManageUpdates={canManageUpdates} build={getBuildInfo()} betaChanges={betaChanges} />;
 }

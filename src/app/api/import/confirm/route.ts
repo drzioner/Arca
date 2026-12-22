@@ -4,19 +4,50 @@ import { importParsedRows } from "@/lib/import-rows";
 import { recordImport } from "@/lib/activity-log";
 import { runNotificationChecks } from "@/lib/notifications";
 import { mappingRequest, resolveImport } from "@/lib/import-preview";
-import { peekRawImport } from "@/lib/import-raw-cache";
+import { importCardStatement } from "@/lib/card-statement-import";
+import { peekRawImport, peekRawStatement } from "@/lib/import-raw-cache";
 import { requireAuth } from "@/lib/auth";
 
 /**
- * The Import page's second step: import a file ./preview has checked, by its rawId.
- * The file is recognised again rather than trusting anything from the client, so a
- * profile changed in between still applies. Errors are `{ error: code }`.
+ * The Import page's second step. A CSV is imported by its rawId and recognised again
+ * rather than trusting anything from the client, so a profile changed in between still
+ * applies. A card statement is confirmed with the account it belongs to
+ * (`{ rawId, statement: { bankId } }`): everything is re-computed server-side, only the
+ * movements nothing recorded claims are written — matched rows are never touched.
+ * Errors are `{ error: code }`.
  */
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const body = (await req.json().catch(() => null)) as { rawId?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as
+    | { rawId?: unknown; statement?: { bankId?: unknown } }
+    | null;
+
+  // ── Card statement confirm ──────────────────────────────────────────────────
+  const bankId = Number(body?.statement?.bankId);
+  if (body?.statement) {
+    const text = typeof body?.rawId === "string" ? peekRawStatement(body.rawId) : null;
+    if (!text) {
+      return NextResponse.json({ error: "expired" }, { status: 410 });
+    }
+    if (!Number.isInteger(bankId) || bankId <= 0) {
+      return NextResponse.json({ error: "noAccount" }, { status: 400 });
+    }
+    const result = await importCardStatement(text, bankId);
+    if (!result) {
+      return NextResponse.json({ error: "parseFailed" }, { status: 422 });
+    }
+    const { insertedIds, ...response } = result;
+    await recordImport(insertedIds, { skipped: response.skipped });
+    // "N new transactions, M waiting for a category" (Notifications), without waiting for it.
+    if (insertedIds.length > 0) void runNotificationChecks();
+    // New rows move the sidebar's account balances (root layout).
+    revalidatePath("/", "layout");
+    return NextResponse.json(response);
+  }
+
+  // ── CSV confirm ─────────────────────────────────────────────────────────────
   const text = typeof body?.rawId === "string" ? peekRawImport(body.rawId) : null;
   if (!text) {
     return NextResponse.json({ error: "expired" }, { status: 410 });

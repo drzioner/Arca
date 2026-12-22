@@ -1568,6 +1568,24 @@
         }
       }
     },
+    "cardCost": {
+      "page": "What will it cost me?",
+      "title": "Debts › What will it cost me?",
+      "steps": {
+        "form": {
+          "title": "Say what you are going to do",
+          "body": "Choose a purchase, a cash advance or a balance transfer, the amount and how many instalments."
+        },
+        "card": {
+          "title": "Your card's rates",
+          "body": "Save the rates and fees from your statement here. Every card has its own."
+        },
+        "result": {
+          "title": "What you end up paying",
+          "body": "The instalment, the interest, the total and how much more it costs than paying in 1 instalment. It is an estimate."
+        }
+      }
+    },
     "goals": {
       "page": "Goals",
       "title": "Plan › Goals",
@@ -1973,9 +1991,9 @@
       "completed": "(done)"
     },
     "drop": {
-      "title": "Drop a CSV here or choose a file",
-      "titleAnother": "Drop another CSV here or choose a file",
-      "hint": "The CSV or TXT export from your bank's website or app · nothing is imported until you check it",
+      "title": "Drop a CSV or card statement here or choose a file",
+      "titleAnother": "Drop another CSV or statement here or choose a file",
+      "hint": "The CSV or TXT export from your bank's website or app, or your credit card statement as a PDF · nothing is imported until you check it",
       "choose": "Choose file",
       "reading": "Reading your file…",
       "release": "Let go to check this file"
@@ -2013,6 +2031,47 @@
       "confirmNone": "Import anyway",
       "importing": "Importing…"
     },
+    "statement": {
+      "label": "Check your card statement",
+      "recognised": "Card statement",
+      "source": "{rows, plural, one {# movement} other {# movements}} · statement",
+      "card": "card ••{digits}",
+      "accountLabel": "Which account is this card?",
+      "accountPlaceholder": "Pick an account",
+      "accountHint": "Matching runs against what is already recorded on that account — nothing there changes",
+      "pickFirst": "Pick the account first: matching runs against what you already recorded",
+      "matching": "Checking against what you already recorded…",
+      "groups": {
+        "matched": "Already recorded",
+        "new": "New — will be added",
+        "other": "Recorded but not in this statement"
+      },
+      "matchedMeta": "{count, plural, one {# movement} other {# movements}} · nothing is written here",
+      "newMeta": "{count, plural, one {# movement} other {# movements}} · added when you confirm",
+      "otherMeta": "{count, plural, one {# transaction} other {# transactions}}",
+      "matchedBody": "Matched by amount and date; their categories stay untouched",
+      "newBody": "Your rules set their categories as they come in, like any import",
+      "otherBody": "These stay as they are — from an earlier statement or typed by hand",
+      "columns": {
+        "date": "Date",
+        "description": "Description",
+        "amount": "Amount",
+        "result": "Result"
+      },
+      "status": {
+        "matched": "Already recorded",
+        "new": "New"
+      },
+      "matchedTo": "matches the one recorded on {date}",
+      "noDescription": "(no description)",
+      "matchedTitle": "{count, plural, =0 {Nothing matched yet} one {# movement already recorded} other {# movements already recorded}}",
+      "newTitle": "{count, plural, =0 {Nothing new} one {# new movement} other {# new movements}}",
+      "otherTitle": "{count, plural, one {# transaction not in the statement} other {# transactions not in the statement}}",
+      "cancel": "Cancel",
+      "confirm": "Add {count, plural, one {# movement} other {# movements}}",
+      "confirmNone": "Nothing to add",
+      "importing": "Adding…"
+    },
     "done": {
       "title": "{count, plural, =0 {Nothing new imported} one {# transaction imported} other {# transactions imported}}",
       "body": "{total, plural, one {# row} other {# rows}} in the file",
@@ -2031,6 +2090,8 @@
       "noRows": "No transactions were found in this file.",
       "parseFailed": "This file couldn't be read as a bank export.",
       "expired": "The upload expired. Choose the file again.",
+      "pdfUnrecognised": "This PDF isn't a card statement Arca can read.",
+      "noAccount": "Pick the account this card belongs to.",
       "generic": "Something went wrong. Try again."
     },
     "profiles": {
@@ -4900,6 +4961,127 @@
       }
     }
   },
+  "cardCost": {
+    "title": "What will it cost me?",
+    "subtitle": "What you end up paying for a purchase in instalments, a cash advance or a balance transfer on your credit card.",
+    "open": "What will it cost me?",
+    "back": "Back to Debts",
+    "kinds": {
+      "purchase": "Purchase",
+      "advance": "Cash advance",
+      "transfer": "Balance transfer"
+    },
+    "channels": {
+      "branch": "Bank branch",
+      "app": "App or website",
+      "ownAtm": "The bank's ATM",
+      "otherAtm": "Another network's ATM",
+      "correspondent": "Banking agent (corresponsal)",
+      "otherBranch": "Another network's branch",
+      "abroad": "ATM abroad"
+    },
+    "form": {
+      "title": "The operation",
+      "kind": "What you want to do",
+      "card": "Card",
+      "editRates": "This card's rates and fees",
+      "amount": {
+        "purchase": "Purchase amount",
+        "advance": "Cash you will take out",
+        "transfer": "Debt you will move"
+      },
+      "instalments": "Number of instalments",
+      "instalmentsHint": "From 1 to {max} months.",
+      "instalmentsPick": "{count, plural, one {# instalment} other {# instalments}}",
+      "channel": "Where you take the cash",
+      "date": "Date"
+    },
+    "result": {
+      "label": "Result",
+      "start": "Enter the amount and see what you end up paying.",
+      "missing": {
+        "single": "This card has no rate for a purchase in one instalment yet.",
+        "deferred": "This card has no rate for purchases in instalments yet. It is on your statement or the bank's website.",
+        "advance": "This card has no cash advance rate yet. It is on your statement or the bank's website.",
+        "transfer": "There is no balance transfer rate yet. It is the one offered by the bank that takes over the debt.",
+        "late": "This card has no late payment rate yet."
+      },
+      "addRates": "Add the rates",
+      "instalment": "Monthly instalment",
+      "firstInstalment": "First instalment",
+      "payOnce": "One payment",
+      "onceLine": "You pay it all on the next statement.",
+      "fixedLine": "You pay {count} instalments of about the same amount.",
+      "fallingLine": "It takes {count} instalments that go down; the last one is {last}.",
+      "noDates": "Set the statement and payment due day on the card's account to see the dates.",
+      "dateOnce": "You pay it around {date}.",
+      "dates": "First instalment around {first}, the last around {last}.",
+      "amount": "Amount",
+      "interest": "Total interest",
+      "fee": "Cash advance fee",
+      "feeUnknown": "Not known",
+      "total": "You end up paying",
+      "extra": "You pay {extra} extra: {percent}% on top of the amount.",
+      "noExtra": "You pay nothing extra.",
+      "compare": "In 1 instalment you would pay {single}. Spreading it costs you {more} more.",
+      "compareSame": "In 1 instalment you would pay the same: {single}.",
+      "singleAssumed": "One instalment is counted at 0% interest, if you pay in full on time. Some cards do charge; if yours does, save that rate.",
+      "feeUnknownNote": "The card has no fee saved for this channel, so the total leaves it out.",
+      "monthlyFee": "Separately, the card charges a {fee} monthly fee, with or without this operation."
+    },
+    "about": {
+      "title": "The card's rates",
+      "savedOn": "Saved on {date}. The bank can change them every month.",
+      "rateValue": "{ea}% E.A. · {monthly}% monthly",
+      "aboveUsury": "Above the usury rate ({usury}% E.A.), the legal maximum: {rates}. Check that you typed it right; if it is what you are charged, take it up with the bank.",
+      "stale": "The usury rate we have applies from {date}, more than 45 days ago. It may have changed.",
+      "reference": "Usury rate: {usury}% E.A., in force from {from} to {to}. It is 1.5 times the certified consumer rate ({tibc}%) of Colombia's Superintendencia Financiera (datos.gov.co).",
+      "noReference": "We don't have the usury rate yet, so we can't tell you when a rate is above the legal maximum.",
+      "estimateTitle": "This is an estimate",
+      "method": {
+        "fixed": "We use the same instalment every month, with interest on what you still owe and one month of interest per instalment. It isn't confirmed that your bank works this way; it also counts the exact days, so your statement can differ.",
+        "constant_capital": "Every month you repay the same part of the debt plus interest on the rest, with one month of interest per instalment. It isn't confirmed that your bank works this way; it also counts the exact days, so your statement can differ."
+      },
+      "notIncluded": "It leaves out debtor's insurance, late payment interest and the 4x1000 tax."
+    },
+    "rates": {
+      "title": "Rates and fees",
+      "close": "Close",
+      "cancel": "Cancel",
+      "save": "Save",
+      "error": "Couldn't save. Check the values and try again.",
+      "intro": "Copy them from your statement or the bank's website. Leave empty what you don't know; a 0 means you aren't charged.",
+      "ratesTitle": "Interest rates",
+      "quote": "How the rate is quoted",
+      "ea": "E.A.",
+      "monthly": "Monthly (M.V.)",
+      "equalsEa": "Equals {rate}% E.A.",
+      "equalsMonthly": "Equals {rate}% monthly",
+      "singleHint": "Almost always 0.",
+      "fields": {
+        "single": "Purchases in 1 instalment",
+        "deferred": "Purchases in instalments",
+        "advance": "Cash advances",
+        "transfer": "Balance transfer",
+        "late": "Late payment"
+      },
+      "feesTitle": "Cash advance fee",
+      "feesHint": "What the bank charges each time, by where you do it.",
+      "monthlyFee": "Monthly card fee",
+      "monthlyFeeHint": "Not added to the cost: you pay it with or without the operation.",
+      "methodTitle": "How it charges instalments",
+      "methods": {
+        "fixed": "Equal instalment",
+        "constant_capital": "Equal principal"
+      },
+      "methodHint": "Check your statement: if a purchase repays the same principal every month and the instalment goes down, choose equal principal."
+    },
+    "empty": {
+      "title": "Add your credit card first",
+      "body": "Create an account of the credit card type in Settings, then come back to save its rates.",
+      "action": "Go to Accounts"
+    }
+  },
   "debtForm": {
     "close": "Close",
     "owe": "I owe",
@@ -5413,7 +5595,7 @@
     },
     "network": {
       "title": "What leaves your server",
-      "intro": "Each connection is off until you turn it on. Nothing else ever leaves your data folder.",
+      "intro": "Every connection is off until you turn it on, except the usury rate, which is only looked up with Colombian pesos. Nothing else ever leaves your data folder.",
       "items": {
         "bank": {
           "title": "Bank connection",
@@ -5430,6 +5612,10 @@
         "map": {
           "title": "Map and merchant lookup",
           "body": "Your browser asks OpenStreetMap for a place, or opens Google, only when you press the button."
+        },
+        "usury": {
+          "title": "Usury rate (Colombia)",
+          "body": "With Colombian pesos, the server asks datos.gov.co for the month's rate, about once a month. Nothing of yours goes along."
         },
         "update": {
           "title": "Update check",

@@ -1,0 +1,220 @@
+# Fixtura inventada del extracto de tarjeta: mismo esqueleto de diseño que un extracto
+# de tarjeta de crédito de Bancolombia (pdftotext -layout), con nombres y cifras
+# inventadas. Nada de datos reales. La primera página resumen lleva los DOS bloques en
+# columnas (Cargos/Abonos a la izquierda, información de pago a la derecha) sobre la
+# misma línea de texto; las páginas de movimientos repiten el encabezado de tabla en
+# cada salto de página. Todas las cifras son ficticias.
+Tarjeta No.: ************4321
+
+        NIT: 899.999.159-5
+
+
+Extracto mensual tarjeta de crédito
+
+fe 05 11 05 - 04 dic 2026
+personas naturales
+tarjeta
+         MASTERCARD DORADA *4321
+                                                                                         Saldo total a pagar: 4.529.910,00
+         Fecha límite de pago: 24 dic. 2026
+
+
+            Cupo de tu tarjeta                                                                      Información de pago en pesos
+
+        Saldo del mes en curso:                                                            Saldo mínimo para no pagar intereses:
+                                                                                   05 nov - 04 dic. 2026                                                  $ 4.529.910,00
+          $9.871.450,00
+                                                                                          Saldo total para no:
+      Cupo total: $ 12.000.000,00
+      Disponible: $ 2.128.550,00                                                         dic. 24, 2026                                                       $ 1.245.300,00
+
+                   Resumen de cargos y abonos                                                                                      Cuota mensual para no intereses
+
+ Categoría              Transacción                                 Valor                            Categoría                         Transacción                             Valor
+                   + Saldo anterior                        $        3.844.010,00                                          + Cuota transacciones                     $        589.200,00
+                   + Compras del mes                       $        1.263.300,00
+   Cargos          + Intereses de mora                     $                9.900,00                                     entre 05 nov
+                                                                                                                              - 04 dic. 2026
+   $ 4.529.910,00
+                                                                                              xxxxxxxx
+                   + Intereses corrientes                  $          210.450,00
+                                                                                                                                            $          9.900,00
+                   + Avances                               $        2.000.000,00                                          + Cuota avances                           $         99.500,00
+                   + Otros cargos                          $           50.300,00
+                                                                                                              + Intereses de mora                       $                9.900,00
+   Abonos          (-) Pagos / abonos                      $        3.059.900,00
+   $ 3.059.900,00                                                                          Intereses
+                                                                                                              + Intereses corrientes                    $          210.450,00
+                   (-) Saldo a favor                       $                1.500,00
+                                                                                    Otros Cargos                                                        $           50.300,00
+                   Otros cargos
+                   Este valor incluye los siguientes conceptos:                                                              (+) En mora                             $                9.400,00
+                   comisión de avance, cuota de manejo, y el concepto de
+                   seguro(voluntario)                                                                                     (-) Seguro de vidas                        $            40.900,00
+
+
+                  Tasas de Interés vigente
+       Categoría            Tasa Mes Vencido                    Tasa Efectivo
+                                                                    Anual
+Compra a una cuota                    2.3456%                        31.1111%
+Compra 2 - 12 cuotas                  2.1234%                        30.4567%
+Impuestos                             0.0000%                        16.0000%
+Avances                               2.1234%                        30.4567%
+Mora                                  3.0000%                        40.0000%
+
+                            Soporte: persona@ejemplo.com.co;www.bancoejemplo.com/soporte/extractos; pb14#11x-04 x71 persona;ce9876543210-987654321098
+
+
+Tarjeta No.: ************4321
+
+        NIT: 899.999.159-5                     Fecha límite de pago:                24 dic. 2026
+
+
+Extracto de movimientos de consumo
+
+                          En este extracto encontrara el detalle de los consumos y abonos facturados a su tarjeta,
+                          así como el saldo pendiente de cada cuota cuando corresponda.
+
+
+Extracto generado con movimientos entre 05 nov 2026 y 04 dic 2026
+ Número de        Fecha                 Movimientos                               Valor                  Número               Valor                 % Interés          % Interés        Saldo
+ autorización                                                                   movimiento               cuotas            Couta/Abono              mensual             anual         pendiente
+
+
+                15/12/2026       TIENDA ANDINA                                       $ 189.000,00                               $ 189.000,00                                                $ 1.250,00
+
+
+ 492014         15/12/2026     COMISION AVANCE SUCURSA                                 $ 7.900,00                                 $ 7.900,00                                                 $ 5.300,00
+
+
+ 492015         15/12/2026     CUOTA DE MANEJO                                        $ 33.000,00                                $ 33.000,00                                                 $ 7.500,00
+
+
+ 492016         15/12/2026     AVANCE SUCURSAL VIRTUAL                                 $ 1.500.000,00            1/24            $ 99.500,00             2,1234 %           30,4567 %    $ 1.400.000,00
+
+
+ 492017         14/12/2026     COMISION AVANCE SUCURSA                                 $ 9.400,00                                 $ 9.400,00                                                 $ 9.100,00
+
+
+ 492018         14/12/2026     PANADERIA EL TRIGO                                      $ 96.500,00                1/1             $ 96.500,00             2,3456 %           31,1111 %     $ 620,00
+
+
+ 492019         14/12/2026     LIBRERIA NORTE                                          $ 45.300,00                3/12                $ 4.730,00                                            $ 44.900,00
+
+
+ 492020         12/12/2026     AVANCE SUCURSAL VIRTUAL                                 $ 500.000,00               2/24            $ 42.000,00             2,1234 %           30,4567 %     $ 480.000,00
+
+
+ 492021         10/12/2026     ABONO SUCURSAL VIRTUAL                                  $ -2.900.000,00                            $ -2.900.000,00                                             $ 380,00
+
+
+ 492022         10/12/2026     CAFE CENTRAL                                            $ 28.900,00                5/18                $ 1.890,00                                            $ 27.900,00
+
+
+ 492023         09/12/2026     MERCADO LA QUINTA                                       $ -159.900,00                              $ -159.900,00                                              $ 12,00
+
+
+                                propiedad del banco
+
+
+ 492024         09/12/2026     TIENDA ANDINA                                           $ 189.000,00               1/1                 $ 189.000,00                                          $ 9,99
+
+
+                08/12/2026      COMERCIO SIN AUTORIZACION                              $ 12.000,00                                $ 12.000,00                                                 $ 30,00
+
+
+                08/12/2026      COMERCIO SIN AUTORIZACION                              $ 12.000,00                                $ 12.000,00                                                 $ 30,00
+
+
+                                el abono se procesa igual
+
+
+ 492025         07/12/2026     COMISION AVANCE SUCURSA                                 $ 9.100,00                                 $ 9.100,00                                                 $ 6.400,00
+
+
+                                propiedad del banco
+
+
+                               Soporte: persona@ejemplo.com.co;www.bancoejemplo.com/soporte/extractos; pb14#11x-04 x71 persona;ce9876543210-987654321098
+
+
+Tarjeta No.: ************4321
+
+        NIT: 899.999.159-5                     Fecha límite de pago:                24 dic. 2026
+
+
+Extracto de movimientos de consumo
+
+                          En este extracto encontrara el detalle de los consumos y abonos facturados a su tarjeta,
+                          así como el saldo pendiente de cada cuota cuando corresponda.
+
+
+Extracto generado con movimientos entre 05 nov 2026 y 04 dic 2026
+ Número de        Fecha                 Movimientos                               Valor                  Número               Valor                 % Interés          % Interés        Saldo
+ autorización                                                                   movimiento               cuotas            Couta/Abono              mensual             anual         pendiente
+
+
+                                los siguientes consumos con cuota
+
+
+ 492026         07/12/2026     TIENDA ANDINA                                           $ 89.000,00                4/12                $ 9.100,00                                            $ 88.100,00
+
+
+                                con su cuota 2.9 en
+
+
+ 492027         07/12/2026     LIBRERIA NORTE                                          $ 76.300,00                1/1                 $ 76.300,00                                           $ 410,00
+
+
+                                en su cuota 1.9 en
+
+
+ 492028         06/12/2026     MERCADO LA QUINTA                                       $ 210.000,00               6/24                $ 10.400,00                                           $ 205.000,00
+
+
+ 492029         05/12/2026     PANADERIA EL TRIGO                                      $ 43.900,00                1/1                 $ 43.900,00                                           $ 240,00
+
+
+ 492030         05/12/2026     AVANCE SUCURSAL VIRTUAL                                 $ 1.000.000,00             3/24            $ 48.000,00             2,1234 %           30,4567 %     $ 960.000,00
+
+
+                               Soporte: persona@ejemplo.com.co;www.bancoejemplo.com/soporte/extractos; pb14#11x-04 x71 persona;ce9876543210-987654321098
+
+
+Tarjeta No.: ************4321
+
+        NIT: 899.999.159-5                     Fecha límite de pago:                24 dic. 2026
+
+
+Extracto de movimientos de consumo
+
+                          En este extracto encontrara el detalle de los consumos y abonos facturados a su tarjeta,
+                          así como el saldo pendiente de cada cuota cuando corresponda.
+
+
+Extracto generado con movimientos entre 05 nov 2026 y 04 dic 2026
+ Número de        Fecha                 Movimientos                               Valor                  Número               Valor                 % Interés          % Interés        Saldo
+ autorización                                                                   movimiento               cuotas            Couta/Abono              mensual             anual         pendiente
+
+
+ 492031         04/12/2026     CAFE CENTRAL                                            $ 18.700,00                1/1                 $ 18.700,00                                           $ 90,00
+
+
+ 492032         03/12/2026     ABONO SUCURSAL VIRTUAL                                  $ -1.000.000,00                            $ -1.000.000,00                                             $ 45,00
+
+
+ 492033         03/11/2026     TIENDA ANDINA                                           $ 89.000,00                4/12                $ 9.100,00                                            $ 88.100,00
+
+
+Movimientos antes de 05 nov
+ Número de        Fecha                 Movimientos                               Valor                  Número               Valor                 % Interés          % Interés        Saldo
+ autorización                                                                   movimiento               cuotas            Couta/Abono              mensual             anual         pendiente
+
+
+ 492034         01/11/2026     LIBRERIA NORTE                                          $ 59.000,00                2/6                 $ 11.300,00                                           $ 58.400,00
+
+
+ 492035         30/10/2026     PANADERIA EL TRIGO                                      $ 21.300,00                1/1                 $ 21.300,00                                           $ 70,00
+
+
+                               Soporte: persona@ejemplo.com.co;www.bancoejemplo.com/soporte/extractos; pb14#11x-04 x71 persona;ce9876543210-987654321098

@@ -531,6 +531,22 @@ export const banks = sqliteTable("banks", {
 export type Bank = typeof banks.$inferSelect;
 export type NewBank = typeof banks.$inferInsert;
 
+// What a credit card costs (Plan › Debts › What will it cost me?), one row per card, see
+// src/lib/card-cost.ts. Rates are E.A. percentages as the bank quotes them; null means not
+// known, 0 no interest. Only used to simulate: nothing here changes a balance.
+export const cardCosts = sqliteTable("card_costs", {
+  bankId: integer("bank_id").primaryKey().references(() => banks.id, { onDelete: "cascade" }),
+  rateSingle: real("rate_single"), // a purchase in one instalment
+  rateDeferred: real("rate_deferred"), // a purchase in two or more
+  rateAdvance: real("rate_advance"),
+  rateTransfer: real("rate_transfer"), // balance transfer
+  rateLate: real("rate_late"),
+  advanceFees: text("advance_fees"), // JSON AdvanceFees: pesos per channel
+  monthlyFee: real("monthly_fee"),
+  method: text("method", { enum: ["fixed", "constant_capital"] }).notNull().default("constant_capital"),
+  updatedOn: text("updated_on").notNull(), // YYYY-MM-DD
+});
+
 // ─── Bank connections (Enable Banking) ──────────────────────────────────────
 // One consent at one bank (an Enable Banking session), valid until `validUntil` (at
 // most 180 days). Its accounts are linked to rows in `banks`; a sync pulls their

@@ -5,7 +5,7 @@ import { APP_VERSION } from "@/lib/app-version";
 import { RELEASES_URL } from "@/lib/links";
 
 /**
- * The opt-in update check. Off by default: Arca makes no request anywhere unless the
+ * The opt-in update check. Off by default: Arca never asks for a newer version unless the
  * owner turns this on in Settings › About. When on, the server asks GitHub's public
  * releases API once a day for the newest tag (one GET, no account, no identifier beyond
  * a User-Agent naming the version) and remembers the answer in app_settings. About

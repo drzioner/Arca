@@ -624,6 +624,7 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
   } catch { /* column already exists */ }
+  sqlite.exec(CARD_COSTS_TABLE_SQL);
 }
 
 /**
@@ -769,6 +770,23 @@ export const IDEMPOTENCY_KEYS_TABLE_SQL = `
     PRIMARY KEY (user_id, key)
   );
   CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
+`;
+
+// 1.13.0: a credit card's rates and fees (src/lib/card-costs-store.ts). A new table, so
+// nothing that exists is touched. Shared with the runtime auto-migrate in src/db/index.ts.
+export const CARD_COSTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS card_costs (
+    bank_id       INTEGER PRIMARY KEY REFERENCES banks(id) ON DELETE CASCADE,
+    rate_single   REAL,
+    rate_deferred REAL,
+    rate_advance  REAL,
+    rate_transfer REAL,
+    rate_late     REAL,
+    advance_fees  TEXT,
+    monthly_fee   REAL,
+    method        TEXT NOT NULL DEFAULT 'constant_capital',
+    updated_on    TEXT NOT NULL
+  );
 `;
 
 // Bank connection (Enable Banking): one row per bank consent, one per account it gave

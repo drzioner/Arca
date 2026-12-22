@@ -2,7 +2,8 @@
 // filesystem / database): backs the database up before the first start on a new
 // version (src/lib/backups.ts), moves any uploads still under public/ into the data
 // dir (see src/lib/data-dir.ts), starts the daily bank sync (src/lib/bank-scheduler.ts) and
-// the hourly notification checks (src/lib/notifications.ts).
+// the hourly notification checks (src/lib/notifications.ts), and keeps Colombia's usury
+// rate up to date for households in pesos (src/lib/rate-reference-store.ts).
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { backupOnVersionChange } = await import("./lib/backups");
@@ -25,5 +26,7 @@ export async function register() {
     startBankScheduler();
     const { startNotificationScheduler } = await import("./lib/notifications");
     startNotificationScheduler();
+    const { startRateReferenceScheduler } = await import("./lib/rate-reference-store");
+    startRateReferenceScheduler();
   }
 }

@@ -41,6 +41,10 @@ export type TipAnchor =
   | "debtsOwe"
   | "debtsPaymentsMonth"
   | "debtsSimulator"
+  // Plan › Debts › What will it cost me?: the operation, the card with its rates, the answer
+  | "costForm"
+  | "costCard"
+  | "costResult"
   // Plan › Goals: a goal and the contributions
   | "goalsDetail"
   | "goalsContributions"

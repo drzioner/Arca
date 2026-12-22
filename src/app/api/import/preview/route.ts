@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildImportPreview, mappingRequest, resolveImport } from "@/lib/import-preview";
 import { findMatchingProfile } from "@/lib/import-profiles";
+import { buildStatementPreviewForRawId, buildStatementPreview } from "@/lib/statement-preview";
+import { peekRawStatement } from "@/lib/import-raw-cache";
+import { extractPdfText } from "@/lib/pdf-text";
+import { isCardStatementText } from "@/lib/card-statement";
 import { requireAuth } from "@/lib/auth";
 
 /**
  * The Import page's first step: read the uploaded file and say what importing it would
  * do — nothing is written. Answers with an ImportPreview (then POST ./confirm with its
- * rawId), a column-mapping request for a file nothing recognises, or `{ error: code }`.
+ * rawId), a card statement preview for a card statement PDF (then POST ./confirm with
+ * its rawId and the account, re-askable here with rawId + bankId after picking one), a
+ * column-mapping request for a file nothing recognises, or `{ error: code }`.
  *
  * `map=1` skips recognition and always asks for a mapping ("Map columns" for a bank
  * that is recognised wrongly or not at all), prefilled with a saved profile's mapping
@@ -17,9 +23,38 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
 
   const formData = await req.formData();
+
+  // A card statement re-check: the user picked an account, so matching can run. The
+  // statement's text is still cached by its rawId — no re-upload needed.
+  const rawId = typeof formData.get("rawId") === "string" ? (formData.get("rawId") as string) : null;
+  const bankId = Number(formData.get("bankId"));
+  if (rawId && Number.isInteger(bankId) && bankId > 0) {
+    const text = peekRawStatement(rawId);
+    if (!text) return NextResponse.json({ error: "expired" }, { status: 410 });
+    const preview = await buildStatementPreviewForRawId(rawId, bankId);
+    if (!preview) return NextResponse.json({ error: "expired" }, { status: 410 });
+    return NextResponse.json(preview);
+  }
+
   const file = formData.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "noFile" }, { status: 400 });
+  }
+
+  // A card statement PDF: extract its text and review it — nothing here writes.
+  if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+    let text: string;
+    try {
+      text = await extractPdfText(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
+    }
+    if (!isCardStatementText(text)) {
+      return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
+    }
+    const preview = await buildStatementPreview(text, null);
+    if (!preview) return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
+    return NextResponse.json(preview);
   }
 
   const text = await file.text();

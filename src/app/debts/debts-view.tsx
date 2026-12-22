@@ -1,12 +1,14 @@
 "use client";
 
 import { cloneElement, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconArrowDownRight,
   IconArrowUpRight,
+  IconCalculator,
   IconCalendarEvent,
   IconCheck,
   IconChevronRight,
@@ -325,6 +327,7 @@ function DebtsHeader({
 }) {
   const t = useTranslations("plan.debts");
   const tPlan = useTranslations("plan");
+  const tCost = useTranslations("cardCost");
   const parts = [t("count", { count: active })];
   if (active > 0) parts.push(t("minimums", { amount: formatEurWhole(monthly) }));
   if (toReceive > 0) parts.push(t("toReceive", { count: toReceive }));
@@ -340,8 +343,14 @@ function DebtsHeader({
           <AddChooser onAdd={onAdd} onLog={onLog} />
         </div>
       </div>
-      <div className="flex">
+      <div className="flex flex-wrap items-center gap-2.5">
         <PlanSwitch />
+        {getCurrentCurrency() === "COP" && (
+          <Link href="/debts/cost" className={cn(clearButtonVariants({ variant: "surface" }), "no-underline")}>
+            <IconCalculator aria-hidden />
+            {tCost("open")}
+          </Link>
+        )}
       </div>
     </div>
   );

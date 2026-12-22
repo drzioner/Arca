@@ -1568,6 +1568,24 @@
         }
       }
     },
+    "cardCost": {
+      "page": "¿Cuánto me cuesta?",
+      "title": "Deudas › ¿Cuánto me cuesta?",
+      "steps": {
+        "form": {
+          "title": "Cuéntanos qué vas a hacer",
+          "body": "Elige compra, avance o compra de cartera, el valor y en cuántas cuotas."
+        },
+        "card": {
+          "title": "Las tasas de tu tarjeta",
+          "body": "Guarda aquí las tasas y comisiones de tu extracto. Cada tarjeta tiene las suyas."
+        },
+        "result": {
+          "title": "Lo que terminas pagando",
+          "body": "La cuota, los intereses, el total y cuánto más cuesta que pagar a 1 cuota. Es un estimado."
+        }
+      }
+    },
     "goals": {
       "page": "Metas",
       "title": "Plan › Metas",
@@ -1973,9 +1991,9 @@
       "completed": "(listo)"
     },
     "drop": {
-      "title": "Suelta aquí un CSV o elige un archivo",
-      "titleAnother": "Suelta aquí otro CSV o elige un archivo",
-      "hint": "La exportación CSV o TXT del sitio o la app de tu banco · no se importa nada hasta que lo revises",
+      "title": "Suelta aquí un CSV o un extracto de tarjeta o elige un archivo",
+      "titleAnother": "Suelta aquí otro CSV o extracto o elige un archivo",
+      "hint": "La exportación CSV o TXT del sitio o la app de tu banco, o el PDF del extracto de tu tarjeta · no se importa nada hasta que lo revises",
       "choose": "Elegir archivo",
       "reading": "Leyendo tu archivo…",
       "release": "Suelta para revisar este archivo"
@@ -2013,6 +2031,47 @@
       "confirmNone": "Importar de todos modos",
       "importing": "Importando…"
     },
+    "statement": {
+      "label": "Revisa tu extracto de tarjeta",
+      "recognised": "Extracto de tarjeta",
+      "source": "{rows, plural, one {# movimiento} other {# movimientos}} · extracto",
+      "card": "tarjeta ••{digits}",
+      "accountLabel": "¿Qué cuenta es esta tarjeta?",
+      "accountPlaceholder": "Elige una cuenta",
+      "accountHint": "El cruce compara con lo ya registrado en esa cuenta; allí no se cambia nada",
+      "pickFirst": "Elige primero la cuenta: el cruce compara con lo que ya registraste",
+      "matching": "Comparando con lo que ya registraste…",
+      "groups": {
+        "matched": "Ya registrados",
+        "new": "Nuevos · se añadirán",
+        "other": "Registrados pero fuera del extracto"
+      },
+      "matchedMeta": "{count, plural, one {# movimiento} other {# movimientos}} · aquí no se escribe nada",
+      "newMeta": "{count, plural, one {# movimiento} other {# movimientos}} · se añaden al confirmar",
+      "otherMeta": "{count, plural, one {# transacción} other {# transacciones}}",
+      "matchedBody": "Cruzados por importe y fecha; sus categorías quedan como están",
+      "newBody": "Tus reglas les ponen categoría al entrar, como en cualquier importación",
+      "otherBody": "Estos quedan como están: de un extracto anterior o tecleados a mano",
+      "columns": {
+        "date": "Fecha",
+        "description": "Descripción",
+        "amount": "Importe",
+        "result": "Resultado"
+      },
+      "status": {
+        "matched": "Ya registrada",
+        "new": "Nueva"
+      },
+      "matchedTo": "coincide con la registrada el {date}",
+      "noDescription": "(sin descripción)",
+      "matchedTitle": "{count, plural, =0 {Nada cruzado todavía} one {# movimiento ya registrado} other {# movimientos ya registrados}}",
+      "newTitle": "{count, plural, =0 {Nada nuevo} one {# movimiento nuevo} other {# movimientos nuevos}}",
+      "otherTitle": "{count, plural, one {# transacción fuera del extracto} other {# transacciones fuera del extracto}}",
+      "cancel": "Cancelar",
+      "confirm": "Añadir {count, plural, one {# movimiento} other {# movimientos}}",
+      "confirmNone": "Nada que añadir",
+      "importing": "Añadiendo…"
+    },
     "done": {
       "title": "{count, plural, =0 {No se importó nada nuevo} one {# movimiento importado} other {# movimientos importados}}",
       "body": "{total, plural, one {# fila} other {# filas}} en el archivo",
@@ -2031,6 +2090,8 @@
       "noRows": "No se encontraron movimientos en este archivo.",
       "parseFailed": "Este archivo no se pudo leer como una exportación bancaria.",
       "expired": "La subida venció. Elige el archivo de nuevo.",
+      "pdfUnrecognised": "Este PDF no es un extracto de tarjeta que Arca pueda leer.",
+      "noAccount": "Elige la cuenta a la que pertenece esta tarjeta.",
       "generic": "Algo salió mal. Inténtalo de nuevo."
     },
     "profiles": {
@@ -4900,6 +4961,127 @@
       }
     }
   },
+  "cardCost": {
+    "title": "¿Cuánto me cuesta?",
+    "subtitle": "Lo que terminas pagando por una compra a cuotas, un avance o una compra de cartera con tu tarjeta de crédito.",
+    "open": "¿Cuánto me cuesta?",
+    "back": "Volver a Deudas",
+    "kinds": {
+      "purchase": "Compra a cuotas",
+      "advance": "Avance",
+      "transfer": "Compra de cartera"
+    },
+    "channels": {
+      "branch": "Sucursal del banco",
+      "app": "App o página web",
+      "ownAtm": "Cajero del banco",
+      "otherAtm": "Cajero de otra red",
+      "correspondent": "Corresponsal bancario",
+      "otherBranch": "Oficina de otra red",
+      "abroad": "Cajero en el exterior"
+    },
+    "form": {
+      "title": "La operación",
+      "kind": "Qué quieres hacer",
+      "card": "Tarjeta",
+      "editRates": "Tasas y comisiones de esta tarjeta",
+      "amount": {
+        "purchase": "Valor de la compra",
+        "advance": "Dinero que vas a sacar",
+        "transfer": "Deuda que vas a pasar"
+      },
+      "instalments": "Número de cuotas",
+      "instalmentsHint": "De 1 a {max} meses.",
+      "instalmentsPick": "{count, plural, one {# cuota} other {# cuotas}}",
+      "channel": "Dónde haces el avance",
+      "date": "Fecha"
+    },
+    "result": {
+      "label": "Resultado",
+      "start": "Escribe el valor y te decimos cuánto terminas pagando.",
+      "missing": {
+        "single": "Falta la tasa de compras a una cuota de esta tarjeta.",
+        "deferred": "Falta la tasa de compras a cuotas de esta tarjeta. Está en tu extracto o en la página del banco.",
+        "advance": "Falta la tasa de avances de esta tarjeta. Está en tu extracto o en la página del banco.",
+        "transfer": "Falta la tasa de compra de cartera. Es la que te ofrece el banco que recibe la deuda.",
+        "late": "Falta la tasa de mora de esta tarjeta."
+      },
+      "addRates": "Agregar las tasas",
+      "instalment": "Cuota mensual",
+      "firstInstalment": "Primera cuota",
+      "payOnce": "Un solo pago",
+      "onceLine": "Lo pagas todo en el próximo extracto.",
+      "fixedLine": "Pagas {count} cuotas de más o menos lo mismo.",
+      "fallingLine": "Son {count} cuotas que van bajando; la última es de {last}.",
+      "noDates": "Pon el día de corte y el día límite de pago en la cuenta de la tarjeta para ver las fechas.",
+      "dateOnce": "Lo pagas hacia el {date}.",
+      "dates": "Primera cuota hacia el {first} y última hacia el {last}.",
+      "amount": "Valor",
+      "interest": "Intereses en total",
+      "fee": "Comisión del avance",
+      "feeUnknown": "Sin dato",
+      "total": "Terminas pagando",
+      "extra": "Pagas {extra} de más: un {percent}% por encima del valor.",
+      "noExtra": "No pagas nada de más.",
+      "compare": "A 1 cuota pagarías {single}. Hacerlo a cuotas te cuesta {more} más.",
+      "compareSame": "A 1 cuota pagarías lo mismo: {single}.",
+      "singleAssumed": "A 1 cuota contamos 0% de interés, si pagas el total a tiempo. Algunas tarjetas sí cobran; si es la tuya, guarda esa tasa.",
+      "feeUnknownNote": "La tarjeta no tiene guardada la comisión de este canal, así que el total no la incluye.",
+      "monthlyFee": "Aparte, la tarjeta cobra {fee} al mes de cuota de manejo, con o sin esta operación."
+    },
+    "about": {
+      "title": "Tasas de la tarjeta",
+      "savedOn": "Guardadas el {date}. El banco las puede cambiar cada mes.",
+      "rateValue": "{ea}% E.A. · {monthly}% mensual",
+      "aboveUsury": "Por encima de la tasa de usura ({usury}% E.A.), el máximo legal: {rates}. Revisa si la escribiste bien; si es la que te cobran, reclámale al banco.",
+      "stale": "La tasa de usura que tenemos rige desde el {date}, hace más de 45 días. Puede que ya haya cambiado.",
+      "reference": "Tasa de usura: {usury}% E.A., vigente del {from} al {to}. Es 1,5 veces el interés bancario corriente de consumo ({tibc}%), que certifica la Superintendencia Financiera (datos.gov.co).",
+      "noReference": "Todavía no tenemos la tasa de usura, así que no podemos avisarte si una tasa pasa del máximo legal.",
+      "estimateTitle": "Es un estimado",
+      "method": {
+        "fixed": "Usamos una cuota igual todos los meses, con el interés sobre lo que vas debiendo y un mes de interés por cuota. No está confirmado que tu banco calcule así; además cuenta los días exactos, así que tu extracto puede variar.",
+        "constant_capital": "Cada mes abonas la misma parte de la deuda más el interés de lo que falta, con un mes de interés por cuota. No está confirmado que tu banco calcule así; además cuenta los días exactos, así que tu extracto puede variar."
+      },
+      "notIncluded": "No incluye el seguro de deudores, la mora ni el 4x1000."
+    },
+    "rates": {
+      "title": "Tasas y comisiones",
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "error": "No se pudo guardar. Revisa los valores e inténtalo de nuevo.",
+      "intro": "Cópialas de tu extracto o de la página del banco. Deja vacío lo que no sepas; un 0 quiere decir que no te cobran.",
+      "ratesTitle": "Tasas de interés",
+      "quote": "Cómo está escrita la tasa",
+      "ea": "E.A.",
+      "monthly": "Mensual (M.V.)",
+      "equalsEa": "Equivale a {rate}% E.A.",
+      "equalsMonthly": "Equivale a {rate}% mensual",
+      "singleHint": "Casi siempre es 0.",
+      "fields": {
+        "single": "Compras a 1 cuota",
+        "deferred": "Compras a cuotas",
+        "advance": "Avances",
+        "transfer": "Compra de cartera",
+        "late": "Mora"
+      },
+      "feesTitle": "Comisión por avance",
+      "feesHint": "Lo que cobra el banco cada vez, según dónde lo hagas.",
+      "monthlyFee": "Cuota de manejo al mes",
+      "monthlyFeeHint": "No se suma al costo: la pagas con o sin la operación.",
+      "methodTitle": "Cómo cobra las cuotas",
+      "methods": {
+        "fixed": "Cuota igual",
+        "constant_capital": "Abono igual a capital"
+      },
+      "methodHint": "Míralo en tu extracto: si el abono a capital de una compra es igual todos los meses y la cuota va bajando, elige abono igual a capital."
+    },
+    "empty": {
+      "title": "Primero agrega tu tarjeta de crédito",
+      "body": "Crea una cuenta de tipo tarjeta de crédito en Ajustes y vuelve para guardar sus tasas.",
+      "action": "Ir a Cuentas"
+    }
+  },
   "debtForm": {
     "close": "Cerrar",
     "owe": "Yo debo",
@@ -5413,7 +5595,7 @@
     },
     "network": {
       "title": "Qué sale de tu servidor",
-      "intro": "Cada conexión está apagada hasta que la actives. Nada más sale de tu carpeta de datos.",
+      "intro": "Cada conexión está apagada hasta que la actives, menos la tasa de usura, que solo se consulta con pesos colombianos. Nada más sale de tu carpeta de datos.",
       "items": {
         "bank": {
           "title": "Conexión bancaria",
@@ -5430,6 +5612,10 @@
         "map": {
           "title": "Mapa y búsqueda de comercios",
           "body": "Tu navegador le pregunta a OpenStreetMap por un lugar, o abre Google, solo cuando presionas el botón."
+        },
+        "usury": {
+          "title": "Tasa de usura (Colombia)",
+          "body": "Con pesos colombianos, el servidor le pide a datos.gov.co la tasa del mes, más o menos una vez al mes. Ningún dato tuyo viaja con eso."
         },
         "update": {
           "title": "Verificación de actualizaciones",

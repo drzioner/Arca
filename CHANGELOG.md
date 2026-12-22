@@ -4,6 +4,26 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.13.0 — 2026-12-22
+What a credit card really costs, for Colombian pesos
+
+Arca 1.13.0 tells you what a purchase in instalments, a cash advance or a balance transfer ends up costing before you do it. It only shows when your currency is the Colombian peso.
+
+### 💳 What will it cost me?
+- Open it from **Plan → Debts** or from a credit card in **Settings → Accounts**. Pick the card, the amount, the instalments and the date, and for a cash advance where you do it.
+- The answer: the instalment, the total interest, the fee, what you end up paying, how much that is on top, and how it compares with paying in 1 instalment.
+- Every card keeps its own **rates and fees**, as E.A. or monthly: purchases in 1 instalment, in more, advances, balance transfer and late payment, the advance fee per channel and the monthly fee.
+- The result is an estimate. No bank's exact method is confirmed, so each card can use an equal instalment or equal principal.
+
+### ⚖️ Usury rate
+- Once a month the server asks datos.gov.co for Colombia's certified consumer rate and works out the usury rate. You get a warning when a card rate is above it, or when the last known rate is older than 45 days. If a request fails, the last good rate stays, with its dates.
+- The request carries nothing of yours. **Settings → About** lists it; `RATE_REFERENCE_DISABLED=1` switches it off.
+
+### 🐳 Installing and updating
+One new table for the card rates, added on the first start. Nothing you already have changes.
+
+As always: Arca backs the database up before the first start on a new version.
+
 ## 1.12.0 — 2026-12-22
 Bills whose amount changes every month
 

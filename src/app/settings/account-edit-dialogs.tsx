@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconBuildingBank,
+  IconCalculator,
   IconCash,
   IconChartLine,
   IconCheck,
@@ -34,7 +36,7 @@ import { DatePicker } from "@/components/date-picker";
 import { IconPickerDialog } from "@/components/icon-picker";
 import { Icon, softIconColors } from "@/components/icon";
 import { parseMoneyInput } from "@/lib/money-input";
-import { formatEur } from "@/lib/format";
+import { formatEur, getCurrentCurrency } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
 import { MIN_MATCH_NAME_LENGTH, hasNoBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
@@ -435,6 +437,7 @@ function BankFormBody({
   onDeleted?: (id: number) => void;
 }) {
   const t = useTranslations("accountForms");
+  const tCost = useTranslations("cardCost");
   const router = useRouter();
   const confirm = useConfirm();
   const isEdit = bank != null;
@@ -692,6 +695,12 @@ function BankFormBody({
             <MonthDayField id={`${ids}-statement-day`} label={t("bank.statementDay")} hint={t("bank.statementDayHint")} value={statementDay} onChange={setStatementDay} />
             <MonthDayField id={`${ids}-payment-day`} label={t("bank.paymentDueDay")} hint={t("bank.paymentDueDayHint")} value={paymentDueDay} onChange={setPaymentDueDay} />
           </div>
+          {bank?.cardType === "creditcard" && getCurrentCurrency() === "COP" && (
+            <Link href={`/debts/cost?card=${bank.id}`} onClick={onClose} className={clearButtonVariants({ variant: "secondary", className: "self-start no-underline" })}>
+              <IconCalculator aria-hidden />
+              {tCost("open")}
+            </Link>
+          )}
         </>
       ) : (
         /* Stored positive whatever sign is typed: 500 means the account may reach −500. */

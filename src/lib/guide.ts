@@ -189,6 +189,15 @@ export const TOURS = {
       { key: "extra", anchor: "debtsSimulator" },
     ],
   },
+  // Colombian pesos only, like its page (left out of Settings › Help otherwise).
+  cardCost: {
+    href: "/debts/cost",
+    steps: [
+      { key: "form", anchor: "costForm" },
+      { key: "card", anchor: "costCard" },
+      { key: "result", anchor: "costResult" },
+    ],
+  },
   goals: {
     href: "/goals",
     startsAfter: "goal",

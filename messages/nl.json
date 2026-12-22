@@ -1568,6 +1568,24 @@
         }
       }
     },
+    "cardCost": {
+      "page": "Wat kost het me?",
+      "title": "Schulden › Wat kost het me?",
+      "steps": {
+        "form": {
+          "title": "Vertel wat je gaat doen",
+          "body": "Kies een aankoop, geldopname of saldo-overdracht, het bedrag en het aantal termijnen."
+        },
+        "card": {
+          "title": "De rentes van je kaart",
+          "body": "Sla hier de rentes en kosten van je afschrift op. Elke kaart heeft zijn eigen."
+        },
+        "result": {
+          "title": "Wat je uiteindelijk betaalt",
+          "body": "De termijn, de rente, het totaal en hoeveel meer het kost dan in 1 termijn betalen. Het is een schatting."
+        }
+      }
+    },
     "goals": {
       "page": "Doelen",
       "title": "Plan › Doelen",
@@ -1973,9 +1991,9 @@
       "completed": "(klaar)"
     },
     "drop": {
-      "title": "Sleep een CSV hierheen of kies een bestand",
-      "titleAnother": "Sleep nog een CSV hierheen of kies een bestand",
-      "hint": "De CSV- of TXT-export van de website of app van je bank · er wordt niets geïmporteerd voordat je het controleert",
+      "title": "Sleep een CSV of kaartafschrift hierheen of kies een bestand",
+      "titleAnother": "Sleep nog een CSV of afschrift hierheen of kies een bestand",
+      "hint": "De CSV- of TXT-export van de website of app van je bank, of het PDF-bestand van je kaartafschrift · er wordt niets geïmporteerd voordat je het controleert",
       "choose": "Bestand kiezen",
       "reading": "Je bestand wordt gelezen…",
       "release": "Laat los om dit bestand te controleren"
@@ -2013,6 +2031,47 @@
       "confirmNone": "Toch importeren",
       "importing": "Bezig met importeren…"
     },
+    "statement": {
+      "label": "Controleer je kaartafschrift",
+      "recognised": "Kaartafschrift",
+      "source": "{rows, plural, one {# beweging} other {# bewegingen}} · afschrift",
+      "card": "kaart ••{digits}",
+      "accountLabel": "Bij welke rekening hoort deze kaart?",
+      "accountPlaceholder": "Kies een rekening",
+      "accountHint": "Vergelijken gaat tegen wat al op die rekening staat — daar verandert niets",
+      "pickFirst": "Kies eerst de rekening: vergelijken gaat tegen wat je al hebt opgeschreven",
+      "matching": "Vergelijken met wat er al staat…",
+      "groups": {
+        "matched": "Al opgeschreven",
+        "new": "Nieuw — wordt toegevoegd",
+        "other": "Opgeschreven maar niet in dit afschrift"
+      },
+      "matchedMeta": "{count, plural, one {# beweging} other {# bewegingen}} · hier wordt niets weggeschreven",
+      "newMeta": "{count, plural, one {# beweging} other {# bewegingen}} · toegevoegd bij bevestigen",
+      "otherMeta": "{count, plural, one {# transactie} other {# transacties}}",
+      "matchedBody": "Gekoppeld op bedrag en datum; hun categorieën blijven onveranderd",
+      "newBody": "Je regels bepalen de categorie, zoals bij elke import",
+      "otherBody": "Deze blijven staan — van een eerder afschrift of met de hand ingetypt",
+      "columns": {
+        "date": "Datum",
+        "description": "Omschrijving",
+        "amount": "Bedrag",
+        "result": "Resultaat"
+      },
+      "status": {
+        "matched": "Al opgeschreven",
+        "new": "Nieuw"
+      },
+      "matchedTo": "komt overeen met die van {date}",
+      "noDescription": "(geen omschrijving)",
+      "matchedTitle": "{count, plural, =0 {Nog niets gekoppeld} one {# beweging al opgeschreven} other {# bewegingen al opgeschreven}}",
+      "newTitle": "{count, plural, =0 {Niets nieuws} one {# nieuwe beweging} other {# nieuwe bewegingen}}",
+      "otherTitle": "{count, plural, one {# transactie niet in het afschrift} other {# transacties niet in het afschrift}}",
+      "cancel": "Annuleren",
+      "confirm": "{count, plural, one {# beweging toevoegen} other {# bewegingen toevoegen}}",
+      "confirmNone": "Niets toe te voegen",
+      "importing": "Toevoegen…"
+    },
     "done": {
       "title": "{count, plural, =0 {Niets nieuws geïmporteerd} one {# transactie geïmporteerd} other {# transacties geïmporteerd}}",
       "body": "{total, plural, one {# rij} other {# rijen}} in het bestand",
@@ -2031,6 +2090,8 @@
       "noRows": "Er zijn geen transacties in dit bestand gevonden.",
       "parseFailed": "Dit bestand kon niet worden gelezen als bankexport.",
       "expired": "De upload is verlopen. Kies het bestand opnieuw.",
+      "pdfUnrecognised": "Deze PDF is geen kaartafschrift dat Arca kan lezen.",
+      "noAccount": "Kies de rekening waar deze kaart bij hoort.",
       "generic": "Er ging iets mis. Probeer het opnieuw."
     },
     "profiles": {
@@ -4900,6 +4961,127 @@
       }
     }
   },
+  "cardCost": {
+    "title": "Wat kost het me?",
+    "subtitle": "Wat je uiteindelijk betaalt voor een aankoop in termijnen, een geldopname of een saldo-overdracht met je creditcard.",
+    "open": "Wat kost het me?",
+    "back": "Terug naar Schulden",
+    "kinds": {
+      "purchase": "Aankoop",
+      "advance": "Geldopname",
+      "transfer": "Saldo-overdracht"
+    },
+    "channels": {
+      "branch": "Bankkantoor",
+      "app": "App of website",
+      "ownAtm": "Geldautomaat van de bank",
+      "otherAtm": "Geldautomaat van een ander netwerk",
+      "correspondent": "Bankagent (corresponsal)",
+      "otherBranch": "Kantoor van een ander netwerk",
+      "abroad": "Geldautomaat in het buitenland"
+    },
+    "form": {
+      "title": "De transactie",
+      "kind": "Wat je wilt doen",
+      "card": "Kaart",
+      "editRates": "Rentes en kosten van deze kaart",
+      "amount": {
+        "purchase": "Aankoopbedrag",
+        "advance": "Bedrag dat je opneemt",
+        "transfer": "Schuld die je overzet"
+      },
+      "instalments": "Aantal termijnen",
+      "instalmentsHint": "Van 1 tot {max} maanden.",
+      "instalmentsPick": "{count, plural, one {# termijn} other {# termijnen}}",
+      "channel": "Waar je het geld opneemt",
+      "date": "Datum"
+    },
+    "result": {
+      "label": "Resultaat",
+      "start": "Vul het bedrag in en zie wat je uiteindelijk betaalt.",
+      "missing": {
+        "single": "Deze kaart heeft nog geen rente voor een aankoop in één termijn.",
+        "deferred": "Deze kaart heeft nog geen rente voor aankopen in termijnen. Die staat op je afschrift of de website van de bank.",
+        "advance": "Deze kaart heeft nog geen rente voor geldopnames. Die staat op je afschrift of de website van de bank.",
+        "transfer": "Er is nog geen rente voor saldo-overdracht. Het is de rente van de bank die de schuld overneemt.",
+        "late": "Deze kaart heeft nog geen rente voor te late betaling."
+      },
+      "addRates": "Rentes toevoegen",
+      "instalment": "Maandelijkse termijn",
+      "firstInstalment": "Eerste termijn",
+      "payOnce": "Eén betaling",
+      "onceLine": "Je betaalt alles op het volgende afschrift.",
+      "fixedLine": "Je betaalt {count} termijnen van ongeveer hetzelfde bedrag.",
+      "fallingLine": "Het zijn {count} termijnen die steeds lager worden; de laatste is {last}.",
+      "noDates": "Vul de afschriftdag en uiterste betaaldag in bij de rekening van de kaart om de datums te zien.",
+      "dateOnce": "Je betaalt het rond {date}.",
+      "dates": "Eerste termijn rond {first}, de laatste rond {last}.",
+      "amount": "Bedrag",
+      "interest": "Totale rente",
+      "fee": "Kosten van de opname",
+      "feeUnknown": "Onbekend",
+      "total": "Je betaalt uiteindelijk",
+      "extra": "Je betaalt {extra} extra: {percent}% boven op het bedrag.",
+      "noExtra": "Je betaalt niets extra.",
+      "compare": "In 1 termijn zou je {single} betalen. Spreiden kost je {more} meer.",
+      "compareSame": "In 1 termijn zou je hetzelfde betalen: {single}.",
+      "singleAssumed": "Eén termijn telt als 0% rente, als je alles op tijd betaalt. Sommige kaarten rekenen wel rente; sla die dan op.",
+      "feeUnknownNote": "De kaart heeft geen kosten voor dit kanaal, dus het totaal telt ze niet mee.",
+      "monthlyFee": "Daarnaast rekent de kaart {fee} per maand aan vaste kosten, met of zonder deze transactie."
+    },
+    "about": {
+      "title": "Rentes van de kaart",
+      "savedOn": "Opgeslagen op {date}. De bank kan ze elke maand wijzigen.",
+      "rateValue": "{ea}% E.A. · {monthly}% per maand",
+      "aboveUsury": "Boven de woekerrente ({usury}% E.A.), het wettelijke maximum: {rates}. Kijk of je het goed hebt ingevuld; is dit wat je betaalt, vraag dan de bank om uitleg.",
+      "stale": "De woekerrente die we hebben geldt vanaf {date}, meer dan 45 dagen geleden. Die kan veranderd zijn.",
+      "reference": "Woekerrente: {usury}% E.A., geldig van {from} tot en met {to}. Het is 1,5 keer de officiële consumentenrente ({tibc}%) van de Colombiaanse Superintendencia Financiera (datos.gov.co).",
+      "noReference": "We hebben de woekerrente nog niet, dus we kunnen niet waarschuwen als een rente boven het wettelijke maximum ligt.",
+      "estimateTitle": "Dit is een schatting",
+      "method": {
+        "fixed": "We rekenen met elke maand dezelfde termijn, met rente over wat je nog schuldig bent en één maand rente per termijn. Het is niet bevestigd dat je bank zo rekent; die telt ook de precieze dagen, dus je afschrift kan afwijken.",
+        "constant_capital": "Elke maand los je hetzelfde deel van de schuld af plus rente over de rest, met één maand rente per termijn. Het is niet bevestigd dat je bank zo rekent; die telt ook de precieze dagen, dus je afschrift kan afwijken."
+      },
+      "notIncluded": "Schuldverzekering, rente bij te laat betalen en de 4x1000-belasting tellen niet mee."
+    },
+    "rates": {
+      "title": "Rentes en kosten",
+      "close": "Sluiten",
+      "cancel": "Annuleren",
+      "save": "Opslaan",
+      "error": "Opslaan is niet gelukt. Controleer de waarden en probeer het opnieuw.",
+      "intro": "Neem ze over van je afschrift of de website van de bank. Laat leeg wat je niet weet; een 0 betekent dat je niets betaalt.",
+      "ratesTitle": "Rentes",
+      "quote": "Hoe de rente is opgegeven",
+      "ea": "E.A.",
+      "monthly": "Per maand (M.V.)",
+      "equalsEa": "Komt neer op {rate}% E.A.",
+      "equalsMonthly": "Komt neer op {rate}% per maand",
+      "singleHint": "Bijna altijd 0.",
+      "fields": {
+        "single": "Aankopen in 1 termijn",
+        "deferred": "Aankopen in termijnen",
+        "advance": "Geldopnames",
+        "transfer": "Saldo-overdracht",
+        "late": "Te late betaling"
+      },
+      "feesTitle": "Kosten per geldopname",
+      "feesHint": "Wat de bank per keer rekent, per plek.",
+      "monthlyFee": "Vaste kosten per maand",
+      "monthlyFeeHint": "Telt niet mee in de kosten: je betaalt het met of zonder transactie.",
+      "methodTitle": "Hoe de termijnen worden berekend",
+      "methods": {
+        "fixed": "Gelijke termijn",
+        "constant_capital": "Gelijke aflossing"
+      },
+      "methodHint": "Kijk op je afschrift: is de aflossing van een aankoop elke maand gelijk en daalt de termijn, kies dan gelijke aflossing."
+    },
+    "empty": {
+      "title": "Voeg eerst je creditcard toe",
+      "body": "Maak in Instellingen een rekening van het type creditcard en kom terug om de rentes op te slaan.",
+      "action": "Naar Rekeningen"
+    }
+  },
   "debtForm": {
     "close": "Sluiten",
     "owe": "Ik ben schuldig",
@@ -5413,7 +5595,7 @@
     },
     "network": {
       "title": "Wat je server verlaat",
-      "intro": "Elke verbinding staat uit tot jij hem aanzet. Verder verlaat niets ooit je datamap.",
+      "intro": "Elke verbinding staat uit tot jij hem aanzet, behalve de woekerrente, die alleen bij Colombiaanse peso's wordt opgehaald. Verder verlaat niets ooit je datamap.",
       "items": {
         "bank": {
           "title": "Bankkoppeling",
@@ -5430,6 +5612,10 @@
         "map": {
           "title": "Kaart en winkel opzoeken",
           "body": "Je browser vraagt OpenStreetMap naar een plek, of opent Google, alleen als jij op de knop drukt."
+        },
+        "usury": {
+          "title": "Woekerrente (Colombia)",
+          "body": "Met Colombiaanse peso's vraagt de server datos.gov.co om de rente van de maand, ongeveer één keer per maand. Er gaat niets van jou mee."
         },
         "update": {
           "title": "Updatecontrole",

@@ -16,8 +16,10 @@ import {
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import type { ImportPreview, PreviewRowStatus } from "@/lib/import-preview";
+import type { StatementPreview } from "@/lib/statement-preview";
 import { NewAccountsPrompt } from "@/components/new-accounts-prompt";
 import { ImportColumnMapping, type ManualImportResult, type NeedsMappingResponse } from "@/components/import-column-mapping";
+import { ImportStatementCard } from "@/components/import-statement-card";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Amount } from "@/components/clear/amount";
 import { ClearChip } from "@/components/clear/chip";
@@ -46,11 +48,12 @@ type Phase =
   | { step: "upload" }
   | { step: "reading" }
   | { step: "check"; preview: ImportPreview; fileName: string; importing: boolean }
+  | { step: "checkStatement"; preview: StatementPreview; fileName: string; importing: boolean; matching: boolean }
   | { step: "done"; result: ManualImportResult }
   | { step: "error"; message: string };
 
 /** Error codes the preview/confirm routes answer with (see app/api/import). */
-const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired"] as const;
+const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "noAccount"] as const;
 
 export function useCsvImport() {
   const t = useTranslations("importPage.errors");
@@ -74,6 +77,27 @@ export function useCsvImport() {
     if (result.newAccounts.length > 0) setNewAccounts(result.newAccounts);
   }, []);
 
+  /** Re-run matching on the checked statement against a newly picked account. */
+  const matchStatement = useCallback(
+    async (rawId: string, bankId: number) => {
+      setPhase((p) => (p.step === "checkStatement" ? { ...p, matching: true } : p));
+      const fd = new FormData();
+      fd.append("rawId", rawId);
+      fd.append("bankId", String(bankId));
+      try {
+        const res = await fetch("/api/import/preview", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) return fail(data.error);
+        setPhase((p) =>
+          p.step === "checkStatement" ? { ...p, preview: data as StatementPreview, matching: false } : p,
+        );
+      } catch {
+        fail(null);
+      }
+    },
+    [fail],
+  );
+
   const check = useCallback(
     async (file: File) => {
       const map = mapNext.current;
@@ -91,12 +115,42 @@ export function useCsvImport() {
           setMapping(data as NeedsMappingResponse);
           return;
         }
+        // A card statement PDF: the Check step is its own review screen, and when the
+        // statement's card is already known the matching starts on its own.
+        if (data.cardStatement) {
+          const preview = data as StatementPreview;
+          setPhase({ step: "checkStatement", preview, fileName: file.name, importing: false, matching: false });
+          if (preview.suggestedBankId != null) void matchStatement(preview.rawId, preview.suggestedBankId);
+          return;
+        }
         setPhase({ step: "check", preview: data as ImportPreview, fileName: file.name, importing: false });
       } catch {
         fail(null);
       }
     },
-    [fail],
+    [fail, matchStatement],
+  );
+
+  const confirmStatement = useCallback(
+    async (bankId: number) => {
+      if (phase.step !== "checkStatement" || phase.importing || phase.matching) return;
+      setPhase((p) => (p.step === "checkStatement" ? { ...p, importing: true } : p));
+      try {
+        const res = await fetch("/api/import/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rawId: phase.preview.rawId, statement: { bankId } }),
+        });
+        const data = await res.json();
+        if (!res.ok) return fail(data.error);
+        // New rows move the sidebar's account balances and this page's recent imports.
+        void refreshLayoutAction();
+        finish(data as ManualImportResult);
+      } catch {
+        fail(null);
+      }
+    },
+    [phase, fail, finish],
   );
 
   const confirm = useCallback(async () => {
@@ -131,7 +185,8 @@ export function useCsvImport() {
 
   const reset = useCallback(() => setPhase({ step: "upload" }), []);
 
-  const step: ImportStep = phase.step === "check" ? "check" : phase.step === "done" ? "done" : "upload";
+  const step: ImportStep =
+    phase.step === "check" || phase.step === "checkStatement" ? "check" : phase.step === "done" ? "done" : "upload";
 
   return {
     phase,
@@ -141,6 +196,8 @@ export function useCsvImport() {
     inputRef,
     check,
     confirm,
+    matchStatement,
+    confirmStatement,
     choose,
     reset,
     finish,
@@ -168,11 +225,23 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
 
   return (
     <div className="flex flex-col gap-5">
-      <input ref={inputRef} type="file" accept=".csv,.txt,text/csv" className="hidden" onChange={onFileChange} />
+      <input ref={inputRef} type="file" accept=".csv,.txt,.pdf,text/csv,application/pdf" className="hidden" onChange={onFileChange} />
 
       <DropZone importer={importer} variant={variant} />
 
       {phase.step === "check" && <CheckCard importer={importer} phase={phase} variant={variant} />}
+      {phase.step === "checkStatement" && (
+        <ImportStatementCard
+          preview={phase.preview}
+          fileName={phase.fileName}
+          importing={phase.importing}
+          matching={phase.matching}
+          variant={variant}
+          onPickAccount={(bankId) => void importer.matchStatement(phase.preview.rawId, bankId)}
+          onCancel={importer.reset}
+          onConfirm={(bankId) => void importer.confirmStatement(bankId)}
+        />
+      )}
       {phase.step === "done" && <DoneCard importer={importer} result={phase.result} variant={variant} />}
       {phase.step === "error" && <ErrorCard importer={importer} message={phase.message} variant={variant} />}
 
@@ -209,9 +278,13 @@ function DropZone({ importer, variant }: { importer: CsvImporter; variant: "page
   const { phase } = importer;
   // Busy reading a file, or importing the checked one: a new file has to wait.
   const reading = phase.step === "reading";
-  const busy = reading || (phase.step === "check" && phase.importing);
+  // Busy reading a file, or checking/importing/matching one: a new file has to wait.
+  const busy =
+    reading ||
+    (phase.step === "check" && phase.importing) ||
+    (phase.step === "checkStatement" && (phase.importing || phase.matching));
   // Big while it is the only thing to do; a slim row once a file is being checked.
-  const compact = phase.step === "check" || phase.step === "done";
+  const compact = phase.step === "check" || phase.step === "checkStatement" || phase.step === "done";
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
