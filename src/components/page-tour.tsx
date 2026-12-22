@@ -222,19 +222,68 @@ function TourOverlay({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [next, back, onClose, trapFocus]);
 
+  // Let wheel and touch scrolling reach the page or dialog underneath. A full-screen
+  // pointer-events:auto backdrop makes the browser scroll <html> (locked while a dialog
+  // is open) instead of the dialog's own scroll area — and on touch devices a fixed
+  // overlay can swallow the gesture entirely. The overlay is therefore transparent to
+  // the pointer, and only taps/clicks outside the card are swallowed here so the page
+  // underneath still cannot be activated while the tour is up. Touch events are only
+  // stopped from propagating, never preventDefault'ed, so native panning keeps working.
+  useEffect(() => {
+    function inCard(target: EventTarget | null) {
+      return target instanceof Node && cardRef.current?.contains(target) === true;
+    }
+    function onPointerDown(e: PointerEvent) {
+      if (inCard(e.target)) return;
+      e.stopPropagation();
+      if (e.pointerType !== "touch") e.preventDefault();
+    }
+    function onMouseDown(e: MouseEvent) {
+      if (inCard(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    function stopOutsideTouch(e: TouchEvent) {
+      if (!inCard(e.target)) e.stopPropagation();
+    }
+    function onClick(e: MouseEvent) {
+      if (inCard(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    function onContextMenu(e: MouseEvent) {
+      if (!inCard(e.target)) e.preventDefault();
+    }
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("touchstart", stopOutsideTouch, { capture: true, passive: true });
+    window.addEventListener("touchmove", stopOutsideTouch, { capture: true, passive: true });
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("contextmenu", onContextMenu, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("touchstart", stopOutsideTouch, true);
+      window.removeEventListener("touchmove", stopOutsideTouch, true);
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("contextmenu", onContextMenu, true);
+    };
+  }, []);
+
   const titleId = "page-tour-title";
 
   const card = layout?.card;
 
   return (
     <div
-      className={cn("pointer-events-auto fixed inset-0 z-[90] font-clear transition-opacity duration-200 motion-reduce:transition-none", layout ? "opacity-100" : "opacity-0")}
+      className={cn("pointer-events-none fixed inset-0 z-[90] font-clear transition-opacity duration-200 motion-reduce:transition-none", layout ? "opacity-100" : "opacity-0")}
       // A form tour runs over its dialog: taps on the card must not read as a tap outside
       // the dialog (keepOpenOnOutside in components/ui/dialog.tsx).
       data-dialog-keep-open=""
     >
-      {/* Catches taps on the dimmed page: only the card answers while the tour is up. */}
-      <div aria-hidden className="absolute inset-0" />
+      {/* Dimmed backdrop: visual only, so wheel and touch scrolling pass through to the
+          page or dialog underneath. Taps are swallowed by the listeners above. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0" />
       {layout && (
         <div
           aria-hidden
@@ -252,7 +301,9 @@ function TourOverlay({
         aria-describedby={titleId}
         data-guide=""
         className={cn(
-          "fixed flex flex-col gap-2.5 rounded-clear-card bg-clear-card p-5 text-clear-ink shadow-clear-dialog",
+          // The card surface is click-through; only its buttons opt back in, so a swipe
+          // or wheel over the card still scrolls whatever is behind it.
+          "pointer-events-none fixed flex flex-col gap-2.5 rounded-clear-card bg-clear-card p-5 text-clear-ink shadow-clear-dialog",
           desktop ? "w-[340px]" : "inset-x-4 bottom-[var(--bottom-bar-offset)]",
         )}
         style={desktop ? (card ? { left: card.left, top: card.top } : { visibility: "hidden" }) : layout?.phoneBottom != null ? { bottom: layout.phoneBottom } : undefined}
@@ -280,16 +331,16 @@ function TourOverlay({
         <h2 id={titleId} className="relative m-0 text-lg font-extrabold tracking-[-0.01em]">{step.title}</h2>
         <p className="relative m-0 text-[15px] leading-normal text-clear-ink-2">{step.body}</p>
         <div className="relative flex items-center justify-between gap-2.5 pt-1.5">
-          <button type="button" onClick={onClose} className="h-10 cursor-pointer px-1 text-sm font-bold text-clear-ink-2 hover:text-clear-ink">
+          <button type="button" onClick={onClose} className="pointer-events-auto h-10 cursor-pointer px-1 text-sm font-bold text-clear-ink-2 hover:text-clear-ink">
             {t("skip")}
           </button>
           <span className="inline-flex gap-2">
             {index > 0 && (
-              <button type="button" onClick={back} className={clearButtonVariants({ variant: "secondary" })}>
+              <button type="button" onClick={back} className={cn(clearButtonVariants({ variant: "secondary" }), "pointer-events-auto")}>
                 {t("back")}
               </button>
             )}
-            <button ref={primaryRef} type="button" onClick={next} className={clearButtonVariants({ variant: "primary" })}>
+            <button ref={primaryRef} type="button" onClick={next} className={cn(clearButtonVariants({ variant: "primary" }), "pointer-events-auto")}>
               {isLast ? t("done") : t("next")}
             </button>
           </span>
