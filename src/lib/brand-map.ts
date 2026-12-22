@@ -77,13 +77,29 @@ import * as _vinted from "@thesvg/icons/vinted";
 import * as _amazon_prime from "@thesvg/icons/amazon-prime";
 import * as _subway from "@thesvg/icons/subway";
 // Colombian banks and services that DO have artwork in the package. The rest of the
-// Colombian list (Bancolombia, Nequi, …) has none, and no trademark artwork is invented
-// for them — see FALLBACK_BRANDS below.
+// Colombian list uses either local artwork (brand-artwork below) or a lettered fallback.
 import * as _bbva from "@thesvg/icons/bbva";
 import * as _itau from "@thesvg/icons/itau";
 import * as _nubank from "@thesvg/icons/nubank";
 import * as _movistar from "@thesvg/icons/movistar";
 import * as _uber from "@thesvg/icons/uber";
+
+// Colombian brands with local artwork: genuine SVGs from Wikimedia Commons, sanitised
+// to drawing elements only with per-brand ids (sources and licenses in
+// docs/colombian-brand-logos.md). Same field shape as the package modules above.
+import * as _bancolombia from "./brand-artwork/bancolombia";
+import * as _nequi from "./brand-artwork/nequi";
+import * as _banco_de_bogota from "./brand-artwork/banco-de-bogota";
+import * as _banco_de_occidente from "./brand-artwork/banco-de-occidente";
+import * as _banco_popular from "./brand-artwork/banco-popular";
+import * as _av_villas from "./brand-artwork/av-villas";
+import * as _caja_social from "./brand-artwork/caja-social";
+import * as _scotiabank from "./brand-artwork/scotiabank";
+import * as _falabella from "./brand-artwork/falabella";
+import * as _claro from "./brand-artwork/claro";
+import * as _tigo from "./brand-artwork/tigo";
+import * as _rappi from "./brand-artwork/rappi";
+import * as _didi from "./brand-artwork/didi";
 
 /** A brand in the picker and the auto-detection: `svg` is the package's artwork.
  *  A fallback brand (FALLBACK_BRANDS) has no artwork anywhere in the repo, so instead of
@@ -171,35 +187,38 @@ export const BRAND_MAP: Record<string, BrandEntry> = {
   nubank: _nubank as unknown as BrandEntry,
   movistar: _movistar as unknown as BrandEntry,
   uber: _uber as unknown as BrandEntry,
+
+  // Colombia: local artwork, sanitised from Wikimedia Commons (see docs/colombian-brand-logos.md).
+  bancolombia: _bancolombia as unknown as BrandEntry,
+  nequi: _nequi as unknown as BrandEntry,
+  "banco-de-bogota": _banco_de_bogota as unknown as BrandEntry,
+  "banco-de-occidente": _banco_de_occidente as unknown as BrandEntry,
+  "banco-popular": _banco_popular as unknown as BrandEntry,
+  "av-villas": _av_villas as unknown as BrandEntry,
+  "caja-social": _caja_social as unknown as BrandEntry,
+  scotiabank: _scotiabank as unknown as BrandEntry,
+  falabella: _falabella as unknown as BrandEntry,
+  claro: _claro as unknown as BrandEntry,
+  tigo: _tigo as unknown as BrandEntry,
+  rappi: _rappi as unknown as BrandEntry,
+  didi: _didi as unknown as BrandEntry,
 };
 
 /**
- * Colombian brands with no artwork in @thesvg/icons and nowhere else in the repo. They
- * still show up in the picker, the auto-detection and the global search — as the app's
- * existing lettered fallback (a first letter on a disc of the brand's own colour), never
- * as invented trademark artwork. The colours are the brands' own primary colours.
+ * Colombian brands with no genuine SVG artwork anywhere (Wikimedia Commons has only
+ * raster for Davivienda, nothing for Daviplata and Lulo). They still show up in the
+ * picker, the auto-detection and the global search — as the app's existing lettered
+ * fallback (a first letter on a disc of the brand's own colour), never as invented
+ * trademark artwork. The colours are the brands' own primary colours.
  * `slug` follows the same hyphenated convention as the package, so candidateKeys() in
  * brand-detect.ts finds them the same way it finds package brands.
  */
 type FallbackBrand = Omit<BrandEntry, "svg"> & { svg?: string };
 
 export const FALLBACK_BRANDS: Record<string, FallbackBrand> = {
-  bancolombia: { slug: "bancolombia", hex: "FCD200", letter: "B", title: "Bancolombia" },
-  nequi: { slug: "nequi", hex: "8E24AA", letter: "N", title: "Nequi" },
   davivienda: { slug: "davivienda", hex: "EC1C24", letter: "D", title: "Davivienda" },
   daviplata: { slug: "daviplata", hex: "E4002B", letter: "D", title: "Daviplata" },
-  "banco-de-bogota": { slug: "banco-de-bogota", hex: "004B8D", letter: "B", title: "Banco de Bogotá" },
-  "banco-de-occidente": { slug: "banco-de-occidente", hex: "0095D8", letter: "O", title: "Banco de Occidente" },
-  "banco-popular": { slug: "banco-popular", hex: "F26722", letter: "P", title: "Banco Popular" },
-  "av-villas": { slug: "av-villas", hex: "005A9C", letter: "A", title: "AV Villas" },
-  "caja-social": { slug: "caja-social", hex: "00A19B", letter: "C", title: "Caja Social" },
-  scotiabank: { slug: "scotiabank", hex: "C8102E", letter: "S", title: "Scotiabank Colpatria" },
-  falabella: { slug: "falabella", hex: "007A55", letter: "F", title: "Falabella" },
   lulo: { slug: "lulo", hex: "00B86B", letter: "L", title: "Lulo" },
-  claro: { slug: "claro", hex: "DA291C", letter: "C", title: "Claro" },
-  tigo: { slug: "tigo", hex: "0072CE", letter: "T", title: "Tigo" },
-  rappi: { slug: "rappi", hex: "FF441F", letter: "R", title: "Rappi" },
-  didi: { slug: "didi", hex: "FF8A00", letter: "D", title: "DiDi" },
 };
 
 // Fallback entries live in BRAND_MAP itself, so every consumer (the picker list, the

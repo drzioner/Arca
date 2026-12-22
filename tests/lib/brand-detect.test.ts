@@ -1,6 +1,7 @@
 // The Colombian brand entries in src/lib/brand-map.ts: the package icons that exist,
-// and the lettered fallback (a first letter on a disc of the brand's own colour — never
-// invented trademark artwork) for the banks and services the package has nothing for.
+// the local artwork sanitised from Wikimedia Commons (src/lib/brand-artwork/), and the
+// lettered fallback (a first letter on a disc of the brand's own colour — never
+// invented trademark artwork) for the three brands no genuine SVG exists for.
 import { describe, expect, it } from "vitest";
 import { BRAND_MAP, FALLBACK_BRANDS, brandEntrySvg } from "@/lib/brand-map";
 import { brandColorForIconKey, detectBrandIcon } from "@/lib/brand-detect";
@@ -34,10 +35,12 @@ describe("the brand map", () => {
   });
 
   it("draws a lettered disc in the brand colour for a fallback, the artwork for the rest", () => {
-    const disc = brandEntrySvg(BRAND_MAP.bancolombia, 25);
-    expect(disc).toContain(`<circle cx="12.5" cy="12.5" r="12.5" fill="#${BRAND_MAP.bancolombia.hex}"/>`);
-    expect(disc).toContain(">B</text>");
+    const disc = brandEntrySvg(BRAND_MAP.davivienda, 25);
+    expect(disc).toContain(`<circle cx="12.5" cy="12.5" r="12.5" fill="#${BRAND_MAP.davivienda.hex}"/>`);
+    expect(disc).toContain(">D</text>");
     expect(brandEntrySvg(BRAND_MAP.bbva, 25)).toMatch(/^<svg width="25" height="25" /);
+    // Local artwork resizes exactly like the package artwork.
+    expect(brandEntrySvg(BRAND_MAP.bancolombia, 25)).toMatch(/^<svg width="25" height="25" /);
   });
 });
 
