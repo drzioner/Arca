@@ -15,6 +15,12 @@ export async function register() {
     }
     const { migrateLegacyUploads } = await import("./lib/data-dir");
     migrateLegacyUploads();
+    const { applyFirstRunDefaults } = await import("./lib/first-run-defaults");
+    try {
+      await applyFirstRunDefaults();
+    } catch (err) {
+      console.error("Arca: could not apply the first-run defaults:", err);
+    }
     const { startBankScheduler } = await import("./lib/bank-scheduler");
     startBankScheduler();
     const { startNotificationScheduler } = await import("./lib/notifications");
