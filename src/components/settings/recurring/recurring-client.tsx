@@ -19,8 +19,9 @@ import { ContextualTip } from "@/components/contextual-tip";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringCharges, useLinkedTransactions, useMatchPreview, type MatchCriteria } from "./recurring-charges";
+import { approx, defaultAmountMode, isValidRange, rangeMiddle, type AmountMode } from "@/lib/amount-mode";
 import { defaultRecurringPart } from "@/lib/budget-parts";
-import { currencySymbol, formatEur } from "@/lib/format";
+import { currencySymbol, formatEur, ruleAmountLabel } from "@/lib/format";
 import { hasMoneyExpression, parseMoneyInput } from "@/lib/money-input";
 import { isValidISODate } from "@/lib/date-valid";
 import { shiftDate } from "@/lib/date-range";
@@ -116,6 +117,13 @@ function evenShareBack(amount: number, people: number): number {
   return Math.round((amount * (people - 1)) / people * 100) / 100;
 }
 
+/** How a form starts: as saved; a new one by its type, unless the detector already found
+ *  the bill to cost the same every time. */
+function initialAmountMode(item: RecurringItem | null, prefill: RecurringPrefill | undefined): AmountMode {
+  if (item) return item.amountMode === "variable" ? "variable" : "fixed";
+  return prefill?.matchAmount ? "fixed" : defaultAmountMode(prefill?.type ?? "bill");
+}
+
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 /** A typed match amount as a number, the way save() sends it; null when empty. */
@@ -142,7 +150,8 @@ function shiftEndDate(origStart: string, origEnd: string, newStart: string): str
 
 /**
  * Add or edit a recurring item (Popup-Recurring) — one Clear form, every field on the
- * page: name and friendly name; amount, start date (the due day) and category; type,
+ * page: name and friendly name; the amount (Fixed: one figure; Variable: the lowest and
+ * highest, which also match the payment), start date (the due day) and category; type,
  * budget type and frequency; end date; auto-match with the last 12 charges it matches
  * (live while you type the rule, linked ones for a saved item); shared cost; notes;
  * active. "Make recurring" on a transaction opens it with a prefill.
@@ -270,15 +279,27 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     sharedWithCount: item?.sharedWithCount?.toString() ?? "",
     isReimbursement: item?.isReimbursement ?? false,
     planParts: item?.planParts?.toString() ?? "3",
+    amountMode: initialAmountMode(item, prefill),
   });
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
   // The budget part follows the type (a debt is a commitment) until one is picked by hand.
   const [partPicked, setPartPicked] = useState(false);
+  // So does Fixed or Variable, but only on a new item: a saved one keeps what it is.
+  const [modePicked, setModePicked] = useState(isEdit || !!prefill?.matchAmount);
+  // Fixed only: the match amount, folded away unless there is a rule to see.
+  const [matchAmountOpen, setMatchAmountOpen] = useState(
+    [item?.matchAmount, item?.matchAmountMin, item?.matchAmountMax, prefill?.matchAmount, prefill?.matchAmountMin, prefill?.matchAmountMax].some((v) => v != null),
+  );
   function setType(type: string) {
     const own = item?.type === "debt" ? null : (item?.budgetType ?? prefill?.budgetType);
-    setForm((f) => ({ ...f, type, budgetType: partPicked ? f.budgetType : defaultRecurringPart(type, own) }));
+    setForm((f) => ({
+      ...f,
+      type,
+      budgetType: partPicked ? f.budgetType : defaultRecurringPart(type, own),
+      amountMode: modePicked ? f.amountMode : defaultAmountMode(type),
+    }));
   }
 
   // More names the item goes by (a renamed payee), each its own field under the pattern.
@@ -314,13 +335,20 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
   const validParts = Number.isInteger(planParts) && planParts >= PLAN_MIN_PARTS && planParts <= PLAN_MAX_PARTS;
   const partAmount = isPlan && validParts && amountVal != null ? planPartAmount(amountVal, planParts) : null;
   const schedule = isPlan && validParts ? planSchedule(form.startDate || todayISO(), form.frequency, planParts) : null;
-  /** What one charge costs: a plan's part, else the amount itself. */
-  const chargeAmount = isPlan ? partAmount : amountVal;
+  // A plan's parts are known up front, so it is never variable.
+  const isVariable = !isPlan && form.amountMode === "variable";
+  const rangeMin = matchNumber(form.matchAmountMin);
+  const rangeMax = matchNumber(form.matchAmountMax);
+  const validRange = isValidRange(rangeMin, rangeMax);
+  const rangeReversed = rangeMin != null && rangeMax != null && rangeMin > rangeMax;
+  /** What one charge costs: a plan's part, the middle of a range, else the amount itself. */
+  const chargeAmount = isPlan ? partAmount : isVariable ? (validRange ? rangeMiddle(rangeMin!, rangeMax!) : null) : amountVal;
+  const usesRange = isVariable || form.matchMode === "range";
   // Sharing a cost is about money leaving your account; an income recurrence gets the
   // mirror-image option ("this is the payback") instead.
   const isSharedCost = !isIncome && form.shared;
   const myShare = ownShare(chargeAmount, form.sharedReimbursedAmount);
-  const canSave = !loading && !!form.name.trim() && amountVal != null && (!isPlan || validParts);
+  const canSave = !loading && !!form.name.trim() && (isVariable ? validRange : amountVal != null) && (!isPlan || validParts);
 
   // The rule as typed. A new item (or an edited one whose rule changed) previews what it
   // would match; an untouched saved item shows the transactions actually linked to it.
@@ -328,9 +356,9 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     pattern: form.matchPattern.trim(),
     alts: alts.map((a) => a.value.trim()).filter(Boolean),
     wholeWord: form.matchWholeWord,
-    amount: form.matchMode === "exact" ? matchNumber(form.matchAmount) : null,
-    min: form.matchMode === "range" ? matchNumber(form.matchAmountMin) : null,
-    max: form.matchMode === "range" ? matchNumber(form.matchAmountMax) : null,
+    amount: usesRange ? null : matchNumber(form.matchAmount),
+    min: usesRange ? rangeMin : null,
+    max: usesRange ? rangeMax : null,
   };
   const hasPattern = !!criteria.pattern || criteria.alts.length > 0;
   const ruleChanged =
@@ -359,6 +387,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       active: form.active,
       notes: form.notes || null,
       amount: chargeAmount,
+      amountMode: isVariable ? "variable" : "fixed",
       dueDay,
       startDate: form.startDate || (isPlan ? todayISO() : null),
       endDate: isPlan ? schedule?.at(-1) ?? null : form.endDate || null,
@@ -369,9 +398,9 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       // main pattern is empty).
       altMatchPatterns: criteria.alts.length ? criteria.alts : null,
       matchWholeWord: form.matchWholeWord,
-      matchAmount: form.matchMode === "exact" && form.matchAmount ? matchNumber(form.matchAmount) : null,
-      matchAmountMin: form.matchMode === "range" && form.matchAmountMin ? matchNumber(form.matchAmountMin) : null,
-      matchAmountMax: form.matchMode === "range" && form.matchAmountMax ? matchNumber(form.matchAmountMax) : null,
+      matchAmount: criteria.amount,
+      matchAmountMin: criteria.min,
+      matchAmountMax: criteria.max,
       categoryId: form.categoryId ? parseInt(form.categoryId) : null,
       friendlyName: form.friendlyName.trim() || null,
       // Shared costs only apply to money going out; the payback flag only to money coming in.
@@ -504,8 +533,52 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
         </ClearField>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
-        <ClearField label={isPlan ? t("planTotal") : t("amount")} htmlFor="rec-amount">
+      <div className="flex flex-col gap-2">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
+          {isVariable ? (
+            <span id="rec-range-label" className={LABEL}>{t("amount")}</span>
+          ) : (
+            <label htmlFor="rec-amount" className={LABEL}>{isPlan ? t("planTotal") : t("amount")}</label>
+          )}
+          {!isPlan && (
+            <Segmented
+              label={t("amountMode")}
+              surface="tile"
+              size="sm"
+              value={form.amountMode}
+              onChange={(v) => { setModePicked(true); set("amountMode", v); }}
+              items={[
+                { value: "fixed", label: t("amountModes.fixed") },
+                { value: "variable", label: t("amountModes.variable") },
+              ]}
+            />
+          )}
+        </div>
+        {isVariable ? (
+          <div role="group" aria-labelledby="rec-range-label" aria-describedby="rec-range-hint" className="grid grid-cols-2 gap-3">
+            {(["matchAmountMin", "matchAmountMax"] as const).map((key) => {
+              const id = key === "matchAmountMin" ? "rec-range-min" : "rec-range-max";
+              return (
+                <div key={key} className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor={id} className="text-[13px] font-semibold text-clear-muted">{key === "matchAmountMin" ? t("rangeMin") : t("rangeMax")}</label>
+                  <div className={cn(FIELD_BOX, rangeReversed && "border-clear-negative-fill")}>
+                    <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
+                    <MoneyTextInput
+                      id={id}
+                      value={form[key]}
+                      onChange={(v) => set(key, v)}
+                      allowExpressions={false}
+                      allowNegative={false}
+                      aria-invalid={rangeReversed || undefined}
+                      placeholder="0,00"
+                      className={FIELD_INPUT}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
           <div className={FIELD_BOX}>
             <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
             <MoneyTextInput
@@ -519,8 +592,15 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
             />
             {sumResult != null && <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">= <MoneyText>{formatEur(sumResult)}</MoneyText></span>}
           </div>
-        </ClearField>
+        )}
+        {isVariable && (rangeReversed ? (
+          <span id="rec-range-hint" role="alert" className="text-[13px] font-semibold text-clear-negative">{t("rangeReversed")}</span>
+        ) : (
+          <span id="rec-range-hint" className="text-[13px] text-clear-muted">{t("variableHint")}</span>
+        ))}
+      </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
         <div role="group" aria-labelledby="rec-start-label" className="flex min-w-0 flex-col gap-1.5">
           <span id="rec-start-label" className={LABEL}>{t("startDate")}</span>
           <DatePicker
@@ -718,50 +798,73 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
         </span>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className={LABEL}>{t("matchAmount")}</span>
-          <Segmented
-            label={t("matchAmount")}
-            surface="tile"
-            size="sm"
-            value={form.matchMode}
-            onChange={(v) => set("matchMode", v)}
-            items={[
-              { value: "exact", label: t("exact") },
-              { value: "range", label: t("between") },
-            ]}
-          />
-        </div>
-        {form.matchMode === "exact" ? (
-          <MoneyClearInput
-            aria-label={t("exact")}
-            value={form.matchAmount}
-            onChange={(v) => set("matchAmount", v)}
-            allowExpressions={false}
-            allowNegative={false}
-            placeholder={t("anyAmount")}
-            className="font-bold tabular-nums"
-          />
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <MoneyClearInput aria-label={t("min")} value={form.matchAmountMin} onChange={(v) => set("matchAmountMin", v)} allowExpressions={false} allowNegative={false} placeholder={t("min")} className="font-bold tabular-nums" />
-            <MoneyClearInput aria-label={t("max")} value={form.matchAmountMax} onChange={(v) => set("matchAmountMax", v)} allowExpressions={false} allowNegative={false} placeholder={t("max")} className="font-bold tabular-nums" />
-          </div>
-        )}
-        {/* The recurrence's own amount, for reference: the match amount is a separate
-            filter, and without this you'd have to scroll up to check the bill's amount. */}
-        {chargeAmount != null && (
-          <span className="text-xs font-semibold text-clear-muted">
-            <MoneyText>{t("setTo", { amount: formatEur(chargeAmount) })}</MoneyText>
-            {form.matchMode === "exact" && (
-              <button type="button" onClick={() => set("matchAmount", String(chargeAmount))} className="ml-1.5 cursor-pointer font-bold text-clear-ember-text hover:underline">
-                {t("useIt")}
-              </button>
+      {/* Fixed only: a variable amount's own range already does the matching. */}
+      {!isVariable && (
+        <div className="flex flex-col rounded-clear-tile border border-clear-line">
+          <button
+            type="button"
+            aria-expanded={matchAmountOpen}
+            aria-controls="rec-match-amount"
+            onClick={() => setMatchAmountOpen((v) => !v)}
+            className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-clear-tile px-4 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[15px] font-bold">{t("matchAmount")}</span>
+              <span className="truncate text-[13px] text-clear-muted">
+                <MoneyText>{ruleAmountLabel({ amount: criteria.amount, amountMin: criteria.min, amountMax: criteria.max }) ?? t("anyAmount")}</MoneyText>
+              </span>
+            </span>
+            <span className="text-xs font-semibold text-clear-muted">{t("advanced")}</span>
+            <IconChevronDown size={16} stroke={2.2} aria-hidden className={cn("shrink-0 text-clear-muted transition-transform", matchAmountOpen && "rotate-180")} />
+          </button>
+          {matchAmountOpen && (
+            <div id="rec-match-amount" className="flex flex-col gap-2 px-4 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 basis-full text-[13px] text-clear-muted sm:flex-1 sm:basis-0">{t("matchAmountHint")}</span>
+              <Segmented
+                label={t("matchAmount")}
+                surface="tile"
+                size="sm"
+                value={form.matchMode}
+                onChange={(v) => set("matchMode", v)}
+                items={[
+                  { value: "exact", label: t("exact") },
+                  { value: "range", label: t("between") },
+                ]}
+              />
+            </div>
+            {form.matchMode === "exact" ? (
+              <MoneyClearInput
+                aria-label={t("exact")}
+                value={form.matchAmount}
+                onChange={(v) => set("matchAmount", v)}
+                allowExpressions={false}
+                allowNegative={false}
+                placeholder={t("anyAmount")}
+                className="font-bold tabular-nums"
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <MoneyClearInput aria-label={t("min")} value={form.matchAmountMin} onChange={(v) => set("matchAmountMin", v)} allowExpressions={false} allowNegative={false} placeholder={t("min")} className="font-bold tabular-nums" />
+                <MoneyClearInput aria-label={t("max")} value={form.matchAmountMax} onChange={(v) => set("matchAmountMax", v)} allowExpressions={false} allowNegative={false} placeholder={t("max")} className="font-bold tabular-nums" />
+              </div>
             )}
-          </span>
-        )}
-      </div>
+            {/* The recurrence's own amount, for reference: the match amount is a separate
+                filter, and without this you'd have to scroll up to check the bill's amount. */}
+            {chargeAmount != null && (
+              <span className="text-xs font-semibold text-clear-muted">
+                <MoneyText>{t("setTo", { amount: formatEur(chargeAmount) })}</MoneyText>
+                {form.matchMode === "exact" && (
+                  <button type="button" onClick={() => set("matchAmount", String(chargeAmount))} className="ml-1.5 cursor-pointer font-bold text-clear-ember-text hover:underline">
+                    {t("useIt")}
+                  </button>
+                )}
+              </span>
+            )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* The last 12 charges — of what the rule as typed would match, live while you edit. */}
       {charges && <RecurringCharges txs={charges} tipAnchor={ruleChanged ? "recurringMatchPreview" : "recurringCharges"} income={isIncome} frequency={form.frequency} />}
@@ -803,7 +906,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
               </ClearField>
             </div>
             {chargeAmount != null && myShare != null && (
-              <span className="text-sm font-semibold text-clear-ink-2"><MoneyText>{tShared("preview", { share: formatEur(myShare), total: formatEur(chargeAmount) })}</MoneyText></span>
+              <span className="text-sm font-semibold text-clear-ink-2"><MoneyText>{tShared("preview", { share: approx(formatEur(myShare), isVariable), total: approx(formatEur(chargeAmount), isVariable) })}</MoneyText></span>
             )}
           </>
         )}

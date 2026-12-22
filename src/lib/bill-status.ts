@@ -3,13 +3,20 @@ import { db } from "@/db";
 import { billPayments, billSkips, categories, recurringItems, transactions } from "@/db/schema";
 import type { RecurringItem } from "@/db/schema";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
-import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paymentFitsItem } from "@/lib/bill-match";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paidAmount, paymentFitsItem } from "@/lib/bill-match";
 import { financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { loadRecurringEstimates } from "@/lib/recurring-estimate";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
 
 export type BillStatus = {
   item: RecurringItem;
+  /** What this date costs. A fixed item: its amount. A variable one: the exact amount once
+   *  paid (the payment's, else the one typed when marking it), its estimate until then. */
+  amount: number | null;
+  /** `amount` is an estimate: a variable item with no known payment for this date. */
+  estimated: boolean;
   // Icon resolved from the item's brand/category (recurring items no longer carry
   // their own icon). iconBackground is the logo-style backdrop when applicable.
   icon: string | null;
@@ -60,7 +67,7 @@ export async function getBillStatuses(
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
-  const [items, periodTx, payments, cats, skips] = await Promise.all([
+  const [items, periodTx, payments, cats, skips, estimates] = await Promise.all([
     // Items that start later are switched off until then (syncRecurringLifecycle), but a
     // later month must still list them — a payment plan whose first part is next month.
     // They only stay in when they're actually due in this month (filtered below).
@@ -76,6 +83,7 @@ export async function getBillStatuses(
       id: transactions.id,
       date: transactions.date,
       amount: transactions.amount,
+      correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
       description: transactions.description,
       rawDescription: transactions.rawDescription,
@@ -89,6 +97,7 @@ export async function getBillStatuses(
     db.select().from(billPayments).where(eq(billPayments.month, month)),
     db.select({ id: categories.id, icon: categories.icon, color: categories.color }).from(categories),
     db.select({ recurringItemId: billSkips.recurringItemId }).from(billSkips).where(eq(billSkips.month, month)),
+    loadRecurringEstimates(financialMonth),
   ]);
   const skipped = new Set(skips.map((s) => s.recurringItemId));
 
@@ -100,11 +109,12 @@ export async function getBillStatuses(
   // does count, so a same-named refund can't mark a bill as paid.
   const matches = matchBillPayments(items, periodTx, from, to);
   /** Items without a date (daily, or no day set) are paid by any payment in the month
-   *  that no dated item took. */
-  const undatedPaid = new Set(
-    items
-      .filter((item) => periodTx.some((t) => t.date >= from && t.date <= to && !matches.used.has(t.id) && paymentFitsItem(t, item)))
-      .map((item) => item.id),
+   *  that no dated item took; the latest one, by item. */
+  const undatedPaid = new Map(
+    items.flatMap((item) => {
+      const paying = periodTx.filter((t) => t.date >= from && t.date <= to && !matches.used.has(t.id) && paymentFitsItem(t, item));
+      return paying.length > 0 ? [[item.id, paying.reduce((a, b) => (b.date > a.date ? b : a))] as const] : [];
+    }),
   );
 
   /** The dates this item is due in the month; null when it has nothing to place it by. */
@@ -130,7 +140,8 @@ export async function getBillStatuses(
       const resolved = resolveRecurringIcon(item, categoriesById);
 
       return dates.map((dueDate): BillStatus => {
-        const matched = dueDate == null ? undatedPaid.has(item.id) : matches.byDueDate.has(dueKey(item.id, dueDate));
+        const payment = dueDate == null ? undatedPaid.get(item.id) : matches.byDueDate.get(dueKey(item.id, dueDate));
+        const matched = payment != null;
         let paid: boolean | null;
         let paidSource: "match" | "manual" | null;
         if (manual) {
@@ -152,8 +163,13 @@ export async function getBillStatuses(
         // Overdue only once the due date has passed: a bill due today is simply due.
         const overdue = paid === false && dueDate != null && dueDate < todayStr && todayStr >= from && todayStr <= to;
 
+        // The bank's own figure wins over the one typed when marking the bill by hand.
+        const exact = isVariableAmount(item) ? (payment ? paidAmount(payment) : manual?.amount ?? null) : item.amount;
+
         return {
           item,
+          amount: exact ?? estimates.get(item.id)?.amount ?? item.amount,
+          estimated: isVariableAmount(item) && exact == null,
           icon: resolved.iconKey ?? null,
           iconColor: resolved.color,
           iconBackground: resolved.background,

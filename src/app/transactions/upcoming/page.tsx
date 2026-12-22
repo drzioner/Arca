@@ -5,7 +5,8 @@ import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-sta
 import { getCheckingBalance } from "@/lib/account-balances";
 import { planPartNumber } from "@/lib/payment-plan";
 import { nextOccurrence } from "@/lib/recurring-occurrence";
-import { byDueDate } from "@/lib/bill-groups";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { byDueDate, hasEstimate } from "@/lib/bill-groups";
 import { beforePayday, previewNextMonth, runningBalance } from "@/lib/upcoming-plan";
 import { listMigrationReview, listPendingSuggestions } from "@/lib/recurring-suggestions";
 import { UpcomingView, type UpcomingBill, type UpcomingData } from "./upcoming-view";
@@ -28,7 +29,9 @@ function toBill(s: BillStatus): UpcomingBill {
   return {
     id: item.id,
     name: item.friendlyName ?? item.name,
-    amount: item.amount,
+    amount: s.amount,
+    estimated: s.estimated,
+    variable: isVariableAmount(item),
     icon: s.icon,
     iconColor: s.iconColor,
     iconBackground: s.iconBackground,
@@ -87,11 +90,11 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     list.find((b) => b.isIncome && !b.paid && !b.skipped && b.dueDate != null && b.dueDate >= today);
   const income = isCurrent ? (upcomingIncome(bills) ?? upcomingIncome(nextBills)) : undefined;
   const nextIncome = income
-    ? { name: income.name, amount: income.amount, date: income.dueDate!, days: daysBetween(today, income.dueDate!) }
+    ? { name: income.name, amount: income.amount, estimated: income.estimated, date: income.dueDate!, days: daysBetween(today, income.dueDate!) }
     : null;
   // Still due names it once everything this month is paid.
   const upNext = nextBills.find((b) => !b.isIncome && !b.paid && !b.skipped && b.dueDate != null);
-  const nextUp = upNext ? { name: upNext.name, amount: upNext.amount, date: upNext.dueDate! } : null;
+  const nextUp = upNext ? { name: upNext.name, amount: upNext.amount, estimated: upNext.estimated, date: upNext.dueDate! } : null;
   // Before payday means before this month's income; one that lands next month ends it at the month's end.
   const payday = beforePayday(bills, to, nextIncome && nextIncome.date <= to ? nextIncome.date : null);
 
@@ -135,11 +138,15 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     series,
     preview: {
       ...preview,
+      billsEstimated: hasEstimate(nextBills),
+      diffEstimated: hasEstimate(nextBills) || hasEstimate(bills),
+      incomeEstimated: nextBills.some((b) => b.isIncome && b.estimated),
       rows: preview.rows.map((r) => ({
         kind: r.kind,
         id: r.item.id,
         name: r.item.name,
         amount: r.item.amount,
+        estimated: r.item.estimated,
         icon: r.item.icon,
         iconColor: r.item.iconColor,
         iconBackground: r.item.iconBackground,

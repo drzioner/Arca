@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
  * tabular, with the cents part at half size and muted ("€973,25" → "€973" + ",25").
  * `sign="auto"` shows only a minus; "always" also shows the plus for income.
  * `whole` rounds to whole euros, for figures in tight tiles.
+ * `estimated` puts "≈" in front: a variable bill nobody has paid yet.
  * The size comes from the caller's text-* class; the cents scale with it.
  * In privacy mode CSS swaps the figure for fixed dots ("€•••,••", see clear/money.tsx).
  */
@@ -14,6 +15,7 @@ export function Amount({
   sign = "auto",
   splitCents = true,
   whole = false,
+  estimated = false,
   className,
   centsClassName,
 }: {
@@ -21,11 +23,12 @@ export function Amount({
   sign?: "auto" | "always" | "none";
   splitCents?: boolean;
   whole?: boolean;
+  estimated?: boolean;
   className?: string;
   centsClassName?: string;
 }) {
   const formatted = whole ? formatEurWhole(Math.abs(value)) : formatEur(Math.abs(value));
-  const prefix = sign === "none" ? "" : value < 0 ? "−" : sign === "always" && value > 0 ? "+" : "";
+  const prefix = `${estimated ? "≈" : ""}${sign === "none" ? "" : value < 0 ? "−" : sign === "always" && value > 0 ? "+" : ""}`;
   const comma = formatted.lastIndexOf(",");
   const main = splitCents && comma !== -1 ? formatted.slice(0, comma) : formatted;
   const cents = splitCents && comma !== -1 ? formatted.slice(comma) : "";

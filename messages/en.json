@@ -559,7 +559,8 @@
       "dismissed": "Dismissed",
       "pattern": "Pattern: {pattern}",
       "notDetectedAgain": "Won't be detected again",
-      "planProgress": "{paid} of {parts} paid · {left} left"
+      "planProgress": "{paid} of {parts} paid · {left} left",
+      "estimated": "estimated"
     },
     "security": {
       "loading": "Loading…"
@@ -2890,7 +2891,10 @@
     "planTotalValue": "{total} in {parts} parts",
     "planPaid": "{paid} of {parts} parts paid",
     "planLeft": "{left} left of {total}",
-    "planNextPart": "Part {part} of {parts} on {date}"
+    "planNextPart": "Part {part} of {parts} on {date}",
+    "range": "Range",
+    "rangeValue": "{min} to {max}",
+    "estimateNote": "Estimated: the last amount paid or, before the first payment, the middle of the range."
   },
   "recurringForm": {
     "editTitle": "Edit recurring item",
@@ -2985,7 +2989,18 @@
     "planParts": "Number of parts",
     "planPartsHint": "Between {min} and {max} parts, one per period from the start date.",
     "planSummary": "{count} parts of {amount} · the last on {date}",
-    "planHint": "Pay one cost in parts, like the dentist. Each part counts in the month it's due."
+    "planHint": "Pay one cost in parts, like the dentist. Each part counts in the month it's due.",
+    "amountMode": "Kind of amount",
+    "amountModes": {
+      "fixed": "Fixed",
+      "variable": "Variable"
+    },
+    "rangeMin": "Minimum",
+    "rangeMax": "Maximum",
+    "rangeReversed": "The minimum can't be higher than the maximum.",
+    "variableHint": "A payment inside this range is recognised. Until it is paid, the amount is estimated from the last payment or, before the first one, the middle of the range.",
+    "matchAmountHint": "Optional: only match transactions of this amount.",
+    "advanced": "Advanced"
   },
   "sharedCost": {
     "row": "Shared cost",
@@ -3741,7 +3756,8 @@
         "nothing": "Nothing scheduled in the next 3 months.",
         "calendarLabel": "Money moving in the next five weeks",
         "dayLabel": "{date}: {amount}",
-        "dayEmpty": "Nothing moves on this day."
+        "dayEmpty": "Nothing moves on this day.",
+        "whenEstimated": "{date} · {days, plural, =0 {today} =1 {tomorrow} other {in # days}} · estimated"
       },
       "projection": {
         "title": "Projected net worth · 12 months",
@@ -3783,7 +3799,8 @@
           "subOf": "Part of {parent}",
           "four_weekly": "{amount} every four weeks",
           "every_30_days": "{amount} every 30 days"
-        }
+        },
+        "estimated": "estimated"
       },
       "override": {
         "kind": {
@@ -3940,7 +3957,8 @@
       "all": "All bills",
       "empty": "Nothing left to pay this month.",
       "overdue": "Overdue",
-      "inDays": "{count, plural, =0 {Today} =1 {Tomorrow} other {In # days}} · {date}"
+      "inDays": "{count, plural, =0 {Today} =1 {Tomorrow} other {In # days}} · {date}",
+      "estimated": "estimated"
     },
     "activity": {
       "title": "Recent activity",
@@ -4034,7 +4052,12 @@
     "yesReceived": "Yes, received",
     "notYet": "Not yet",
     "teach": "Teach Arca the pattern",
-    "teachHint": "So it ticks this off itself next time"
+    "teachHint": "So it ticks this off itself next time",
+    "exactTitle": "How much did you pay?",
+    "exactIncomeTitle": "How much came in?",
+    "exactHint": "It starts from the estimate. Enter the exact amount.",
+    "exactSave": "Mark as paid",
+    "exactSaveIncome": "Mark as received"
   },
   "activity": {
     "title": "Activity",
@@ -4494,7 +4517,8 @@
           "every_30_days": "every 30 days",
           "quarterly": "quarterly",
           "yearly": "yearly"
-        }
+        },
+        "estimated": "estimated"
       },
       "needsCategory": {
         "title": "Needs a category",
@@ -4797,7 +4821,8 @@
         "extraYear": "Extra paid so far this year",
         "paidLogged": "Paid {date} · logged by you",
         "irregular": "Irregular payment · log what you pay",
-        "log": "Log"
+        "log": "Log",
+        "estimated": "estimated"
       },
       "phone": {
         "heroLine": "{count, plural, one {# debt} other {# debts}} · {amount} a month in minimums",
@@ -5043,7 +5068,8 @@
       "ends": "ends {month}",
       "part": "part {part} of {parts}",
       "skip": "Skip {month}",
-      "undoSkip": "Undo skip"
+      "undoSkip": "Undo skip",
+      "estimated": "estimated"
     },
     "calendar": {
       "label": "Bills calendar, {month}",
@@ -5594,6 +5620,7 @@
     "test": {
       "title": "Test from Arca",
       "body": "Push works on this device."
-    }
+    },
+    "estimated": "{amount} (estimated)"
   }
 }

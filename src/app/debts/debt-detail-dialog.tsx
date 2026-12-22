@@ -31,6 +31,7 @@ import { DebtFormDialog } from "./debt-form-dialog";
 import { UpdateRateDialog } from "./update-rate-dialog";
 import { DebtIcon, PaymentNotice, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 /**
  * One debt in full (Popup-DebtDetail): what is left and when it is gone, the figures,
@@ -378,7 +379,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
                     <span className="truncate text-sm font-bold">{b.friendlyName ?? b.name}</span>
                     {b.amount != null && (
                       <span className="truncate text-[13px] tabular-nums text-clear-muted">
-                        <MoneyText>{b.dueDay ? t("billOn", { amount: formatEur(b.amount), day: b.dueDay }) : formatEur(b.amount)}</MoneyText>
+                        <MoneyText>{b.dueDay ? t("billOn", { amount: approx(formatEur(b.amount), isVariableAmount(b)), day: b.dueDay }) : approx(formatEur(b.amount), isVariableAmount(b))}</MoneyText>
                       </span>
                     )}
                   </span>

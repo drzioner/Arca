@@ -22,6 +22,7 @@ import {
   groupTransactionSplits,
 } from "@/lib/transaction-splits";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
+import { hasEstimate } from "@/lib/bill-groups";
 
 type SortField = "date" | "description" | "amount" | "category" | "bank";
 type SortDir = "asc" | "desc";
@@ -171,7 +172,7 @@ export default async function TransactionsPage({
   const upcomingCount = upcomingStatuses.length;
   // Expenses only — upcoming income belongs on the calendar, not in the amount due.
   const upcomingTotal = billsDueTotal(
-    upcomingStatuses.map((s) => ({ amount: s.item.amount, isIncome: s.item.type === "income" })),
+    upcomingStatuses.map((s) => ({ amount: s.amount, isIncome: s.item.type === "income" })),
   );
 
   const splitRows = await getTransactionSplitRows(rows.map((row) => row.id));
@@ -287,7 +288,7 @@ export default async function TransactionsPage({
     end: monthRange.to,
     today,
     spending: expenseRows,
-    scheduled: upcomingStatuses.filter((s) => s.item.type !== "income").map((s) => ({ date: s.dueDate!, amount: Math.abs(s.item.amount ?? 0) })),
+    scheduled: upcomingStatuses.filter((s) => s.item.type !== "income").map((s) => ({ date: s.dueDate!, amount: Math.abs(s.amount ?? 0) })),
   });
 
   // ── The cards beside the hero ──────────────────────────────────────────────
@@ -297,9 +298,9 @@ export default async function TransactionsPage({
   const next = upcomingStatuses
     .filter((s) => s.dueDate! >= today)
     .slice(0, 3)
-    .map((s) => ({ id: `${s.item.id}-${s.dueDate}`, name: s.item.name, date: s.dueDate!, amount: Math.abs(s.item.amount ?? 0) }));
+    .map((s) => ({ id: `${s.item.id}-${s.dueDate}`, name: s.item.name, date: s.dueDate!, amount: Math.abs(s.amount ?? 0), estimated: s.estimated }));
   const tiles = {
-    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, until, next } : null,
+    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, estimated: hasEstimate(upcomingStatuses.map((s) => ({ estimated: s.estimated, isIncome: s.item.type === "income" }))), until, next } : null,
     needsReview:
       needsReview.length > 0
         ? { count: needsReview.length, total: needsReview.reduce((sum, r) => sum + (r.correctedAmount ?? r.amount), 0) }

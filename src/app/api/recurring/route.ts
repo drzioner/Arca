@@ -4,7 +4,9 @@ import { debts, debtRecurring, recurringItems } from "@/db/schema";
 import { eq, asc, inArray } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { applyAllRules } from "@/lib/apply-rules";
+import { withConsistentAmount } from "@/lib/amount-mode";
 import { toBudgetPart } from "@/lib/budget-parts";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
 import { computeDebtBillEndDate } from "@/app/debts/debt-shared";
 import { firstPaymentDate } from "@/lib/debt-terms";
@@ -73,6 +75,7 @@ function withStoredBudgetType<T extends Record<string, unknown>>(data: T): T | n
 }
 
 const unknownBudgetType = () => NextResponse.json({ error: "Unknown budget type" }, { status: 400 });
+const invalidRange = () => NextResponse.json({ error: "A variable amount needs a minimum and a maximum" }, { status: 400 });
 
 export async function GET() {
   const denied = await requireAuth();
@@ -84,6 +87,7 @@ export async function GET() {
       name: recurringItems.name,
       type: recurringItems.type,
       amount: recurringItems.amount,
+      amountMode: recurringItems.amountMode,
       frequency: recurringItems.frequency,
       dueDay: recurringItems.dueDay,
       budgetType: recurringItems.budgetType,
@@ -115,15 +119,18 @@ export async function GET() {
     })
     .from(recurringItems)
     .orderBy(asc(recurringItems.type), asc(recurringItems.name));
-  return NextResponse.json(rows);
+  // A variable item shows its estimate, like everywhere else.
+  return NextResponse.json(withEstimates(rows, await loadRecurringEstimates()));
 }
 
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const body = withStoredBudgetType(await req.json());
-  if (!body) return unknownBudgetType();
+  const parsed = withStoredBudgetType(await req.json());
+  if (!parsed) return unknownBudgetType();
+  const body = withConsistentAmount(parsed);
+  if (!body) return invalidRange();
   const existing = await findRecurringItemByName(body.name ?? "");
   if (existing) {
     return NextResponse.json(
@@ -142,15 +149,18 @@ export async function PATCH(req: NextRequest) {
   if (denied) return denied;
 
   const { id, ...raw } = await req.json();
-  const body = withStoredBudgetType(raw);
-  if (!body) return unknownBudgetType();
+  const parsed = withStoredBudgetType(raw);
+  if (!parsed) return unknownBudgetType();
+  const [current] = await db.select().from(recurringItems).where(eq(recurringItems.id, id));
+  if (!current) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });
+  const body = withConsistentAmount(parsed, current);
+  if (!body) return invalidRange();
   const data = withStoredPatterns(body);
   // Switching Active by hand pauses or resumes the item, which the date lifecycle then
   // respects. Only a real change counts: the editor always sends `active`, and an item
   // the lifecycle switched off (ended) must not become "paused" by saving another field.
-  if (typeof data.active === "boolean" && data.paused === undefined) {
-    const [current] = await db.select({ active: recurringItems.active }).from(recurringItems).where(eq(recurringItems.id, id));
-    if (current && current.active !== data.active) data.paused = !data.active;
+  if (typeof data.active === "boolean" && data.paused === undefined && current.active !== data.active) {
+    data.paused = !data.active;
   }
   const [row] = await db.update(recurringItems).set(data).where(eq(recurringItems.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });

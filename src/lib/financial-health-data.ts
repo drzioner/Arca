@@ -11,6 +11,7 @@ import { instalmentOn } from "@/lib/debt-terms";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { BUDGET_PARTS } from "@/lib/budget-parts";
 import { toMonthly } from "@/lib/format";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import {
   currentFinancialMonth,
   financialMonthRangeByMonth,
@@ -216,7 +217,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
 }> {
   const months = windowMonths(financialMonth);
 
-  const [monthTotals, liquidSavings, budgetRows, recurring, debtSummary] = await Promise.all([
+  const [monthTotals, liquidSavings, budgetRows, storedRecurring, debtSummary, estimates] = await Promise.all([
     getMonthTotals(months, financialMonth),
     getLiquidSavings(),
     // Same "first active row wins" rule as getBudgetOverview, so the Health tab is
@@ -225,7 +226,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
     // Debt payments are the debt ratio's; leaving them (and bills that pay a debt) out
     // here keeps them from counting twice.
     db
-      .select({ type: recurringItems.type, amount: recurringItems.amount, frequency: recurringItems.frequency })
+      .select({ id: recurringItems.id, type: recurringItems.type, amount: recurringItems.amount, frequency: recurringItems.frequency })
       .from(recurringItems)
       .where(
         and(
@@ -235,7 +236,9 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
         ),
       ),
     getDebtSummary(),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const recurring = withEstimates(storedRecurring, estimates);
 
   // Only months that actually recorded something count — a stretch of empty months
   // before the user's first import would otherwise drag every average towards zero.

@@ -11,6 +11,7 @@ import { summarizeNeedsReview } from "@/lib/needs-review-summary";
 import { byDueDate } from "@/lib/bill-groups";
 import { BudgetEditorProvider } from "./budget-editor";
 import { BudgetView, type BudgetBill, type BudgetSuggestion, type BudgetViewData } from "./budget-view";
+import { isVariableAmount } from "@/lib/amount-mode";
 
 /** How far back the period switcher goes, in financial months. */
 const HISTORY_MONTHS = 24;
@@ -49,7 +50,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const unpaid = billStatuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income", estimated: s.estimated })),
     recurringMode,
     asOf,
   );
@@ -115,7 +116,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     .map((s) => ({
       id: s.item.id,
       name: s.item.friendlyName ?? s.item.name,
-      amount: s.item.amount,
+      amount: s.amount,
+      estimated: s.estimated,
+      variable: isVariableAmount(s.item),
       icon: s.icon,
       iconColor: s.iconColor,
       iconBackground: s.iconBackground,
@@ -140,7 +143,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         .filter((s) => s.item.type === "income" && s.paid !== true && s.dueDate != null && s.dueDate >= today)
         .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
     const found = upcomingIncome(billStatuses) ?? upcomingIncome(await getBillStatuses(offsetFinancialMonth(month, 1), financialMonth, ["income"]));
-    if (found) nextIncome = { name: found.item.friendlyName ?? found.item.name, amount: found.item.amount, date: found.dueDate! };
+    if (found) nextIncome = { name: found.item.friendlyName ?? found.item.name, amount: found.amount, estimated: found.estimated, date: found.dueDate! };
   }
 
   const monthOf = (date: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${date}T12:00:00`));

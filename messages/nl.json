@@ -559,7 +559,8 @@
       "dismissed": "Genegeerd",
       "pattern": "Patroon: {pattern}",
       "notDetectedAgain": "Wordt niet opnieuw herkend",
-      "planProgress": "{paid} van {parts} betaald · nog {left}"
+      "planProgress": "{paid} van {parts} betaald · nog {left}",
+      "estimated": "geschat"
     },
     "security": {
       "loading": "Laden…"
@@ -2890,7 +2891,10 @@
     "planTotalValue": "{total} in {parts} termijnen",
     "planPaid": "{paid} van {parts} termijnen betaald",
     "planLeft": "Nog {left} van {total}",
-    "planNextPart": "Termijn {part} van {parts} op {date}"
+    "planNextPart": "Termijn {part} van {parts} op {date}",
+    "range": "Bereik",
+    "rangeValue": "{min} tot {max}",
+    "estimateNote": "Geschat: het laatst betaalde bedrag of, vóór de eerste betaling, het midden van het bereik."
   },
   "recurringForm": {
     "editTitle": "Vaste last bewerken",
@@ -2985,7 +2989,18 @@
     "planParts": "Aantal termijnen",
     "planPartsHint": "Tussen {min} en {max} termijnen, één per periode vanaf de startdatum.",
     "planSummary": "{count} termijnen van {amount} · de laatste op {date}",
-    "planHint": "Betaal één kostenpost in delen, zoals de tandarts. Elke termijn telt mee in de maand waarin hij valt."
+    "planHint": "Betaal één kostenpost in delen, zoals de tandarts. Elke termijn telt mee in de maand waarin hij valt.",
+    "amountMode": "Soort bedrag",
+    "amountModes": {
+      "fixed": "Vast",
+      "variable": "Variabel"
+    },
+    "rangeMin": "Minimum",
+    "rangeMax": "Maximum",
+    "rangeReversed": "Het minimum kan niet hoger zijn dan het maximum.",
+    "variableHint": "Een betaling binnen dit bereik wordt herkend. Zolang hij niet betaald is, wordt het bedrag geschat op de laatste betaling of, vóór de eerste, op het midden van het bereik.",
+    "matchAmountHint": "Optioneel: match alleen transacties met dit bedrag.",
+    "advanced": "Geavanceerd"
   },
   "sharedCost": {
     "row": "Gedeelde kosten",
@@ -3741,7 +3756,8 @@
         "nothing": "Niets gepland in de komende 3 maanden.",
         "calendarLabel": "Geld dat de komende vijf weken in- of uitgaat",
         "dayLabel": "{date}: {amount}",
-        "dayEmpty": "Op deze dag gebeurt er niets."
+        "dayEmpty": "Op deze dag gebeurt er niets.",
+        "whenEstimated": "{date} · {days, plural, =0 {vandaag} =1 {morgen} other {over # dagen}} · geschat"
       },
       "projection": {
         "title": "Verwacht vermogen · 12 maanden",
@@ -3783,7 +3799,8 @@
           "subOf": "Onderdeel van {parent}",
           "four_weekly": "{amount} per vier weken",
           "every_30_days": "{amount} elke 30 dagen"
-        }
+        },
+        "estimated": "geschat"
       },
       "override": {
         "kind": {
@@ -3940,7 +3957,8 @@
       "all": "Alle rekeningen",
       "empty": "Deze maand niets meer te betalen.",
       "overdue": "Te laat",
-      "inDays": "{count, plural, =0 {Vandaag} =1 {Morgen} other {Over # dagen}} · {date}"
+      "inDays": "{count, plural, =0 {Vandaag} =1 {Morgen} other {Over # dagen}} · {date}",
+      "estimated": "geschat"
     },
     "activity": {
       "title": "Recente activiteit",
@@ -4034,7 +4052,12 @@
     "yesReceived": "Ja, ontvangen",
     "notYet": "Nog niet",
     "teach": "Leer Arca het patroon",
-    "teachHint": "Dan vinkt Arca dit de volgende keer zelf af"
+    "teachHint": "Dan vinkt Arca dit de volgende keer zelf af",
+    "exactTitle": "Hoeveel heb je betaald?",
+    "exactIncomeTitle": "Hoeveel kwam er binnen?",
+    "exactHint": "Begint met de schatting. Vul het precieze bedrag in.",
+    "exactSave": "Markeer als betaald",
+    "exactSaveIncome": "Markeer als ontvangen"
   },
   "activity": {
     "title": "Activiteit",
@@ -4494,7 +4517,8 @@
           "every_30_days": "elke 30 dagen",
           "quarterly": "per kwartaal",
           "yearly": "jaarlijks"
-        }
+        },
+        "estimated": "geschat"
       },
       "needsCategory": {
         "title": "Zonder categorie",
@@ -4797,7 +4821,8 @@
         "extraYear": "Extra afgelost dit jaar",
         "paidLogged": "Betaald {date} · door jou vastgelegd",
         "irregular": "Wisselende termijn · leg vast wat je betaalt",
-        "log": "Vastleggen"
+        "log": "Vastleggen",
+        "estimated": "geschat"
       },
       "phone": {
         "heroLine": "{count, plural, one {# schuld} other {# schulden}} · {amount} per maand aan minimum",
@@ -5043,7 +5068,8 @@
       "ends": "loopt tot {month}",
       "part": "termijn {part} van {parts}",
       "skip": "{month} overslaan",
-      "undoSkip": "Toch niet overslaan"
+      "undoSkip": "Toch niet overslaan",
+      "estimated": "geschat"
     },
     "calendar": {
       "label": "Rekeningenkalender, {month}",
@@ -5594,6 +5620,7 @@
     "test": {
       "title": "Test van Arca",
       "body": "Push werkt op dit apparaat."
-    }
+    },
+    "estimated": "{amount} (geschat)"
   }
 }

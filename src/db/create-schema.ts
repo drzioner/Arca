@@ -620,6 +620,10 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN not_transfer INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
   addDebtTermAndCardColumns(sqlite);
+  // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
+  try {
+    sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
+  } catch { /* column already exists */ }
 }
 
 /**

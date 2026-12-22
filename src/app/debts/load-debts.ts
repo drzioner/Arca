@@ -8,6 +8,8 @@ import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 import { getBillStatuses } from "@/lib/bill-status";
 import { billControl } from "@/lib/bill-groups";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
 import { firstPaymentDate } from "@/lib/debt-terms";
@@ -22,10 +24,12 @@ import type { ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPaymen
  * Also read by the shell's add menu (app/actions/quick-add.ts).
  */
 export async function loadDebtBills(): Promise<RecurringItem[]> {
-  const [billsRaw, cats] = await Promise.all([
+  const [storedBills, cats, estimates] = await Promise.all([
     db.select().from(recurringItems).orderBy(asc(recurringItems.name)),
     db.select({ id: categories.id, icon: categories.icon, color: categories.color }).from(categories),
+    loadRecurringEstimates(),
   ]);
+  const billsRaw = withEstimates(storedBills, estimates);
   const categoriesById = new Map(cats.map((c) => [c.id, { icon: c.icon, color: c.color }]));
   return billsRaw.map((b) => {
     const resolved = resolveRecurringIcon(b, categoriesById);
@@ -171,7 +175,10 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     return {
       ...base,
       // A constant-capital instalment gets smaller each month; its bill's amount doesn't.
-      amount: c.principal != null ? c.instalment : status.item.amount ?? c.instalment,
+      amount: c.principal != null ? c.instalment : status.amount ?? c.instalment,
+      variable: c.principal == null && isVariableAmount(status.item),
+      estimated: c.principal == null && status.estimated,
+      estimate: isVariableAmount(status.item) ? status.amount : undefined,
       kind: "bill",
       paid,
       paidOn,

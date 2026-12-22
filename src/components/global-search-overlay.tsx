@@ -26,10 +26,11 @@ import { Icon } from "@/components/icon";
 import { BRAND_MAP } from "@/lib/brand-map";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { cn } from "@/lib/utils";
+import { isVariableAmount } from "@/lib/amount-mode";
 
 interface SearchResult {
   transactions: { id: number; description: string; amount: number; date: string; direction: string }[];
-  recurring: { id: number; name: string; amount: number | null; type: string }[];
+  recurring: { id: number; name: string; amount: number | null; amountMode: string; type: string }[];
   debts: { id: number; name: string; startingBalance: number }[];
   categories: { id: number; name: string; group: string; color: string | null }[];
 }
@@ -435,7 +436,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                               </IconTile>
                             }
                             primary={<Highlight text={x.name} query={query} />}
-                            value={x.amount != null ? <Amount value={x.amount} className="text-[15px]" /> : undefined}
+                            value={x.amount != null ? <Amount value={x.amount} estimated={isVariableAmount(x)} className="text-[15px]" /> : undefined}
                           />
                         );
                       })}

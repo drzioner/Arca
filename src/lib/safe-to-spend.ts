@@ -11,6 +11,8 @@ export interface SafeToSpend {
   spent: number;
   /** Bills still due this period that will count toward the budget once paid. */
   reserved: number;
+  /** `reserved` counts an estimate (a variable bill not paid yet). */
+  reservedEstimated: boolean;
   /** target − spent − reserved. Negative when over. */
   amount: number;
   /** What's left per day, today included; 0 when nothing is left. */
@@ -35,6 +37,8 @@ export interface UpcomingBill {
   /** YYYY-MM-DD */
   dueDate: string;
   isIncome: boolean;
+  /** The amount is an estimate. */
+  estimated?: boolean;
 }
 
 /**
@@ -58,10 +62,10 @@ export function safeToSpend(
   const spent = hasOverall ? overview.totalSpent : overview.budgetedSpent;
   const billsSpent = (hasOverall ? overview.billsSpent : overview.budgetedBillsSpent) ?? 0;
 
-  const reserved = bills
+  const counted = bills
     .filter((b) => !b.isIncome && b.dueDate >= today && b.dueDate <= overview.to)
-    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode))
-    .reduce((s, b) => s + b.amount, 0);
+    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode));
+  const reserved = counted.reduce((s, b) => s + b.amount, 0);
 
   const amount = target - spent - reserved;
   const totalDays = Math.max(1, daysInclusive(overview.from, overview.to));
@@ -79,6 +83,7 @@ export function safeToSpend(
     target,
     spent,
     reserved,
+    reservedEstimated: counted.some((b) => b.estimated),
     amount,
     perDay: Math.max(0, amount) / daysLeft,
     resetsOn: shiftDate(overview.to, 1),

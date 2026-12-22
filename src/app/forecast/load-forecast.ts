@@ -27,7 +27,9 @@ import type { TransactionDetail } from "@/app/transactions/transaction-types";
 import { budgetCategoryInfo, coveredByBudget, freeToSpend, getOverallMonthlyBudget, PLAN_EXPENSE_TYPES } from "@/lib/monthly-free-to-spend";
 import { loadDebtsData, unlinkedDebtMinimums } from "@/app/debts/load-debts";
 import { projectedDebts, projectNetWorth } from "@/lib/net-worth-forecast";
-import { amountFor } from "./plan-amounts";
+import { amountFor, isEstimateFor } from "./plan-amounts";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
+import { loadRecurringEstimates, paidInMonth, withEstimates } from "@/lib/recurring-estimate";
 
 // Everything the Forecast tab shows, loaded in one place. Two halves:
 //  - the cash flow forecast: day by day from today, always 90 days ahead (the chart,
@@ -68,6 +70,8 @@ export interface PlanItem {
   /** The usual amount differs per month: category budgets (month-specific targets), and
    *  recurrences with a start or end date (0 outside their period). */
   defaults?: Record<string, number>;
+  /** Set for a variable recurring item: the months whose figure is what was really paid. */
+  variable?: { paidMonths: string[] };
   /** Month key → the amount set for that month only. */
   overrides: Record<string, number>;
 }
@@ -108,6 +112,8 @@ export interface ForecastData {
     commitments: number;
     wants: number;
     savingsKind: number;
+    /** Which figures count an estimate (a variable item not paid yet). */
+    estimated: { income: boolean; recurring: boolean; covered: boolean; parts: string[] };
   };
   strategy: BudgetStrategy;
   projection: { history: { date: string; netWorth: number }[]; forecast: { date: string; netWorth: number }[] } | null;
@@ -147,7 +153,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   const windowEnd = maxKey(offsetFinancialMonth(baseMonth, 11), offsetFinancialMonth(maxKey(baseMonth, allowedMonths[allowedMonths.length - 1]), 2));
   const windowKeys = monthKeysBetween(windowStart, windowEnd);
 
-  const [itemsRaw, overridesRaw, savings, savingsOverridesRaw, allCategories, targets, variableOverridesRaw, netWorthData, cashFlow] = await Promise.all([
+  const [storedItems, overridesRaw, savings, savingsOverridesRaw, allCategories, targets, variableOverridesRaw, netWorthData, cashFlow, estimates] = await Promise.all([
     // Not-yet-started items too (switched off until their start date): their months
     // ahead belong in the plan, and the ones before the start read 0 (see defaults below).
     db
@@ -163,7 +169,9 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     db.select().from(variablePrognoseOverrides).where(and(gte(variablePrognoseOverrides.month, windowStart), lte(variablePrognoseOverrides.month, windowEnd))),
     computeNetWorth(),
     getCashFlowForecast(financialMonth),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const itemsRaw = withEstimates(storedItems, estimates);
 
   const [cashFlowTxRows, cashFlowSavingsGoals] = await Promise.all([
     db
@@ -239,7 +247,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
 
   // ── Recurring items ─────────────────────────────────────────────────────────
   function recurringMeta(item: RecurringItem) {
-    const amount = item.amount != null ? formatEur(item.amount) : "—";
+    const amount = item.amount != null ? approx(formatEur(item.amount), isVariableAmount(item)) : "—";
     switch (item.frequency) {
       case "monthly":
         return item.dueDay ? t("monthlyOn", { day: item.dueDay }) : t("monthly");
@@ -270,10 +278,18 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     const defaultAmount = toMonthly(item.amount, item.frequency);
     // A recurrence with a start or end date (a payment plan, a debt's bill) costs nothing
     // in the months outside that period, so those months read 0 instead of the usual amount.
+    // A month a variable item was paid in counts what was paid.
     let defaults: Record<string, number> | undefined;
-    if (item.startDate || item.endDate) {
+    const paidMonths: string[] = [];
+    if (item.startDate || item.endDate || isVariableAmount(item)) {
       defaults = {};
       for (const key of windowKeys) {
+        const paid = paidInMonth(item, key, estimates);
+        if (paid != null) {
+          defaults[key] = paid;
+          paidMonths.push(key);
+          continue;
+        }
         const range = financialMonthRangeByMonth(key, financialMonth);
         const inPeriod = (!item.startDate || range.to >= item.startDate) && (!item.endDate || range.from <= item.endDate);
         defaults[key] = inPeriod ? defaultAmount : 0;
@@ -291,6 +307,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       background: icon.background,
       defaultAmount,
       defaults,
+      variable: isVariableAmount(item) ? { paidMonths } : undefined,
       overrides: recurringOverrides.get(item.id) ?? {},
     });
   }
@@ -408,6 +425,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     unlinkedMinimums,
   );
 
+  const anyEstimate = (list: PlanItem[]) => list.some((i) => isEstimateFor(i, baseMonth));
   const range = months[baseMonth];
   const days = Math.max(1, Math.round((new Date(`${range.to}T12:00:00`).getTime() - new Date(`${range.from}T12:00:00`).getTime()) / 86_400_000) + 1);
 
@@ -462,6 +480,15 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       commitments: byPart.schulden,
       wants: byPart.willen,
       savingsKind: savingsTotal + byPart.sparen,
+      estimated: {
+        income: anyEstimate(incomeItems),
+        recurring: anyEstimate(costItems),
+        covered: anyEstimate(coveredItems),
+        parts: [
+          ...allCostItems.filter((i) => isEstimateFor(i, baseMonth)).map((i) => itemBudgetType.get(i.id) ?? ""),
+          ...(anyEstimate(goalItems) ? ["sparen"] : []),
+        ],
+      },
     },
     strategy,
     projection,

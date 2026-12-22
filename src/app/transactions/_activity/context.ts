@@ -21,9 +21,11 @@ export interface ActivityTiles {
   upcoming: {
     count: number;
     total: number;
+    /** `total` counts an estimate (a variable bill). */
+    estimated: boolean;
     until: string;
     /** The next three, for the Upcoming card when nothing needs a category. */
-    next: { id: string; name: string; date: string; amount: number }[];
+    next: { id: string; name: string; date: string; amount: number; estimated: boolean }[];
   } | null;
   needsReview: { count: number; total: number } | null;
 }

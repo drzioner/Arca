@@ -331,7 +331,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   const pendingIncome = incomeStatuses
     .filter((s) => s.dueDate != null && (s.paid === false || (s.paid === null && s.dueDate >= today)))
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
-    .map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0, dueDate: s.dueDate! }));
+    .map((s) => ({ name: s.item.name, amount: s.amount ?? 0, dueDate: s.dueDate! }));
 
   return {
     today,

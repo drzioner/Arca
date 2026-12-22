@@ -10,7 +10,8 @@ import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { BillStatusControl } from "@/components/bill-status-control";
-import { billControl, billsTotal, foldSummary } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
+import { billControl, billsTotal, foldSummary, hasEstimate } from "@/lib/bill-groups";
 import { groupUpcomingBills } from "@/lib/upcoming-plan";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,7 @@ export function StillDueCard({
       <div className="flex items-baseline justify-between gap-3 px-1 pb-1.5">
         <h2 id="upcoming-due-title" className="m-0 text-lg font-bold">{t("title")}</h2>
         <span className="text-[15px] font-extrabold tabular-nums">
-          <MoneyText>{formatEur(billsTotal(open))}</MoneyText>
+          <MoneyText>{approx(formatEur(billsTotal(open)), hasEstimate(open))}</MoneyText>
         </span>
       </div>
 
@@ -68,7 +69,7 @@ export function StillDueCard({
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-3 px-1 pt-1 pb-1">
             <span className="text-[13px] font-bold text-clear-muted first-letter:uppercase">
-              <MoneyText>{t("dayHeading", { date: d.long(day!), amount: formatEur(billsTotal(dayBills)) })}</MoneyText>
+              <MoneyText>{t("dayHeading", { date: d.long(day!), amount: approx(formatEur(billsTotal(dayBills)), hasEstimate(dayBills)) })}</MoneyText>
             </span>
             <button type="button" onClick={onClearDay} className={clearButtonVariants({ variant: "ghost", size: "sm" })}>
               <IconX aria-hidden />
@@ -88,7 +89,7 @@ export function StillDueCard({
           <div key={g.key} className="flex flex-col">
             <div className={cn("flex items-center justify-between px-1 pt-2.5 pb-0.5 text-[13px] font-bold", g.key === "overdue" ? "text-clear-ember-text" : "text-clear-muted")}>
               <span>{t(`groups.${g.key}`)}</span>
-              {g.total > 0 && <span className="tabular-nums"><MoneyText>{formatEur(g.total)}</MoneyText></span>}
+              {g.total > 0 && <span className="tabular-nums"><MoneyText>{approx(formatEur(g.total), hasEstimate(g.items))}</MoneyText></span>}
             </div>
             <ul className="m-0 flex list-none flex-col p-0">{g.items.map(row)}</ul>
           </div>
@@ -110,7 +111,7 @@ export function StillDueCard({
               <span className="text-sm font-bold">
                 <MoneyText>
                   {[
-                    fold.count > 0 ? t("foldPaid", { count: fold.count, amount: formatEur(fold.total) }) : null,
+                    fold.count > 0 ? t("foldPaid", { count: fold.count, amount: approx(formatEur(fold.total), hasEstimate(done.filter((b) => !b.skipped))) }) : null,
                     skippedCount > 0 ? t("foldSkipped", { count: skippedCount }) : null,
                   ]
                     .filter(Boolean)
@@ -118,7 +119,7 @@ export function StillDueCard({
                 </MoneyText>
                 {received.length > 0 && (
                   <span className="text-clear-positive">
-                    <MoneyText>{`${fold.count + skippedCount > 0 ? " · " : ""}${t("foldIncome", { count: received.length, amount: formatEur(receivedTotal) })}`}</MoneyText>
+                    <MoneyText>{`${fold.count + skippedCount > 0 ? " · " : ""}${t("foldIncome", { count: received.length, amount: approx(formatEur(receivedTotal), received.some((b) => b.estimated)) })}`}</MoneyText>
                   </span>
                 )}
               </span>
@@ -161,7 +162,7 @@ function AllPaid({ data }: { data: UpcomingData }) {
         <span className="text-sm text-clear-muted">
           <MoneyText>
             {next.amount != null
-              ? t("nextUp", { name: next.name, date: d.short(next.date), amount: formatEur(next.amount) })
+              ? t("nextUp", { name: next.name, date: d.short(next.date), amount: approx(formatEur(next.amount), next.estimated) })
               : t("nextUpNoAmount", { name: next.name, date: d.short(next.date) })}
           </MoneyText>
         </span>
@@ -208,6 +209,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
     if (!b.isIncome && days <= 2) tone = "text-clear-ember-text";
     if (b.isIncome) tone = "text-clear-positive";
   }
+  if (b.estimated) parts.push(t("estimated"));
   if (!b.paid && !b.skipped) {
     if (b.type === "debt") parts.push(t("debt"));
     else if (b.type === "savings") parts.push(t("savings"));
@@ -243,6 +245,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
         {b.amount != null && (
           <Amount
             value={b.amount}
+            estimated={b.estimated}
             sign={b.isIncome ? "always" : "none"}
             splitCents={false}
             className={cn("text-[15px]", b.isIncome ? "text-clear-positive" : (b.paid || b.skipped) && "text-clear-ink-2", b.skipped && "line-through")}
@@ -265,6 +268,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
               recurringItemId={b.id}
               month={data.month}
               item={b.item}
+              estimate={b.variable ? b.amount : undefined}
               income={b.isIncome}
               onIncomeRow={b.isIncome && !b.paid}
               tipAnchor={tipAnchor}

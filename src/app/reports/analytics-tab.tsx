@@ -179,12 +179,14 @@ async function getOverviewData(from: string, to: string, financialMonth: Financi
   // selection (no account is known for a bill, so an account filter leaves them out).
   const unpaid = billStatuses.filter((s) => s.dueDate != null && s.paid !== true && s.dueDate >= today);
   const dailyBills = new Map<string, number>();
+  const estimatedDays = new Set<string>();
   if (!accounts?.length) {
     for (const s of unpaid) {
       const due = s.dueDate!;
       if (s.item.type === "income" || s.item.type === "savings" || due < from || due > to) continue;
       if (categoryIds?.length && (s.item.categoryId == null || !categoryIds.includes(s.item.categoryId))) continue;
-      dailyBills.set(due, (dailyBills.get(due) ?? 0) + (s.item.amount ?? 0));
+      dailyBills.set(due, (dailyBills.get(due) ?? 0) + (s.amount ?? 0));
+      if (s.estimated) estimatedDays.add(due);
     }
   }
 
@@ -216,6 +218,7 @@ async function getOverviewData(from: string, to: string, financialMonth: Financi
     income: sumRange(dailyIncome, r),
     spent: sumRange(dailyExpense, r),
     bills: sumRange(dailyBills, r),
+    billsEstimated: [...estimatedDays].some((date) => date >= r.from && date <= r.to),
     current: r.from <= today && today <= r.to,
     future: r.from > today,
   }));
@@ -228,7 +231,7 @@ async function getOverviewData(from: string, to: string, financialMonth: Financi
   if (ongoing && budgetOverview) {
     const figures = safeToSpend(
       budgetOverview,
-      unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+      unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income", estimated: s.estimated })),
       recurringMode,
       today,
     );
@@ -511,7 +514,7 @@ export async function AnalyticsTab({
             ? monthName.format(date(b.from))
             : b.from.slice(0, 4);
     const sub = data.grain === "day" ? dayMonth.format(date(b.from)) : data.grain === "week" ? dayMonth.formatRange(date(b.from), date(b.to)) : null;
-    return { key: b.from, label, sub, income: b.income, spent: b.spent, bills: b.bills, current: b.current, future: b.future };
+    return { key: b.from, label, sub, income: b.income, spent: b.spent, bills: b.bills, billsEstimated: b.billsEstimated, current: b.current, future: b.future };
   });
 
 

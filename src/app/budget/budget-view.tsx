@@ -24,7 +24,8 @@ import type { StrategyBase } from "@/lib/budget-strategy-base";
 import type { SafeToSpend } from "@/lib/safe-to-spend";
 import type { NeedsReviewSummary } from "@/lib/needs-review-summary";
 import type { RecurringItem } from "@/db/schema";
-import { billControl, billsTotal, foldSummary, groupBudgetBills } from "@/lib/bill-groups";
+import { billControl, billsTotal, foldSummary, groupBudgetBills, hasEstimate } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
 import { useBudgetEditor } from "./budget-editor";
 import { MoneyText } from "@/components/clear/money";
 
@@ -44,6 +45,10 @@ export interface BudgetBill {
   id: number;
   name: string;
   amount: number | null;
+  /** `amount` is an estimate: a variable bill not paid yet. */
+  estimated: boolean;
+  /** The amount changes every time: marking it paid asks what it was. */
+  variable: boolean;
   icon: string | null;
   iconColor: string | null;
   iconBackground: string | null;
@@ -99,7 +104,7 @@ export interface BudgetViewData {
   /** An earlier budget month, looked back at: no pace, no suggestion, nothing still to pay. */
   ended: boolean;
   /** The next expected income, also when it lands in the next financial month. */
-  nextIncome: { name: string; amount: number | null; date: string } | null;
+  nextIncome: { name: string; amount: number | null; estimated: boolean; date: string } | null;
   /** Transactions without a category, for the "Needs a category" card. */
   needsReview: NeedsReviewSummary;
   /** Earlier / later budget month (?month=); "" is the current month, null is none. Null for weekly budgets. */
@@ -321,7 +326,7 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
           {reserved > 0 && (
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden className="clear-hatch-hero size-2.5 rounded-[3px]" />
-              <MoneyText>{t("bills", { amount: formatEur(reserved) })}</MoneyText>
+              <MoneyText>{t("bills", { amount: approx(formatEur(reserved), figures.reservedEstimated) })}</MoneyText>
             </span>
           )}
           {!data.ended && (
@@ -348,7 +353,7 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
         ) : (
           <div className={cn(tile, "bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("billsLeft")}</span>
-            <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(reserved)}</MoneyText></span>
+            <span className="clear-amount text-xl"><MoneyText>{approx(formatEurWhole(reserved), figures.reservedEstimated)}</MoneyText></span>
             <span className="truncate text-xs text-clear-hero-ink-2">{t("billsLeftSub", { count: billsToCome })}</span>
           </div>
         )}
@@ -778,7 +783,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
     ? undefined
     : open.length === 0
       ? t("allPaid")
-      : [t("stillToPay", { amount: formatEur(dueTotal) }), next ? t("next", { name: next.name, days: days(next.dueDate!) }) : null]
+      : [t("stillToPay", { amount: approx(formatEur(dueTotal), hasEstimate(open)) }), next ? t("next", { name: next.name, days: days(next.dueDate!) }) : null]
           .filter(Boolean)
           .join(" · ");
 
@@ -803,10 +808,10 @@ function BillsCard({ data }: { data: BudgetViewData }) {
         <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-bold">{b.name}</span>
-          <span className={cn("truncate text-xs font-semibold", m.ink)}>{m.text}</span>
+          <span className={cn("truncate text-xs font-semibold", m.ink)}>{b.estimated ? `${m.text} · ${t("estimated")}` : m.text}</span>
         </span>
         <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
-          <MoneyText>{b.amount != null ? formatEur(b.amount) : "—"}</MoneyText>
+          <MoneyText>{b.amount != null ? approx(formatEur(b.amount), b.estimated) : "—"}</MoneyText>
         </span>
         <span className="flex w-[68px] shrink-0 justify-end">
           <BillStatusControl
@@ -814,6 +819,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
             recurringItemId={b.id}
             month={data.billsMonth}
             item={b.item}
+            estimate={b.variable ? b.amount : undefined}
           />
         </span>
       </li>
@@ -838,8 +844,8 @@ function BillsCard({ data }: { data: BudgetViewData }) {
             <div className="flex flex-col gap-1.5">
               <ClearProgress size="sm" value={paidTotal / total} hatchRemainder fillClassName="bg-clear-primary" />
               <div className="flex justify-between gap-3 text-xs tabular-nums text-clear-muted">
-                <span><MoneyText>{t("paidAmount", { amount: formatEur(paidTotal) })}</MoneyText></span>
-                <span><MoneyText>{t("total", { amount: formatEur(total) })}</MoneyText></span>
+                <span><MoneyText>{t("paidAmount", { amount: approx(formatEur(paidTotal), hasEstimate(paid)) })}</MoneyText></span>
+                <span><MoneyText>{t("total", { amount: approx(formatEur(total), hasEstimate([...paid, ...open])) })}</MoneyText></span>
               </div>
             </div>
           )}
@@ -877,7 +883,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
                 className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-clear-tile bg-clear-tile px-3.5 py-2.5 text-left transition-colors hover:bg-clear-line"
               >
                 <span className="shrink-0 text-[13px] font-bold">
-                  <MoneyText>{t("paidFold", { count: fold.count, amount: formatEur(fold.total) })}</MoneyText>
+                  <MoneyText>{t("paidFold", { count: fold.count, amount: approx(formatEur(fold.total), hasEstimate(paid)) })}</MoneyText>
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-clear-muted">
                   <span className="truncate">
@@ -898,7 +904,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
           <span className="min-w-0 truncate text-right text-[13px] font-bold">
             <MoneyText>
               {nextIncome.amount != null
-                ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: formatEurWhole(nextIncome.amount) })
+                ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: approx(formatEurWhole(nextIncome.amount), nextIncome.estimated) })
                 : t("nextIncomeNoAmount", { name: nextIncome.name, date: short(nextIncome.date) })}
             </MoneyText>
           </span>

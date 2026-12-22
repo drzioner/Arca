@@ -195,7 +195,12 @@ export const recurringItems = sqliteTable("recurring_items", {
   name: text("name").notNull(),
   // bill | debt | subscription | income | savings | plan
   type: text("type").notNull(),
+  // What one charge costs. A variable item (amountMode) stores the middle of its range
+  // here; read its estimate through lib/recurring-estimate.ts instead.
   amount: real("amount"),
+  // "fixed": `amount` is the amount. "variable": only the range matchAmountMin–Max is
+  // known; it matches the payment, and an unpaid month is an estimate (lib/amount-mode.ts).
+  amountMode: text("amount_mode").notNull().default("fixed"),
   // daily | weekly | four_weekly | every_30_days | monthly | quarterly | yearly | once
   frequency: text("frequency").notNull().default("monthly"),
   dueDay: integer("due_day"), // day of month (1-31); derived from startDate's day when set

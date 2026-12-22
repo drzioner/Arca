@@ -61,7 +61,8 @@ function billInputs(statuses: BillStatus[]): BillInput[] {
     .map((s) => ({
       itemId: s.item.id,
       name: s.item.friendlyName ?? s.item.name,
-      amount: s.item.amount ?? 0,
+      amount: s.amount ?? 0,
+      estimated: s.estimated,
       dueDate: s.dueDate!,
       paid: s.paid,
       skipped: s.skipped,
@@ -70,7 +71,7 @@ function billInputs(statuses: BillStatus[]): BillInput[] {
 
 /** The main income of the month: the largest income item, and the day it came in. */
 async function paydayInput(month: string, financialMonth: FinancialMonthConfig, statuses: BillStatus[], today: string): Promise<RuleInputs["payday"]> {
-  const income = statuses.filter((s) => s.item.type === "income").sort((a, z) => (z.item.amount ?? 0) - (a.item.amount ?? 0))[0];
+  const income = statuses.filter((s) => s.item.type === "income").sort((a, z) => (z.amount ?? 0) - (a.amount ?? 0))[0];
   if (!income) return null;
   let landedOn: string | null = null;
   if (income.paid === true) {
@@ -88,7 +89,7 @@ async function paydayInput(month: string, financialMonth: FinancialMonthConfig, 
   const upcoming = statuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
     recurringMode,
     today,
   );

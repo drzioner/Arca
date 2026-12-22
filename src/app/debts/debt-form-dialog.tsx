@@ -28,6 +28,7 @@ import { InfoHint } from "@/components/clear/info-hint";
 import { DatePicker } from "@/components/date-picker";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { IconChoiceRow } from "@/components/icon-picker";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 import { RecurringMultiPicker } from "@/components/recurring-multi-picker";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { ContextualTip } from "@/components/contextual-tip";
@@ -477,8 +478,8 @@ function DebtFormBody({
           {!constant && linkedMonthly > 0 && selectedBills.length > 0 && (
             <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
               <MoneyText>{paymentOverridden
-                ? t("paymentOverridden", { amount: formatEur(linkedMonthly), count: selectedBills.length })
-                : t("paymentFromLinked", { amount: formatEur(linkedMonthly), count: selectedBills.length })}</MoneyText>
+                ? t("paymentOverridden", { amount: approx(formatEur(linkedMonthly), selectedBills.some(isVariableAmount)), count: selectedBills.length })
+                : t("paymentFromLinked", { amount: approx(formatEur(linkedMonthly), selectedBills.some(isVariableAmount)), count: selectedBills.length })}</MoneyText>
               {paymentOverridden && (
                 <>
                   {" "}

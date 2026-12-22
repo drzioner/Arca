@@ -18,6 +18,7 @@ import { Icon } from "@/components/icon";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
+import { approx } from "@/lib/amount-mode";
 
 // The cards of Insights · Overview (see analytics-tab.tsx for the data). Server
 // components; the category breakdown and the summary are client-side
@@ -118,6 +119,8 @@ export interface FlowBucket {
   spent: number;
   /** Bills still due in this stretch (from today on). */
   bills: number;
+  /** `bills` counts an estimate (a variable bill). */
+  billsEstimated: boolean;
   current: boolean;
   future: boolean;
 }
@@ -183,7 +186,7 @@ export async function FlowCard({
     list: buckets
       .map((b) => {
         const parts = [`${t("incomeShort")} ${formatEurWhole(b.income)}`, `${t("spent")} ${formatEurWhole(b.spent)}`];
-        if (b.bills > 0) parts.push(`${t("billsDue")} ${formatEurWhole(b.bills)}`);
+        if (b.bills > 0) parts.push(`${t("billsDue")} ${approx(formatEurWhole(b.bills), b.billsEstimated)}`);
         return `${b.label}${b.sub ? ` (${b.sub})` : ""}: ${parts.join(", ")}`;
       })
       .join("; "),

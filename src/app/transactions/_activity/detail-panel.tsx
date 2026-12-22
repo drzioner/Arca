@@ -86,6 +86,7 @@ import type { TransactionRow } from "../transaction-types";
 import { RowIcon, needsCategory } from "./activity-list";
 import type { ActivityContext } from "./context";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 // Loaded lazily, as in the old detail sheet: the recurring sheet lists linked
 // transactions and can open transaction sheets in turn — a module cycle otherwise.
@@ -332,7 +333,7 @@ export function TransactionDetailPanel({
     ? {
         title: t("history.recurringTitle", {
           frequency: frequencyLabel(recurringItem.frequency),
-          amount: formatEur(Math.abs(recurringItem.amount ?? shownAmountOf(row))),
+          amount: approx(formatEur(Math.abs(recurringItem.amount ?? shownAmountOf(row))), isVariableAmount(recurringItem)),
         }),
         sub: nextDate
           ? t(isIncomeRow ? "history.nextPayment" : "history.nextCharge", {
@@ -1162,7 +1163,7 @@ export function TransactionDetailPanel({
           recurringItem && last12.length > 0
             ? {
                 charges: last12,
-                next: nextDate ? { date: nextDate, value: Math.abs(recurringItem.amount ?? last12[last12.length - 1].value) } : null,
+                next: nextDate ? { date: nextDate, value: Math.abs(recurringItem.amount ?? last12[last12.length - 1].value), estimated: isVariableAmount(recurringItem) } : null,
                 info: [
                   recurringItem.friendlyName || recurringItem.name,
                   recurringItem.startDate && isValidISODate(recurringItem.startDate)
@@ -1452,7 +1453,7 @@ function HistoryDialog({
   period: { total: number; visits: number } | null;
   /** "This month", or the transaction's month name. */
   periodLabel: string;
-  recurring: { charges: { date: string; value: number }[]; next: { date: string; value: number } | null; info: string } | null;
+  recurring: { charges: { date: string; value: number }[]; next: { date: string; value: number; estimated: boolean } | null; info: string } | null;
   onEditRecurring?: () => void;
   onOpenProfile?: () => void;
   locale: string;
@@ -1493,7 +1494,7 @@ function HistoryDialog({
                 <ClearTile className="flex items-center justify-between gap-3 py-3">
                   <span className="text-[13px] font-semibold text-clear-muted">{tDetail(isIncome ? "nextPayment" : "nextCharge")}</span>
                   <span className="text-sm font-bold">
-                    <MoneyText>{fmt(recurring.next.date, { weekday: "short", day: "numeric", month: "short" })}</MoneyText> · <MoneyText>{formatEur(recurring.next.value)}</MoneyText>
+                    <MoneyText>{fmt(recurring.next.date, { weekday: "short", day: "numeric", month: "short" })}</MoneyText> · <MoneyText>{approx(formatEur(recurring.next.value), recurring.next.estimated)}</MoneyText>
                   </span>
                 </ClearTile>
               )}

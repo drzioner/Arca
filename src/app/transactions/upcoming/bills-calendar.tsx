@@ -6,7 +6,8 @@ import { IconCheck, IconChevronLeft, IconChevronRight } from "@tabler/icons-reac
 import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
-import { billsTotal } from "@/lib/bill-groups";
+import { billsTotal, hasEstimate } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
 import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
 import { shiftDate } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
@@ -101,9 +102,9 @@ export function BillsCalendar({
             const inTotal = income.reduce((s, b) => s + (b.amount ?? 0), 0);
             const compact =
               outTotal > 0
-                ? { text: bare(outTotal), tone: out.some((b) => !b.paid) ? "text-clear-ember-text" : "text-clear-positive" }
+                ? { text: approx(bare(outTotal), hasEstimate(out)), tone: out.some((b) => !b.paid) ? "text-clear-ember-text" : "text-clear-positive" }
                 : inTotal > 0
-                  ? { text: `+${bare(inTotal)}`, tone: "text-clear-positive" }
+                  ? { text: approx(`+${bare(inTotal)}`, income.some((b) => b.estimated)), tone: "text-clear-positive" }
                   : null;
             const shown = list.length > MAX_CHIPS ? MAX_CHIPS - 1 : MAX_CHIPS;
 
@@ -144,7 +145,7 @@ export function BillsCalendar({
                         )}
                       >
                         {b.paid && !b.isIncome && <IconCheck size={12} stroke={3} aria-hidden className="shrink-0" />}
-                        <MoneyText>{b.amount != null ? (b.isIncome ? `+${formatEurWhole(b.amount)}` : formatEur(b.amount)) : b.name}</MoneyText>
+                        <MoneyText>{b.amount != null ? approx(b.isIncome ? `+${formatEurWhole(b.amount)}` : formatEur(b.amount), b.estimated) : b.name}</MoneyText>
                       </span>
                     ))}
                     {list.length > shown && (
@@ -164,7 +165,7 @@ export function BillsCalendar({
                 </span>
               );
             }
-            const label = `${d.long(date)}: ${list.map((b) => (b.amount != null ? `${b.name} ${formatEur(b.amount)}` : b.name)).join(", ")}`;
+            const label = `${d.long(date)}: ${list.map((b) => (b.amount != null ? `${b.name} ${approx(formatEur(b.amount), b.estimated)}` : b.name)).join(", ")}`;
             return (
               <button
                 key={date}

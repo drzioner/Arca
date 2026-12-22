@@ -15,6 +15,7 @@ import { SpendingChart, type SpendingFocus } from "./spending-chart";
 import { ExpensesTable, type ExpenseRow } from "./expenses-table";
 import { CompareMonthsDialog } from "./compare-months-dialog";
 import { TrendsPeriodControl, type CustomMonth } from "./trends-period-control";
+import { approx } from "@/lib/amount-mode";
 
 /** Sign first with a real minus: "+€151", "−€55". */
 function signed(v: number) {
@@ -457,7 +458,7 @@ function comparisonFootnote(
   const list = due.length > MAX_BILL_NAMES
     ? t("movers.billsMore", { list: names.join(", "), count: due.length - MAX_BILL_NAMES })
     : new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
-  return t("movers.stillDue", { month, date, list, amount: formatEurWhole(due.reduce((s, b) => s + b.amount, 0)) });
+  return t("movers.stillDue", { month, date, list, amount: approx(formatEurWhole(due.reduce((s, b) => s + b.amount, 0)), due.some((b) => b.estimated)) });
 }
 
 /** No transactions yet: the shell, a shape, one sentence, the import action and placeholders. */

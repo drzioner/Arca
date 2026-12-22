@@ -23,6 +23,7 @@ import { shiftDate } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import type { RecurringItem, Category } from "@/db/schema";
 import type { PlanProgress } from "@/lib/payment-plan";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 const FILTERS = ["all", "income", "bill", "subscription", "debt", "plan", "savings"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -141,6 +142,7 @@ export function RecurringMenuClient({ items, categories, planProgress, suggestio
       progress && item.planParts
         ? t("planProgress", { paid: progress.paidParts, parts: item.planParts, left: formatEur(progress.remaining) })
         : tForm(`frequencies.${item.frequency}` as "frequencies.monthly"),
+      isVariableAmount(item) ? t("estimated") : null,
       reason ?? (due ? t("next", { date: dateFmt.format(new Date(`${due}T12:00:00`)) }) : null),
     ]
       .filter(Boolean)
@@ -169,7 +171,7 @@ export function RecurringMenuClient({ items, categories, planProgress, suggestio
         trailing={
           <span className="flex shrink-0 flex-col items-end gap-0.5">
             {item.amount ? (
-              <Amount value={item.type === "income" ? item.amount : -item.amount} sign={item.type === "income" ? "always" : "auto"} className="text-[17px]" />
+              <Amount value={item.type === "income" ? item.amount : -item.amount} estimated={isVariableAmount(item)} sign={item.type === "income" ? "always" : "auto"} className="text-[17px]" />
             ) : (
               <span className="text-[17px] font-bold text-clear-muted">—</span>
             )}
@@ -195,7 +197,7 @@ export function RecurringMenuClient({ items, categories, planProgress, suggestio
             {t("summaryLabel", { shown: visible.length, count: currentItems.length })}
           </span>
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <Amount value={monthlyTotal} className="text-[34px] leading-none tracking-[-0.03em]" />
+            <Amount value={monthlyTotal} estimated={totalPool.some(isVariableAmount)} className="text-[34px] leading-none tracking-[-0.03em]" />
             <span className="text-sm text-clear-muted">{isIncomeView ? t("perMonthIncome") : t("perMonthExpenses")}</span>
           </span>
         </div>
@@ -278,7 +280,7 @@ export function RecurringMenuClient({ items, categories, planProgress, suggestio
                     <span className="truncate text-[13px] text-clear-muted">
                       <MoneyText>
                         {item.matchPattern ? t("pattern", { pattern: item.matchPattern }) : t("notDetectedAgain")}
-                        {item.amount ? ` · ${formatEur(item.amount)}` : ""}
+                        {item.amount ? ` · ${approx(formatEur(item.amount), isVariableAmount(item))}` : ""}
                       </MoneyText>
                     </span>
                   </div>

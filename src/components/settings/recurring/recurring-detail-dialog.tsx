@@ -24,6 +24,7 @@ import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
 import { UNCATEGORIZED_ICON, UNCATEGORIZED_COLOR } from "@/lib/auto-brand";
 import type { RecurringItem, Category } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 const BUDGET_TYPE_KEY: Record<string, "needs" | "commitments" | "wants" | "savings"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "savings" };
 
@@ -177,6 +178,8 @@ function DetailBody({
   const nextPart = dueDate ? planPartNumber(item, dueDate) : null;
   const altPatterns = parseAltMatchPatterns(item.altMatchPatterns);
 
+  const variable = isVariableAmount(item);
+
   const details: { label: string; value: React.ReactNode }[] = [
     {
       label: t("category"),
@@ -196,14 +199,17 @@ function DetailBody({
           {
             label: tShared("row"),
             value: tShared("preview", {
-              share: formatEur(Math.max(0, Math.round((item.amount - item.sharedReimbursedAmount) * 100) / 100)),
-              total: formatEur(item.amount),
+              share: approx(formatEur(Math.max(0, Math.round((item.amount - item.sharedReimbursedAmount) * 100) / 100)), variable),
+              total: approx(formatEur(item.amount), variable),
             }),
           },
           ...(item.sharedWithCount != null ? [{ label: tShared("peopleLabel"), value: String(item.sharedWithCount) }] : []),
         ]
       : []),
     ...(item.isReimbursement ? [{ label: tShared("row"), value: tShared("rowPayback") }] : []),
+    ...(variable && item.matchAmountMin != null && item.matchAmountMax != null
+      ? [{ label: t("range"), value: t("rangeValue", { min: formatEur(item.matchAmountMin), max: formatEur(item.matchAmountMax) }) }]
+      : []),
     ...(isPlan ? [{ label: t("planTotal"), value: t("planTotalValue", { total: formatEur(item.planTotal!), parts: item.planParts! }) }] : []),
     // Always shown when set — it's the recurrence's anchor. Flagged when it hasn't
     // arrived yet, since nothing is due before then.
@@ -231,10 +237,11 @@ function DetailBody({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           {item.amount != null ? (
-            <Amount value={signed(item.amount)} sign={isIncome ? "always" : "auto"} className="text-[36px] sm:text-[42px]" />
+            <Amount value={signed(item.amount)} estimated={variable} sign={isIncome ? "always" : "auto"} className="text-[36px] sm:text-[42px]" />
           ) : (
             <span className="clear-amount text-[36px]">—</span>
           )}
+          {variable && item.amount != null && <span className="text-[13px] font-semibold text-clear-muted">{t("estimateNote")}</span>}
           <span className="text-[15px] text-clear-ink-2">
             {active && dueDate
               ? nextPart && item.planParts

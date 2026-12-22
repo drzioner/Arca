@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { isValidRange } from "@/lib/amount-mode";
 import {
   merchantPatterns,
   merchants,
@@ -186,6 +187,8 @@ function suggestionValues(c: RecurringCandidate) {
 async function createItemFor(s: RecurringSuggestion): Promise<void> {
   const schedule = {
     type: s.type,
+    // A bill whose payments move inside a range is one with a variable amount.
+    amountMode: s.type === "bill" && isValidRange(s.matchAmountMin, s.matchAmountMax) ? "variable" : "fixed",
     amount: s.amount,
     frequency: s.frequency,
     dueDay: s.dueDay,

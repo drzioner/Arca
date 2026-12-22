@@ -11,6 +11,7 @@ import { Segmented } from "@/components/clear/segmented";
 import { Icon } from "@/components/icon";
 import { RecurringDetailDialog } from "@/components/settings/recurring/recurring-detail-dialog";
 import { TransactionPanelSheet } from "@/app/transactions/_activity/transaction-panel-sheet";
+import { approx } from "@/lib/amount-mode";
 import { formatCompactEur, formatEur } from "@/lib/format";
 import { daysInclusive, shiftDate } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
@@ -61,17 +62,18 @@ export function ComingUpCard({ events, today, comingUp }: { events: ForecastEven
         title={e.name}
         meta={
           <span className={cn(e.amount > 0 ? "text-clear-positive" : soon && "text-clear-ember-text")}>
-            {e.kind === "recurring" ? t("whenExpected", { date: weekday(e.date), days: days(e.date) }) : t("when", { date: weekday(e.date), days: days(e.date) })}
+            {e.kind === "recurring" ? t(e.estimated ? "whenEstimated" : "whenExpected", { date: weekday(e.date), days: days(e.date) }) : t("when", { date: weekday(e.date), days: days(e.date) })}
           </span>
         }
-        trailing={<Amount value={e.amount} sign="always" className={cn("text-[15px]", e.amount > 0 && "text-clear-positive")} />}
+        trailing={<Amount value={e.amount} estimated={e.estimated} sign="always" className={cn("text-[15px]", e.amount > 0 && "text-clear-positive")} />}
         onClick={e.transactionId != null || e.recurringItemId != null ? () => open(e) : undefined}
       />
     );
   }
 
   const nextIncome = events.find((e) => e.amount > 0) ?? null;
-  const dueBeforePayday = nextIncome ? events.filter((e) => e.amount < 0 && e.date < nextIncome.date).reduce((s, e) => s - e.amount, 0) : 0;
+  const beforePayday = nextIncome ? events.filter((e) => e.amount < 0 && e.date < nextIncome.date) : [];
+  const dueBeforePayday = beforePayday.reduce((s, e) => s - e.amount, 0);
   const shown = showAll ? events : events.slice(0, LIST_LENGTH);
   const bodyHeight = `${Math.max(Math.min(events.length, LIST_LENGTH), MIN_ROWS) * ROW_REM}rem`;
   const hasMore = events.length > LIST_LENGTH;
@@ -125,7 +127,7 @@ export function ComingUpCard({ events, today, comingUp }: { events: ForecastEven
         // min-h-6 keeps the "Show all" line's height in the calendar view too.
         <div className={cn("mt-auto flex flex-wrap items-center justify-between gap-3 pt-1", hasMore && "min-h-6")}>
           <span className="text-sm text-clear-ink-2">
-            <MoneyText>{nextIncome && dueBeforePayday > 0 ? t.rich("dueBeforePayday", { amount: formatEur(dueBeforePayday), b: (c) => <b className="text-clear-ink"><MoneyText>{c}</MoneyText></b> }) : null}</MoneyText>
+            <MoneyText>{nextIncome && dueBeforePayday > 0 ? t.rich("dueBeforePayday", { amount: approx(formatEur(dueBeforePayday), beforePayday.some((e) => e.estimated)), b: (c) => <b className="text-clear-ink"><MoneyText>{c}</MoneyText></b> }) : null}</MoneyText>
           </span>
           {view === "list" && hasMore && (
             <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer text-sm font-bold text-clear-ember-text hover:underline">
@@ -200,6 +202,7 @@ function CashFlowCalendar({
         ))}
         {dates.map((date) => {
           const amount = net(date);
+          const estimated = (byDate.get(date) ?? []).some((e) => e.estimated);
           const past = date < today;
           const isSelected = date === selected;
           const day = Number(date.slice(8, 10));
@@ -210,7 +213,7 @@ function CashFlowCalendar({
               disabled={past}
               onClick={() => setSelected(date)}
               aria-pressed={isSelected}
-              aria-label={amount !== 0 ? t("dayLabel", { date: longDate(date), amount: `${amount < 0 ? "−" : "+"}${formatEur(Math.abs(amount))}` }) : longDate(date)}
+              aria-label={amount !== 0 ? t("dayLabel", { date: longDate(date), amount: approx(`${amount < 0 ? "−" : "+"}${formatEur(Math.abs(amount))}`, estimated) }) : longDate(date)}
               className={cn(
                 "flex min-h-0 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-clear-icon text-[13px] font-bold tabular-nums transition-colors disabled:cursor-default",
                 past
@@ -226,7 +229,7 @@ function CashFlowCalendar({
               )}
             >
               {day}
-              {amount !== 0 && !past && <span className="hidden text-xs font-semibold sm:inline"><MoneyText>{formatCompactEur(Math.abs(amount))}</MoneyText></span>}
+              {amount !== 0 && !past && <span className="hidden text-xs font-semibold sm:inline"><MoneyText>{approx(formatCompactEur(Math.abs(amount)), estimated)}</MoneyText></span>}
             </button>
           );
         })}

@@ -559,7 +559,8 @@
       "dismissed": "Descartado",
       "pattern": "Patrón: {pattern}",
       "notDetectedAgain": "No se volverá a detectar",
-      "planProgress": "{paid} de {parts} pagados · quedan {left}"
+      "planProgress": "{paid} de {parts} pagados · quedan {left}",
+      "estimated": "estimado"
     },
     "security": {
       "loading": "Cargando…"
@@ -2890,7 +2891,10 @@
     "planTotalValue": "{total} en {parts} partes",
     "planPaid": "{paid} de {parts} partes pagadas",
     "planLeft": "quedan {left} de {total}",
-    "planNextPart": "Parte {part} de {parts} el {date}"
+    "planNextPart": "Parte {part} de {parts} el {date}",
+    "range": "Rango",
+    "rangeValue": "{min} a {max}",
+    "estimateNote": "Estimado: el último valor pagado o, antes del primer pago, la mitad del rango."
   },
   "recurringForm": {
     "editTitle": "Editar elemento recurrente",
@@ -2985,7 +2989,18 @@
     "planParts": "Número de partes",
     "planPartsHint": "Entre {min} y {max} partes, una por periodo desde la fecha de inicio.",
     "planSummary": "{count} partes de {amount} · la última el {date}",
-    "planHint": "Paga un costo por partes, como el dentista. Cada parte cuenta en el mes que toca."
+    "planHint": "Paga un costo por partes, como el dentista. Cada parte cuenta en el mes que toca.",
+    "amountMode": "Cómo es el monto",
+    "amountModes": {
+      "fixed": "Fijo",
+      "variable": "Variable"
+    },
+    "rangeMin": "Mínimo",
+    "rangeMax": "Máximo",
+    "rangeReversed": "El mínimo no puede ser mayor que el máximo.",
+    "variableHint": "El pago se reconoce si cae en este rango. Mientras no esté pagado, se estima con el último valor pagado o, antes del primer pago, con la mitad del rango.",
+    "matchAmountHint": "Opcional: empareja solo los movimientos de este monto.",
+    "advanced": "Avanzado"
   },
   "sharedCost": {
     "row": "Gasto compartido",
@@ -3741,7 +3756,8 @@
         "nothing": "Nada programado en los próximos 3 meses.",
         "calendarLabel": "Movimientos de dinero en las próximas cinco semanas",
         "dayLabel": "{date}: {amount}",
-        "dayEmpty": "Nada se mueve este día."
+        "dayEmpty": "Nada se mueve este día.",
+        "whenEstimated": "{date} · {days, plural, =0 {hoy} =1 {mañana} other {en # días}} · estimado"
       },
       "projection": {
         "title": "Patrimonio neto proyectado · 12 meses",
@@ -3783,7 +3799,8 @@
           "subOf": "Parte de {parent}",
           "four_weekly": "{amount} cada cuatro semanas",
           "every_30_days": "{amount} cada 30 días"
-        }
+        },
+        "estimated": "estimado"
       },
       "override": {
         "kind": {
@@ -3940,7 +3957,8 @@
       "all": "Todas las facturas",
       "empty": "Nada pendiente por pagar este mes.",
       "overdue": "Vencidas",
-      "inDays": "{count, plural, =0 {Hoy} =1 {Mañana} other {En # días}} · {date}"
+      "inDays": "{count, plural, =0 {Hoy} =1 {Mañana} other {En # días}} · {date}",
+      "estimated": "estimado"
     },
     "activity": {
       "title": "Actividad reciente",
@@ -4034,7 +4052,12 @@
     "yesReceived": "Sí, recibido",
     "notYet": "Todavía no",
     "teach": "Enseñarle el patrón a Arca",
-    "teachHint": "Para que lo marque solo la próxima vez"
+    "teachHint": "Para que lo marque solo la próxima vez",
+    "exactTitle": "¿Cuánto pagaste?",
+    "exactIncomeTitle": "¿Cuánto entró?",
+    "exactHint": "Empieza con el estimado. Escribe el valor exacto.",
+    "exactSave": "Marcar como pagado",
+    "exactSaveIncome": "Marcar como recibido"
   },
   "activity": {
     "title": "Actividad",
@@ -4494,7 +4517,8 @@
           "every_30_days": "cada 30 días",
           "quarterly": "trimestral",
           "yearly": "anual"
-        }
+        },
+        "estimated": "estimado"
       },
       "needsCategory": {
         "title": "Necesita categoría",
@@ -4797,7 +4821,8 @@
         "extraYear": "Extra pagado en lo que va del año",
         "paidLogged": "Pagado {date} · registrado por ti",
         "irregular": "Cuota irregular · registra lo que pagues",
-        "log": "Registrar"
+        "log": "Registrar",
+        "estimated": "estimado"
       },
       "phone": {
         "heroLine": "{count, plural, one {# deuda} other {# deudas}} · {amount} al mes en mínimos",
@@ -5043,7 +5068,8 @@
       "ends": "termina en {month}",
       "part": "parte {part} de {parts}",
       "skip": "Saltar {month}",
-      "undoSkip": "Deshacer el salto"
+      "undoSkip": "Deshacer el salto",
+      "estimated": "estimado"
     },
     "calendar": {
       "label": "Calendario de recibos, {month}",
@@ -5594,6 +5620,7 @@
     "test": {
       "title": "Prueba de Arca",
       "body": "Push funciona en este dispositivo."
-    }
+    },
+    "estimated": "{amount} (estimado)"
   }
 }

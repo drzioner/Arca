@@ -9,6 +9,7 @@ import { IconTile } from "@/components/clear/icon-tile";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActivitySpendChart, ActivityTiles } from "./context";
+import { approx } from "@/lib/amount-mode";
 
 const iso = (d: string) => new Date(`${d}T12:00:00`);
 
@@ -210,7 +211,7 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
               <span className="truncate text-[15px] font-extrabold">{t("upcoming", { count: upcoming.count })}</span>
               <span className="inline-flex min-w-0 items-center gap-0.5 text-xs text-clear-ink-2">
                 <span className="truncate">
-                  <MoneyText>{t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}</MoneyText>
+                  <MoneyText>{t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}</MoneyText>
                 </span>
                 <IconChevronRight aria-hidden className="size-3.5 shrink-0" stroke={2.2} />
               </span>
@@ -231,12 +232,12 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
           <span className="truncate text-[13px] text-clear-ink-2">
             <MoneyText>
               {first
-                ? t("upcomingNext", { name: first.name, amount: formatEur(first.amount), date: shortFmt.format(iso(first.date)) })
-                : t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}
+                ? t("upcomingNext", { name: first.name, amount: approx(formatEur(first.amount), first.estimated), date: shortFmt.format(iso(first.date)) })
+                : t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}
             </MoneyText>
           </span>
         </span>
-        <Amount value={upcoming.total} sign="none" splitCents={false} className="shrink-0 text-[15px]" />
+        <Amount value={upcoming.total} estimated={upcoming.estimated} sign="none" splitCents={false} className="shrink-0 text-[15px]" />
       </Link>
     );
   }
@@ -288,7 +289,7 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
                       {t("dueIn", { date: dayFmt.format(iso(b.date)), days })}
                     </span>
                   </span>
-                  <Amount value={b.amount} sign="none" splitCents={false} className="shrink-0 text-sm" />
+                  <Amount value={b.amount} estimated={b.estimated} sign="none" splitCents={false} className="shrink-0 text-sm" />
                 </span>
               );
             })
@@ -305,7 +306,7 @@ function UpcomingTitle({ upcoming }: { upcoming: NonNullable<ActivityTiles["upco
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[17px] font-extrabold">{t("upcoming", { count: upcoming.count })}</span>
       <span className="truncate text-[13px] text-clear-ink-2">
-        <MoneyText>{t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}</MoneyText>
+        <MoneyText>{t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}</MoneyText>
       </span>
     </span>
   );

@@ -5,6 +5,7 @@ import { outOfReportsExpr } from "@/lib/internal-transfers";
 import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { recurringPeriodStatus } from "@/lib/recurring-status";
 import { toMonthly } from "@/lib/format";
 
@@ -118,7 +119,7 @@ export async function getBudgetIncome(range: { from: string; to: string }, today
   }).from(recurringItems)
     .leftJoin(categories, eq(recurringItems.categoryId, categories.id))
     .where(eq(recurringItems.type, "income"));
-  const items = rows.filter((r) => !repaymentIds.has(r.id));
+  const items = withEstimates(rows.filter((r) => !repaymentIds.has(r.id)), await loadRecurringEstimates());
   const regular = regularMonthlyIncome(salaryAndBenefits(items, today), today);
   if (regular > 0) return { income: regular, source: "recurring" };
   return { income: await receivedIncome(range.from, range.to), source: "received" };

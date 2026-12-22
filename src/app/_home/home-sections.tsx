@@ -10,6 +10,7 @@ import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
 import type { OverdraftMode } from "@/lib/app-settings";
+import { approx } from "@/lib/amount-mode";
 
 /* ── Needs a category ─────────────────────────────────────────────────────────── */
 
@@ -42,6 +43,8 @@ export interface MonthFigures {
   fixed: number;
   saved: number;
   billsDue: number;
+  /** `billsDue` counts an estimate (a variable bill). */
+  billsDueEstimated: boolean;
   billsDueCount: number;
   /** When the bills still due are paid by, formatted ("24 Oct"). */
   billsBy: string;
@@ -49,7 +52,7 @@ export interface MonthFigures {
 
 export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
   const t = await getTranslations("home.month");
-  const { income, incomeChange, spent, fixed, saved, billsDue, billsDueCount, billsBy } = figures;
+  const { income, incomeChange, spent, fixed, saved, billsDue, billsDueEstimated, billsDueCount, billsBy } = figures;
   // Saved is net: a month that took more out of savings than it put in says so instead.
   const tookFromSavings = saved < 0;
   const savedShare = income > 0 && !tookFromSavings ? Math.round((saved / income) * 100) : null;
@@ -94,7 +97,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={t("billsDue")}
         icon={<IconCalendar aria-hidden />}
-        value={<Amount value={billsDue} whole className="text-[26px] lg:text-[30px]" />}
+        value={<Amount value={billsDue} whole estimated={billsDueEstimated} className="text-[26px] lg:text-[30px]" />}
         foot={billsDueCount > 0 ? t("billsBefore", { count: billsDueCount, date: billsBy }) : t("noBills")}
       />
     </section>
@@ -209,6 +212,8 @@ export interface ComingUpBill {
   id: number;
   name: string;
   amount: number;
+  /** `amount` is an estimate: a variable bill not paid yet. */
+  estimated: boolean;
   dueDate: string;
   overdue: boolean;
   isIncome: boolean;
@@ -219,7 +224,7 @@ export interface ComingUpBill {
 }
 
 /** The next bills still to pay (and income still to come) as a list, soonest first. */
-export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUpBill[]; totalDue: number; today: string }) {
+export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: { bills: ComingUpBill[]; totalDue: number; totalEstimated: boolean; today: string }) {
   const t = await getTranslations("home.comingUp");
   const locale = await getLocale();
 
@@ -234,7 +239,7 @@ export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUp
     <ClearCard aria-labelledby="home-coming-up-title">
       <ClearCardHeader
         title={<span id="home-coming-up-title">{t("title")}</span>}
-        action={<ClearCardLink href="/transactions/upcoming"><MoneyText>{totalDue > 0 ? t("due", { amount: formatEur(totalDue) }) : t("all")}</MoneyText></ClearCardLink>}
+        action={<ClearCardLink href="/transactions/upcoming"><MoneyText>{totalDue > 0 ? t("due", { amount: approx(formatEur(totalDue), totalEstimated) }) : t("all")}</MoneyText></ClearCardLink>}
       />
       {bills.length === 0 ? (
         <p className="m-0 text-sm text-clear-muted">{t("empty")}</p>
@@ -246,10 +251,11 @@ export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUp
                 className="min-h-14 border-b-0 px-0"
                 icon={<Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />}
                 title={b.name}
-                meta={<span className={cn("font-bold", b.overdue || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{when(b)}</span>}
+                meta={<span className={cn("font-bold", b.overdue || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{b.estimated ? `${when(b)} · ${t("estimated")}` : when(b)}</span>}
                 trailing={
                   <Amount
                     value={b.amount}
+                    estimated={b.estimated}
                     sign={b.isIncome ? "always" : "none"}
                     className={cn("text-[15px]", b.isIncome && "text-clear-positive")}
                     splitCents={false}

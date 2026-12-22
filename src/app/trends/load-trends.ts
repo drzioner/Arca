@@ -187,7 +187,7 @@ export async function loadTrends({
   const pendingIncome = incomeStatuses
     .filter(stillDue)
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
-    .map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0, dueDate: s.dueDate! }));
+    .map((s) => ({ name: s.item.name, amount: s.amount ?? 0, dueDate: s.dueDate! }));
   const dueByCategory = new Map<number, string>();
   for (const s of billStatuses) {
     if (s.item.type === "savings" || s.item.categoryId == null || !stillDue(s)) continue;
@@ -297,7 +297,7 @@ export async function loadTrends({
       statsA: statsFor(resolvedA),
       statsB: statsFor(resolvedB),
       runningBills: running && (resolvedA === running || resolvedB === running)
-        ? billStatuses.filter((s) => s.item.type !== "savings" && stillDue(s)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0 }))
+        ? billStatuses.filter((s) => s.item.type !== "savings" && stillDue(s)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).map((s) => ({ name: s.item.name, amount: s.amount ?? 0, estimated: s.estimated }))
         : null,
     },
   };

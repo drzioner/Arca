@@ -461,6 +461,12 @@ export interface DebtMonthPayment {
    *  bill, marked by hand; "log": irregular payments, recorded with their real amount. */
   kind: "bill" | "notDue" | "unlinked" | "log";
   amount: number;
+  /** Paid by a bill with a variable amount: `amount` is that bill's, not the debt's own. */
+  variable?: boolean;
+  /** `amount` is an estimate: that bill isn't paid yet. */
+  estimated?: boolean;
+  /** What to suggest when marking a variable bill paid; undefined for a fixed one. */
+  estimate?: number | null;
   /** The financial month (YYYY-MM). */
   month: string;
   paid: boolean;

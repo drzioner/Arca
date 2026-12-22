@@ -12,7 +12,8 @@ import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ItemType, PlanItem, PlanMonth } from "./load-forecast";
 import { OverrideDialog } from "./override-dialog";
-import { amountFor, usualFor } from "./plan-amounts";
+import { amountFor, isEstimateFor, usualFor } from "./plan-amounts";
+import { approx } from "@/lib/amount-mode";
 import { MoneyText } from "@/components/clear/money";
 import { AddRecurringButton } from "@/components/settings/recurring/add-recurring-button";
 
@@ -93,12 +94,13 @@ export function RecurringItemsCard({
                     type === "savings" && "text-clear-info",
                   )}
                 >
-                  <MoneyText>{t("perMonth", { amount: `${type === "income" ? "+" : type === "savings" ? "" : "−"}${formatEur(total)}` })}</MoneyText>
+                  <MoneyText>{t("perMonth", { amount: approx(`${type === "income" ? "+" : type === "savings" ? "" : "−"}${formatEur(total)}`, list.some((i) => isEstimateFor(i, month))) })}</MoneyText>
                 </span>
               </div>
               {list.map((item) => {
                 const amount = amountFor(item, month);
                 const override = item.overrides[month];
+                const estimated = isEstimateFor(item, month);
                 return (
                   <button
                     key={item.key}
@@ -111,7 +113,7 @@ export function RecurringItemsCard({
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate text-[15px] font-bold">{item.name}</span>
-                        <span className="truncate text-[13px] text-clear-muted"><MoneyText>{item.meta}</MoneyText></span>
+                        <span className="truncate text-[13px] text-clear-muted"><MoneyText>{estimated ? `${item.meta} · ${t("estimated")}` : item.meta}</MoneyText></span>
                       </span>
                       {override != null && (
                         <ClearChip tone="butter" icon={<IconCalendar aria-hidden />} className="self-start font-bold">
@@ -120,11 +122,11 @@ export function RecurringItemsCard({
                       )}
                     </span>
                     {type === "income" ? (
-                      <Amount value={amount} sign="always" className="text-[15px] text-clear-positive" />
+                      <Amount value={amount} estimated={estimated} sign="always" className="text-[15px] text-clear-positive" />
                     ) : type === "savings" ? (
-                      <Amount value={amount} sign="none" className="text-[15px] text-clear-info" />
+                      <Amount value={amount} estimated={estimated} sign="none" className="text-[15px] text-clear-info" />
                     ) : (
-                      <Amount value={-amount} className="text-[15px]" />
+                      <Amount value={-amount} estimated={estimated} className="text-[15px]" />
                     )}
                   </button>
                 );

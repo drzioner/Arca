@@ -7,12 +7,14 @@ import type { NotificationKind } from "@/lib/notification-kinds";
 // or version is only ever announced once.
 //
 // Params are stored as JSON and rendered at read time (src/lib/notification-text.ts):
-// `amount` and `threshold` render as money, `date` as a short date, everything else as is.
+// `amount` and `threshold` render as money (`estimated` marks the amount as an estimate), `date` as a short date, everything else as is.
 
 export interface BillInput {
   itemId: number;
   name: string;
   amount: number;
+  /** The amount is an estimate (a variable bill): the notice says so. */
+  estimated?: boolean;
   /** YYYY-MM-DD */
   dueDate: string;
   /** null = unknown (nothing to match it by), false = known unpaid. */
@@ -133,7 +135,7 @@ export function billNotices(today: string, bills: readonly BillInput[]): NoticeD
   for (const bill of bills) {
     if (bill.skipped || bill.paid === true) continue;
     const days = daysBetween(today, bill.dueDate);
-    const params = { name: bill.name, amount: bill.amount, date: bill.dueDate };
+    const params = { name: bill.name, amount: bill.amount, date: bill.dueDate, ...(bill.estimated ? { estimated: 1 } : {}) };
     const subject = `${bill.itemId}:${bill.dueDate}`;
     if (days >= 1 && days <= BILL_DUE_SOON_DAYS) {
       out.push({ kind: "billDueSoon", subject, params: { ...params, days }, href: UPCOMING_HREF });

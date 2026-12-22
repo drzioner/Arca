@@ -43,6 +43,7 @@ import { getUpdateCheckState } from "@/lib/update-check";
 import { getBuildInfo } from "@/lib/build-info";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { NotificationsBell } from "@/app/_home/notifications-bell";
+import { hasEstimate } from "@/lib/bill-groups";
 
 /** How many budget months the income-vs-spending chart shows. */
 const CHART_MONTHS = 6;
@@ -257,7 +258,8 @@ export default async function HomePage({
   const comingUp: ComingUpBill[] = upcoming.map((s) => ({
     id: s.item.id,
     name: s.item.friendlyName ?? s.item.name,
-    amount: s.item.amount ?? 0,
+    amount: s.amount ?? 0,
+    estimated: s.estimated,
     dueDate: s.dueDate!,
     overdue: s.overdue,
     isIncome: s.item.type === "income",
@@ -266,6 +268,7 @@ export default async function HomePage({
     iconBackground: s.iconBackground,
   }));
   const billsDue = billsDueTotal(comingUp);
+  const billsDueEstimated = hasEstimate(comingUp);
   const billsDueCount = comingUp.filter((b) => !b.isIncome).length;
 
   // Money flow's expected lines: what the unpaid scheduled items still bring in or take
@@ -275,7 +278,7 @@ export default async function HomePage({
   for (const s of upcoming) {
     if (s.dueDate! <= today || s.dueDate! > to) continue;
     if (s.item.type === "savings" || (s.item.categoryId != null && savingsCategoryIds.has(s.item.categoryId))) continue;
-    const amount = Math.abs(s.item.amount ?? 0);
+    const amount = Math.abs(s.amount ?? 0);
     if (amount === 0) continue;
     const day = expectedByDay.get(s.dueDate!) ?? { date: s.dueDate!, in: 0, out: 0 };
     day[s.item.type === "income" ? "in" : "out"] += amount;
@@ -284,7 +287,7 @@ export default async function HomePage({
 
   const hero = safeToSpend(
     budgetOverview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income", estimated: s.estimated })),
     budgetRecurringMode,
     today,
   );
@@ -380,6 +383,7 @@ export default async function HomePage({
                 fixed: data.fixed,
                 saved: data.saved,
                 billsDue,
+                billsDueEstimated,
                 billsDueCount,
                 billsBy: shortDate(currentMonth.to),
               }}
@@ -400,7 +404,7 @@ export default async function HomePage({
                 account tiles grow to fill their card. */}
             <div className="flex min-w-0 flex-col gap-5">
               <div className="flex flex-1 flex-col [&>*]:flex-1">
-                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} today={today} />
+                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} totalEstimated={billsDueEstimated} today={today} />
               </div>
               <div className="flex flex-1 flex-col empty:hidden [&>*]:flex-1">
                 <AccountsCard accounts={accounts} total={accountsTotal} overdraftMode={overdraftMode} />

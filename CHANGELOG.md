@@ -4,6 +4,25 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.12.0 — 2026-12-22
+Bills whose amount changes every month
+
+Arca 1.12.0 lets a recurring item have a fixed or a variable amount, so an energy or water bill no longer needs a made-up figure. Items you already have stay fixed and keep every value.
+
+### 🔁 Recurring items
+- **Fixed or Variable**, next to the amount. Fixed is one amount. Variable asks only for a minimum and a maximum, and that same range recognises the payment. A new bill starts as Variable, everything else as Fixed.
+- The separate match amount moved to **Advanced** and only shows for a fixed amount.
+- A suggested bill whose payments move inside a range becomes a variable one when you accept it.
+
+### 🧾 Estimates
+- While a variable item isn't paid, the budget, Upcoming, the forecast, debts and reminders use the last amount paid or, before the first payment, the middle of the range. Those figures carry a **≈**.
+- Once it is paid, that month counts the exact amount: the transaction's, or the one you enter when you mark it paid by hand.
+
+### 🐳 Installing and updating
+One new column on recurring items, added on the first start.
+
+As always: Arca backs the database up before the first start on a new version.
+
 ## 1.11.0 — 2026-12-22
 Debts that follow your lender, and credit cards with their own fields
 

@@ -429,6 +429,10 @@ if (addColumnIfMissing("recurring_items", "paused", "INTEGER NOT NULL DEFAULT 0"
 // Auto-migrate: more names a recurring item matches (JSON array; see recurringItems.altMatchPatterns)
 addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
 
+// Auto-migrate: fixed or variable amount (see recurringItems.amountMode). Every existing
+// item stays fixed, one with a min/max match range included.
+addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fixed'");
+
   // Auto-migrate: per-account "count towards net worth" toggle
   addColumnIfMissing("banks", "include_in_net_worth", "INTEGER NOT NULL DEFAULT 0");
 

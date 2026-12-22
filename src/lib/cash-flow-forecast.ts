@@ -5,6 +5,8 @@ import { resolveRecurringIcon, resolveTransactionIcon } from "@/lib/auto-brand";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
 import { getBillStatuses } from "@/lib/bill-status";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { getCashFlowWarningThreshold, getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
@@ -47,7 +49,7 @@ export async function getCashFlowForecast(
   const from = shiftDate(today, 1);
   const to = shiftDate(today, horizonDays);
 
-  const [bankBalances, threshold, overdraftMode, items, cats, futureTx, billStatuses] = await Promise.all([
+  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, billStatuses, estimates] = await Promise.all([
     getBankBalances(),
     getCashFlowWarningThreshold(),
     getOverdraftMode(),
@@ -81,7 +83,9 @@ export async function getCashFlowForecast(
       .orderBy(transactions.date),
     // Skipped occurrences ("Skip October") included, so they can count as settled below.
     getBillStatuses(currentFinancialMonth(financialMonth), financialMonth, undefined, { includeSkipped: true }),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const items = withEstimates(storedItems, estimates);
 
   // A real starting balance only exists once the user has told Arca what an account
   // actually held at some point — otherwise the "balance" is just summed history.
@@ -150,6 +154,7 @@ export async function getCashFlowForecast(
         date,
         name: item.friendlyName ?? item.name,
         amount: isIncome ? item.amount : -item.amount,
+        estimated: isVariableAmount(item),
         kind: "recurring",
         transactionId: null,
         recurringItemId: item.id,

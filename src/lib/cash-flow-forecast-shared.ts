@@ -32,6 +32,8 @@ export interface ForecastEvent {
   name: string;
   /** Signed: positive = money in, negative = money out. */
   amount: number;
+  /** The amount is an estimate: a variable item that hasn't been paid yet. */
+  estimated?: boolean;
   /** "transaction" = already booked with a future date; "recurring" = projected. */
   kind: "transaction" | "recurring";
   transactionId: number | null;

@@ -11,7 +11,8 @@ import { Icon } from "@/components/icon";
 import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PlanItem, PlanMonth } from "./load-forecast";
-import { amountFor, usualFor } from "./plan-amounts";
+import { amountFor, isEstimateFor, usualFor } from "./plan-amounts";
+import { approx } from "@/lib/amount-mode";
 import { MoneyText } from "@/components/clear/money";
 import { MoneyTextInput } from "@/components/clear/money-input";
 import { parseMoneyInput } from "@/lib/money-input";
@@ -61,6 +62,7 @@ export function OverrideDialog({
   const label = months[month];
   const usual = usualFor(shown, month);
   const saved = shown.overrides[month];
+  const usualEstimated = isEstimateFor({ ...shown, overrides: {} }, month);
   const parsed = parseMoneyInput(value, { allowExpressions: false, allowNegative: false });
   const diff = parsed != null ? parsed - usual : 0;
   const index = allowedMonths.indexOf(month);
@@ -114,7 +116,7 @@ export function OverrideDialog({
       const isCurrent = m === month;
       const amount = isCurrent && parsed != null ? parsed : amountFor(shown, m);
       const isOverride = isCurrent ? parsed != null && Math.abs(parsed - usualFor(shown, m)) >= 0.005 : shown.overrides[m] != null;
-      return { m, amount, isOverride, isCurrent };
+      return { m, amount, isOverride, isCurrent, estimated: !isOverride && isEstimateFor(shown, m) };
     });
   const top = Math.max(1, ...strip.map((s) => s.amount), usual);
   const BAR = 96;
@@ -148,7 +150,7 @@ export function OverrideDialog({
         <ClearDialogHeader
           icon={<Icon iconKey={shown.icon} color={shown.color} background={shown.background} size="xl" soft />}
           title={shown.name}
-          subtitle={<MoneyText>{t("subtitle", { kind: t(`kind.${shown.type}`), amount: formatEur(usual) })}</MoneyText>}
+          subtitle={<MoneyText>{t("subtitle", { kind: t(`kind.${shown.type}`), amount: approx(formatEur(usual), usualEstimated) })}</MoneyText>}
           onClose={onClose}
           closeLabel={t("close")}
         />
@@ -208,7 +210,7 @@ export function OverrideDialog({
               className="w-full min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[22px] font-extrabold tracking-[-0.02em] text-clear-ink tabular-nums outline-none"
             />
             <span id={`${inputId}-default`} className="text-[13px] font-semibold whitespace-nowrap text-clear-muted">
-              <MoneyText>{t("default", { amount: formatEur(usual) })}</MoneyText>
+              <MoneyText>{t("default", { amount: approx(formatEur(usual), usualEstimated) })}</MoneyText>
             </span>
           </div>
           {parsed == null ? (
@@ -247,7 +249,7 @@ export function OverrideDialog({
             role="img"
             aria-label={t("stripLabel", {
               name: shown.name,
-              months: strip.map((s) => `${months[s.m].long}: ${formatEurWhole(s.amount)}${s.isOverride ? ` (${t("overrideTag")})` : ""}`).join(", "),
+              months: strip.map((s) => `${months[s.m].long}: ${approx(formatEurWhole(s.amount), s.estimated)}${s.isOverride ? ` (${t("overrideTag")})` : ""}`).join(", "),
             })}
             className="grid gap-x-3"
             style={{ gridTemplateColumns: `repeat(${strip.length}, minmax(0, 1fr))` }}
@@ -257,7 +259,7 @@ export function OverrideDialog({
                 {s.isOverride && (
                   <span className="inline-flex h-[22px] items-center rounded-full bg-clear-primary px-2 text-xs font-extrabold text-clear-primary-ink">{t("overrideTag")}</span>
                 )}
-                <span className={cn("text-[13px] font-extrabold tabular-nums", s.isOverride || s.isCurrent ? "text-clear-ink" : "text-clear-ink-2")}><MoneyText>{formatEurWhole(s.amount)}</MoneyText></span>
+                <span className={cn("text-[13px] font-extrabold tabular-nums", s.isOverride || s.isCurrent ? "text-clear-ink" : "text-clear-ink-2")}><MoneyText>{approx(formatEurWhole(s.amount), s.estimated)}</MoneyText></span>
               </span>
             ))}
             <span aria-hidden className="relative col-span-full grid gap-x-3" style={{ height: BAR, gridTemplateColumns: `repeat(${strip.length}, minmax(0, 1fr))` }}>

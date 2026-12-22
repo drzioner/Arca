@@ -22,7 +22,12 @@ export type BillTx = {
   rawDescription: string | null;
   /** The item the transaction was linked to at import: it pays that item and no other. */
   recurringItemId: number | null;
+  /** The amount the user corrected it to, when they did. */
+  correctedAmount?: number | null;
 };
+
+/** What a payment really cost: the corrected amount when there is one. */
+export const paidAmount = (tx: BillTx): number => Math.abs(tx.correctedAmount ?? tx.amount);
 
 export type BillMatchItem = Pick<
   RecurringItem,

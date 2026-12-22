@@ -3,6 +3,7 @@ import en from "../../messages/en.json";
 import nl from "../../messages/nl.json";
 import es from "../../messages/es.json";
 import { defaultLocale, intlLocale, locales, type Locale } from "@/i18n/config";
+import { approx } from "@/lib/amount-mode";
 import { formatEur } from "@/lib/format";
 import type { NoticeParams } from "@/lib/notification-rules";
 
@@ -37,7 +38,9 @@ function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
 export function renderNotice(notice: { title: string; body: string; params: string | null }, localeIn: string): { title: string; body: string } {
   const locale = locales.includes(localeIn as Locale) ? (localeIn as Locale) : defaultLocale;
   const t = createTranslator({ locale, messages: MESSAGES[locale] as Record<string, unknown> });
-  const params = formatParams(parseParams(notice.params), locale);
+  const stored = parseParams(notice.params);
+  const params = formatParams(stored, locale);
+  if (stored.estimated) params.amount = t("notifications.estimated" as never, { amount: approx(String(params.amount), true) } as never);
   const say = (key: string) => {
     try {
       return (t as unknown as (key: string, values: NoticeParams) => string)(key, params);

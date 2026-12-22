@@ -20,6 +20,7 @@ import { getBankBalances, getAccountBalanceHistory } from "@/lib/account-balance
 import { listAccountSuggestions } from "@/lib/account-suggestions";
 import { getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
 import { getPlanProgress } from "@/lib/payment-plan-progress";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { syncRecurringLifecycle } from "@/lib/recurring-period";
 import { listPendingSuggestions } from "@/lib/recurring-suggestions";
 import { listActivity } from "@/lib/activity-log";
@@ -85,7 +86,7 @@ async function RecurringPanel() {
   // is the occurrence within the *current* financial month, i.e. already in the past
   // for anything due earlier this month.
   const planProgress = Object.fromEntries(await getPlanProgress(recurringAll, await getFinancialMonthConfig()));
-  return <RecurringMenuClient items={recurringAll} categories={cats} planProgress={planProgress} suggestions={suggestions} />;
+  return <RecurringMenuClient items={withEstimates(recurringAll, await loadRecurringEstimates())} categories={cats} planProgress={planProgress} suggestions={suggestions} />;
 }
 
 async function AccountsPanel() {
