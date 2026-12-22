@@ -12,18 +12,11 @@ import {
   IconTrendingDown,
   IconTrendingUp,
 } from "@tabler/icons-react";
-import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatEur, formatEurWhole } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { monthlyRate, payoffMonths } from "@/lib/debt-interest";
-import {
-  amortizedInstalment,
-  endMonthFromTerm,
-  formatRate,
-  quoteToStoredNominal,
-  storedNominalToQuote,
-  termMonthsFromEndMonth,
-  type RateQuote,
-} from "@/lib/debt-rate";
+import { firstScheduledMonth, instalmentOn, instalmentSchedule, isEstimate, remainingTerm, INSTALMENT_TYPES, type InstalmentType, type RateType } from "@/lib/debt-terms";
+import { addMonths, amortizedInstalment, endMonthFromTerm, termMonthsFromEndMonth } from "@/lib/debt-rate";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
@@ -33,6 +26,7 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { InfoHint } from "@/components/clear/info-hint";
 import { DatePicker } from "@/components/date-picker";
+import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { IconChoiceRow } from "@/components/icon-picker";
 import { RecurringMultiPicker } from "@/components/recurring-multi-picker";
 import { CategoryPickerSheet } from "@/components/category-picker";
@@ -41,6 +35,7 @@ import { FormTour } from "@/components/page-tour";
 import type { Category, Debt, RecurringItem } from "@/db/schema";
 import { amountToExpr, linkedBillsMonthlyTotal } from "./debt-shared";
 import { DebtIcon, PaymentNotice, usePaymentNotice } from "./debt-ui";
+import { RateField } from "./rate-field";
 import { MoneyText } from "@/components/clear/money";
 import { MoneyInput } from "@/components/clear/money-input";
 
@@ -71,32 +66,6 @@ export function parseAmountInput(raw: string): number | null {
   return parseMoneyInput(raw, { allowExpressions: true, allowNegative: false });
 }
 
-/**
- * Parse the annual-rate text field. Accepts a comma or a period as the decimal
- * separator and returns null for blank/zero/nonsense — null being the "this debt is
- * interest-free" value the whole payoff model keys off.
- */
-function parseRatePercent(raw: string): number | null {
-  const value = parseFloat(raw.replace(",", "."));
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value * 1000) / 1000;
-}
-
-/** Parse a quoted rate (E.A. or monthly) without rounding so the stored value keeps full precision. */
-function parseRateNumber(raw: string): number | null {
-  const value = parseFloat(raw.replace(",", "."));
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return value;
-}
-
-/** Digits and a single decimal separator, as typed. */
-function sanitizeRate(raw: string, maxDecimals = 3): string {
-  const cleaned = raw.replace(/[^0-9.,]/g, "").replace(",", ".");
-  const dot = cleaned.indexOf(".");
-  if (dot === -1) return cleaned;
-  return cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, "").slice(0, maxDecimals);
-}
-
 /** A term in whole months, digits only. */
 function parseTermMonths(raw: string): number | null {
   const digits = raw.replace(/[^0-9]/g, "");
@@ -112,10 +81,10 @@ function sanitizeTerm(raw: string): string {
 // A new debt starts red; the icon picker changes it.
 const DEFAULT_DEBT_COLOR = "#ef4444";
 
-const FIELD_BOX =
-  "flex h-12 items-center gap-1.5 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 transition-colors focus-within:border-clear-ink";
-const FIELD_INPUT =
-  "min-w-0 w-full flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder";
+/** How many months after the start date the first payment can be picked. */
+const FIRST_PAYMENT_CHOICES = 25;
+
+const HINT = "m-0 text-[13px] leading-[1.45] text-clear-muted";
 const LABEL = "text-[13px] font-bold text-clear-ink-2";
 const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
@@ -149,7 +118,9 @@ export function DebtFormDialog({
   const title = debt ? t("editDebt") : t("addDebt");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideHeaderRow title={title} className="gap-4 pt-6">
+      {/* A set width: sized to its content, the dialog grew under the user's hands every
+          time a hint or the payoff notice appeared. */}
+      <DialogContent hideHeaderRow title={title} className="gap-4 pt-6" sheetClassName="lg:w-[min(92vw,720px)]">
         {/* Mounted per opening (the sheet unmounts its content once closed), so every
             opening starts from the debt as saved — or a blank form. */}
         <DebtFormBody
@@ -216,20 +187,15 @@ function DebtFormBody({
   // Optional true original amount, when it is larger than the balance because tracking
   // started after some of the debt was already paid off.
   const [originalExpr, setOriginalExpr] = useState(debt?.originalAmount != null ? amountToExpr(debt.originalAmount) : "");
-  // COP quotes rates as E.A. (effective annual, default) or Mensual; elsewhere the
-  // field is the stored annual nominal rate, exactly as before.
-  const isCop = getCurrentCurrency() === "COP";
-  const [rateQuote, setRateQuote] = useState<RateQuote>("ea");
-  const [rateTouched, setRateTouched] = useState(false);
-  // Optional annual nominal interest. Blank = interest-free (see lib/debt-interest.ts).
-  const [interestRate, setInterestRate] = useState(() => {
-    if (debt?.interestRate == null || debt.interestRate <= 0) return "";
-    if (!isCop) return String(debt.interestRate);
-    return formatRate(storedNominalToQuote(debt.interestRate, "ea"), locale, 4);
-  });
+  // Annual nominal, as stored; the field quotes it (see RateField). Null = interest-free.
+  const [rate, setRate] = useState<number | null>(debt?.interestRate != null && debt.interestRate > 0 ? debt.interestRate : null);
+  const [rateType, setRateType] = useState<RateType>((debt?.rateType as RateType | undefined) ?? "fixed");
+  const [instalmentType, setInstalmentType] = useState<InstalmentType>((debt?.instalmentType as InstalmentType | undefined) ?? "fixed");
+  // Null keeps the usual convention: the month after the balance date.
+  const [firstPaymentMonth, setFirstPaymentMonth] = useState<string | null>(debt?.firstPaymentMonth ?? null);
   const startMonthForTerm = startDate.slice(0, 7);
   const [termInput, setTermInput] = useState(() => {
-    const term = debt?.endMonth ? termMonthsFromEndMonth(debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth) : null;
+    const term = debt?.endMonth ? termMonthsFromEndMonth(debt.firstPaymentMonth ?? debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth) : null;
     return term ? String(term) : "";
   });
   const [notes, setNotes] = useState(debt?.notes ?? "");
@@ -259,47 +225,56 @@ function DebtFormBody({
 
   const balance = parseAmountInput(balanceExpr);
   const original = parseAmountInput(originalExpr);
-  // Stored annual nominal rate. In COP the field holds E.A. or a monthly quote and is
-  // converted on save; an untouched edited rate keeps its exact stored value so opening
-  // and saving the form cannot drift it.
-  const rate = isCop
-    ? !rateTouched && debt?.interestRate != null
-      ? debt.interestRate > 0
-        ? debt.interestRate
-        : null
-      : (() => {
-          const value = parseRateNumber(interestRate);
-          return value == null ? null : quoteToStoredNominal(value, rateQuote);
-        })()
-    : parseRatePercent(interestRate);
   const termMonths = parseTermMonths(termInput);
-  const endMonth = termMonths != null ? endMonthFromTerm(startDate, termMonths) : null;
-  const installment = balance != null && balance > 0 && termMonths != null ? amortizedInstalment(balance, termMonths, rate) : null;
-  const payment = paymentAuto ? installment : parseAmountInput(paymentExpr);
+  const endMonth = termMonths != null ? endMonthFromTerm(firstPaymentMonth ?? startDate, termMonths) : null;
+  const constant = instalmentType === "constant_capital";
+  // The debt as it would be saved, for the figures the form works out.
+  const draft = {
+    startingBalance: balance ?? 0,
+    minimumPayment: 0,
+    interestRate: rate,
+    startMonth: startMonthForTerm,
+    startDate,
+    balanceDate,
+    endMonth,
+    firstPaymentMonth,
+    rateType,
+    rateHistory: null,
+    instalmentType,
+  };
+  // With a first payment month, payments already in the balance are not paid again.
+  const paymentsLeft = remainingTerm(draft);
+  const installment = balance != null && balance > 0 && paymentsLeft != null ? amortizedInstalment(balance, paymentsLeft, rate) : null;
+  const payment = constant
+    ? balance != null && balance > 0 && paymentsLeft != null ? instalmentOn(draft, balance) : null
+    : paymentAuto ? installment : parseAmountInput(paymentExpr);
   const paymentDisplay = paymentAuto ? (installment != null ? amountToExpr(installment) : "") : paymentExpr;
   const selectedBills = recurringIds.map((id) => bills.find((b) => b.id === id)).filter((b): b is RecurringItem => !!b);
   const linkedMonthly = linkedBillsMonthlyTotal(selectedBills);
   const owed = direction === "owed";
-  const canSave = !busy && !!name.trim() && balance != null && (isEdit ? balance >= 0 : balance > 0);
-  const preview = notice({ balance: balance ?? 0, payment: payment ?? 0, rate, owed, payoffFrom: balanceDate });
-  const otherQuote: RateQuote = rateQuote === "ea" ? "monthly" : "ea";
-  const equivalentRate = rate != null && rate > 0 ? storedNominalToQuote(rate, otherQuote) : null;
+  const canSave = !busy && !!name.trim() && balance != null && (isEdit ? balance >= 0 : balance > 0) && (!constant || paymentsLeft != null);
+  const schedule = balance != null && balance > 0 ? instalmentSchedule({ ...draft, minimumPayment: payment ?? 0 }, balance) : [];
+  const preview = notice({
+    balance: balance ?? 0,
+    payment: payment ?? 0,
+    rate,
+    owed,
+    payoffMonth: schedule.length > 0 ? addMonths(firstScheduledMonth(draft), schedule.length - 1) : undefined,
+    estimated: isEstimate(draft),
+  });
   const payoffAtPayment =
     balance != null && balance > 0 && payment != null && payment > 0
       ? payoffMonths(balance, payment, monthlyRate(rate))
       : null;
   const monthYearFmt = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
   const endMonthLabel = endMonth ? monthYearFmt.format(new Date(`${endMonth}-01T12:00:00`)) : null;
-  const rateHint =
-    isCop && equivalentRate != null
-      ? rateQuote === "ea"
-        ? t("equivalentMonthly", { rate: formatRate(equivalentRate, locale, 4) })
-        : t("equivalentEa", { rate: formatRate(equivalentRate, locale, 2) })
-      : undefined;
+  const firstPaymentOptions = Array.from({ length: FIRST_PAYMENT_CHOICES }, (_, i) => addMonths(startMonthForTerm, i));
+  if (firstPaymentMonth && !firstPaymentOptions.includes(firstPaymentMonth)) firstPaymentOptions.unshift(firstPaymentMonth);
+  const monthLabel = (month: string) => monthYearFmt.format(new Date(`${month}-01T12:00:00`));
   const showPaymentMonths =
-    !paymentAuto && termMonths == null && balance != null && balance > 0 && payment != null && payment > 0;
+    !constant && !paymentAuto && termMonths == null && balance != null && balance > 0 && payment != null && payment > 0;
   const showPaymentMismatch =
-    !paymentAuto && termMonths != null && installment != null && payment != null && payment > 0 && Math.abs(payment - installment) >= 0.01;
+    !constant && !paymentAuto && termMonths != null && installment != null && payment != null && payment > 0 && Math.abs(payment - installment) >= 0.01;
 
   function applyRecurringIds(ids: number[]) {
     setRecurringIds(ids);
@@ -313,16 +288,6 @@ function DebtFormBody({
     setPaymentAuto(false);
     setPaymentExpr(amountToExpr(linkedMonthly));
     setPaymentOverridden(false);
-  }
-
-  function changeRateQuote(next: RateQuote) {
-    if (next === rateQuote) return;
-    const current = parseRateNumber(interestRate);
-    if (current != null) {
-      const stored = quoteToStoredNominal(current, rateQuote);
-      setInterestRate(formatRate(storedNominalToQuote(stored, next), locale, 8));
-    }
-    setRateQuote(next);
   }
 
   function toggleAutoBill(on: boolean) {
@@ -345,6 +310,9 @@ function DebtFormBody({
       originalAmount: original || null,
       minimumPayment: payment || 0,
       interestRate: rate,
+      rateType,
+      instalmentType,
+      firstPaymentMonth,
       startDate,
       startMonth: startMonthForTerm,
       endMonth,
@@ -455,8 +423,30 @@ function DebtFormBody({
           />
         </div>
 
+        <div role="group" aria-labelledby="debt-instalment-type" className="flex flex-col gap-1.5 sm:col-span-2">
+          <span id="debt-instalment-type" className={LABEL}>{t("instalmentType")}</span>
+          <Segmented
+            label={t("instalmentType")}
+            surface="tile"
+            value={instalmentType}
+            onChange={setInstalmentType}
+            className="w-full [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-2"
+            items={INSTALMENT_TYPES.map((value) => ({ value, label: <span className="truncate">{t(`instalmentTypes.${value}.label`)}</span> }))}
+          />
+          <p className={HINT}>{t(`instalmentTypes.${instalmentType}.hint`)}</p>
+        </div>
+
         <div data-tip-anchor="debtMinPayment" className="flex flex-col gap-1.5">
-          <ClearField label={t("minPayment")} htmlFor="debt-payment">
+          {constant ? (
+            <>
+              <span className={LABEL}>{t("firstInstalment")}</span>
+              <output htmlFor="debt-balance debt-rate debt-term" className="flex h-12 items-center rounded-clear-row border-[1.5px] border-clear-line px-4 text-[15px] font-extrabold tabular-nums">
+                <MoneyText>{payment != null ? formatEur(payment) : "—"}</MoneyText>
+              </output>
+              <p className={HINT}>{paymentsLeft == null ? t("constantNeedsTerm") : t("constantDecreases")}</p>
+            </>
+          ) : (
+          <ClearField label={instalmentType === "irregular" ? t("minPaymentEstimate") : t("minPayment")} htmlFor="debt-payment">
             <MoneyInput
               allowNegative={false}
               id="debt-payment"
@@ -469,6 +459,7 @@ function DebtFormBody({
               trailing={<span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">{t("perMonth")}</span>}
             />
           </ClearField>
+          )}
           {showPaymentMonths && (
             <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
               <MoneyText>
@@ -483,7 +474,7 @@ function DebtFormBody({
               </MoneyText>
             </p>
           )}
-          {linkedMonthly > 0 && selectedBills.length > 0 && (
+          {!constant && linkedMonthly > 0 && selectedBills.length > 0 && (
             <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
               <MoneyText>{paymentOverridden
                 ? t("paymentOverridden", { amount: formatEur(linkedMonthly), count: selectedBills.length })
@@ -501,37 +492,20 @@ function DebtFormBody({
         </div>
 
         <div data-tip-anchor="debtInterest" className="flex flex-col gap-1.5">
-          <ClearField label={t("interestRate")} htmlFor="debt-rate" hint={rateHint}>
-            <div className={FIELD_BOX}>
-              <input
-                id="debt-rate"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={interestRate}
-                onChange={(e) => {
-                  setInterestRate(sanitizeRate(e.target.value, isCop ? 6 : 3));
-                  setRateTouched(true);
-                }}
-                placeholder="0"
-                className={FIELD_INPUT}
-              />
-              <span aria-hidden className="text-[15px] font-bold text-clear-muted">%</span>
-            </div>
-            {isCop && (
-              <Segmented
-                label={t("rateType")}
-                size="sm"
-                value={rateQuote}
-                onChange={changeRateQuote}
-                className="self-start"
-                items={[
-                  { value: "ea", label: t("rateEa") },
-                  { value: "monthly", label: t("rateMonthly") },
-                ]}
-              />
-            )}
-          </ClearField>
+          <RateField id="debt-rate" initial={debt?.interestRate ?? null} value={rate} onChange={setRate}>
+            <Segmented
+              label={t("rateType")}
+              size="sm"
+              surface="tile"
+              value={rateType}
+              onChange={setRateType}
+              items={[
+                { value: "fixed", label: t("rateFixed") },
+                { value: "variable", label: t("rateVariable") },
+              ]}
+            />
+          </RateField>
+          {rateType === "variable" && <p className={HINT}>{t("rateVariableHint")}</p>}
         </div>
 
         <ClearField
@@ -551,6 +525,20 @@ function DebtFormBody({
           />
         </ClearField>
 
+        <div role="group" aria-labelledby="debt-first-payment" className="flex flex-col gap-1.5">
+          <span className="flex items-center gap-1.5">
+            <span id="debt-first-payment" className={LABEL}>{t("firstPayment")}</span>
+            <InfoHint label={t("firstPaymentInfo")}>{t("firstPaymentHint")}</InfoHint>
+          </span>
+          <ClearSelect
+            value={firstPaymentMonth}
+            onChange={setFirstPaymentMonth}
+            ariaLabelledBy="debt-first-payment"
+            className="font-bold"
+            options={[{ value: null, label: t("firstPaymentAuto") }, ...firstPaymentOptions.map((month) => ({ value: month, label: monthLabel(month) }))]}
+          />
+        </div>
+
         <div data-tip-anchor="debtStartDate" role="group" aria-labelledby="debt-start-date" className="flex flex-col gap-1.5">
           <span id="debt-start-date" className={LABEL}>{t("startDate")}</span>
           <DatePicker value={startDate} onChange={setStartDate} label={dateLabel(startDate)} triggerClassName={DATE_TRIGGER} />
@@ -569,14 +557,12 @@ function DebtFormBody({
             id="debt-original"
             value={originalExpr}
             onChange={setOriginalExpr}
-            trailing={
-              original != null && balance != null && original > balance ? (
-                <span className="hidden shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted min-[420px]:inline">
-                  <MoneyText>{owed ? t("receivedSoFar", { amount: formatEurWhole(original - balance) }) : t("paidSoFar", { amount: formatEurWhole(original - balance) })}</MoneyText>
-                </span>
-              ) : undefined
-            }
           />
+          {original != null && balance != null && original > balance && (
+            <p className={HINT}>
+              <MoneyText>{owed ? t("receivedSoFar", { amount: formatEurWhole(original - balance) }) : t("paidSoFar", { amount: formatEurWhole(original - balance) })}</MoneyText>
+            </p>
+          )}
         </div>
       </div>
 

@@ -2288,7 +2288,7 @@
       "balanceConfirm": "Het saldo van deze rekening corrigeren?",
       "balanceConfirmBody": "Je corrigeert het saldo van deze rekening rechtstreeks, je registreert geen transactie. Elk eerder en later saldo van deze rekening schuift hierdoor mee, dus controleer of het nieuwe bedrag klopt.",
       "balanceConfirmLabel": "Saldo corrigeren",
-      "expiry": "Vervaldatum",
+      "expiry": "Vervaldatum van de pas (plastic)",
       "transferKind": "Soort overboeking",
       "transferKindHint": "Overboekingen van en naar deze rekening krijgen dit soort in je transactielijsten.",
       "netWorthHint": "Telt het saldo van deze rekening mee in je vermogen",
@@ -2298,7 +2298,13 @@
       "confirmDeleteLabel": "Rekening verwijderen",
       "overdraft": "Rood staan tot",
       "overdraftHint": "Hoe ver je bank deze rekening onder nul laat gaan. Laat leeg als dat niet kan.",
-      "namesHint": "Andere namen waaronder hij in de transacties van je andere rekeningen staat, zoals Revolut**4527 voor de kaart waarmee je hem opwaardeert."
+      "namesHint": "Andere namen waaronder hij in de transacties van je andere rekeningen staat, zoals Revolut**4527 voor de kaart waarmee je hem opwaardeert.",
+      "creditLimit": "Kredietlimiet",
+      "creditLimitHint": "Het hoogste bedrag dat je met de kaart mag openstaan.",
+      "statementDay": "Afsluitdag van het overzicht",
+      "statementDayHint": "Dag van de maand, 1 tot 31.",
+      "paymentDueDay": "Uiterste betaaldag",
+      "paymentDueDayHint": "Je krijgt drie dagen ervoor een herinnering."
     },
     "asset": {
       "addTitle": "Zelf bijgehouden rekening toevoegen",
@@ -2364,7 +2370,8 @@
         "creditcard": "Creditcards",
         "cash": "Contant",
         "possessions": "Bezittingen"
-      }
+      },
+      "creditLimitMeta": "Kredietlimiet {amount}"
     },
     "overdraftMode": {
       "title": "Rood staan meetellen als besteedbaar",
@@ -2376,7 +2383,8 @@
       "field": "Naam {number}",
       "remove": "Deze naam verwijderen",
       "add": "Naam toevoegen",
-      "tooShort": "Namen hebben minstens {count} tekens nodig, kortere tellen niet mee."
+      "tooShort": "Namen hebben minstens {count} tekens nodig, kortere tellen niet mee.",
+      "placeholder": "Revolut**1234"
     },
     "suggestions": {
       "title": "Gevonden in je transacties",
@@ -4563,7 +4571,8 @@
           "never": "Minimaal wordt het nooit afgelost",
           "now": "Nu",
           "allPaid": "Alles is afgelost",
-          "none": "Geen eigen schulden"
+          "none": "Geen eigen schulden",
+          "estimate": "schatting"
         },
         "interestToCome": "nog {amount} rente te gaan",
         "freeWithExtra": "met {amount} extra · {date} met het minimum"
@@ -4586,7 +4595,8 @@
         "perYear": "{rate}% p.j.",
         "noInterest": "Geen",
         "extraPlus": "+{amount}",
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "payoffInEstimate": "Vrij rond {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Hun} other {Je}} <b>{payment}</b> dekt <b>{interest}</b> rente. <b>{principal}</b> gaat van de schuld af.",
@@ -4594,7 +4604,8 @@
         "noInterest": "Geen rente: {dir, select, owed {hun} other {je}} volledige <b>{payment}</b> gaat van de schuld af.",
         "noPayment": "Geen maandbedrag ingesteld, dus er is nog geen einddatum.",
         "payoff": "{dir, select, owed {Terugbetaald} other {Schuldenvrij}} over <b>{count, plural, one {# maand} other {# maanden}}</b> (<b>{date}</b>).",
-        "payoffPast": "Met dit bedrag was {dir, select, owed {het terugbetaald} other {het afgelost}} in <b>{date}</b>."
+        "payoffPast": "Met dit bedrag was {dir, select, owed {het terugbetaald} other {het afgelost}} in <b>{date}</b>.",
+        "estimate": "Dit is een schatting."
       },
       "owed": {
         "title": "Te ontvangen",
@@ -4740,7 +4751,11 @@
           "pctPaidOff": "<b>{pct}%</b> afgelost · {amount}",
           "pctReceived": "<b>{pct}%</b> terugontvangen · {amount}"
         },
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "freeByEstimate": "Schuldenvrij rond {date}",
+        "updateRate": "Rente bijwerken",
+        "instalmentNow": "Volgende termijn",
+        "estimateNote": "Geschatte betalingen: de echte veranderen met de rente of met wat je betaalt."
       },
       "logPayment": {
         "button": "Betaling vastleggen",
@@ -4772,7 +4787,10 @@
         "noBill": "Geen vaste last gekoppeld · rond de {day}e",
         "noBillNoDay": "Geen vaste last gekoppeld",
         "paid": "betaald",
-        "extraYear": "Extra afgelost dit jaar"
+        "extraYear": "Extra afgelost dit jaar",
+        "paidLogged": "Betaald {date} · door jou vastgelegd",
+        "irregular": "Wisselende termijn · leg vast wat je betaalt",
+        "log": "Vastleggen"
       },
       "phone": {
         "heroLine": "{count, plural, one {# schuld} other {# schulden}} · {amount} per maand aan minimum",
@@ -4906,7 +4924,40 @@
     "delete": "Verwijderen",
     "confirmDelete": "Schuld “{name}” verwijderen?",
     "confirmDeleteBody": "De gekoppelde vaste betalingen blijven bestaan, maar horen niet meer bij deze schuld.",
-    "confirmDeleteLabel": "Schuld verwijderen"
+    "confirmDeleteLabel": "Schuld verwijderen",
+    "rateQuote": "Hoe de rente is uitgedrukt",
+    "rateFixed": "Vast",
+    "rateVariable": "Variabel",
+    "rateVariableHint": "Als hij verandert, gebruik je “Rente bijwerken” bij de schuld. Datums en rente zijn schattingen.",
+    "instalmentType": "Soort termijn",
+    "instalmentTypes": {
+      "fixed": {
+        "label": "Vast bedrag",
+        "hint": "Je betaalt elke maand hetzelfde."
+      },
+      "constant_capital": {
+        "label": "Lineair",
+        "hint": "Je lost elke maand hetzelfde bedrag af plus rente over wat er nog staat, dus de termijn daalt."
+      },
+      "irregular": {
+        "label": "Wisselend",
+        "hint": "Je betaalt elke keer een ander bedrag en legt vast wat je betaalde. Het saldo daalt alleen door die betalingen."
+      }
+    },
+    "minPaymentEstimate": "Minimale maandbetaling (voor schattingen)",
+    "firstInstalment": "Volgende termijn",
+    "constantNeedsTerm": "Vul de looptijd in om de termijn te berekenen.",
+    "constantDecreases": "Berekend uit saldo, looptijd en rente; daalt elke maand.",
+    "firstPayment": "Maand van de eerste betaling",
+    "firstPaymentAuto": "De maand na het saldo",
+    "firstPaymentInfo": "Over “Maand van de eerste betaling”",
+    "firstPaymentHint": "Optioneel. Kies hem als de eerste termijn niet de volgende maand valt. Looptijd, einddatum en herinneringen tellen vanaf die maand, op de dag van de startdatum. Over de maanden ervoor komt geen rente bij.",
+    "updateRate": {
+      "title": "Rente bijwerken",
+      "hint": "De nieuwe rente geldt vanaf deze maand. Eerdere maanden houden de rente die ze hadden.",
+      "save": "Rente opslaan",
+      "error": "Dat is niet opgeslagen. Probeer het opnieuw."
+    }
   },
   "upcoming": {
     "title": "Binnenkort",
@@ -5493,6 +5544,12 @@
         "body": "Kijk wat er nieuw is in Instellingen › Over Arca.",
         "label": "Nieuwe versie",
         "hint": "Alleen als de updatecontrole aanstaat (Instellingen › Over Arca)."
+      },
+      "cardPaymentDue": {
+        "title": "Betaling van {name} is {days, plural, one {morgen} other {over # dagen}}",
+        "body": "De uiterste datum is {date}. Kijk op je overzicht voor het bedrag.",
+        "label": "Kaartbetaling binnenkort",
+        "hint": "Drie dagen voor de uiterste betaaldag van een creditcard."
       }
     },
     "panel": {

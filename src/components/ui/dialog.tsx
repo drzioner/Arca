@@ -236,7 +236,10 @@ function DialogContent({
         onFocusOutside={keepOpenOnOutside}
         data-dialog-nested={isNested ? "" : undefined}
         className={cn(
-          "fixed bottom-0 left-0 right-0 z-50 flex flex-col outline-none overflow-hidden will-change-transform",
+          // clip, not hidden: vaul's ::after makes the sheet's scrollable overflow three
+          // times its height, and a hidden box can still be scrolled by focus or text
+          // selection, with no way back for the wheel.
+          "fixed bottom-0 left-0 right-0 z-50 flex flex-col outline-none overflow-clip will-change-transform",
           "rounded-t-clear-card bg-[var(--dialog-background)]",
           SHEET_COLUMN,
           // hideHeaderRow callers render their own header as the first child and own
@@ -337,7 +340,12 @@ function DialogContent({
             fullHeight && "flex-1 min-h-0",
             className,
           )}
-          style={{ scrollPaddingBottom: keyboardHeight || undefined }}
+          // Room for the pinned header and footer bars (see useStickyBleed in
+          // clear/dialog-chrome.tsx), so a focused field never lands behind one.
+          style={{
+            scrollPaddingTop: "calc(var(--dialog-bar-top, 0px) + 8px)",
+            scrollPaddingBottom: `calc(var(--dialog-bar-bottom, 0px) + ${keyboardHeight + 8}px)`,
+          }}
           data-vaul-no-drag=""
         >
           {/* Progressive backdrop-blur pinned to the top of the scroll area, so content

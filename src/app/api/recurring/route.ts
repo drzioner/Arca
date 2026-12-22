@@ -7,6 +7,8 @@ import { applyAllRules } from "@/lib/apply-rules";
 import { toBudgetPart } from "@/lib/budget-parts";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
 import { computeDebtBillEndDate } from "@/app/debts/debt-shared";
+import { firstPaymentDate } from "@/lib/debt-terms";
+import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
 
 // When a bill linked to a debt has its start date changed, mirror it back onto the debt
@@ -19,7 +21,30 @@ async function syncDebtFromBill(billId: number, newStartDate: string | null) {
   for (const { debtId } of links) {
     const [debt] = await db.select().from(debts).where(eq(debts.id, debtId));
     if (!debt) continue;
+    if (debt.firstPaymentMonth) {
+      // The bill starts on the first payment, not on the debt's start: move that, and the
+      // payment day with it (the start date keeps its own month).
+      const month = debt.startDate?.slice(0, 7) ?? debt.startMonth;
+      const [y, m] = month.split("-").map(Number);
+      const day = Math.min(Number(newStartDate.slice(8, 10)) || 1, new Date(y, m, 0).getDate());
+      const unchanged = newStartDate === firstPaymentDate(debt);
+      const [moved] = await db
+        .update(debts)
+        .set({
+          firstPaymentMonth: newStartDate.slice(0, 7),
+          startDate: unchanged ? debt.startDate : `${month}-${String(day).padStart(2, "0")}`,
+        })
+        .where(eq(debts.id, debtId))
+        .returning();
+      await syncLinkedBillsPeriod(moved);
+      continue;
+    }
     const startMonth = newStartDate.slice(0, 7);
+    if (debt.instalmentType !== "fixed") {
+      const [moved] = await db.update(debts).set({ startDate: newStartDate, startMonth }).where(eq(debts.id, debtId)).returning();
+      await syncLinkedBillsPeriod(moved);
+      continue;
+    }
     await db.update(debts).set({ startDate: newStartDate, startMonth }).where(eq(debts.id, debtId));
     const dueDay = Number(newStartDate.slice(8, 10)) || 1;
     const endDate = computeDebtBillEndDate(newStartDate, debt.startingBalance, debt.minimumPayment);

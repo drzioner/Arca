@@ -7,6 +7,8 @@ import { appSettings, debtPayments, debts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
+import { withNewRate } from "@/lib/debt-terms";
+import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { parseDebtSort, type DebtSort } from "./debt-shared";
 
 // Plan › Debts' writes. Server actions with revalidatePath (not fetch + router.refresh):
@@ -48,6 +50,26 @@ export async function logDebtPaymentAction(input: {
 
   const note = input.note?.trim() || null;
   await db.insert(debtPayments).values({ debtId: debt.id, kind: "extra", date, amount, note });
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/**
+ * The new annual nominal rate of a debt with a variable rate, from this month on. The
+ * months before it keep the rate they had (withNewRate), and its linked bills get the new
+ * projected end date.
+ */
+export async function updateDebtRateAction(debtId: number, rate: number | null): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "signedOut" };
+  if (!Number.isInteger(debtId) || (rate != null && (!Number.isFinite(rate) || rate < 0 || rate > 1000))) return { error: "invalid" };
+
+  const [debt] = await db.select().from(debts).where(eq(debts.id, debtId));
+  if (!debt) return { error: "notFound" };
+  if (debt.rateType !== "variable") return { error: "invalid" };
+
+  const [row] = await db.update(debts).set(withNewRate(debt, rate || null, todayStr().slice(0, 7))).where(eq(debts.id, debtId)).returning();
+  await syncLinkedBillsPeriod(row);
   revalidatePath("/", "layout");
   return {};
 }

@@ -20,6 +20,14 @@ export interface BillInput {
   skipped: boolean;
 }
 
+/** A credit card with a payment day. */
+export interface CardInput {
+  id: number;
+  name: string;
+  /** 1–31, clamped to the month's length. */
+  dueDay: number;
+}
+
 export interface ForecastInput {
   /** The financial month (YYYY-MM) the forecast was made in. */
   month: string;
@@ -74,6 +82,7 @@ export interface RuleInputs {
   /** YYYY-MM-DD, local. */
   today: string;
   bills: readonly BillInput[];
+  cards?: readonly CardInput[];
   forecast: ForecastInput | null;
   forecastState: ForecastState | null;
   payday: PaydayInput | null;
@@ -134,6 +143,28 @@ export function billNotices(today: string, bills: readonly BillInput[]): NoticeD
     }
   }
   return out;
+}
+
+/** The next date a day of the month falls on, `from` itself included. */
+function nextMonthDay(from: string, day: number): string {
+  const [y, m] = from.split("-").map(Number);
+  const inMonth = (year: number, month: number) => {
+    const last = new Date(year, month, 0).getDate();
+    return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+  };
+  const date = inMonth(y, m);
+  return date >= from ? date : m === 12 ? inMonth(y + 1, 1) : inMonth(y, m + 1);
+}
+
+/** A credit card's payment day, announced like a bill. Arca doesn't know what the bank
+ *  billed, so the notice names no amount and never calls a payment late. */
+export function cardNotices(today: string, cards: readonly CardInput[]): NoticeDraft[] {
+  return cards.flatMap((card): NoticeDraft[] => {
+    const date = nextMonthDay(today, card.dueDay);
+    const days = daysBetween(today, date);
+    if (days < 1 || days > BILL_DUE_SOON_DAYS) return [];
+    return [{ kind: "cardPaymentDue", subject: `${card.id}:${date}`, params: { name: card.name, date, days }, href: "/settings?panel=accounts" }];
+  });
 }
 
 /**
@@ -206,6 +237,7 @@ export function dueNotices(input: RuleInputs): { notices: NoticeDraft[]; forecas
   const forecast = forecastNotice(input.forecast, input.forecastState);
   const notices = [
     ...billNotices(input.today, input.bills),
+    ...cardNotices(input.today, input.cards ?? []),
     forecast.notice,
     paydayNotice(input.today, input.payday),
     ...connectionNotices(input.today, input.connections),

@@ -14,7 +14,7 @@ import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
 // full schema for fresh databases — run on first start and by `npm run db:init`). Any
@@ -677,6 +677,9 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   addColumnIfMissing("transactions", "not_transfer", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("transactions", "transfer_pair_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
   pairTransfers(sqlite);
+
+  // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
+  addDebtTermAndCardColumns(sqlite);
 
   return drizzle(sqlite, { schema });
 }

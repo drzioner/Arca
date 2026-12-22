@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { banks } from "@/db/schema";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, sql } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { serializeMatchNames } from "@/lib/account-names";
 
@@ -13,6 +13,12 @@ function parseOverdraftLimit(value: unknown): number | null {
   if (value == null || value === "") return null;
   const n = Math.abs(Number(value));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
+/** A day of the month, 1 to 31; anything else means not set. */
+function parseMonthDay(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
 }
 
 export async function GET() {
@@ -46,6 +52,9 @@ export async function POST(req: NextRequest) {
       transferKind: body.transferKind || null,
       includeInNetWorth: body.includeInNetWorth ?? false,
       overdraftLimit: parseOverdraftLimit(body.overdraftLimit),
+      creditLimit: parseOverdraftLimit(body.creditLimit),
+      statementDay: parseMonthDay(body.statementDay),
+      paymentDueDay: parseMonthDay(body.paymentDueDay),
       matchNames: serializeMatchNames(body.matchNames),
     })
     .returning();
@@ -90,7 +99,17 @@ export async function PATCH(req: NextRequest) {
       startingDate: data.startingDate !== undefined ? data.startingDate : undefined,
       transferKind: data.transferKind !== undefined ? (data.transferKind || null) : undefined,
       includeInNetWorth: data.includeInNetWorth !== undefined ? !!data.includeInNetWorth : undefined,
-      overdraftLimit: data.overdraftLimit !== undefined ? parseOverdraftLimit(data.overdraftLimit) : undefined,
+      overdraftLimit:
+        data.overdraftLimit !== undefined
+          ? parseOverdraftLimit(data.overdraftLimit)
+          : // A card saved with an overdraft from before keeps counting in the forecast, so it
+            // follows the credit limit that replaced its field.
+            data.creditLimit !== undefined
+            ? sql`CASE WHEN ${banks.overdraftLimit} > 0 THEN ${parseOverdraftLimit(data.creditLimit)} ELSE ${banks.overdraftLimit} END`
+            : undefined,
+      creditLimit: data.creditLimit !== undefined ? parseOverdraftLimit(data.creditLimit) : undefined,
+      statementDay: data.statementDay !== undefined ? parseMonthDay(data.statementDay) : undefined,
+      paymentDueDay: data.paymentDueDay !== undefined ? parseMonthDay(data.paymentDueDay) : undefined,
       matchNames: data.matchNames !== undefined ? serializeMatchNames(data.matchNames) : undefined,
     })
     .where(eq(banks.id, id))

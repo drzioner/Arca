@@ -174,9 +174,8 @@ function DateField({
   );
 }
 
-/** The "Include in net worth" tile. */
 /**
- * The other names an account goes by in transactions ("Revolut**4527"), one field each
+ * The other names an account goes by in transactions ("MY BANK**4527"), one field each
  * with a remove button, and "Add a name". Names shorter than MIN_MATCH_NAME_LENGTH are
  * dropped on save (they would match half the transactions).
  */
@@ -196,7 +195,7 @@ function MatchNamesField({ names, onChange, label, hint }: { names: string[]; on
             autoFocus={i === focusIndex}
             value={name}
             onChange={(e) => onChange(names.map((n, j) => (j === i ? e.target.value : n)))}
-            placeholder="Revolut**1234"
+            placeholder={t("names.placeholder")}
             className="min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-bold text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder"
           />
           <button
@@ -230,6 +229,28 @@ function MatchNamesField({ names, onChange, label, hint }: { names: string[]; on
   );
 }
 
+/** A day of the month, 1 to 31; empty when not set. */
+function MonthDayField({ id, label, hint, value, onChange }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <ClearField label={label} htmlFor={id} hint={hint}>
+      <ClearInput
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+          onChange(digits === "" ? "" : String(Math.min(31, Math.max(1, Number(digits)))));
+        }}
+        placeholder="—"
+        className="font-bold tabular-nums"
+      />
+    </ClearField>
+  );
+}
+
+/** The "Include in net worth" tile. */
 function NetWorthSwitch({ checked, onChange, hint }: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   const t = useTranslations("accountForms");
   const id = useId();
@@ -391,7 +412,7 @@ export function BankFormDialog({
   const title = current ? t("bank.editTitle") : t("bank.addTitle");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideHeaderRow title={title} className="gap-[18px] pt-6 font-clear text-clear-ink" sheetClassName="lg:max-w-[560px]">
+      <DialogContent hideHeaderRow title={title} className="gap-[18px] pt-6 font-clear text-clear-ink" sheetClassName="lg:w-[560px]">
         {/* Mounted per opening (the sheet unmounts its content once closed), so every
             opening starts from the account as saved — or a blank form. */}
         <BankFormBody bank={current} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
@@ -429,6 +450,17 @@ function BankFormBody({
   const [expiration, setExpiration] = useState(bank?.expirationDate ?? "");
   const [includeInNetWorth, setIncludeInNetWorth] = useState(bank?.includeInNetWorth ?? false);
   const [overdraftExpr, setOverdraftExpr] = useState(bank?.overdraftLimit ? moneyToExpr(bank.overdraftLimit) : "");
+  // Credit cards have a credit limit instead. One saved as an overdraft (from before, or
+  // before the account became a card) is what the field starts from.
+  const storedCreditLimit = bank?.creditLimit ?? bank?.overdraftLimit;
+  const [creditLimitExpr, setCreditLimitExpr] = useState(storedCreditLimit ? moneyToExpr(storedCreditLimit) : "");
+  const [statementDay, setStatementDay] = useState(bank?.statementDay ? String(bank.statementDay) : "");
+  const [paymentDueDay, setPaymentDueDay] = useState(bank?.paymentDueDay ? String(bank.paymentDueDay) : "");
+  const isCard = cardType === "creditcard";
+  // Only what the chosen type shows is sent: what the other type had stays stored.
+  const limits = isCard
+    ? { creditLimit: parseMoneyInput(creditLimitExpr), statementDay: statementDay || null, paymentDueDay: paymentDueDay || null }
+    : { overdraftLimit: parseMoneyInput(overdraftExpr) };
   const [matchNames, setMatchNames] = useState(() => parseMatchNames(bank?.matchNames));
   // Adding only.
   const [accountNumber, setAccountNumber] = useState("");
@@ -494,7 +526,7 @@ function BankFormBody({
           expirationDate: expiration || null,
           startingBalance: nextStartingBalance,
           includeInNetWorth,
-          overdraftLimit: parseMoneyInput(overdraftExpr),
+          ...limits,
           matchNames,
         }),
       });
@@ -515,7 +547,7 @@ function BankFormBody({
           startingDate: startingDate || null,
           transferKind: transferKind || null,
           includeInNetWorth,
-          overdraftLimit: parseMoneyInput(overdraftExpr),
+          ...limits,
           matchNames,
         }),
       });
@@ -651,10 +683,22 @@ function BankFormBody({
         </div>
       )}
 
-      {/* Stored positive whatever sign is typed: 500 means the account may reach −500. */}
-      <ClearField label={t("bank.overdraft")} htmlFor={`${ids}-overdraft`} hint={t("bank.overdraftHint")}>
-        <MoneyInput id={`${ids}-overdraft`} value={overdraftExpr} onChange={setOverdraftExpr} />
-      </ClearField>
+      {isCard ? (
+        <>
+          <ClearField label={t("bank.creditLimit")} htmlFor={`${ids}-credit-limit`} hint={t("bank.creditLimitHint")}>
+            <MoneyInput id={`${ids}-credit-limit`} value={creditLimitExpr} onChange={setCreditLimitExpr} allowNegative={false} />
+          </ClearField>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <MonthDayField id={`${ids}-statement-day`} label={t("bank.statementDay")} hint={t("bank.statementDayHint")} value={statementDay} onChange={setStatementDay} />
+            <MonthDayField id={`${ids}-payment-day`} label={t("bank.paymentDueDay")} hint={t("bank.paymentDueDayHint")} value={paymentDueDay} onChange={setPaymentDueDay} />
+          </div>
+        </>
+      ) : (
+        /* Stored positive whatever sign is typed: 500 means the account may reach −500. */
+        <ClearField label={t("bank.overdraft")} htmlFor={`${ids}-overdraft`} hint={t("bank.overdraftHint")}>
+          <MoneyInput id={`${ids}-overdraft`} value={overdraftExpr} onChange={setOverdraftExpr} />
+        </ClearField>
+      )}
 
       <NetWorthSwitch checked={includeInNetWorth} onChange={setIncludeInNetWorth} hint={t("bank.netWorthHint")} />
 
@@ -706,7 +750,7 @@ export function AssetFormDialog({
   const title = current ? t("asset.editTitle") : t("asset.addTitle");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideHeaderRow title={title} className="gap-5 pt-6 font-clear text-clear-ink" sheetClassName="lg:max-w-[560px]">
+      <DialogContent hideHeaderRow title={title} className="gap-5 pt-6 font-clear text-clear-ink" sheetClassName="lg:w-[560px]">
         <AssetFormBody account={current} draft={current ? null : draft ?? null} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
       </DialogContent>
     </Dialog>

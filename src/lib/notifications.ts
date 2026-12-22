@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activityLog, appSettings, notifications, transactions, users, type NotificationRow } from "@/db/schema";
+import { activityLog, appSettings, banks, notifications, transactions, users, type NotificationRow } from "@/db/schema";
 import { getBudgetRecurringMode, getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
@@ -127,7 +127,7 @@ async function gatherInputs(): Promise<RuleInputs> {
   const today = todayStr();
   const financialMonth = await getFinancialMonthConfig();
   const month = currentFinancialMonth(financialMonth);
-  const [current, next, forecast, forecastState, connections, imports, update] = await Promise.all([
+  const [current, next, forecast, forecastState, connections, imports, update, cards] = await Promise.all([
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     // A bill due early next financial month is "due soon" at the end of this one.
     getBillStatuses(offsetFinancialMonth(month, 1), financialMonth),
@@ -136,6 +136,10 @@ async function gatherInputs(): Promise<RuleInputs> {
     listBankConnections(),
     importInput(today),
     getUpdateCheckState(),
+    db
+      .select({ id: banks.id, displayName: banks.displayName, accountNumber: banks.accountNumber, dueDay: banks.paymentDueDay })
+      .from(banks)
+      .where(and(eq(banks.cardType, "creditcard"), isNotNull(banks.paymentDueDay))),
   ]);
   const payday = await paydayInput(month, financialMonth, current, today);
 
@@ -149,6 +153,7 @@ async function gatherInputs(): Promise<RuleInputs> {
   return {
     today,
     bills: billInputs([...current, ...next]),
+    cards: cards.map((c) => ({ id: c.id, name: c.displayName ?? c.accountNumber ?? "", dueDay: c.dueDay! })),
     forecast:
       forecast && forecast.status !== "empty"
         ? { month, dipped: forecast.status !== "healthy", lowest: forecast.lowest, threshold: forecast.warningThreshold }

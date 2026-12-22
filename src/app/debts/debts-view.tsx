@@ -112,6 +112,8 @@ export function DebtsView({
   const sorted = useMemo(() => sortDebts(computed, order), [computed, order]);
   const active = useMemo(() => sorted.filter((c) => c.currentBalance > 0), [sorted]);
   const openOwed = useMemo(() => computedOwed.filter((c) => c.currentBalance > 0), [computedOwed]);
+  // Irregular repayments of money owed to you are logged by hand too.
+  const loggable = useMemo(() => [...active, ...openOwed.filter((c) => c.debt.instalmentType === "irregular")], [active, openOwed]);
   const hasOwed = openOwed.length > 0 || advances.length > 0;
   const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0;
 
@@ -160,7 +162,7 @@ export function DebtsView({
   }
 
   const simDebts = useMemo(
-    () => active.map((c) => ({ id: c.debt.id, balance: c.currentBalance, payment: c.debt.minimumPayment, annualRate: c.debt.interestRate })),
+    () => active.map((c) => ({ id: c.debt.id, balance: c.currentBalance, payment: c.instalment, annualRate: c.debt.interestRate, principal: c.principal, startsIn: c.startsIn })),
     [active],
   );
   // The minimums alone are the comparison. With the extra, every order is simulated so
@@ -256,7 +258,7 @@ export function DebtsView({
                 under it. */}
             {hasRight && (
               <div className="grid min-w-0 gap-5 max-lg:contents lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:flex xl:flex-col">
-                {active.length > 0 && <ThisMonthCard active={active} thisMonth={thisMonth} className={cn("max-lg:order-2 xl:flex-1", !hasOwed && "lg:col-span-2")} />}
+                {active.length > 0 && <ThisMonthCard active={active} thisMonth={thisMonth} onLog={openLog} className={cn("max-lg:order-2 xl:flex-1", !hasOwed && "lg:col-span-2")} />}
                 {hasOwed && (
                   <OwedCard
                     owed={openOwed}
@@ -274,13 +276,13 @@ export function DebtsView({
         )}
       </div>
 
-      {active.length > 0 && <LogPaymentDialog key={logKey} open={logOpen} onOpenChange={setLogOpen} debts={active} initialDebtId={logDebtId} />}
+      {loggable.length > 0 && <LogPaymentDialog key={logKey} open={logOpen} onOpenChange={setLogOpen} debts={loggable} initialDebtId={logDebtId} />}
       <DebtDetailDialog
         computed={sheet}
         bills={bills}
         onClose={() => setSheetId(null)}
         onLogPayment={
-          active.length > 0
+          loggable.length > 0
             ? (id) => {
                 setSheetId(null);
                 openLog(id);
@@ -436,15 +438,16 @@ function useFreeTile({
 }): { value: string; foot: string } {
   const t = useTranslations("plan.debts.tiles");
   const monthYear = useMonthYear();
+  const estimate = (foot: string) => (active.some((c) => c.estimated) ? `${foot} · ${t("free.estimate")}` : foot);
   if (!hasOwn) return { value: "—", foot: t("free.none") };
   if (active.length === 0) return { value: t("free.now"), foot: t("free.allPaid") };
   if (extra > 0 && sim.months != null)
     return {
       value: monthYear(monthsFromNow(sim.months)),
-      foot: base.months != null ? t("freeWithExtra", { amount: formatEurWhole(extra), date: monthYear(monthsFromNow(base.months)) }) : t("free.never"),
+      foot: base.months != null ? estimate(t("freeWithExtra", { amount: formatEurWhole(extra), date: monthYear(monthsFromNow(base.months)) })) : t("free.never"),
     };
   if (base.months == null) return { value: "—", foot: t("free.never") };
-  return { value: monthYear(monthsFromNow(base.months)), foot: t("free.atMinimums", { amount: formatEurWhole(totalMonthly) }) };
+  return { value: monthYear(monthsFromNow(base.months)), foot: estimate(t("free.atMinimums", { amount: formatEurWhole(totalMonthly) })) };
 }
 
 function SummaryTiles({
@@ -622,7 +625,7 @@ function DebtTile({
     : months === null || (months === undefined && c.neverPaysOff)
       ? { tone: "rose" as const, text: t("never") }
       : months !== undefined
-        ? { tone: "mint" as const, text: t("payoffIn", { date: monthYear(monthsFromNow(months)) }) }
+        ? { tone: "mint" as const, text: t(c.estimated ? "payoffInEstimate" : "payoffIn", { date: monthYear(monthsFromNow(months)) }) }
         : { tone: "neutral" as const, text: t("noDate") };
   const sooner = months != null && baseMonths != null ? baseMonths - months : 0;
   const monthsLeft = done ? null : months !== undefined ? months : c.monthsRemaining;
@@ -686,7 +689,7 @@ function DebtTile({
         <div className={mini}>
           <span className="truncate text-xs font-medium text-clear-muted">{t("monthly")}</span>
           <span className={miniValue}>
-            <MoneyText>{formatEur(debt.minimumPayment)}</MoneyText>
+            <MoneyText>{formatEur(c.instalment)}</MoneyText>
             {extraNow > 0 && (
               <>
                 {" "}
@@ -711,7 +714,7 @@ function DebtTile({
         </div>
       </div>
 
-      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: debt.minimumPayment, rate: debt.interestRate, owed: false })} />
+      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: c.instalment, rate: debt.interestRate, owed: false, estimated: c.estimated })} />
     </article>
   );
 }
@@ -808,7 +811,7 @@ function OwedCard({
                     {c.debt.name}
                   </button>
                 }
-                sub={t("debtSub", { amount: formatEurWhole(c.debt.minimumPayment) })}
+                sub={t("debtSub", { amount: formatEurWhole(c.instalment) })}
                 amount={c.currentBalance}
                 of={total}
               />

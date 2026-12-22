@@ -34,6 +34,10 @@ export interface SimDebt {
   payment: number;
   /** Annual nominal percentage; null or 0 for none. */
   annualRate: number | null;
+  /** Constant capital: the principal of every instalment, the month's interest on top. */
+  principal?: number | null;
+  /** Months before its first payment falls; no minimum and no interest until then. */
+  startsIn?: number;
 }
 
 export interface PayoffSimulation {
@@ -97,6 +101,8 @@ export function simulatePayoff(
     balance: Math.max(0, d.balance),
     payment: Math.max(0, d.payment),
     rate: monthlyRate(d.annualRate),
+    principal: d.principal ?? null,
+    startsIn: d.startsIn ?? 0,
     interest: 0,
     open: d.balance > 0,
   }));
@@ -129,7 +135,12 @@ export function simulatePayoff(
         interests.get(d.id)!.push(0);
         continue;
       }
+      if (month <= d.startsIn) {
+        interests.get(d.id)!.push(0);
+        continue;
+      }
       const i = d.rate > 0 ? round(d.balance * d.rate) : 0;
+      if (d.principal != null) d.payment = round(d.principal + i);
       const minimum = round(Math.min(d.payment, d.balance + i));
       interest = round(interest + i);
       d.interest = round(d.interest + i);
@@ -238,7 +249,7 @@ export function buildPayoffPlan(debts: readonly SimDebt[], sim: PayoffSimulation
   return sim.order.flatMap((id): PayoffPlanRow[] => {
     const s = simById.get(id);
     if (!s) return [];
-    const minimum = Math.max(0, debtById.get(id)?.payment ?? 0);
+    const minimum = (debtById.get(id)?.startsIn ?? 0) > 0 ? 0 : Math.max(0, debtById.get(id)?.payment ?? 0);
     const pay = round(s.payments[1] ?? 0);
     const extraNow = Math.max(0, round(pay - minimum));
     const months = s.months;

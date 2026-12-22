@@ -147,6 +147,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   // How much of its overdraft an account uses, for its row: past the limit, the part
   // used, or just the limit while it's above zero.
   function overdraftMeta(b: BankBalance): string | null {
+    if (b.cardType === "creditcard") return b.creditLimit ? t("panel.creditLimitMeta", { amount: formatEur(b.creditLimit) }) : null;
     const limit = b.overdraftLimit ?? 0;
     if (limit <= 0) return null;
     if (b.balance < -limit) return t("panel.overdraftPast", { amount: formatEur(-limit - b.balance) });

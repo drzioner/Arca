@@ -7,6 +7,7 @@ import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
+import { instalmentOn } from "@/lib/debt-terms";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { BUDGET_PARTS } from "@/lib/budget-parts";
 import { toMonthly } from "@/lib/format";
@@ -277,7 +278,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
   // balance left count; no debts at all is a real, measurable zero, not missing data.
   const monthlyDebtPayments = (debtSummary?.debts ?? [])
     .filter((d) => d.debt.direction !== "owed" && d.currentBalance > 0)
-    .reduce((s, d) => s + d.debt.minimumPayment, 0);
+    .reduce((s, d) => s + instalmentOn(d.debt, d.currentBalance), 0);
   const debtRatio = avgIncome > 0 ? monthlyDebtPayments / avgIncome : null;
 
   // ── Income stability — how much monthly income moves around.

@@ -95,7 +95,7 @@ export function PhoneDebtList({
           : months === null || (months === undefined && c.neverPaysOff)
             ? t("never")
             : months !== undefined
-              ? t("payoffIn", { date: monthYear(monthsFromNow(months)) })
+              ? t(c.estimated ? "payoffInEstimate" : "payoffIn", { date: monthYear(monthsFromNow(months)) })
               : t("noDate");
         return (
           <li key={c.debt.id} className={cn(i > 0 && "border-t border-clear-ground")}>

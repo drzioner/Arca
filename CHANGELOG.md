@@ -4,6 +4,28 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.11.0 — 2026-12-22
+Debts that follow your lender, and credit cards with their own fields
+
+Arca 1.11.0 lets a debt start its payments when your lender does, follow a rate that moves and repay in the way you agreed. Debts and accounts you already have keep every value and figure.
+
+### 💳 Debts
+- **First payment month**: pick it when the first instalment isn't due the month after the balance. The schedule, the payoff date and the reminders of linked bills start there. No interest is added for the months before it.
+- **Fixed or variable rate**: **Update rate** on a debt applies a new rate from this month and leaves earlier months alone. Projections of a variable rate are marked as estimates.
+- **Instalment type**: fixed, constant capital (the same principal every month, so the instalment goes down) or irregular (you log what you really paid, and projections are estimates from the minimum payment).
+
+### 🏦 Accounts
+- **Credit cards** have a credit limit instead of an overdraft limit, a statement cut-off day and a payment due day, with a reminder three days before. A limit you had saved is copied over.
+- The expiry date now says that it is the plastic card's.
+
+### 🛠️ Fixes
+- The debt and account dialogs keep their width while you type, and a field reached with the keyboard no longer stays hidden behind the buttons.
+
+### 🐳 Installing and updating
+New columns on debts and accounts, added on the first start.
+
+As always: Arca backs the database up before the first start on a new version.
+
 ## 1.10.0 — 2026-12-22
 Commitments in your budget, and categories for more households
 

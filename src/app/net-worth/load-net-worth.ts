@@ -304,7 +304,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       monthStart,
       href: "/debts",
       group: "debts",
-      minimumPayment: c.debt.minimumPayment,
+      minimumPayment: c.instalment,
       interestRate: c.debt.interestRate,
       payoffDate: c.lastPaymentDate ? ymd(c.lastPaymentDate) : null,
       neverPaysOff: c.neverPaysOff,

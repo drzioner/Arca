@@ -65,6 +65,8 @@ export type DebtRecurringLinks = {
       /** Payments before this are already reflected in the debt's starting balance. */
       balanceDate?: string | null;
       direction?: string | null;
+      /** "irregular": count what was really paid instead of the bill's own amount. */
+      instalmentType?: string | null;
     },
     endMonth?: string,
   ) => DebtProgress | null;
@@ -160,10 +162,10 @@ export async function getDebtRecurringLinks(
     return matches;
   }
 
-  /** The payment dates of the item's due dates in [datesFrom, to] (paid after `after`),
+  /** The payments of the item's due dates in [datesFrom, to] (paid after `after`),
    *  and how many dates it is due in [scheduleFrom, to]. An item with no date at all is
    *  due once a month and paid by any payment in the range no dated item took. */
-  function paidDates(
+  function paymentsOf(
     item: RecurringItem,
     range: { datesFrom: string; scheduleFrom: string; to: string },
     after: string | null,
@@ -176,11 +178,12 @@ export async function getDebtRecurringLinks(
           t.date >= range.scheduleFrom && t.date <= range.to && (after == null || t.date > after) &&
           !matches.used.has(t.id) && paymentFitsItem(t, item, directionOf(owed)),
       );
-      return { paid: tx ? [tx.date] : [], due: 1 };
+      return { paid: tx ? [tx] : [], due: 1 };
     }
     const paid = occurrencesBetween(item, range.datesFrom, range.to)
-      .map((date) => matches.byDueDate.get(dueKey(item.id, date))?.date)
-      .filter((date): date is string => date != null && (after == null || date > after));
+      .map((date) => matches.byDueDate.get(dueKey(item.id, date)))
+      .filter((tx) => tx != null)
+      .filter((tx) => after == null || tx.date > after);
     return { paid, due: occurrencesBetween(item, range.scheduleFrom, range.to).length };
   }
 
@@ -192,6 +195,8 @@ export async function getDebtRecurringLinks(
       /** Payments before this are already reflected in the debt's starting balance. */
       balanceDate?: string | null;
       direction?: string | null;
+      /** "irregular": count what was really paid instead of the bill's own amount. */
+      instalmentType?: string | null;
     },
     endMonth: string = currentFinancialMonth(financialMonth),
   ): DebtProgress | null {
@@ -202,6 +207,7 @@ export async function getDebtRecurringLinks(
     // settled by an income transaction. A debt in the "owed" direction is repaid *to*
     // you, so its linked bills settle on income however they are typed (directionOf).
     const owed = debt.direction === "owed";
+    const irregular = debt.instalmentType === "irregular";
 
     let total = 0;
     let lastPaidDate: string | null = null;
@@ -242,12 +248,13 @@ export async function getDebtRecurringLinks(
           if (lastPaidDate == null || range.to > lastPaidDate) lastPaidDate = range.to;
           continue;
         }
-        const { paid, due } = paidDates(item, window, after, owed);
+        const { paid, due } = paymentsOf(item, window, after, owed);
         const unknowable = ended && ((firstTxDate != null && range.to < firstTxDate) || recurringItemPatterns(item).length === 0);
         // A month the history can't tell about is paid on schedule: once per due date.
-        const count = unknowable ? Math.max(due, paid.length) : paid.length;
-        paidThisMonth += count * (item.amount ?? 0);
-        const paidOn = paid.length > 0 ? paid.reduce((a, b) => (a > b ? a : b)) : count > 0 ? range.to : null;
+        // Irregular payments have no schedule to assume, only what was really paid.
+        const count = unknowable && !irregular ? Math.max(due, paid.length) : paid.length;
+        paidThisMonth += irregular ? paid.reduce((s, tx) => s + Math.abs(tx.amount), 0) : count * (item.amount ?? 0);
+        const paidOn = paid.length > 0 ? paid.map((tx) => tx.date).reduce((a, b) => (a > b ? a : b)) : count > 0 ? range.to : null;
         if (paidOn != null && (lastPaidDate == null || paidOn > lastPaidDate)) lastPaidDate = paidOn;
       }
       total += paidThisMonth;

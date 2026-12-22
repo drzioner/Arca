@@ -360,7 +360,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   // part of it, not counted again; plus the debt minimums no bill pays (paid from the
   // overall budget when there is one, like any other spending).
   const [overallBudget, debtsData, recurringMode] = await Promise.all([getOverallMonthlyBudget(), loadDebtsData(), getBudgetRecurringMode()]);
-  const unlinkedMinimums = unlinkedDebtMinimums(debtsData.computed);
+  const unlinkedMinimums = unlinkedDebtMinimums(debtsData.computed, months[baseMonth].to);
   const unlinkedDebts = overallBudget != null ? 0 : unlinkedMinimums;
   const budgetFor = (list: PlanItem[], month: string) => overallBudget ?? sum(list, month);
   const byAmount = (list: PlanItem[]) => [...list].sort((a, b) => amountFor(b, baseMonth) - amountFor(a, baseMonth)).filter((i) => amountFor(i, baseMonth) > 0).map((i) => i.name);
@@ -421,7 +421,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       months: 12,
       cashChange: (i) => {
         const m = offsetFinancialMonth(baseMonth, i);
-        return sum(incomeItems, m) - sum(costItems, m) - unlinkedDebts - budgetFor(budgetItems, m);
+        return sum(incomeItems, m) - sum(costItems, m) - (overallBudget != null ? 0 : unlinkedDebtMinimums(debtsData.computed, financialMonthRangeByMonth(m, financialMonth).to)) - budgetFor(budgetItems, m);
       },
       ...projectedDebts(debtsData.computed, debtsData.computedOwed),
     });

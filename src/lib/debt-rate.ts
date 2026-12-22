@@ -77,7 +77,7 @@ export function amortizedInstalment(
 }
 
 /** YYYY-MM + n months (n may be positive or negative). */
-function addMonths(month: string, n: number): string {
+export function addMonths(month: string, n: number): string {
   const [year, mon] = month.split("-").map(Number);
   const total = year * 12 + (mon - 1) + n;
   const y = Math.floor(total / 12);

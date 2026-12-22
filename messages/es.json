@@ -2288,7 +2288,7 @@
       "balanceConfirm": "¿Corregir el saldo de esta cuenta?",
       "balanceConfirmBody": "Estás corrigiendo el saldo de esta cuenta directamente, no registrando un movimiento. Esto cambia cada saldo pasado y futuro que se muestra para esta cuenta, así que asegúrate de que el monto nuevo sea el correcto.",
       "balanceConfirmLabel": "Corregir saldo",
-      "expiry": "Fecha de vencimiento",
+      "expiry": "Vencimiento de la tarjeta (plástico)",
       "transferKind": "Tipo de transferencia",
       "transferKindHint": "Las transferencias hacia y desde esta cuenta reciben este tipo en tus listas de movimientos.",
       "netWorthHint": "Suma el saldo de esta cuenta a tu patrimonio neto",
@@ -2298,7 +2298,13 @@
       "confirmDeleteLabel": "Eliminar cuenta",
       "overdraft": "Límite de sobregiro",
       "overdraftHint": "Cuánto por debajo de cero te deja llegar el banco en esta cuenta. Déjalo vacío si no puede.",
-      "namesHint": "Otros nombres con los que aparece en los movimientos de tus otras cuentas, como Revolut**4527 para la tarjeta que la recarga."
+      "namesHint": "Otros nombres con los que aparece en los movimientos de tus otras cuentas, como MI BANCO**4527 para la tarjeta que la recarga.",
+      "creditLimit": "Cupo de crédito",
+      "creditLimitHint": "Lo máximo que la tarjeta te deja deber.",
+      "statementDay": "Día de corte",
+      "statementDayHint": "Día del mes, de 1 a 31.",
+      "paymentDueDay": "Día límite de pago",
+      "paymentDueDayHint": "Te avisamos tres días antes."
     },
     "asset": {
       "addTitle": "Agregar una cuenta que llevas a mano",
@@ -2364,7 +2370,8 @@
         "creditcard": "Tarjetas de crédito",
         "cash": "Efectivo",
         "possessions": "Propiedades"
-      }
+      },
+      "creditLimitMeta": "Cupo {amount}"
     },
     "overdraftMode": {
       "title": "Contar el sobregiro como dinero disponible",
@@ -2376,7 +2383,8 @@
       "field": "Nombre {number}",
       "remove": "Quitar este nombre",
       "add": "Agregar un nombre",
-      "tooShort": "Los nombres necesitan al menos {count} caracteres; los más cortos se dejan fuera."
+      "tooShort": "Los nombres necesitan al menos {count} caracteres; los más cortos se dejan fuera.",
+      "placeholder": "MI BANCO**1234"
     },
     "suggestions": {
       "title": "Encontradas en tus movimientos",
@@ -4563,7 +4571,8 @@
           "never": "Los mínimos nunca la saldan",
           "now": "Ya",
           "allPaid": "Todo está pagado",
-          "none": "No tienes deudas propias"
+          "none": "No tienes deudas propias",
+          "estimate": "estimado"
         },
         "interestToCome": "quedan {amount} de interés por pagar",
         "freeWithExtra": "con {amount} extra · {date} con los mínimos"
@@ -4586,7 +4595,8 @@
         "perYear": "{rate}% al año",
         "noInterest": "Ninguno",
         "extraPlus": "+{amount}",
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "payoffInEstimate": "Libre aprox. {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Su} other {Tu}} <b>{payment}</b> cubre <b>{interest}</b> de interés. <b>{principal}</b> va al saldo.",
@@ -4594,7 +4604,8 @@
         "noInterest": "Sin interés: todo {dir, select, owed {su} other {tu}} <b>{payment}</b> va al saldo.",
         "noPayment": "No hay pago mensual definido, así que aún no hay fecha de liquidación.",
         "payoff": "{dir, select, owed {Te devuelven todo} other {Libre de deudas}} en <b>{count, plural, one {# mes} other {# meses}}</b> (<b>{date}</b>).",
-        "payoffPast": "Con este pago, {dir, select, owed {te pagaron} other {se liquidó}} en <b>{date}</b>."
+        "payoffPast": "Con este pago, {dir, select, owed {te pagaron} other {se liquidó}} en <b>{date}</b>.",
+        "estimate": "Es una estimación."
       },
       "owed": {
         "title": "Te deben",
@@ -4740,7 +4751,11 @@
           "pctPaidOff": "<b>{pct}%</b> pagado · {amount}",
           "pctReceived": "<b>{pct}%</b> recibido · {amount}"
         },
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "freeByEstimate": "Libre de deudas aprox. {date}",
+        "updateRate": "Actualizar tasa",
+        "instalmentNow": "Próxima cuota",
+        "estimateNote": "Pagos estimados: los reales cambian con la tasa o con lo que pagues."
       },
       "logPayment": {
         "button": "Registrar un pago",
@@ -4772,7 +4787,10 @@
         "noBill": "Sin recibo vinculado · vence cerca del día {day, selectordinal, one {#} two {#} few {#} other {#}}",
         "noBillNoDay": "Sin recibo vinculado",
         "paid": "pagado",
-        "extraYear": "Extra pagado en lo que va del año"
+        "extraYear": "Extra pagado en lo que va del año",
+        "paidLogged": "Pagado {date} · registrado por ti",
+        "irregular": "Cuota irregular · registra lo que pagues",
+        "log": "Registrar"
       },
       "phone": {
         "heroLine": "{count, plural, one {# deuda} other {# deudas}} · {amount} al mes en mínimos",
@@ -4906,7 +4924,40 @@
     "delete": "Eliminar",
     "confirmDelete": "¿Eliminar la deuda “{name}”?",
     "confirmDeleteBody": "Sus pagos recurrentes vinculados siguen, solo dejan de estar atados a esta deuda.",
-    "confirmDeleteLabel": "Eliminar deuda"
+    "confirmDeleteLabel": "Eliminar deuda",
+    "rateQuote": "Cómo se expresa la tasa",
+    "rateFixed": "Fija",
+    "rateVariable": "Variable",
+    "rateVariableHint": "Cuando cambie, usa “Actualizar tasa” en la deuda. Las fechas y los intereses son estimados.",
+    "instalmentType": "Tipo de cuota",
+    "instalmentTypes": {
+      "fixed": {
+        "label": "Fija",
+        "hint": "Pagas lo mismo cada mes."
+      },
+      "constant_capital": {
+        "label": "Capital constante",
+        "hint": "Abonas el mismo capital cada mes más el interés de lo que falta, así que la cuota baja."
+      },
+      "irregular": {
+        "label": "Irregular",
+        "hint": "Pagas un monto distinto cada vez y registras lo que pagaste. El saldo solo baja con esos pagos."
+      }
+    },
+    "minPaymentEstimate": "Pago mínimo mensual (para estimar)",
+    "firstInstalment": "Próxima cuota",
+    "constantNeedsTerm": "Escribe el plazo para calcular la cuota.",
+    "constantDecreases": "Se calcula con el saldo, el plazo y la tasa, y baja cada mes.",
+    "firstPayment": "Mes del primer pago",
+    "firstPaymentAuto": "El mes después del saldo",
+    "firstPaymentInfo": "Sobre “Mes del primer pago”",
+    "firstPaymentHint": "Opcional. Elígelo si la primera cuota no cae el mes siguiente. El plazo, la fecha final y los avisos cuentan desde ese mes, el mismo día de la fecha de inicio. No se suman intereses por los meses anteriores.",
+    "updateRate": {
+      "title": "Actualizar tasa",
+      "hint": "La tasa nueva se aplica desde este mes. Los meses anteriores conservan la que tenían.",
+      "save": "Guardar tasa",
+      "error": "Eso no se guardó. Inténtalo de nuevo."
+    }
   },
   "upcoming": {
     "title": "Por venir",
@@ -5493,6 +5544,12 @@
         "body": "Mira las novedades en Ajustes › Acerca de.",
         "label": "Versión nueva",
         "hint": "Solo con la revisión de actualizaciones activada (Ajustes › Acerca de)."
+      },
+      "cardPaymentDue": {
+        "title": "Paga {name} {days, plural, one {mañana} other {en # días}}",
+        "body": "La fecha límite es el {date}. Revisa el valor en tu extracto.",
+        "label": "Pago de tarjeta por vencer",
+        "hint": "Tres días antes del día límite de pago de una tarjeta de crédito."
       }
     },
     "panel": {

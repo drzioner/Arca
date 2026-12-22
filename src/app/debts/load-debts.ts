@@ -10,6 +10,7 @@ import { getBillStatuses } from "@/lib/bill-status";
 import { billControl } from "@/lib/bill-groups";
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
+import { firstPaymentDate } from "@/lib/debt-terms";
 import { computeDebt } from "./debt-shared";
 import type { ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
 
@@ -59,7 +60,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
 
   const totalDebt = computed.reduce((s, c) => s + c.currentBalance, 0);
   const totalOwed = computedOwed.reduce((s, c) => s + c.currentBalance, 0);
-  const totalMonthly = computed.reduce((s, c) => s + c.debt.minimumPayment, 0);
+  const totalMonthly = computed.reduce((s, c) => s + c.instalment, 0);
 
   return { bills, computed, computedOwed, totalDebt, totalOwed, totalMonthly };
 }
@@ -73,17 +74,25 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
  * already covers them, like any other spending.
  */
 export async function loadDebtsFreeToSpend(computed: readonly ComputedDebt[]): Promise<DebtsFreeToSpend> {
-  const plan = await getMonthlyFreeToSpend(await getFinancialMonthConfig());
-  const unlinked = plan.budgetSource === "overall" ? 0 : unlinkedDebtMinimums(computed);
+  const config = await getFinancialMonthConfig();
+  const plan = await getMonthlyFreeToSpend(config);
+  const { to } = financialMonthRangeByMonth(currentFinancialMonth(config), config);
+  const unlinked = plan.budgetSource === "overall" ? 0 : unlinkedDebtMinimums(computed, to);
   return { income: plan.income, free: plan.free - unlinked };
 }
 
-/** Monthly minimums of open debts (you owe) that no recurring bill pays. */
-export function unlinkedDebtMinimums(computed: readonly ComputedDebt[]): number {
+/**
+ * Monthly minimums of open debts (you owe) that no recurring bill pays, in the month that
+ * ends on `through`: a debt whose first payment falls later costs nothing yet.
+ */
+export function unlinkedDebtMinimums(computed: readonly ComputedDebt[], through: string): number {
   return computed
     .filter((c) => (c.debt.direction ?? "owe") === "owe" && c.currentBalance > 0 && c.linkedBillIds.length === 0)
-    .reduce((s, c) => s + Math.max(0, c.debt.minimumPayment), 0);
+    .filter((c) => (firstPaymentDate(c.debt) ?? "") <= through)
+    .reduce((s, c) => s + Math.max(0, c.instalment), 0);
 }
+
+const minDate = (a: string, b: string) => (a < b ? a : b);
 
 /**
  * "This month's payments": each open debt's payment in the current financial month.
@@ -97,6 +106,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
   const month = currentFinancialMonth(config);
   const { from, to } = financialMonthRangeByMonth(month, config);
   const today = todayStr();
+  const yearStart = `${today.slice(0, 4)}-01-01`;
   const open = computed.filter((c) => (c.debt.direction ?? "owe") === "owe" && c.currentBalance > 0);
   const billIds = [...new Set(open.flatMap((c) => c.linkedBillIds))];
 
@@ -110,9 +120,10 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
       .from(debtPayments)
       .where(and(eq(debtPayments.kind, "minimum"), gte(debtPayments.date, from), lte(debtPayments.date, to))),
     db
-      .select({ amount: debtPayments.amount })
+      .select({ debtId: debtPayments.debtId, date: debtPayments.date, amount: debtPayments.amount })
       .from(debtPayments)
-      .where(and(eq(debtPayments.kind, "extra"), gte(debtPayments.date, `${today.slice(0, 4)}-01-01`), lte(debtPayments.date, today))),
+      .where(and(eq(debtPayments.kind, "extra"), gte(debtPayments.date, minDate(yearStart, from)), lte(debtPayments.date, today)))
+      .orderBy(asc(debtPayments.date)),
     billIds.length
       ? db
           .select({ date: transactions.date, description: transactions.description, amount: transactions.amount })
@@ -123,8 +134,20 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
   ]);
 
   const payments = open.map((c): DebtMonthPayment => {
-    const base = { debtId: c.debt.id, amount: c.debt.minimumPayment, month };
+    const base = { debtId: c.debt.id, amount: c.instalment, month };
     if (c.linkedBillIds.length === 0) {
+      const first = firstPaymentDate(c.debt);
+      if (first != null && first > to) {
+        return { ...base, kind: "notDue", paid: false, paidOn: null, source: null, dueDate: null, dueDay: null, control: null, billId: null, item: null };
+      }
+      if (c.debt.instalmentType === "irregular") {
+        // Paid by what was logged this month, never by a mark: the amount is the point.
+        const logged = extraRows.filter((e) => e.debtId === c.debt.id && e.date >= from && e.date <= to);
+        const paid = logged.length > 0;
+        const amount = paid ? Math.round(logged.reduce((s, e) => s + e.amount, 0) * 100) / 100 : c.instalment;
+        const dueDay = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
+        return { ...base, amount, kind: "log", paid, paidOn: logged.at(-1)?.date ?? null, source: paid ? "manual" : null, dueDate: null, dueDay, control: null, billId: null, item: null };
+      }
       const mark = minimumMarks.find((m) => m.debtId === c.debt.id);
       const day = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
       return { ...base, kind: "unlinked", paid: !!mark, paidOn: mark?.date ?? null, source: mark ? "manual" : null, dueDate: null, dueDay: day, control: mark ? "paid" : "ask", billId: null, item: null };
@@ -147,7 +170,8 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     );
     return {
       ...base,
-      amount: status.item.amount ?? c.debt.minimumPayment,
+      // A constant-capital instalment gets smaller each month; its bill's amount doesn't.
+      amount: c.principal != null ? c.instalment : status.item.amount ?? c.instalment,
       kind: "bill",
       paid,
       paidOn,
@@ -161,5 +185,8 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     };
   });
 
-  return { month, payments, extraThisYear: Math.round(extraRows.reduce((s, r) => s + r.amount, 0) * 100) / 100 };
+  // An irregular debt's logged payments are its instalments, not extra money.
+  const irregular = new Set(computed.filter((c) => c.debt.instalmentType === "irregular").map((c) => c.debt.id));
+  const extras = extraRows.filter((r) => r.date >= yearStart && !irregular.has(r.debtId));
+  return { month, payments, extraThisYear: Math.round(extras.reduce((s, r) => s + r.amount, 0) * 100) / 100 };
 }

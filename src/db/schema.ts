@@ -405,6 +405,17 @@ export const debts = sqliteTable("debts", {
   // startDate — see debtBalanceDate in app/debts/debt-shared.ts.
   balanceDate: text("balance_date"),
   endMonth: text("end_month"), // YYYY-MM — optional payoff/payout target, drives the auto-computed monthly amount
+  // YYYY-MM of the first instalment, when it isn't the month after the balance date. The
+  // schedule, payoff date and linked bills start there. Null = the original convention.
+  firstPaymentMonth: text("first_payment_month"),
+  // "fixed" | "variable": a variable rate is updated as the lender moves it, and its
+  // projections are estimates.
+  rateType: text("rate_type").notNull().default("fixed"),
+  // Rates that applied before the current one: JSON [{until: "YYYY-MM", rate}], so a rate
+  // change doesn't rewrite the months before it (see withNewRate in lib/debt-terms.ts).
+  rateHistory: text("rate_history"),
+  // "fixed" | "constant_capital" | "irregular", see INSTALMENT_TYPES in lib/debt-terms.ts.
+  instalmentType: text("instalment_type").notNull().default("fixed"),
   color: text("color"),
   icon: text("icon"),
   notes: text("notes"),
@@ -482,7 +493,7 @@ export const banks = sqliteTable("banks", {
   icon: text("icon"),   // account glyph shown in the edit sheet / accounts overview
   color: text("color"), // accent color for the glyph + dialog wash
   cardType: text("card_type"), // "debitcard" | "creditcard" | "savings" | "cash"
-  expirationDate: text("expiration_date"), // YYYY-MM-DD
+  expirationDate: text("expiration_date"), // YYYY-MM-DD, when the plastic card expires
   // Manually-set opening balance for this account, e.g. the balance at the moment a
   // CSV import first introduced it (import history rarely goes back to account opening).
   // Added to the transaction-derived balance for display; never included in reports,
@@ -504,6 +515,11 @@ export const banks = sqliteTable("banks", {
   // shortfall once it passes the combined limit; whether the unused room also counts as
   // money you can spend is the overdraft_mode setting (see getOverdraftMode).
   overdraftLimit: real("overdraft_limit"),
+  // Credit cards only. The credit limit is information: unlike overdraftLimit it never
+  // counts as room below zero in the forecast.
+  creditLimit: real("credit_limit"),
+  statementDay: integer("statement_day"), // 1–31, the day the statement closes
+  paymentDueDay: integer("payment_due_day"), // 1–31, clamped to the month's length
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 

@@ -2288,7 +2288,7 @@
       "balanceConfirm": "Correct this account's balance?",
       "balanceConfirmBody": "You're correcting this account's balance directly, not logging a transaction. This shifts every past and future balance shown for this account, so make sure the new amount is right.",
       "balanceConfirmLabel": "Correct balance",
-      "expiry": "Expiry date",
+      "expiry": "Card expiry (plastic)",
       "transferKind": "Transfer type",
       "transferKindHint": "Transfers to and from this account get this type in your transaction lists.",
       "netWorthHint": "Adds this account's balance to your net worth",
@@ -2298,7 +2298,13 @@
       "confirmDeleteLabel": "Delete account",
       "overdraft": "Overdraft limit",
       "overdraftHint": "How far below zero your bank lets this account go. Leave it empty if it can't.",
-      "namesHint": "Other names it goes by in your other accounts' transactions, like Revolut**4527 for the card that tops it up."
+      "namesHint": "Other names it goes by in your other accounts' transactions, like MY BANK**4527 for the card that tops it up.",
+      "creditLimit": "Credit limit",
+      "creditLimitHint": "The most the card lets you owe.",
+      "statementDay": "Statement cut-off day",
+      "statementDayHint": "Day of the month, 1 to 31.",
+      "paymentDueDay": "Payment due day",
+      "paymentDueDayHint": "You get a reminder three days before."
     },
     "asset": {
       "addTitle": "Add an account kept by hand",
@@ -2364,7 +2370,8 @@
         "creditcard": "Credit cards",
         "cash": "Cash",
         "possessions": "Possessions"
-      }
+      },
+      "creditLimitMeta": "Credit limit {amount}"
     },
     "overdraftMode": {
       "title": "Count overdraft as spendable",
@@ -2376,7 +2383,8 @@
       "field": "Name {number}",
       "remove": "Remove this name",
       "add": "Add a name",
-      "tooShort": "Names need at least {count} characters, shorter ones are left out."
+      "tooShort": "Names need at least {count} characters, shorter ones are left out.",
+      "placeholder": "MY BANK**1234"
     },
     "suggestions": {
       "title": "Found in your transactions",
@@ -4563,7 +4571,8 @@
           "never": "Minimums never clear it",
           "now": "Now",
           "allPaid": "Everything is paid off",
-          "none": "No debts of your own"
+          "none": "No debts of your own",
+          "estimate": "estimate"
         },
         "interestToCome": "{amount} interest still to come",
         "freeWithExtra": "with {amount} extra · {date} at the minimums"
@@ -4586,7 +4595,8 @@
         "perYear": "{rate}% p.a.",
         "noInterest": "None",
         "extraPlus": "+{amount}",
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "payoffInEstimate": "Free around {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Their} other {Your}} <b>{payment}</b> covers <b>{interest}</b> interest. <b>{principal}</b> goes to the balance.",
@@ -4594,7 +4604,8 @@
         "noInterest": "No interest: all of {dir, select, owed {their} other {your}} <b>{payment}</b> goes to the balance.",
         "noPayment": "No monthly payment set, so there is no payoff date yet.",
         "payoff": "{dir, select, owed {Paid back} other {Debt-free}} in <b>{count, plural, one {# month} other {# months}}</b> (<b>{date}</b>).",
-        "payoffPast": "At this payment it was {dir, select, owed {paid back} other {paid off}} in <b>{date}</b>."
+        "payoffPast": "At this payment it was {dir, select, owed {paid back} other {paid off}} in <b>{date}</b>.",
+        "estimate": "This is an estimate."
       },
       "owed": {
         "title": "Owed to you",
@@ -4740,7 +4751,11 @@
           "pctPaidOff": "<b>{pct}%</b> paid off · {amount}",
           "pctReceived": "<b>{pct}%</b> received · {amount}"
         },
-        "perYearEa": "{rate}% E.A."
+        "perYearEa": "{rate}% E.A.",
+        "freeByEstimate": "Debt-free around {date}",
+        "updateRate": "Update rate",
+        "instalmentNow": "Next instalment",
+        "estimateNote": "Estimated payments: the real ones change with the rate or with what you pay."
       },
       "logPayment": {
         "button": "Log a payment",
@@ -4772,7 +4787,10 @@
         "noBill": "No bill linked · due around the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
         "noBillNoDay": "No bill linked",
         "paid": "paid",
-        "extraYear": "Extra paid so far this year"
+        "extraYear": "Extra paid so far this year",
+        "paidLogged": "Paid {date} · logged by you",
+        "irregular": "Irregular payment · log what you pay",
+        "log": "Log"
       },
       "phone": {
         "heroLine": "{count, plural, one {# debt} other {# debts}} · {amount} a month in minimums",
@@ -4906,7 +4924,40 @@
     "delete": "Delete",
     "confirmDelete": "Delete debt “{name}”?",
     "confirmDeleteBody": "Its linked recurring payments stay, they're just no longer tied to this debt.",
-    "confirmDeleteLabel": "Delete debt"
+    "confirmDeleteLabel": "Delete debt",
+    "rateQuote": "How the rate is quoted",
+    "rateFixed": "Fixed",
+    "rateVariable": "Variable",
+    "rateVariableHint": "When it changes, use “Update rate” on the debt. Dates and interest are estimates.",
+    "instalmentType": "Instalment type",
+    "instalmentTypes": {
+      "fixed": {
+        "label": "Fixed",
+        "hint": "You pay the same every month."
+      },
+      "constant_capital": {
+        "label": "Constant capital",
+        "hint": "You repay the same principal every month plus interest on what is left, so the instalment goes down."
+      },
+      "irregular": {
+        "label": "Irregular",
+        "hint": "You pay a different amount each time and log what you paid. The balance only goes down by those payments."
+      }
+    },
+    "minPaymentEstimate": "Minimum monthly payment (for estimates)",
+    "firstInstalment": "Next instalment",
+    "constantNeedsTerm": "Enter the term to work out the instalment.",
+    "constantDecreases": "Worked out from the balance, term and rate; it goes down every month.",
+    "firstPayment": "First payment month",
+    "firstPaymentAuto": "The month after the balance",
+    "firstPaymentInfo": "About “First payment month”",
+    "firstPaymentHint": "Optional. Pick it when the first instalment isn't due the next month. The term, payoff date and reminders count from that month, on the start date's day. No interest is added for the months before it.",
+    "updateRate": {
+      "title": "Update rate",
+      "hint": "The new rate applies from this month. Earlier months keep the rate they had.",
+      "save": "Save rate",
+      "error": "That didn't save. Try again."
+    }
   },
   "upcoming": {
     "title": "Upcoming",
@@ -5493,6 +5544,12 @@
         "body": "See what's new in Settings › About.",
         "label": "New version",
         "hint": "Only with the update check on (Settings › About)."
+      },
+      "cardPaymentDue": {
+        "title": "{name} payment is due {days, plural, one {tomorrow} other {in # days}}",
+        "body": "The due date is {date}. Check the amount on your statement.",
+        "label": "Card payment due soon",
+        "hint": "Three days before a credit card's payment due day."
       }
     },
     "panel": {

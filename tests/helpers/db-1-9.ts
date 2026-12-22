@@ -4,17 +4,22 @@ import path from "node:path";
 import BetterSqlite, { type Database } from "better-sqlite3";
 import { vi } from "vitest";
 
-const FIXTURE = path.join(import.meta.dirname, "..", "fixtures", "db-1.9.1.sql");
+const fixture = (version: string) => path.join(import.meta.dirname, "..", "fixtures", `db-${version}.sql`);
 
 /**
  * A database as Arca 1.9.1 left it, with the household data `fill` puts in, ready to be
  * started on this version.
  */
-export function database19(fill: (sqlite: Database) => void = () => {}) {
+export const database19 = (fill?: (sqlite: Database) => void) => databaseFrom("1.9.1", fill);
+
+/** The same for any version with a fixture (tests/fixtures/db-<version>.sql). */
+export function databaseFrom(version: "1.9.1" | "1.10.0", fill: (sqlite: Database) => void = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arca-upgrade-"));
   const file = path.join(dir, "finance.db");
   const old = new BetterSqlite(file);
-  old.exec(fs.readFileSync(FIXTURE, "utf8"));
+  // A dump lists tables by age, so a row can come before the one it points to.
+  old.pragma("foreign_keys = OFF");
+  old.exec(fs.readFileSync(fixture(version), "utf8"));
   old.pragma("foreign_keys = ON");
   fill(old);
   old.close();

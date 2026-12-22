@@ -619,6 +619,35 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN not_transfer INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
+  addDebtTermAndCardColumns(sqlite);
+}
+
+/**
+ * 1.11.0: how a debt is repaid (lib/debt-terms.ts) and a credit card's limit and days.
+ * Additive only: the defaults keep every existing debt on the maths it had, and a card's
+ * overdraft limit is copied to its credit limit, the original left in place. Also run on
+ * boot by src/db/index.ts.
+ */
+export function addDebtTermAndCardColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  /** True when the column was just added. A table that doesn't exist yet is skipped. */
+  const add = (table: string, column: string, definition: string): boolean => {
+    const existing = columns(table);
+    if (existing.length === 0 || existing.includes(column)) return false;
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
+  };
+  sqlite.transaction(() => {
+    add("debts", "first_payment_month", "TEXT");
+    add("debts", "rate_type", "TEXT NOT NULL DEFAULT 'fixed'");
+    add("debts", "rate_history", "TEXT");
+    add("debts", "instalment_type", "TEXT NOT NULL DEFAULT 'fixed'");
+    add("banks", "statement_day", "INTEGER");
+    add("banks", "payment_due_day", "INTEGER");
+    if (add("banks", "credit_limit", "REAL")) {
+      sqlite.exec(`UPDATE banks SET credit_limit = overdraft_limit WHERE card_type = 'creditcard' AND overdraft_limit > 0`);
+    }
+  })();
 }
 
 // Notifications (/notifications) and the devices that get them as a push (Settings ›

@@ -2,25 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { debts, debtRecurring, recurringItems } from "@/db/schema";
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
-import type { Debt } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { defaultRecurringPart } from "@/lib/budget-parts";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
-import { computeDebt, computeDebtBillEndDate, debtEffectivePaid } from "@/app/debts/debt-shared";
-
-// Push the debt's start date, derived due-day and computed last-payment (end) date onto
-// every linked recurring bill, so a debt and its bills always share one period. The debt's
-// computed end date is leading — see computeDebtBillEndDate — hence bills can't set their
-// own end date (the recurring editor hides it for linked/debt bills).
-async function syncLinkedBillsPeriod(debt: Debt, billIds: number[]) {
-  if (billIds.length === 0) return;
-  const startDate = debt.startDate ?? `${debt.startMonth}-01`;
-  const dueDay = Number(startDate.slice(8, 10)) || 1;
-  const endDate = computeDebtBillEndDate(startDate, debt.startingBalance, debt.minimumPayment, debt.interestRate);
-  await db.update(recurringItems).set({ startDate, dueDay, endDate }).where(inArray(recurringItems.id, billIds));
-}
+import { debtTermsProblem, withNewRate } from "@/lib/debt-terms";
+import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
+import { todayStr } from "@/lib/date-range";
+import { computeDebt, debtBillPeriod, debtEffectivePaid } from "@/app/debts/debt-shared";
 
 /**
  * Mark a debt as settled: whatever hasn't been paid back by now isn't expected any more —
@@ -66,6 +56,9 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
 
   const { recurringIds, createRecurringBill, recurringCategoryId, ...data } = await req.json();
+  const problem = debtTermsProblem(data);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  delete data.rateHistory;
   const [row] = await db.insert(debts).values(data).returning();
 
   const linkIds: number[] = Array.isArray(recurringIds) ? [...recurringIds] : [];
@@ -79,7 +72,7 @@ export async function POST(req: NextRequest) {
       // syncLinkedBillsPeriod below is what keeps every linked bill aligned with the
       // debt, but the period is written here too so the row is never briefly (or, if
       // linking fails, permanently) left without the start date the user just entered.
-      const startDate: string | null = row.startDate ?? (row.startMonth ? `${row.startMonth}-01` : null);
+      const { startDate, dueDay } = debtBillPeriod(row);
       // Someone paying the household back is money coming in: no debt payment, and no part
       // of the budget.
       const type = row.direction === "owed" ? "income" : "debt";
@@ -94,7 +87,7 @@ export async function POST(req: NextRequest) {
           categoryId: recurringCategoryId ?? null,
           notes: data.notes ?? null,
           startDate,
-          dueDay: startDate ? Number(startDate.slice(8, 10)) || 1 : null,
+          dueDay,
           active: true,
           source: "manual",
         })
@@ -118,6 +111,16 @@ export async function PATCH(req: NextRequest) {
   if (body.settle === true) return settleDebt(Number(body.id));
   const { id, recurringIds, recurringCategoryId, createRecurringBill, ...data } = body;
   void recurringCategoryId; void createRecurringBill;
+  const problem = debtTermsProblem(data);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  delete data.rateHistory;
+  const [before] = await db.select().from(debts).where(eq(debts.id, id));
+  if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // A new rate on a debt whose rate moves applies from this month; the months before it
+  // keep the rate they had. On a fixed rate it is a correction, as it always was.
+  if (before.rateType === "variable" && data.rateType === "variable" && data.interestRate !== undefined && (data.interestRate ?? 0) !== (before.interestRate ?? 0)) {
+    Object.assign(data, withNewRate({ ...before, balanceDate: data.balanceDate ?? before.balanceDate }, data.interestRate, todayStr().slice(0, 7)));
+  }
   const [row] = await db.update(debts).set(data).where(eq(debts.id, id)).returning();
   // Replace the recurring-bill links
   await db.delete(debtRecurring).where(eq(debtRecurring.debtId, id));
