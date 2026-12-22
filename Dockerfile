@@ -4,7 +4,7 @@
 # src/, no .next/cache. Layer order matters for updates: node_modules first (changes only
 # when package-lock.json does), the app code last (changes every release), so an update
 # pulls the small code layers and reuses the big dependency layer.
-FROM node:22-alpine AS builder
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
 
 WORKDIR /app
 
@@ -23,7 +23,7 @@ RUN mkdir -p build && { [ -f build/changes.json ] || echo '{"since":null,"commit
 RUN npm run build
 
 
-FROM node:22-alpine AS runner
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runner
 
 WORKDIR /app
 
