@@ -1,0 +1,117 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { timingSafeEqual } from "node:crypto";
+import { db } from "@/db";
+import { banks } from "@/db/schema";
+import { getDefaultCurrency } from "@/lib/app-settings";
+import { importParsedRows } from "@/lib/import-rows";
+import { normalizeAccountNumber } from "@/lib/internal-transfers";
+import { parseMatchNames } from "@/lib/account-names";
+import { isValidISODate } from "@/lib/date-valid";
+import type { ParsedRow } from "@/lib/bank-parsers";
+
+/**
+ * Record one bank alert as a transaction, for a local service (e.g. a forwarder of the
+ * bank's push notifications):
+ *   curl -X POST -H "Authorization: Bearer $INGEST_TOKEN" https://<centje>/api/ingest \
+ *     -H "Content-Type: application/json" \
+ *     -d '{"account":"…","occurredAt":"2026-12-21T14:30","amount":19900,"currency":"COP",
+ *          "direction":"expense","merchant":"Éxito","fingerprint":"<64 hex>"}'
+ * Public in the proxy (no session cookie), like /api/bank/cron: it only works when the
+ * INGEST_TOKEN environment variable is set (at least 32 characters) and the request
+ * carries it. The row is written through importParsedRows (source "bank"), so
+ * categorisation, merchant profiles and recurring matching apply, and the fingerprint —
+ * stored as the import hash — dedups an alert sent twice. The account must already exist
+ * (matched by account number, display name or match name): an unknown account is
+ * rejected, never created. Nothing about the request (amounts, merchants, tokens) is
+ * ever logged.
+ */
+export async function POST(req: NextRequest) {
+  const token = process.env.INGEST_TOKEN?.trim();
+  const given = Buffer.from(req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "");
+  if (
+    !token ||
+    token.length < 32 ||
+    given.length !== Buffer.byteLength(token) ||
+    !timingSafeEqual(given, Buffer.from(token))
+  ) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // An alert is a few hundred bytes; anything bigger is refused before it is read.
+  const MAX_BODY_BYTES = 10_000;
+  const tooLarge = () => NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_BODY_BYTES) return tooLarge();
+  const text = await req.text();
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooLarge();
+
+  const rejected = (reason: string) => NextResponse.json({ status: "rejected", reason }, { status: 422 });
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return rejected("invalid_body");
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return rejected("invalid_body");
+  const b = body as Record<string, unknown>;
+
+  const OCCURRED_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+  const FINGERPRINT = /^[0-9a-f]{64}$/i;
+  if (typeof b.account !== "string" || !b.account.trim()) return rejected("invalid_account");
+  if (typeof b.occurredAt !== "string" || !OCCURRED_AT.test(b.occurredAt) || !isValidISODate(b.occurredAt.slice(0, 10))) {
+    return rejected("invalid_occurred_at");
+  }
+  if (typeof b.amount !== "number" || !Number.isFinite(b.amount) || b.amount <= 0) return rejected("invalid_amount");
+  if (typeof b.direction !== "string" || (b.direction !== "expense" && b.direction !== "income")) {
+    return rejected("invalid_direction");
+  }
+  if (typeof b.merchant !== "string" || !b.merchant.trim()) return rejected("invalid_merchant");
+  if (typeof b.fingerprint !== "string" || !FINGERPRINT.test(b.fingerprint)) return rejected("invalid_fingerprint");
+  if (typeof b.currency !== "string") return rejected("invalid_currency");
+
+  // The app is single-currency: an alert in any other currency would distort every report.
+  if (b.currency !== (await getDefaultCurrency())) return rejected("currency_mismatch");
+
+  // File the row under the account it names — matched the way transactions are filed:
+  // by account number (whitespace/case-insensitive), or by the account's display name or
+  // one of its match names. Nothing else: importParsedRows would happily turn an
+  // unknown string into a new account, so one is rejected instead.
+  const compact = (value: string) => value.toLowerCase().replace(/\s+/g, "");
+  const accountInput = b.account.trim();
+  const accountNumber = normalizeAccountNumber(accountInput);
+  const nameKey = compact(accountInput);
+  const match = (await db.select().from(banks)).find(
+    (bank) =>
+      (bank.accountNumber && normalizeAccountNumber(bank.accountNumber) === accountNumber) ||
+      (bank.displayName && compact(bank.displayName) === nameKey) ||
+      parseMatchNames(bank.matchNames).some((name) => compact(name) === nameKey),
+  );
+  // A custom bank without a number has nothing to file under without creating a phantom
+  // account, so it counts as unknown too.
+  const filedUnder = match ? normalizeAccountNumber(match.accountNumber) : null;
+  if (!filedUnder) return rejected("unknown_account");
+
+  const merchant = b.merchant.trim();
+  const row: ParsedRow = {
+    date: (b.occurredAt as string).slice(0, 10), // transactions carry a date, not a time
+    name: merchant,
+    account: filedUnder,
+    counterAccount: "",
+    code: "",
+    direction: b.direction as ParsedRow["direction"],
+    amount: b.amount as number,
+    type: "",
+    description: merchant,
+    hash: (b.fingerprint as string).toLowerCase(),
+  };
+  const result = await importParsedRows([row], { source: "bank" });
+  if (result.imported > 0) {
+    revalidatePath("/", "layout");
+    return NextResponse.json({ status: "created" });
+  }
+  if (result.skipped > 0) return NextResponse.json({ status: "duplicate" });
+  // Unreachable: the one row was validated above, so the date-drop inside the import
+  // (which would leave both counts at zero) cannot fire.
+  return rejected("invalid_occurred_at");
+}
