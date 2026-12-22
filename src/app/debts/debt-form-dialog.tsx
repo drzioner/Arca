@@ -12,8 +12,18 @@ import {
   IconTrendingDown,
   IconTrendingUp,
 } from "@tabler/icons-react";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
+import { monthlyRate, payoffMonths } from "@/lib/debt-interest";
+import {
+  amortizedInstalment,
+  endMonthFromTerm,
+  formatRate,
+  quoteToStoredNominal,
+  storedNominalToQuote,
+  termMonthsFromEndMonth,
+  type RateQuote,
+} from "@/lib/debt-rate";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
@@ -72,12 +82,31 @@ function parseRatePercent(raw: string): number | null {
   return Math.round(value * 1000) / 1000;
 }
 
+/** Parse a quoted rate (E.A. or monthly) without rounding so the stored value keeps full precision. */
+function parseRateNumber(raw: string): number | null {
+  const value = parseFloat(raw.replace(",", "."));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return value;
+}
+
 /** Digits and a single decimal separator, as typed. */
-function sanitizeRate(raw: string): string {
+function sanitizeRate(raw: string, maxDecimals = 3): string {
   const cleaned = raw.replace(/[^0-9.,]/g, "").replace(",", ".");
   const dot = cleaned.indexOf(".");
   if (dot === -1) return cleaned;
-  return cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 3);
+  return cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, "").slice(0, maxDecimals);
+}
+
+/** A term in whole months, digits only. */
+function parseTermMonths(raw: string): number | null {
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (!digits) return null;
+  const value = parseInt(digits, 10);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function sanitizeTerm(raw: string): string {
+  return raw.replace(/[^0-9]/g, "").slice(0, 4);
 }
 
 // A new debt starts red; the icon picker changes it.
@@ -181,11 +210,28 @@ function DebtFormBody({
   // "Use linked bill amount" button hands control back. Opening the form never rewrites
   // a saved payment on its own: the derivation runs when bills are applied.
   const [paymentOverridden, setPaymentOverridden] = useState(false);
+  // True while the payment is filled from the term's instalment rather than typed or
+  // linked; typing or picking a linked bill turns it off so it is never overwritten.
+  const [paymentAuto, setPaymentAuto] = useState(!debt?.minimumPayment);
   // Optional true original amount, when it is larger than the balance because tracking
   // started after some of the debt was already paid off.
   const [originalExpr, setOriginalExpr] = useState(debt?.originalAmount != null ? amountToExpr(debt.originalAmount) : "");
+  // COP quotes rates as E.A. (effective annual, default) or Mensual; elsewhere the
+  // field is the stored annual nominal rate, exactly as before.
+  const isCop = getCurrentCurrency() === "COP";
+  const [rateQuote, setRateQuote] = useState<RateQuote>("ea");
+  const [rateTouched, setRateTouched] = useState(false);
   // Optional annual nominal interest. Blank = interest-free (see lib/debt-interest.ts).
-  const [interestRate, setInterestRate] = useState(debt?.interestRate != null ? String(debt.interestRate) : "");
+  const [interestRate, setInterestRate] = useState(() => {
+    if (debt?.interestRate == null || debt.interestRate <= 0) return "";
+    if (!isCop) return String(debt.interestRate);
+    return formatRate(storedNominalToQuote(debt.interestRate, "ea"), locale, 4);
+  });
+  const startMonthForTerm = startDate.slice(0, 7);
+  const [termInput, setTermInput] = useState(() => {
+    const term = debt?.endMonth ? termMonthsFromEndMonth(debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth) : null;
+    return term ? String(term) : "";
+  });
   const [notes, setNotes] = useState(debt?.notes ?? "");
   const [icon, setIcon] = useState<string | null>(debt?.icon ?? null);
   const [color, setColor] = useState<string>(debt?.color ?? DEFAULT_DEBT_COLOR);
@@ -212,25 +258,71 @@ function DebtFormBody({
   }, [recurringCatOpen, categories.length]);
 
   const balance = parseAmountInput(balanceExpr);
-  const payment = parseAmountInput(paymentExpr);
   const original = parseAmountInput(originalExpr);
-  const rate = parseRatePercent(interestRate);
+  // Stored annual nominal rate. In COP the field holds E.A. or a monthly quote and is
+  // converted on save; an untouched edited rate keeps its exact stored value so opening
+  // and saving the form cannot drift it.
+  const rate = isCop
+    ? !rateTouched && debt?.interestRate != null
+      ? debt.interestRate > 0
+        ? debt.interestRate
+        : null
+      : (() => {
+          const value = parseRateNumber(interestRate);
+          return value == null ? null : quoteToStoredNominal(value, rateQuote);
+        })()
+    : parseRatePercent(interestRate);
+  const termMonths = parseTermMonths(termInput);
+  const endMonth = termMonths != null ? endMonthFromTerm(startDate, termMonths) : null;
+  const installment = balance != null && balance > 0 && termMonths != null ? amortizedInstalment(balance, termMonths, rate) : null;
+  const payment = paymentAuto ? installment : parseAmountInput(paymentExpr);
+  const paymentDisplay = paymentAuto ? (installment != null ? amountToExpr(installment) : "") : paymentExpr;
   const selectedBills = recurringIds.map((id) => bills.find((b) => b.id === id)).filter((b): b is RecurringItem => !!b);
   const linkedMonthly = linkedBillsMonthlyTotal(selectedBills);
   const owed = direction === "owed";
   const canSave = !busy && !!name.trim() && balance != null && (isEdit ? balance >= 0 : balance > 0);
   const preview = notice({ balance: balance ?? 0, payment: payment ?? 0, rate, owed, payoffFrom: balanceDate });
+  const otherQuote: RateQuote = rateQuote === "ea" ? "monthly" : "ea";
+  const equivalentRate = rate != null && rate > 0 ? storedNominalToQuote(rate, otherQuote) : null;
+  const payoffAtPayment =
+    balance != null && balance > 0 && payment != null && payment > 0
+      ? payoffMonths(balance, payment, monthlyRate(rate))
+      : null;
+  const monthYearFmt = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
+  const endMonthLabel = endMonth ? monthYearFmt.format(new Date(`${endMonth}-01T12:00:00`)) : null;
+  const rateHint =
+    isCop && equivalentRate != null
+      ? rateQuote === "ea"
+        ? t("equivalentMonthly", { rate: formatRate(equivalentRate, locale, 4) })
+        : t("equivalentEa", { rate: formatRate(equivalentRate, locale, 2) })
+      : undefined;
+  const showPaymentMonths =
+    !paymentAuto && termMonths == null && balance != null && balance > 0 && payment != null && payment > 0;
+  const showPaymentMismatch =
+    !paymentAuto && termMonths != null && installment != null && payment != null && payment > 0 && Math.abs(payment - installment) >= 0.01;
 
   function applyRecurringIds(ids: number[]) {
     setRecurringIds(ids);
     if (paymentOverridden) return;
     const linked = ids.map((id) => bills.find((b) => b.id === id)).filter((b): b is RecurringItem => !!b);
+    setPaymentAuto(false);
     setPaymentExpr(amountToExpr(linkedBillsMonthlyTotal(linked)));
   }
 
   function applyLinkedPayment() {
+    setPaymentAuto(false);
     setPaymentExpr(amountToExpr(linkedMonthly));
     setPaymentOverridden(false);
+  }
+
+  function changeRateQuote(next: RateQuote) {
+    if (next === rateQuote) return;
+    const current = parseRateNumber(interestRate);
+    if (current != null) {
+      const stored = quoteToStoredNominal(current, rateQuote);
+      setInterestRate(formatRate(storedNominalToQuote(stored, next), locale, 8));
+    }
+    setRateQuote(next);
   }
 
   function toggleAutoBill(on: boolean) {
@@ -254,7 +346,8 @@ function DebtFormBody({
       minimumPayment: payment || 0,
       interestRate: rate,
       startDate,
-      startMonth: startDate.slice(0, 7),
+      startMonth: startMonthForTerm,
+      endMonth,
       balanceDate,
       color: color || null,
       icon: icon || null,
@@ -367,14 +460,29 @@ function DebtFormBody({
             <MoneyInput
               allowNegative={false}
               id="debt-payment"
-              value={paymentExpr}
+              value={paymentDisplay}
               onChange={(v) => {
                 setPaymentExpr(v);
+                setPaymentAuto(false);
                 setPaymentOverridden(true);
               }}
               trailing={<span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">{t("perMonth")}</span>}
             />
           </ClearField>
+          {showPaymentMonths && (
+            <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
+              <MoneyText>
+                {payoffAtPayment == null ? t("neverAtPayment") : t("monthsAtPayment", { count: payoffAtPayment })}
+              </MoneyText>
+            </p>
+          )}
+          {showPaymentMismatch && installment != null && payment != null && (
+            <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
+              <MoneyText>
+                {t("termNeedsPayment", { amount: formatEur(installment), payment: formatEur(payment) })}
+              </MoneyText>
+            </p>
+          )}
           {linkedMonthly > 0 && selectedBills.length > 0 && (
             <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
               <MoneyText>{paymentOverridden
@@ -392,8 +500,8 @@ function DebtFormBody({
           )}
         </div>
 
-        <div data-tip-anchor="debtInterest">
-          <ClearField label={t("interestRate")} htmlFor="debt-rate">
+        <div data-tip-anchor="debtInterest" className="flex flex-col gap-1.5">
+          <ClearField label={t("interestRate")} htmlFor="debt-rate" hint={rateHint}>
             <div className={FIELD_BOX}>
               <input
                 id="debt-rate"
@@ -401,14 +509,47 @@ function DebtFormBody({
                 inputMode="decimal"
                 autoComplete="off"
                 value={interestRate}
-                onChange={(e) => setInterestRate(sanitizeRate(e.target.value))}
+                onChange={(e) => {
+                  setInterestRate(sanitizeRate(e.target.value, isCop ? 6 : 3));
+                  setRateTouched(true);
+                }}
                 placeholder="0"
                 className={FIELD_INPUT}
               />
               <span aria-hidden className="text-[15px] font-bold text-clear-muted">%</span>
             </div>
+            {isCop && (
+              <Segmented
+                label={t("rateType")}
+                size="sm"
+                value={rateQuote}
+                onChange={changeRateQuote}
+                className="self-start"
+                items={[
+                  { value: "ea", label: t("rateEa") },
+                  { value: "monthly", label: t("rateMonthly") },
+                ]}
+              />
+            )}
           </ClearField>
         </div>
+
+        <ClearField
+          label={t("termMonths")}
+          htmlFor="debt-term"
+          hint={endMonthLabel ? t("termHint", { date: endMonthLabel }) : undefined}
+        >
+          <ClearInput
+            id="debt-term"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={termInput}
+            onChange={(e) => setTermInput(sanitizeTerm(e.target.value))}
+            placeholder="—"
+            className="font-bold tabular-nums"
+          />
+        </ClearField>
 
         <div data-tip-anchor="debtStartDate" role="group" aria-labelledby="debt-start-date" className="flex flex-col gap-1.5">
           <span id="debt-start-date" className={LABEL}>{t("startDate")}</span>

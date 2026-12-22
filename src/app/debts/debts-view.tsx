@@ -18,7 +18,8 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { buildPayoffPlan, payoffMonthsById, simulatePayoff, type PayoffPlanRow, type PayoffSimulation } from "@/lib/debt-simulate";
 import type { OpenAdvance } from "@/lib/open-advances";
 import { Amount } from "@/components/clear/amount";
@@ -601,6 +602,7 @@ function DebtTile({
 }) {
   const t = useTranslations("plan.debts.tile");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const { debt, currentBalance } = c;
@@ -696,7 +698,11 @@ function DebtTile({
         <div className={mini}>
           <span className="truncate text-xs font-medium text-clear-muted">{t("interest")}</span>
           <span className={miniValue}>
-            {debt.interestRate ? t("perYear", { rate: debt.interestRate.toLocaleString(locale) }) : t("noInterest")}
+            {debt.interestRate
+              ? cop
+                ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(debt.interestRate), locale) })
+                : t("perYear", { rate: debt.interestRate.toLocaleString(locale) })
+              : t("noInterest")}
           </span>
         </div>
         <div className={mini}>
@@ -1128,6 +1134,7 @@ function PlanTile({
   const t = useTranslations("plan.debts.simulator.plan");
   const tTile = useTranslations("plan.debts.tile");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const byId = new Map(active.map((c) => [c.debt.id, c]));
   const name = (id: number | null) => (id != null ? byId.get(id)?.debt.name ?? "" : "");
@@ -1184,7 +1191,7 @@ function PlanTile({
                 <tr key={r.id}>
                   <th scope="row" className={cn(td, "pr-3 font-medium whitespace-nowrap")}>
                     <span className="font-semibold text-clear-ink">{c.debt.name}</span>{" "}
-                    <span className="text-xs text-clear-muted">{t("rate", { rate: rate.toLocaleString(locale) })}</span>
+                    <span className="text-xs text-clear-muted">{cop ? t("rateEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("rate", { rate: rate.toLocaleString(locale) })}</span>
                   </th>
                   <td className={cn(td, "pr-3 text-right")}><MoneyText>{formatEurWhole(r.minimum)}</MoneyText></td>
                   <td className={cn(td, "pr-3 text-right", r.extraNow > 0 ? "font-bold text-clear-ember-text" : "text-clear-ink-2")}>

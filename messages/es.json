@@ -3439,7 +3439,8 @@
         "perMonth": "{amount}/mes",
         "rate": "{rate}% al año",
         "neverPaysOff": "nunca se paga a este ritmo",
-        "debtFree": "sin deudas el {date}"
+        "debtFree": "sin deudas el {date}",
+        "rateEa": "{rate}% E.A."
       },
       "changes": {
         "title": "Qué cambió en {month}",
@@ -4584,7 +4585,8 @@
         "interest": "Interés",
         "perYear": "{rate}% al año",
         "noInterest": "Ninguno",
-        "extraPlus": "+{amount}"
+        "extraPlus": "+{amount}",
+        "perYearEa": "{rate}% E.A."
       },
       "notice": {
         "covers": "{dir, select, owed {Su} other {Tu}} <b>{payment}</b> cubre <b>{interest}</b> de interés. <b>{principal}</b> va al saldo.",
@@ -4677,7 +4679,8 @@
           "paidOffRolls": "liquidada el {date}, pasa a {name}",
           "paidOff": "liquidada el {date}",
           "spreadOn": "su parte se reparte entre las deudas restantes",
-          "none": "—"
+          "none": "—",
+          "rateEa": "{rate}% E.A."
         }
       },
       "sheet": {
@@ -4736,7 +4739,8 @@
           "notLinked": "Ninguno",
           "pctPaidOff": "<b>{pct}%</b> pagado · {amount}",
           "pctReceived": "<b>{pct}%</b> recibido · {amount}"
-        }
+        },
+        "perYearEa": "{rate}% E.A."
       },
       "logPayment": {
         "button": "Registrar un pago",
@@ -4868,6 +4872,16 @@
     "paymentOverridden": "Tú fijaste este monto. {count, plural, one {El recibo recurrente vinculado llega a} other {Los recibos recurrentes vinculados llegan a}} {amount} al mes.",
     "useLinkedAmount": "Usar el monto del recibo vinculado",
     "interestRate": "Tasa de interés anual",
+    "rateType": "Tipo de tasa",
+    "rateEa": "E.A.",
+    "rateMonthly": "Mensual",
+    "equivalentMonthly": "Equivale a {rate}% mensual",
+    "equivalentEa": "Equivale a {rate}% E.A.",
+    "termMonths": "Plazo (meses)",
+    "termHint": "Termina {date}",
+    "monthsAtPayment": "Con este pago se tarda {count, plural, one {# mes} other {# meses}} en pagar.",
+    "neverAtPayment": "Con este pago, nunca se paga a esta tasa.",
+    "termNeedsPayment": "Con este plazo, el pago sería {amount} al mes; ingresaste {payment}.",
     "startDate": "Fecha de inicio",
     "originalAmount": "Monto original de la deuda",
     "originalHint": "Opcional: solo lo necesitas si empezaste a registrar después de haber pagado parte.",

@@ -3439,7 +3439,8 @@
         "perMonth": "{amount}/mnd",
         "rate": "{rate}% per jaar",
         "neverPaysOff": "in dit tempo nooit afbetaald",
-        "debtFree": "schuldvrij {date}"
+        "debtFree": "schuldvrij {date}",
+        "rateEa": "{rate}% E.A."
       },
       "changes": {
         "title": "Wat veranderde in {month}",
@@ -4584,7 +4585,8 @@
         "interest": "Rente",
         "perYear": "{rate}% p.j.",
         "noInterest": "Geen",
-        "extraPlus": "+{amount}"
+        "extraPlus": "+{amount}",
+        "perYearEa": "{rate}% E.A."
       },
       "notice": {
         "covers": "{dir, select, owed {Hun} other {Je}} <b>{payment}</b> dekt <b>{interest}</b> rente. <b>{principal}</b> gaat van de schuld af.",
@@ -4677,7 +4679,8 @@
           "paidOffRolls": "afgelost {date}, gaat naar {name}",
           "paidOff": "afgelost {date}",
           "spreadOn": "zijn deel wordt verdeeld over de rest",
-          "none": "—"
+          "none": "—",
+          "rateEa": "{rate}% E.A."
         }
       },
       "sheet": {
@@ -4736,7 +4739,8 @@
           "notLinked": "Geen",
           "pctPaidOff": "<b>{pct}%</b> afgelost · {amount}",
           "pctReceived": "<b>{pct}%</b> terugontvangen · {amount}"
-        }
+        },
+        "perYearEa": "{rate}% E.A."
       },
       "logPayment": {
         "button": "Betaling vastleggen",
@@ -4868,6 +4872,16 @@
     "paymentOverridden": "Je hebt dit bedrag zelf ingesteld. De gekoppelde {count, plural, one {vaste last komt} other {vaste lasten komen}} uit op {amount} per maand.",
     "useLinkedAmount": "Bedrag van gekoppelde vaste last gebruiken",
     "interestRate": "Jaarlijkse rente",
+    "rateType": "Rentesoort",
+    "rateEa": "E.A.",
+    "rateMonthly": "Maandelijks",
+    "equivalentMonthly": "Komt overeen met {rate}% per maand",
+    "equivalentEa": "Komt overeen met {rate}% E.A.",
+    "termMonths": "Looptijd (maanden)",
+    "termHint": "Eindigt {date}",
+    "monthsAtPayment": "Met deze betaling duurt het {count, plural, one {# maand} other {# maanden}} om af te lossen.",
+    "neverAtPayment": "Met deze betaling wordt het nooit afgelost tegen deze rente.",
+    "termNeedsPayment": "Bij deze looptijd is de betaling {amount} per maand; je hebt {payment} ingevuld.",
     "startDate": "Startdatum",
     "originalAmount": "Oorspronkelijk schuldbedrag",
     "originalHint": "Optioneel — alleen nodig als je pas bent gaan bijhouden nadat er al een deel was afgelost.",

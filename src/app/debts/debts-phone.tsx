@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEurWhole } from "@/lib/format";
+import { formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import type { PayoffPlanRow, PayoffSimulation } from "@/lib/debt-simulate";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
@@ -221,6 +222,7 @@ export function PlanSheetRow({
   const tTile = useTranslations("plan.debts.tile");
   const tForm = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const [open, setOpen] = useState(false);
   const byId = new Map(active.map((c) => [c.debt.id, c]));
@@ -280,7 +282,7 @@ export function PlanSheetRow({
                   <div className="flex items-center gap-3 pb-1">
                     <DebtIcon icon={c.debt.icon ?? c.linkedBills[0]?.icon} color={c.debt.color} size="sm" />
                     <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{c.debt.name}</span>
-                    <span className="text-[13px] text-clear-muted">{t("rate", { rate: (c.debt.interestRate ?? 0).toLocaleString(locale) })}</span>
+                    <span className="text-[13px] text-clear-muted">{cop ? t("rateEa", { rate: formatRate(nominalToEffectiveAnnual(c.debt.interestRate ?? 0), locale) }) : t("rate", { rate: (c.debt.interestRate ?? 0).toLocaleString(locale) })}</span>
                   </div>
                   <dl className="m-0 flex flex-col">
                     {rows.map((row) => (

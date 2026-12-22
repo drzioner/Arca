@@ -3439,7 +3439,8 @@
         "perMonth": "{amount}/mo",
         "rate": "{rate}% a year",
         "neverPaysOff": "never paid off at this rate",
-        "debtFree": "debt-free {date}"
+        "debtFree": "debt-free {date}",
+        "rateEa": "{rate}% E.A."
       },
       "changes": {
         "title": "What changed in {month}",
@@ -4584,7 +4585,8 @@
         "interest": "Interest",
         "perYear": "{rate}% p.a.",
         "noInterest": "None",
-        "extraPlus": "+{amount}"
+        "extraPlus": "+{amount}",
+        "perYearEa": "{rate}% E.A."
       },
       "notice": {
         "covers": "{dir, select, owed {Their} other {Your}} <b>{payment}</b> covers <b>{interest}</b> interest. <b>{principal}</b> goes to the balance.",
@@ -4677,7 +4679,8 @@
           "paidOffRolls": "paid off {date}, rolls to {name}",
           "paidOff": "paid off {date}",
           "spreadOn": "its share is spread over the debts left",
-          "none": "—"
+          "none": "—",
+          "rateEa": "{rate}% E.A."
         }
       },
       "sheet": {
@@ -4736,7 +4739,8 @@
           "notLinked": "None",
           "pctPaidOff": "<b>{pct}%</b> paid off · {amount}",
           "pctReceived": "<b>{pct}%</b> received · {amount}"
-        }
+        },
+        "perYearEa": "{rate}% E.A."
       },
       "logPayment": {
         "button": "Log a payment",
@@ -4868,6 +4872,16 @@
     "paymentOverridden": "You set this amount yourself. The linked recurring {count, plural, one {bill comes} other {bills come}} to {amount} per month.",
     "useLinkedAmount": "Use linked bill amount",
     "interestRate": "Annual interest rate",
+    "rateType": "Rate type",
+    "rateEa": "E.A.",
+    "rateMonthly": "Monthly",
+    "equivalentMonthly": "Equivalent: {rate}% monthly",
+    "equivalentEa": "Equivalent: {rate}% E.A.",
+    "termMonths": "Term (months)",
+    "termHint": "Ends {date}",
+    "monthsAtPayment": "At this payment it takes {count, plural, one {# month} other {# months}} to pay off.",
+    "neverAtPayment": "At this payment it never pays off at this rate.",
+    "termNeedsPayment": "With this term the payment is {amount} a month; you entered {payment}.",
     "startDate": "Start date",
     "originalAmount": "Original debt amount",
     "originalHint": "Optional — only needed if you started tracking after paying some of it off.",

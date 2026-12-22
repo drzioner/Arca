@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { IconCalendarCheck, IconChevronRight, IconNote, IconPencil, IconTrash, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearChip } from "@/components/clear/chip";
@@ -145,6 +146,7 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
   const tTile = useTranslations("plan.debts.tile");
   const tClose = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, monthsRemaining } = computed;
@@ -167,7 +169,7 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
 
   const rows = [
     { label: t("phone.eachMonth"), value: formatEur(debt.minimumPayment) },
-    { label: t("phone.interest"), value: rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : t("noInterest") },
+    { label: t("phone.interest"), value: rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : t("noInterest") },
     { label: t("phone.monthsLeft"), value: !done && monthsRemaining != null && monthsRemaining > 0 ? String(monthsRemaining) : "—" },
     {
       label: t("phone.linkedBill"),
@@ -225,6 +227,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
   const t = useTranslations("plan.debts.sheet");
   const tClose = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const longDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
@@ -259,7 +262,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
 
   const details: { label: string; value: string }[] = [
     { label: t("minimum"), value: formatEur(debt.minimumPayment) },
-    { label: t("rate"), value: rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : t("noInterest") },
+    { label: t("rate"), value: rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : t("noInterest") },
     { label: t("startDate"), value: day(startDate) },
     // Only worth a row when it differs from the start date — the figures key off it.
     ...(balanceDate !== startDate ? [{ label: t("balanceAsOf"), value: day(balanceDate) }] : []),
@@ -272,7 +275,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
     <>
       <ClearDialogHeader
         title={debt.name}
-        subtitle={[owed ? t("owed") : t("owe"), rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : null].filter(Boolean).join(" · ")}
+        subtitle={[owed ? t("owed") : t("owe"), rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : null].filter(Boolean).join(" · ")}
         icon={<DebtIcon icon={debt.icon ?? linkedBills[0]?.icon} color={debt.color} owed={owed} size="xl" />}
         onClose={onClose}
         closeLabel={tClose("close")}
