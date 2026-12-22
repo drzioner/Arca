@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { isSupportedCurrency } from "@/lib/format";
 
 // Settings that must never reach the browser or be written through this generic route:
 // the AI keys (Gemini, local server), the Enable Banking credentials and the app-lock
@@ -35,6 +36,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "key and value required" }, { status: 400 });
   }
   if (isPrivateKey(key)) return NextResponse.json({ error: "This setting cannot be changed here." }, { status: 403 });
+  if (key === "default_currency" && !isSupportedCurrency(String(value))) {
+    return NextResponse.json({ error: "Unsupported currency" }, { status: 400 });
+  }
   await db.insert(appSettings).values({ key, value: String(value) }).onConflictDoUpdate({
     target: appSettings.key,
     set: { value: String(value) },

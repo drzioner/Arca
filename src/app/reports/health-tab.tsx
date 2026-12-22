@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import {
   IconChevronRight,
   IconCoins,
@@ -232,7 +233,7 @@ export async function HealthTab() {
     getLocale(),
   ]);
   const t = tRaw as Translate;
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const monthName = (ym: string, opts: Intl.DateTimeFormatOptions = { month: "long" }) =>
     new Date(`${ym}-15T12:00:00`).toLocaleDateString(dateLocale, opts);
 

@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { appSettings, financialMonthOverrides } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
+import { isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
 import { asc, eq } from "drizzle-orm";
 import { parseDebtSort, type DebtSort } from "@/app/debts/debt-shared";
 
@@ -25,10 +26,10 @@ export async function getFinancialMonthConfig(): Promise<FinancialMonthConfig> {
   };
 }
 
-export async function getDefaultCurrency(): Promise<string> {
+export async function getDefaultCurrency(): Promise<SupportedCurrencyCode> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "default_currency")).limit(1);
   const value = row[0]?.value;
-  return value === "USD" || value === "GBP" ? value : "EUR";
+  return value && isSupportedCurrency(value) ? value : "EUR";
 }
 
 export async function getStartDay(): Promise<number> {

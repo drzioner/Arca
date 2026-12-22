@@ -14,6 +14,7 @@ import { StepFooter, StepHeading, StepNotice, initialsOf } from "../onboarding-u
 const LOCALE_TONE: Record<Locale, string> = {
   en: "bg-clear-sky text-clear-sky-ink",
   nl: "bg-clear-peach text-clear-peach-ink",
+  es: "bg-clear-lilac text-clear-lilac-ink",
 };
 
 // ── 6 · Photo and language (Onboard-06) ───────────────────────────────────────

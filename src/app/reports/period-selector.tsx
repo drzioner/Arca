@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { IconCalendar, IconChevronDown, IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { ResponsivePopover } from "@/components/clear/responsive-popover";
@@ -147,7 +148,7 @@ function shiftRange(preset: Preset, from: string, to: string, direction: 1 | -1,
 }
 
 function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat(locale === "nl" ? "nl-NL" : "en-GB", options);
+  return new Intl.DateTimeFormat(intlLocale(locale), options);
 }
 
 function fmtRange(from: string, to: string, locale: string, withYear = false) {

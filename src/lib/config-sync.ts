@@ -147,7 +147,7 @@ export const CATEGORY_NAMES_LOCALE_KEY = "category_names_locale";
 
 /** A default entry's name in every supported locale. */
 export function defaultCategoryNames(def: DefaultCategory): Record<Locale, string> {
-  return { en: def.name, nl: def.nameNl };
+  return { en: def.name, nl: def.nameNl, es: def.nameEs };
 }
 
 /** The language the default category names were last put in, or null before the first time. */

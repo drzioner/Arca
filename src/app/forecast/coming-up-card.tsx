@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import { IconCalendar, IconList } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
@@ -34,7 +35,7 @@ const MIN_ROWS = 6;
 export function ComingUpCard({ events, today, comingUp }: { events: ForecastEvent[]; today: string; comingUp: ForecastData["comingUp"] }) {
   const t = useTranslations("insights.forecast.comingUp");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const [view, setView] = useState<"list" | "calendar">("list");
   const [showAll, setShowAll] = useState(false);
   const [openTx, setOpenTx] = useState<number | null>(null);
@@ -170,7 +171,7 @@ function CashFlowCalendar({
 }) {
   const t = useTranslations("insights.forecast.comingUp");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
 
   const byDate = new Map<string, ForecastEvent[]>();
   for (const e of events) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);

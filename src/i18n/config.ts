@@ -1,7 +1,7 @@
 // Central list of supported locales. Add a locale here and drop a matching
 // messages/<locale>.json file and it flows through the whole app (request config,
 // <html lang>, the settings switcher).
-export const locales = ["en", "nl"] as const;
+export const locales = ["en", "nl", "es"] as const;
 export type Locale = (typeof locales)[number];
 
 export const defaultLocale: Locale = "en";
@@ -19,4 +19,18 @@ export const LOCALE_COOKIE = "NEXT_LOCALE";
 export const localeNames: Record<Locale, string> = {
   en: "English",
   nl: "Nederlands",
+  es: "Español",
 };
+
+const INTL_LOCALES: Record<Locale, string> = {
+  en: "en-GB",
+  nl: "nl-NL",
+  es: "es-CO",
+};
+
+/** BCP 47 tag for Intl date and number formatting in a UI locale. */
+export function intlLocale(locale: string): string {
+  if (locale === "nl" || locale === "nl-NL") return INTL_LOCALES.nl;
+  if (locale === "es" || locale === "es-CO") return INTL_LOCALES.es;
+  return INTL_LOCALES.en;
+}

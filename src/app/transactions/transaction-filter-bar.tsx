@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import { IconAdjustmentsHorizontal, IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { CategoryMultiPicker } from "@/components/category-multi-picker";
 import { AccountMultiPicker } from "@/components/account-multi-picker";
@@ -76,7 +77,7 @@ export function activeFilterCount(p: Pick<Props, "from" | "to" | "account" | "ca
 function PeriodField({ from, to, financialMonth, onChange }: { from: string; to: string; financialMonth: FinancialMonthConfig; onChange: (from: string, to: string) => void }) {
   const t = useTranslations("transactions");
   const locale = useLocale();
-  const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(locale === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short", year: "numeric" });
   const periods = transactionPeriods(financialMonth);
   const matched = matchTransactionPeriod(financialMonth, from, to);
   const [custom, setCustom] = useState(false);

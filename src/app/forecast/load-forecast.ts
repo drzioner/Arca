@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, isNotNull, lte, or } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import { db } from "@/db";
 import {
   banks,
@@ -130,7 +131,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     getLocale(),
     getTranslations("insights.forecast.items.meta"),
   ]);
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
 
   const baseMonth = requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : currentFinancialMonth(financialMonth);
 

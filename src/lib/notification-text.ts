@@ -1,7 +1,8 @@
 import { createTranslator } from "next-intl";
 import en from "../../messages/en.json";
 import nl from "../../messages/nl.json";
-import { defaultLocale, locales, type Locale } from "@/i18n/config";
+import es from "../../messages/es.json";
+import { defaultLocale, intlLocale, locales, type Locale } from "@/i18n/config";
 import { formatEur } from "@/lib/format";
 import type { NoticeParams } from "@/lib/notification-rules";
 
@@ -10,7 +11,7 @@ import type { NoticeParams } from "@/lib/notification-rules";
 // device it goes to. `amount` and `threshold` render as money (the currency set for this
 // process, see setCurrentCurrency), `date` as a short date; other params as they are.
 
-const MESSAGES = { en, nl } as const;
+const MESSAGES = { en, nl, es } as const;
 
 export function parseParams(value: string | null | undefined): NoticeParams {
   if (!value) return {};
@@ -28,7 +29,7 @@ function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
     if (typeof out[key] === "number") out[key] = formatEur(out[key] as number);
   }
   if (typeof out.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out.date)) {
-    out.date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${out.date}T12:00:00`));
+    out.date = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(new Date(`${out.date}T12:00:00`));
   }
   return out;
 }

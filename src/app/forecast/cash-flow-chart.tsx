@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import { formatCompactEur, formatEur, formatEurWhole } from "@/lib/format";
 import type { ForecastEvent, ForecastPoint } from "@/lib/cash-flow-forecast-shared";
 import { SvgMoneyText, MoneyText } from "@/components/clear/money";
@@ -59,7 +60,7 @@ export function CashFlowChart({
 }) {
   const t = useTranslations("insights.forecast.chart");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const gradientId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);

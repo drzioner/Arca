@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import {
   IconAlertTriangle,
   IconArrowDownLeft,
@@ -44,7 +45,7 @@ const STATUS_CHIP: Record<ForecastStatus, { tone: "mint" | "butter" | "rose" | "
 export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecast; today: string }) {
   const t = useTranslations("insights.forecast");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const [range, setRange] = useState<Range>("d30");
 
   const shortDate = (date: string) => new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));

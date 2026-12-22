@@ -518,13 +518,15 @@
       "currentLanguage": "Current language",
       "languages": {
         "en": "English",
-        "nl": "Dutch"
+        "nl": "Dutch",
+        "es": "Spanish"
       },
       "currencyLabel": "Currency",
       "currencies": {
         "EUR": "Euro",
         "USD": "US dollar",
-        "GBP": "British pound"
+        "GBP": "British pound",
+        "COP": "Colombian peso"
       },
       "currencyError": "The currency could not be saved. Try again."
     },
@@ -2540,7 +2542,8 @@
       "languageTitle": "Preferred language",
       "languageNative": {
         "en": "Interface in English",
-        "nl": "Interface in het Nederlands"
+        "nl": "Interface in het Nederlands",
+        "es": "Interfaz en español"
       },
       "languageHint": "You can change this anytime in settings."
     },

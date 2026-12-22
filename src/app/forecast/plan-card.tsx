@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import { IconPlus } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/components/clear/card";
@@ -24,7 +25,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
   const t = await getTranslations("insights.forecast.plan");
   const ts = await getTranslations("insights.forecast.strategy");
   const locale = await getLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const short = (date: string) => new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
   const listFormat = new Intl.ListFormat(dateLocale, { style: "long", type: "conjunction" });
   const names = (list: string[]) =>

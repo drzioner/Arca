@@ -1,26 +1,30 @@
 // UI language is English; number formatting keeps Dutch (nl-NL) grouping ("1.234,56")
 // because changing digit grouping / decimal separators in a finance app the family
-// already reads is pure risk. Dates use en-GB for English month names with
-// day-first ordering ("3 Jul 2026"), closest to the Dutch reading habit.
+// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
+// whole amounts. Dates use en-GB for English month names with day-first ordering
+// ("3 Jul 2026"), closest to the Dutch reading habit.
 
+import { intlLocale } from "@/i18n/config";
 import { isValidISODate } from "@/lib/date-valid";
 
-export type SupportedCurrencyCode = "EUR" | "USD" | "GBP";
+export type SupportedCurrencyCode = "EUR" | "USD" | "GBP" | "COP";
 
 // The names are translated where they are shown (settings.options.currencies).
 export const SUPPORTED_CURRENCIES: { code: SupportedCurrencyCode; symbol: string }[] = [
   { code: "EUR", symbol: "€" },
   { code: "USD", symbol: "$" },
   { code: "GBP", symbol: "£" },
+  { code: "COP", symbol: "$" },
 ];
 
 const CURRENCY_SYMBOLS: Record<SupportedCurrencyCode, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
+  COP: "$",
 };
 
-function isSupportedCurrency(value: string): value is SupportedCurrencyCode {
+export function isSupportedCurrency(value: string): value is SupportedCurrencyCode {
   return value in CURRENCY_SYMBOLS;
 }
 
@@ -43,10 +47,15 @@ export function currencySymbol(): string {
   return CURRENCY_SYMBOLS[currentCurrencyCode];
 }
 
+function amountLocale(): string {
+  return currentCurrencyCode === "COP" ? intlLocale("es") : "nl-NL";
+}
+
 export function formatEur(amount: number, showSign = false): string {
-  const numberPart = new Intl.NumberFormat("nl-NL", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const wholeCop = currentCurrencyCode === "COP" && Number.isInteger(amount);
+  const numberPart = new Intl.NumberFormat(amountLocale(), {
+    minimumFractionDigits: wholeCop ? 0 : 2,
+    maximumFractionDigits: wholeCop ? 0 : 2,
   }).format(Math.abs(amount));
 
   // Sign goes after the currency symbol, not before it ("€-20,00", not "-€20,00").
@@ -58,7 +67,7 @@ export function formatEur(amount: number, showSign = false): string {
  *  are noise (the Plan pages, the budget gauge). */
 export function formatEurWhole(amount: number): string {
   const rounded = Math.round(amount);
-  const numberPart = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 0 }).format(Math.abs(rounded));
+  const numberPart = new Intl.NumberFormat(amountLocale(), { maximumFractionDigits: 0 }).format(Math.abs(rounded));
   return `${currencySymbol()}${rounded < 0 ? "-" : ""}${numberPart}`;
 }
 

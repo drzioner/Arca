@@ -518,13 +518,15 @@
       "currentLanguage": "Huidige taal",
       "languages": {
         "en": "Engels",
-        "nl": "Nederlands"
+        "nl": "Nederlands",
+        "es": "Spaans"
       },
       "currencyLabel": "Valuta",
       "currencies": {
         "EUR": "Euro",
         "USD": "Amerikaanse dollar",
-        "GBP": "Brits pond"
+        "GBP": "Brits pond",
+        "COP": "Colombiaanse peso"
       },
       "currencyError": "De valuta kon niet worden opgeslagen. Probeer het opnieuw."
     },
@@ -2540,7 +2542,8 @@
       "languageTitle": "Voorkeurstaal",
       "languageNative": {
         "en": "Interface in English",
-        "nl": "Interface in het Nederlands"
+        "nl": "Interface in het Nederlands",
+        "es": "Interfaz en español"
       },
       "languageHint": "Je kunt dit altijd wijzigen bij Instellingen."
     },
