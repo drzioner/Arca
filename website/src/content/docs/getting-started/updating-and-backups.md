@@ -58,7 +58,7 @@ On Unraid, the **Appdata Backup** plugin can do this on a schedule for you.
 **A live copy from the command line**, when you do not want to open the app:
 
 ```bash
-docker exec arca node -e "require('better-sqlite3')('/data/finance.db').backup('/data/finance-backup.db').then(() => console.log('Backup written'))"
+docker exec arca node -e "const { DatabaseSync, backup } = require('node:sqlite'); backup(new DatabaseSync('/data/finance.db'), '/data/finance-backup.db').then(() => console.log('Backup written'))"
 ```
 
 This writes `finance-backup.db` next to the database.
@@ -76,7 +76,7 @@ To go back to an older version of Arca as well, run that version's image tag (`d
 The lock screen has no "forgot PIN" option. Whoever runs the server can switch the app lock off; afterwards, set a new PIN in **Settings → App lock**.
 
 ```bash
-docker exec arca node -e "require('better-sqlite3')('/data/finance.db').prepare(\"UPDATE app_settings SET value = '0' WHERE key = 'app_lock_enabled'\").run()"
+docker exec arca node -e "new (require('node:sqlite').DatabaseSync)('/data/finance.db').prepare(\"UPDATE app_settings SET value = '0' WHERE key = 'app_lock_enabled'\").run()"
 ```
 
 Reload Arca and it opens without asking for the PIN.
