@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { users, sessions, mfaChallenges } from "@/db/schema";
 import { createSession, destroySession, getCurrentUser, generateSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { verifyTotpCode, verifyBackupCode } from "@/lib/totp";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { getTranslations } from "next-intl/server";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,7 +28,7 @@ export async function isFirstUser(): Promise<boolean> {
 export async function loginAction(formData: FormData): Promise<{ error?: string; mfaRequired?: boolean }> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "") || "/";
+  const next = safeNextPath(formData.get("next"));
   const remember = formData.get("remember") === "on";
   const t = await getTranslations("auth.errors");
 
@@ -114,7 +115,7 @@ export async function verifyMfaAction(formData: FormData): Promise<{ error?: str
   await db.delete(mfaChallenges).where(eq(mfaChallenges.id, token));
   store.delete(MFA_COOKIE);
   await createSession(user.id, { remember: challenge.rememberMe });
-  redirect(challenge.redirectTo || "/");
+  redirect(safeNextPath(challenge.redirectTo));
 }
 
 export async function logoutAction() {
