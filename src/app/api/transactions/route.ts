@@ -112,11 +112,11 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
     const categoryId = Number((entry as { categoryId?: unknown }).categoryId);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      throw new Error(`Split ${index + 1} heeft een ongeldig bedrag.`);
+      throw new Error(`Split ${index + 1} has an invalid amount.`);
     }
 
     if (!Number.isInteger(categoryId) || categoryId <= 0) {
-      throw new Error(`Split ${index + 1} mist een categorie.`);
+      throw new Error(`Split ${index + 1} has no category.`);
     }
 
     return { amount, categoryId, position: index };

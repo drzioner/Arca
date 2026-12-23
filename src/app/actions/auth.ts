@@ -143,12 +143,12 @@ export async function updateOwnEmailAction(formData: FormData): Promise<{ error?
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!valid) return { error: "Huidig wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
 
   if (email === user.email) return { success: true };
 
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (existing.length > 0) return { error: "Dit e-mailadres is al in gebruik." };
+  if (existing.length > 0) return { error: (await getTranslations("onboarding.about"))("emailTaken") };
 
   await db.update(users).set({ email }).where(eq(users.id, user.id));
   return { success: true };
@@ -162,7 +162,7 @@ export async function updateOwnPasswordAction(formData: FormData): Promise<{ err
   const newPassword = String(formData.get("newPassword") ?? "");
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!valid) return { error: "Huidig wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
   if (newPassword.length < 8) return { error: "New password must be at least 8 characters." };
 
   const passwordHash = await bcrypt.hash(newPassword, 10);

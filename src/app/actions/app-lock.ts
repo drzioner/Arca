@@ -110,7 +110,7 @@ export async function verifyWebAuthnAssertionAction(
   const colonIdx = challengeVal.lastIndexOf(":");
   const storedChallenge = challengeVal.slice(0, colonIdx);
   const expiry = parseInt(challengeVal.slice(colonIdx + 1), 10);
-  if (Date.now() > expiry) return { valid: false, error: "Challenge verlopen." };
+  if (Date.now() > expiry) return { valid: false, error: "Challenge expired." };
 
   if (!credentialVal) return { valid: false, error: "No biometrics set up." };
   let credential: { credentialId: string; publicKeySpkiB64: string };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { getTranslations } from "next-intl/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession } from "@/lib/auth";
@@ -34,7 +35,10 @@ export async function POST(req: NextRequest) {
   if (password.length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
 
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (existing.length > 0) return NextResponse.json({ error: "Dit e-mailadres is al geregistreerd." }, { status: 409 });
+  if (existing.length > 0) {
+    const t = await getTranslations("onboarding.about");
+    return NextResponse.json({ error: t("emailTaken") }, { status: 409 });
+  }
 
   // Determine first-user BEFORE inserting the new row. An account made through the
   // ALLOW_OPEN_SIGNUP escape hatch is an admin too: that flag exists for an owner who
