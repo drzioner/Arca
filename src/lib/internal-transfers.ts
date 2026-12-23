@@ -207,6 +207,10 @@ const bankKind = sql.raw(
     .map(([card, kind]) => `when '${card}' then '${kind}'`)
     .join(" ")} end)`,
 );
+// Table-qualified: Drizzle writes a bare column in a query over transactions alone, and
+// inside a subquery that has one by the same name it would mean the subquery's.
+const transferPairIdRef = sql.raw(`"transactions"."transfer_pair_id"`);
+const categoryIdRef = sql.raw(`"transactions"."category_id"`);
 // What a transfer to a hand-kept account counts as, by its type.
 const handKeptKind = sql.raw(
   `case vermogen_accounts.type ${Object.entries(HAND_KEPT_TRANSFER_KIND)
@@ -240,7 +244,7 @@ export const effectiveTransferTypeExpr = sql<string | null>`COALESCE(
     select ${bankKind}
     from transactions pair_leg
     join ${banks} on ${normalizedBankAccount} = upper(replace(coalesce(pair_leg.account, ''), ' ', ''))
-    where pair_leg.id = ${transactions.transferPairId}
+    where pair_leg.id = ${transferPairIdRef}
       and ${bankKind} is not null
     limit 1
   )
@@ -258,7 +262,7 @@ export const savedTransferExpr = sql<boolean>`(
   and ${isInternalTransferExpr}
   and (
     coalesce(${effectiveTransferTypeExpr}, '') in ('savings', 'investments')
-    or (select c."group" from categories c where c.id = ${transactions.categoryId}) = 'savings'
+    or (select c."group" from categories c where c.id = ${categoryIdRef}) = 'savings'
   )
   and not exists (
     select 1

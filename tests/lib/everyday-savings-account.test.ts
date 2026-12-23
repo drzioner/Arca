@@ -57,6 +57,16 @@ describe("an everyday account of type savings", () => {
     expect(await june()).toMatchObject({ saved: 200, spent: 0, unresolved: 0 });
   });
 
+  it("a pair's kind reads the same in a query over transactions alone", async () => {
+    await arrive(EVERYDAY, "expense", 300, "TRANSFERENCIA A DAVIVIENDA");
+    await arrive(POT, "income", 300, "TRANSFERENCIA DESDE BANCOLOMBIA");
+    const { db } = await import("@/db");
+    const { transactions } = await import("@/db/schema");
+    const { effectiveTransferTypeExpr, savedTransferExpr } = await import("@/lib/internal-transfers");
+    const rows = await db.select({ kind: effectiveTransferTypeExpr, saved: savedTransferExpr }).from(transactions).orderBy(transactions.id);
+    expect(rows).toEqual([{ kind: "savings", saved: 1 }, { kind: null, saved: 0 }]);
+  });
+
   it("is what Upcoming's balance starts from; the marked one isn't", async () => {
     await arrive(EVERYDAY, "expense", 40, "TIENDA EJEMPLO");
     const { getCheckingBalance } = await import("@/lib/account-balances");
