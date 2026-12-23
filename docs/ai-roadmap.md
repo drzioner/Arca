@@ -22,7 +22,7 @@ Planned AI features for Centje, in build order. One feature per session/commit.
 - **UI** — Settings › AI (`src/components/settings/ai-settings-panel.tsx`), Ask AI in Needs a
   category (`src/app/transactions/needs-review/needs-review-view.tsx`), Summary card on Insights ›
   Overview (`src/app/reports/summary-card.tsx`; with AI off it shows the computed facts instead).
-- **Diagnostics** — `npm run ai:check` (`scripts/ai-check.ts`, Gemini only).
+- **Diagnostics** — `pnpm ai:check` (`scripts/ai-check.ts`, Gemini only).
 
 ## Ground rules for every AI feature
 

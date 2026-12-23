@@ -1,8 +1,8 @@
 /**
  * Checks the Gemini connection outside the app and says per model what Google answers.
  *
- *   npm run ai:check                 # uses the key saved in Settings › AI
- *   GEMINI_API_KEY=… npm run ai:check  # or a key from the environment
+ *   pnpm ai:check                    # uses the key saved in Settings › AI
+ *   GEMINI_API_KEY=… pnpm ai:check     # or a key from the environment
  *
  * 1. Lists the models the key may call (the same filter as Settings › AI).
  * 2. Sends each one a tiny JSON request, in the order Automatic mode tries them, and

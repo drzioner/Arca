@@ -13,7 +13,7 @@
  *
  * Deliberately talks to SQLite directly instead of going through src/db (whose Drizzle
  * layer pulls in the whole Next path-alias graph). It therefore does NOT create tables:
- * boot the app (or `npm run db:init`) once first so the schema and the default
+ * boot the app (or `pnpm db:init`) once first so the schema and the default
  * categories exist.
  *
  * The numbers are random but the shape is not: the same seed produces the same data,

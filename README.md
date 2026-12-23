@@ -134,13 +134,26 @@ Images are published to [Docker Hub](https://hub.docker.com/r/damianeickhoff/arc
 | --- | --- |
 | `latest` | The current release (the `master` branch) |
 | `v1.3.0`, … | A specific release |
-| `<branch>` | A test build of a branch, never `latest` |
+| `dev` | A test build of the `dev` branch, never `latest` |
 
 ```bash
 docker pull damianeickhoff/arca:latest
 ```
 
 Then recreate the container, keeping `/data`. On the first start of a new version Arca copies the database to `/data/backups/`, then adds any new tables and columns by itself. On Unraid, **Check for updates** in the Docker tab picks up a new `latest`. What changed is in **Settings › About** and in [CHANGELOG.md](CHANGELOG.md).
+
+## 🛠️ Development
+
+Node 22 and pnpm (the version in `package.json`, `packageManager`):
+
+```bash
+pnpm install
+pnpm dev                     # http://localhost:3000
+pnpm check                   # type check, lint and tests
+pnpm build
+```
+
+The user guide in `website/` is a separate project with its own npm lockfile.
 
 ## 🆘 Support
 

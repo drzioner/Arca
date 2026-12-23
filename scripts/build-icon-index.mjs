@@ -1,5 +1,5 @@
 // Writes src/lib/generated/tabler-icon-index.json, the icon picker's search index,
-// from @tabler/icons/icons.json. Run `npm run icons:index` after upgrading Tabler;
+// from @tabler/icons/icons.json. Run `pnpm icons:index` after upgrading Tabler;
 // tests/lib/tabler-icons.test.ts fails while the index is behind the installed set.
 //
 // Shape: { categories: string[], icons: [name, categoryIndex, tags, filled][] } with

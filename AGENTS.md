@@ -4,6 +4,14 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+# Commands
+
+pnpm only (never npm; `website/` is a separate npm project). `pnpm check` runs
+`pnpm typecheck`, `pnpm lint` and `pnpm test`; run it before a
+commit, and `pnpm build` before a release. A new dependency with an install script needs an
+entry in `allowBuilds` (`pnpm-workspace.yaml`). There is no formatter: keep the style of
+the file you are in.
+
 # Clear design system (the redesign target)
 
 The app is being redesigned to the "Clear" concept. The visual source of truth is the

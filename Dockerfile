@@ -2,17 +2,17 @@
 # `output: "standalone"` (next.config.ts), which traces the files the server really
 # needs into .next/standalone. The runner copies only that: no full node_modules, no
 # src/, no .next/cache. Layer order matters for updates: node_modules first (changes only
-# when package-lock.json does), the app code last (changes every release), so an update
+# when pnpm-lock.yaml does), the app code last (changes every release), so an update
 # pulls the small code layers and reuses the big dependency layer.
 FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
+# pnpm-workspace.yaml says which packages may run their install script (better-sqlite3).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# The lock file is written by npm 11; npm 10 (bundled with Node 22) reads its optional
-# peer entries differently and refuses npm ci. Install with the same npm as development.
-RUN npm install -g npm@11 && npm ci
+# The same pnpm as "packageManager" in package.json.
+RUN npm install -g pnpm@12.23.0 && pnpm install --frozen-lockfile
 
 COPY . .
 
@@ -20,7 +20,7 @@ COPY . .
 # a build without it (docker build on a PC) gets an empty list instead of failing.
 RUN mkdir -p build && { [ -f build/changes.json ] || echo '{"since":null,"commits":[]}' > build/changes.json; }
 
-RUN npm run build
+RUN pnpm run build
 
 
 FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runner
@@ -50,7 +50,8 @@ ENV ARCA_BUILD_REF=$ARCA_BUILD_REF
 ENV ARCA_BUILD_SHA=$ARCA_BUILD_SHA
 ENV ARCA_BUILD_DATE=$ARCA_BUILD_DATE
 
-# 1. The traced production dependencies: the big layer, stable between releases.
+# 1. The traced production dependencies: the big layer, stable between releases. pnpm's
+#    layout is links into node_modules/.pnpm; COPY keeps links inside the folder it copies.
 COPY --from=builder /app/.next/standalone/node_modules ./node_modules
 # 2. The server and the build output: small, changes every release. Copied piece by
 #    piece on purpose: the tracer also drops stray project folders (src/, tests/, …)

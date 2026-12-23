@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+/**
+ * Runs the production build the way the Docker image does, without Docker:
+ *   pnpm build && pnpm smoke
+ *
+ * Copies the pieces the Dockerfile copies (read from its `COPY --from=builder` lines, so
+ * the two cannot drift apart) into a temporary folder, makes that folder read-only except
+ * .next/cache, starts it through docker-entrypoint.sh with a throwaway data folder, and
+ * checks what breaks when a traced file or a pnpm link is missing: onboarding, sign-in, a
+ * signed-in page, an avatar upload, reading a PDF, and the backup before a new version.
+ */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const root = path.resolve(import.meta.dirname, "..");
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "arca-smoke-"));
+const app = path.join(work, "app");
+const data = path.join(work, "data");
+
+const EMAIL = "smoke@example.test";
+const PASSWORD = "smoke-test-password";
+
+function copyImageFiles() {
+  const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
+  const copies = [...dockerfile.matchAll(/^COPY --from=builder(?: --\S+)* \/app\/(\S+) \.\/(\S+)$/gm)];
+  assert.ok(copies.length >= 5, "no COPY --from=builder lines found in the Dockerfile");
+  for (const [, from, to] of copies) {
+    const source = path.join(root, from);
+    const target = path.join(app, to);
+    // The builder stage writes an empty list when publish.yml did not make this file.
+    if (from === "build/changes.json" && !fs.existsSync(source)) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, '{"since":null,"commits":[]}');
+      continue;
+    }
+    assert.ok(fs.existsSync(source), `${from} is missing: run pnpm build first`);
+    // Docker's COPY keeps symbolic links as they are.
+    fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true });
+  }
+  fs.copyFileSync(path.join(root, "docker-entrypoint.sh"), path.join(app, "docker-entrypoint.sh"));
+  fs.mkdirSync(path.join(app, ".next/cache"), { recursive: true });
+  fs.mkdirSync(data);
+}
+
+function assertNoOutsideLinks(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (!entry.isSymbolicLink()) continue;
+    const link = path.join(entry.parentPath, entry.name);
+    const target = path.resolve(path.dirname(link), fs.readlinkSync(link));
+    assert.ok(target.startsWith(app + path.sep) && fs.existsSync(target), `${path.relative(app, link)} points outside the image or at nothing`);
+  }
+}
+
+function setWritable(dir, writable) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) setWritable(full, writable);
+    else if (entry.isFile()) fs.chmodSync(full, writable ? 0o644 : 0o444);
+  }
+  fs.chmodSync(dir, writable ? 0o755 : 0o555);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+let running = null;
+
+async function start(port) {
+  const env = { PATH: process.env.PATH, HOME: work, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port), DB_PATH: path.join(data, "finance.db") };
+  const child = spawn("sh", ["./docker-entrypoint.sh"], { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] });
+  running = { child, log: "" };
+  child.stdout.on("data", (chunk) => (running.log += chunk));
+  child.stderr.on("data", (chunk) => (running.log += chunk));
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`the server exited with ${child.exitCode}`);
+    try {
+      return await fetch(`http://127.0.0.1:${port}/offline`);
+    } catch {
+      // Not listening yet.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+  throw new Error("the server did not start within 20 seconds");
+}
+
+async function stop() {
+  const { child, log } = running;
+  if (child.exitCode === null) {
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGTERM");
+    await exited;
+  }
+  return log;
+}
+
+function sessionCookie(response) {
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith("session_token="));
+  assert.ok(cookie, "no session cookie in the response");
+  return cookie.split(";")[0];
+}
+
+async function expectJson(response, status, label) {
+  const text = await response.text();
+  assert.equal(response.status, status, `${label}: ${response.status} ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+
+/** Calls loginAction the way the browser does: its id comes from the build's manifest. */
+async function signIn(base, password, next = "/") {
+  const manifest = JSON.parse(fs.readFileSync(path.join(app, ".next/server/server-reference-manifest.json"), "utf8"));
+  const [id] = Object.entries(manifest.node).find(([, action]) => action.exportedName === "loginAction");
+  const body = new FormData();
+  for (const [key, value] of Object.entries({ email: EMAIL, password, next, remember: "on" })) body.append(`_1_${key}`, value);
+  body.append("0", '["$K1"]');
+  return fetch(`${base}/login`, { method: "POST", headers: { "Next-Action": id, Origin: base }, body, redirect: "manual" });
+}
+
+function pdfForm(password) {
+  const form = new FormData();
+  form.append("file", new File([fs.readFileSync(path.join(root, "tests/fixtures/pdf-encrypted.pdf"))], "smoke.pdf", { type: "application/pdf" }));
+  if (password) form.append("password", password);
+  return form;
+}
+
+async function main() {
+  copyImageFiles();
+  assertNoOutsideLinks(app);
+  setWritable(app, false);
+  fs.chmodSync(path.join(app, ".next/cache"), 0o755);
+
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  await start(port);
+
+  const json = { "Content-Type": "application/json" };
+  const created = await fetch(`${base}/api/onboarding`, {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ email: EMAIL, firstName: "Smoke", lastName: "Test", password: PASSWORD }),
+  });
+  await expectJson(created, 200, "onboarding");
+  const finished = await fetch(`${base}/api/onboarding/finish`, { method: "POST", headers: { ...json, cookie: sessionCookie(created) }, body: "{}" });
+  await expectJson(finished, 200, "finish onboarding");
+  console.log("ok  onboarding creates a user");
+
+  const loginPage = await fetch(`${base}/login`, { redirect: "manual" });
+  assert.equal(loginPage.status, 200, "/login");
+  console.log("ok  /login answers 200");
+
+  const wrong = await signIn(base, "not-the-password");
+  assert.equal(wrong.headers.getSetCookie().some((value) => value.startsWith("session_token=")), false, "a wrong password signed in");
+  const cookie = sessionCookie(await signIn(base, PASSWORD));
+  console.log("ok  sign-in with the right password only");
+
+  const home = await fetch(`${base}/`, { headers: { cookie }, redirect: "manual" });
+  const html = await home.text();
+  assert.equal(home.status, 200, "signed-in home page");
+  assert.ok(html.includes("Smoke Test"), "the home page does not name the signed-in user");
+  console.log("ok  a signed-in page renders");
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const avatar = new FormData();
+  avatar.append("file", new File([png], "avatar.png", { type: "image/png" }));
+  const { url } = await expectJson(await fetch(`${base}/api/profile/avatar`, { method: "POST", headers: { cookie }, body: avatar }), 201, "avatar upload");
+  const served = await fetch(base + url, { headers: { cookie } });
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png, "the avatar comes back different");
+  console.log("ok  an upload is stored and served");
+
+  // The right password gets past pdf.js; the invented text is no card statement.
+  const noPassword = await fetch(`${base}/api/import/preview`, { method: "POST", headers: { cookie }, body: pdfForm() });
+  assert.deepEqual(await expectJson(noPassword, 422, "PDF"), { error: "pdfPassword" });
+  const read = await fetch(`${base}/api/payslips/preview`, { method: "POST", headers: { cookie }, body: pdfForm("clave-inventada-2026") });
+  assert.notDeepEqual((await read.json()).error, "pdfPassword", "the PDF was not opened with its password");
+  console.log("ok  PDF text extraction loads");
+
+  await stop();
+  fs.writeFileSync(path.join(data, ".arca-version"), "0.0.1");
+  await start(port);
+  const backups = fs.readdirSync(path.join(data, "backups")).filter((name) => name.includes("-v0.0.1-update"));
+  assert.equal(backups.length, 1, "no backup was made before the new version");
+  const Database = createRequire(path.join(app, "package.json"))("better-sqlite3");
+  const backup = new Database(path.join(data, "backups", backups[0]), { readonly: true });
+  assert.equal(backup.prepare("select count(*) as n from users").get().n, 1, "the backup has no user in it");
+  backup.close();
+  console.log("ok  the database is backed up before a new version");
+}
+
+let failed = false;
+try {
+  await main();
+} catch (error) {
+  failed = true;
+  console.error(`FAILED  ${error.message}`);
+}
+if (running) {
+  const log = await stop();
+  const errors = log.split("\n").filter((line) => /EROFS|EACCES|error/i.test(line));
+  if (failed) console.error(`--- server log\n${log}`);
+  else if (errors.length > 0) {
+    failed = true;
+    console.error(`FAILED  the server logged errors:\n${errors.join("\n")}`);
+  }
+}
+if (fs.existsSync(app)) setWritable(app, true);
+fs.rmSync(work, { recursive: true, force: true });
+process.exit(failed ? 1 : 0);

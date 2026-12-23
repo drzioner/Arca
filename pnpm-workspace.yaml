@@ -1,0 +1,12 @@
+# pnpm settings (pnpm 12 reads them from here, not from .npmrc).
+
+# Install scripts run for the packages set to true only. pnpm fails the install on a
+# package with a script that is not listed, so a new one is a decision, not a surprise.
+allowBuilds:
+  # The native SQLite binding: downloads the prebuilt binary, or compiles it.
+  better-sqlite3: true
+  # These ship their binary as an optional platform package; the script is only a fallback.
+  "@parcel/watcher": false
+  "@swc/core": false
+  fsevents: false
+  unrs-resolver: false
