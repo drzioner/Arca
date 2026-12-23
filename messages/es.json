@@ -2302,6 +2302,21 @@
       "error": "Eso no funcionó. Intenta de nuevo."
     },
     "money": {
+      "noBalance": {
+        "title": "{count, plural, one {# cuenta sin saldo real} other {# cuentas sin saldo real}}",
+        "body": "Sus cifras son solo movimientos sumados, y el pronóstico no juzga nada hasta que se pongan.",
+        "action": "Poner los saldos de hoy"
+      },
+      "differences": {
+        "title": "{count, plural, one {# cuenta no cuadra con el banco} other {# cuentas no cuadran con el banco}}",
+        "body": "Busca un movimiento que falte, esté dos veces o tenga el monto corregido. La cifra del banco no cambia el saldo de Arca.",
+        "row": "{date}: banco {reported}, Arca {computed}"
+      },
+      "cardDebts": {
+        "title": "{count, plural, one {# deuda puede ser una tarjeta contada dos veces} other {# deudas pueden ser una tarjeta contada dos veces}}",
+        "body": "Si es de una tarjeta que tienes en Cuentas, abre la deuda y elige la cuenta de la tarjeta.",
+        "action": "Abrir Deudas"
+      },
       "title": "Dinero por revisar",
       "body": "Lo que tus cifras no pueden asegurar en este momento.",
       "clear": "Todos los movimientos están explicados, cada transferencia tiene sus dos lados y cada recibo pagado tiene su movimiento.",

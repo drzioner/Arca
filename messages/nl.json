@@ -2302,6 +2302,21 @@
       "error": "Dat lukte niet. Probeer het opnieuw."
     },
     "money": {
+      "noBalance": {
+        "title": "{count, plural, one {# rekening zonder echt saldo} other {# rekeningen zonder echt saldo}}",
+        "body": "Hun bedragen zijn alleen opgetelde transacties; de prognose beoordeelt niets tot ze zijn ingevuld.",
+        "action": "Saldi van vandaag invullen"
+      },
+      "differences": {
+        "title": "{count, plural, one {# rekening wijkt af van de bank} other {# rekeningen wijken af van de bank}}",
+        "body": "Zoek een transactie die ontbreekt, dubbel staat of is gecorrigeerd. Het bedrag van de bank verandert het saldo in Arca niet.",
+        "row": "{date}: bank {reported}, Arca {computed}"
+      },
+      "cardDebts": {
+        "title": "{count, plural, one {# schuld kan een dubbel getelde kaart zijn} other {# schulden kunnen een dubbel getelde kaart zijn}}",
+        "body": "Is het van een kaart onder Rekeningen, open dan de schuld en kies de kaartrekening.",
+        "action": "Schulden openen"
+      },
       "title": "Geld om na te kijken",
       "body": "Wat je cijfers nu niet zeker weten.",
       "clear": "Elke transactie is verklaard, elke overboeking heeft beide kanten en elke betaalde rekening heeft een transactie.",

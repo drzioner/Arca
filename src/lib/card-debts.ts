@@ -11,12 +11,16 @@ type CardAccount = {
 type TypedDebt = { id: number; name: string; direction: string; bankId: number | null };
 
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-/** A shorter card name ("Visa") would claim too many debts. */
-const MIN_NAME = 6;
+/** Words that say "a card" without saying which one. */
+const CARD_WORDS = /\b(tarjeta|de|credito|credit|card|creditcard|kaart)\b/g;
+const whichCard = (name: string) => normalize(name).replace(CARD_WORDS, " ").replace(/\s+/g, " ").trim();
+const LOOKS_LIKE_CARD = /\b(tarjeta|card|creditcard|visa|mastercard|amex)\b/;
 
 /**
  * The card a debt is the debt of: the one the debt says (debts.bankId), else the only card
- * whose last four digits or full name the debt's name carries. Null for anything else.
+ * whose last four digits the debt's name carries, or whose name it is, give or take the
+ * words for "card" ("Tarjeta Visa" is the account "Visa"). Null for anything else: a name
+ * that only resembles one could be another debt, and hiding it would be worse.
  */
 export function cardOfDebt(debt: TypedDebt, accounts: readonly CardAccount[]): CardAccount | null {
   if (debt.direction === "owed") return null;
@@ -25,10 +29,17 @@ export function cardOfDebt(debt: TypedDebt, accounts: readonly CardAccount[]): C
   const name = ` ${normalize(debt.name)} `;
   const named = cards.filter((card) => {
     const number = card.accountNumber && !card.accountNumber.startsWith("CUSTOM-") ? card.accountNumber.replace(/\D/g, "") : "";
-    const display = normalize(card.displayName ?? "");
-    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (display.length >= MIN_NAME && name.includes(` ${display} `));
+    const display = whichCard(card.displayName ?? "");
+    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (display !== "" && whichCard(debt.name) === display);
   });
   return named.length === 1 ? named[0] : null;
+}
+
+/** Debts that read like a card's but are tied to none, while the household has a card
+ *  account: they may be counted twice. */
+export function untiedCardDebts<T extends TypedDebt>(accounts: readonly CardAccount[], debts: readonly T[]): T[] {
+  if (!accounts.some((a) => a.cardType === "creditcard")) return [];
+  return debts.filter((d) => d.direction !== "owed" && LOOKS_LIKE_CARD.test(normalize(d.name)) && !cardOfDebt(d, accounts));
 }
 
 /**

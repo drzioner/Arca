@@ -2302,6 +2302,21 @@
       "error": "That did not work. Try again."
     },
     "money": {
+      "noBalance": {
+        "title": "{count, plural, one {# account without a real balance} other {# accounts without a real balance}}",
+        "body": "Their figures are only movements added up, and the forecast judges nothing until they are set.",
+        "action": "Set today's balances"
+      },
+      "differences": {
+        "title": "{count, plural, one {# account differs from the bank} other {# accounts differ from the bank}}",
+        "body": "Look for a movement that is missing, recorded twice or corrected. Arca's balance is not changed by the bank's figure.",
+        "row": "{date}: bank {reported}, Arca {computed}"
+      },
+      "cardDebts": {
+        "title": "{count, plural, one {# debt may be a card counted twice} other {# debts may be a card counted twice}}",
+        "body": "If it is a card you have under Accounts, open the debt and pick its card account.",
+        "action": "Open Debts"
+      },
       "title": "Money that needs a look",
       "body": "What your figures can't be sure about right now.",
       "clear": "Every movement is explained, every transfer has both sides and every paid bill has its movement.",

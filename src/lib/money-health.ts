@@ -1,7 +1,10 @@
 import type Database from "better-sqlite3";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { banks, transactions } from "@/db/schema";
+import { banks, debts, transactions, vermogenAccounts } from "@/db/schema";
+import { hasNoBalance } from "@/lib/account-names";
+import { untiedCardDebts } from "@/lib/card-debts";
+import { getReportedBalances, type ComparedBalance } from "@/lib/reported-balances";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, offsetFinancialMonth, shiftDate, todayStr } from "@/lib/date-range";
 import { resolveDisplayName } from "@/lib/friendly-names";
@@ -43,6 +46,12 @@ export interface MoneyHealth {
   misfiled: MoneyFinding;
   /** Bills marked paid with no movement, this financial month and the one before. */
   unrecordedBills: UnrecordedBill[];
+  /** Accounts nobody set a balance on: their figures are only movements added up. */
+  noBalance: { key: string; name: string }[];
+  /** Accounts where the bank's latest figure is not Arca's. */
+  differences: ComparedBalance[];
+  /** Debts that read like a card's and may be counted again beside the card's account. */
+  untiedCardDebts: { id: number; name: string }[];
 }
 
 type Row = { id: number; date: string; description: string; customName: string | null; direction: string; amount: number; correctedAmount: number | null; bankName: string | null };
@@ -64,7 +73,7 @@ function finding(rows: Row[]): MoneyFinding {
 export async function getMoneyHealth(): Promise<MoneyHealth> {
   const today = todayStr();
   const month = currentFinancialMonth(await getFinancialMonthConfig());
-  const [waiting, imported, thisMonth, lastMonth] = await Promise.all([
+  const [waiting, imported, thisMonth, lastMonth, accounts, assets, debtRows, compared] = await Promise.all([
     getNeedsReviewTransactions(),
     db
       .select({
@@ -97,6 +106,10 @@ export async function getMoneyHealth(): Promise<MoneyHealth> {
       .orderBy(desc(transactions.date), desc(transactions.id)),
     getUnrecordedBills(month),
     getUnrecordedBills(offsetFinancialMonth(month, -1)),
+    db.select().from(banks).orderBy(banks.displayName),
+    db.select().from(vermogenAccounts).where(eq(vermogenAccounts.active, true)).orderBy(vermogenAccounts.name),
+    db.select().from(debts).orderBy(debts.name),
+    getReportedBalances(),
   ]);
 
   const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
@@ -110,5 +123,11 @@ export async function getMoneyHealth(): Promise<MoneyHealth> {
     unpaired: finding(own.filter((r) => r.isInternalTransfer && r.pairId == null && r.kind !== "loan_received" && r.date < shiftDate(today, -PAIR_WINDOW_DAYS))),
     misfiled: finding(own.filter((r) => !r.isInternalTransfer && !r.manuallyCategorized)),
     unrecordedBills: [...thisMonth, ...lastMonth],
+    noBalance: [
+      ...accounts.filter((a) => a.startingBalance == null).map((a) => ({ key: `bank-${a.id}`, name: a.displayName ?? a.accountNumber ?? "" })),
+      ...assets.filter(hasNoBalance).map((a) => ({ key: `asset-${a.id}`, name: a.name })),
+    ],
+    differences: compared.filter((c) => c.difference !== 0),
+    untiedCardDebts: untiedCardDebts(accounts, debtRows).map((d) => ({ id: d.id, name: d.name })),
   };
 }

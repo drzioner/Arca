@@ -11,6 +11,8 @@ import { Amount } from "@/components/clear/amount";
 import { ClearButton } from "@/components/clear/button";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { IconTile } from "@/components/clear/icon-tile";
+import { MoneyText } from "@/components/clear/money";
+import { formatEur } from "@/lib/format";
 import type { MoneyFinding, MoneyHealth, MoneyHealthRow } from "@/lib/money-health";
 
 /**
@@ -49,8 +51,8 @@ export function MoneyHealthCard({ health }: { health: MoneyHealth }) {
     });
   }
 
-  const { unresolved, unpaired, misfiled, unrecordedBills } = health;
-  const clear = unresolved.count + unpaired.count + misfiled.count + unrecordedBills.length === 0;
+  const { unresolved, unpaired, misfiled, unrecordedBills, noBalance, differences, untiedCardDebts } = health;
+  const clear = unresolved.count + unpaired.count + misfiled.count + unrecordedBills.length + noBalance.length + differences.length + untiedCardDebts.length === 0;
 
   return (
     <section aria-labelledby="money-health-title" className="flex flex-col gap-4 rounded-clear-tile bg-clear-tile p-4">
@@ -93,8 +95,44 @@ export function MoneyHealthCard({ health }: { health: MoneyHealth }) {
           </ul>
         </div>
       )}
+      {noBalance.length > 0 && (
+        <Note title={t("noBalance.title", { count: noBalance.length })} body={t("noBalance.body")} rows={noBalance.map((a) => ({ key: a.key, name: a.name }))}>
+          <Link href="/settings?panel=accounts&balances=1" className={clearButtonVariants({ variant: "surface", size: "sm" })}>{t("noBalance.action")}</Link>
+        </Note>
+      )}
+      {differences.length > 0 && (
+        <Note
+          title={t("differences.title", { count: differences.length })}
+          body={t("differences.body")}
+          rows={differences.map((d) => ({ key: String(d.bankId), name: d.name, detail: t("differences.row", { date: day(d.date), reported: formatEur(d.reported), computed: formatEur(d.computed) }) }))}
+        />
+      )}
+      {untiedCardDebts.length > 0 && (
+        <Note title={t("cardDebts.title", { count: untiedCardDebts.length })} body={t("cardDebts.body")} rows={untiedCardDebts.map((d) => ({ key: String(d.id), name: d.name }))}>
+          <Link href="/debts" className={clearButtonVariants({ variant: "surface", size: "sm" })}>{t("cardDebts.action")}</Link>
+        </Note>
+      )}
       {notice && <SettingsNotice tone={notice.tone}>{notice.text}</SettingsNotice>}
     </section>
+  );
+}
+
+/** A finding about accounts or debts rather than movements. */
+function Note({ title, body, rows, children }: { title: string; body: string; rows: { key: string; name: string; detail?: string }[]; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 border-t border-clear-line pt-3.5">
+      <h4 className="m-0 text-[15px] font-bold">{title}</h4>
+      <p className="m-0 text-[13px] text-clear-ink-2">{body}</p>
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {rows.map((r) => (
+          <li key={r.key} className="flex min-h-12 flex-col justify-center rounded-clear-row bg-clear-card px-3 py-1.5">
+            <span className="truncate text-sm font-bold">{r.name}</span>
+            {r.detail && <span className="text-[13px] text-clear-muted"><MoneyText>{r.detail}</MoneyText></span>}
+          </li>
+        ))}
+      </ul>
+      {children && <div className="flex">{children}</div>}
+    </div>
   );
 }
 
