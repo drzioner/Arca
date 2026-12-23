@@ -74,6 +74,15 @@ describe("/api/debts", () => {
     expect((await bills())[0]).toMatchObject({ startDate: "2027-05-20", dueDay: 20 });
   });
 
+  it("counts the interest in the bill's end when its start date moves", async () => {
+    await post({ createRecurringBill: true });
+    const { PATCH } = await import("@/app/api/recurring/route");
+    const [bill] = await bills();
+    await PATCH(send("PATCH", { id: bill.id, startDate: "2027-01-20" }));
+    // Thirteen payments with 12% interest, not the twelve that 1200 / 100 would take.
+    expect((await bills())[0]).toMatchObject({ startDate: "2027-01-20", dueDay: 20, endDate: "2028-02-20" });
+  });
+
   it("records a new rate on a variable debt and corrects it on a fixed one", async () => {
     const variable = await (await post({ rateType: "variable" })).json();
     const fixed = await (await post({ name: "Fixed" })).json();
