@@ -45,7 +45,6 @@ export function OnboardingStepper({
   const t = useTranslations("onboarding");
   const flat = groups.flatMap((g) => g.steps.map((s) => s.key));
   const current = flat.indexOf(currentKey);
-  let n = 0;
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-[440px] shrink-0 flex-col gap-10 overflow-y-auto bg-clear-hero px-11 py-10 text-clear-hero-ink lg:flex dark:border-r dark:border-clear-line dark:[--clr-hero-ink-2:var(--clr-ink-2)] dark:[--clr-hero-ink:var(--clr-ink)] dark:[--clr-hero:var(--clr-card)]">
@@ -56,7 +55,7 @@ export function OnboardingStepper({
             <span className="text-[13px] font-bold text-clear-hero-ink/60">{g.name}</span>
             <ol className="m-0 flex list-none flex-col gap-2 p-0">
               {g.steps.map((s) => {
-                const i = n++;
+                const i = flat.indexOf(s.key);
                 const done = i < current;
                 const now = i === current;
                 return (

@@ -7,7 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 # Commands
 
 pnpm only (never npm; `website/` is a separate npm project). `pnpm check` runs
-`pnpm typecheck`, `pnpm lint` and `pnpm test`; run it before a
+`pnpm typecheck`, `pnpm lint` (oxlint, `.oxlintrc.json`) and `pnpm test`; run it before a
 commit, and `pnpm build` before a release. A new dependency with an install script needs an
 entry in `allowBuilds` (`pnpm-workspace.yaml`). There is no formatter: keep the style of
 the file you are in.

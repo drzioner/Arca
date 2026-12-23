@@ -9,4 +9,3 @@ allowBuilds:
   "@parcel/watcher": false
   "@swc/core": false
   fsevents: false
-  unrs-resolver: false

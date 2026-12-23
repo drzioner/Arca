@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { transactions, categories, banks, merchants, recurringItems } from "@/db/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { desc, eq, isNull } from "drizzle-orm";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { groupTransactionSplits } from "@/lib/transaction-splits";
