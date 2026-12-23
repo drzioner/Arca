@@ -77,6 +77,7 @@ export async function getMoneyHealth(): Promise<MoneyHealth> {
         rawDescription: transactions.rawDescription,
         customName: transactions.customName,
         account: transactions.account,
+        counterAccount: transactions.counterAccount,
         bankName: banks.displayName,
         pairId: transactions.transferPairId,
         manuallyCategorized: transactions.manuallyCategorized,

@@ -61,7 +61,7 @@ const NEUTRAL = words(`
   CTA CTAS CUENTA CUENTAS AHORRO AHORROS CORRIENTE PROPIA PROPIAS BANCO BANCA
   SUC SUCURSAL VIRT VIRTUAL APP DIGITAL PSE INTERNET CANAL CAJERO CAJEROS AUTOMATICO AUTOM AUTO NAL NACIONAL
   COP PESOS USD DOLAR DOLARES
-  TARJETA TARJ TC TCREDITO CREDITO CRED VISA MASTER MASTERCARD MC AMEX AMERICAN EXPRESS DINERS CLUB
+  TARJETA TARJ TC TCREDITO CREDITO CRED VISA MASTER MASTERCARD MC AMEX AMERICAN EXPRESS DINERS
 `);
 
 /** Banks and wallets: one word of an account's name that is enough to name it. */
@@ -101,6 +101,8 @@ const NUMBER = /(?<![A-Z0-9])[X*•●·#…\d][X*•●·#…\d.() -]*(?![A-Z0-
 function readText(leg: OwnMoneyLeg): { tokens: string[]; numbers: string[] } {
   const numbers: string[] = [];
   const text = fold(textOf(leg))
+    // The card, not a club.
+    .replace(/\bDINERS CLUB\b/g, "DINERS")
     .replace(DATES, " | ")
     .replace(NUMBER, (match) => {
       if (/\d/.test(match)) numbers.push(match.trim());

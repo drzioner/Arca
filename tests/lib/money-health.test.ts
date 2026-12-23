@@ -30,6 +30,8 @@ beforeAll(async () => {
   await add(SAVINGS, "2026-06-11", "expense", 500, "PAGO TARJETA VISA", { categoryId: other.id });
   await add(SAVINGS, "2026-06-12", "expense", 600, "PAGO TARJETA VISA", { categoryId: other.id, manuallyCategorized: true });
   await add(SAVINGS, "2026-06-13", "expense", 700, "PAGO TARJETA VISA", { notTransfer: true, categoryId: other.id });
+  // The bank says it went to an account that isn't here.
+  await add(SAVINGS, "2026-06-13", "expense", 750, "TRASLADO ENTRE CUENTAS PROPIAS", { counterAccount: "00000000099", categoryId: other.id });
   await add(SAVINGS, "2026-06-14", "income", 800, "ABONO EN CHEQUE");
   const [gym] = await db.insert(s.recurringItems).values({ name: "Gimnasio", type: "bill", amount: 90, dueDay: 5, startDate: "2026-01-05" }).returning();
   await db.insert(s.billPayments).values([{ recurringItemId: gym.id, month: "2026-06" }, { recurringItemId: gym.id, month: "2026-05" }, { recurringItemId: gym.id, month: "2026-02" }]);
