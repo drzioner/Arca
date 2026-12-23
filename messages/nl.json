@@ -2423,7 +2423,9 @@
       "statementDay": "Afsluitdag van het overzicht",
       "statementDayHint": "Dag van de maand, 1 tot 31.",
       "paymentDueDay": "Uiterste betaaldag",
-      "paymentDueDayHint": "Je krijgt drie dagen ervoor een herinnering."
+      "paymentDueDayHint": "Je krijgt drie dagen ervoor een herinnering.",
+      "owed": "Wat je verschuldigd bent",
+      "owedHint": "Als positief bedrag. Wijzigen corrigeert het saldo van de kaart."
     },
     "asset": {
       "addTitle": "Zelf bijgehouden rekening toevoegen",
@@ -2490,7 +2492,10 @@
         "cash": "Contant",
         "possessions": "Bezittingen"
       },
-      "creditLimitMeta": "Kredietlimiet {amount}"
+      "creditLimitMeta": "Kredietlimiet {amount}",
+      "setBalances": "Saldi van vandaag invullen",
+      "owed": "je bent {amount} verschuldigd",
+      "unconfirmed": "geen saldo ingesteld"
     },
     "overdraftMode": {
       "title": "Rood staan meetellen als besteedbaar",
@@ -2798,7 +2803,8 @@
     "hint": "Het beginsaldo telt alleen mee in het getoonde saldo van de rekening — rapporten veranderen nooit.",
     "later": "Later",
     "save": "{count, plural, one {Saldo opslaan} other {Saldi opslaan}}",
-    "saving": "Opslaan…"
+    "saving": "Opslaan…",
+    "owed": "Wat je verschuldigd bent"
   },
   "avatarCrop": {
     "title": "Foto bijsnijden",
@@ -6020,5 +6026,23 @@
     "noDebt": "Niet aan een schuld gekoppeld",
     "note": "Waar was het voor?",
     "notePlaceholder": "Zodat je het later nog weet"
+  },
+  "setBalances": {
+    "title": "Saldi van vandaag invullen",
+    "subtitle": "Neem elk saldo over van je bank. Lege velden blijven zoals ze zijn.",
+    "close": "Sluiten",
+    "asOf": "Saldi per",
+    "dayQuestion": "Zitten de transacties van die dag erin?",
+    "included": "Ja, meegeteld",
+    "missing": "Nee, nog niet",
+    "includedHint": "Transacties van die dag die al in Arca staan tellen niet opnieuw. Latere meldingen wel.",
+    "missingHint": "Alle transacties van die dag komen bovenop deze saldi.",
+    "owedOn": "{name}: wat je verschuldigd bent",
+    "unknown": "Nog geen saldo",
+    "now": "Nu: {amount}",
+    "none": "Nog geen rekeningen.",
+    "failed": "De saldi konden niet worden opgeslagen. Probeer het opnieuw.",
+    "cancel": "Annuleren",
+    "save": "{count, plural, =0 {Opslaan} one {# saldo opslaan} other {# saldi opslaan}}"
   }
 }

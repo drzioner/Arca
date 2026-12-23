@@ -2423,7 +2423,9 @@
       "statementDay": "Statement cut-off day",
       "statementDayHint": "Day of the month, 1 to 31.",
       "paymentDueDay": "Payment due day",
-      "paymentDueDayHint": "You get a reminder three days before."
+      "paymentDueDayHint": "You get a reminder three days before.",
+      "owed": "What you owe",
+      "owedHint": "Typed as a positive amount. Changing it corrects the card's balance."
     },
     "asset": {
       "addTitle": "Add an account kept by hand",
@@ -2490,7 +2492,10 @@
         "cash": "Cash",
         "possessions": "Possessions"
       },
-      "creditLimitMeta": "Credit limit {amount}"
+      "creditLimitMeta": "Credit limit {amount}",
+      "setBalances": "Set today's balances",
+      "owed": "you owe {amount}",
+      "unconfirmed": "no balance set"
     },
     "overdraftMode": {
       "title": "Count overdraft as spendable",
@@ -2798,7 +2803,8 @@
     "hint": "The starting balance is added to the account's displayed balance only — reports never change.",
     "later": "Later",
     "save": "{count, plural, one {Save balance} other {Save balances}}",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "owed": "What you owe"
   },
   "avatarCrop": {
     "title": "Crop your photo",
@@ -6020,5 +6026,23 @@
     "noDebt": "Not linked to a debt",
     "note": "What was it for?",
     "notePlaceholder": "So you remember later"
+  },
+  "setBalances": {
+    "title": "Set today's balances",
+    "subtitle": "Copy each balance from your bank. Empty fields stay as they are.",
+    "close": "Close",
+    "asOf": "Balances as of",
+    "dayQuestion": "Do they include that day's movements?",
+    "included": "Yes, included",
+    "missing": "No, not yet",
+    "includedHint": "The movements of that day already in Arca are not added again. Later alerts are.",
+    "missingHint": "Every movement of that day is added on top of these balances.",
+    "owedOn": "{name}: what you owe",
+    "unknown": "No balance yet",
+    "now": "Now: {amount}",
+    "none": "No accounts yet.",
+    "failed": "The balances could not be saved. Try again.",
+    "cancel": "Cancel",
+    "save": "{count, plural, =0 {Save} one {Save # balance} other {Save # balances}}"
   }
 }

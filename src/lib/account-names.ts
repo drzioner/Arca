@@ -82,6 +82,19 @@ export function serializeMatchNames(names: unknown): string | null {
   return kept.length ? JSON.stringify(kept) : null;
 }
 
+/**
+ * A card's figure is typed and shown as what is owed, and stored like any balance: money
+ * out, so below zero. Its own inverse.
+ */
+export function ledgerBalance(amount: number, cardType: string | null) {
+  return cardType === "creditcard" && amount !== 0 ? -amount : amount;
+}
+
+/** A card with something left to pay: net worth shows it as a debt, not as negative cash. */
+export function owesOnCard(account: { cardType: string | null; balance: number }) {
+  return account.cardType === "creditcard" && account.balance < 0;
+}
+
 /** "No balance yet": a hand-kept account whose value was never entered. */
 export function hasNoBalance(account: { value: number; lastUpdated: string | null }) {
   return account.value === 0 && !account.lastUpdated;

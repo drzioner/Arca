@@ -2,7 +2,8 @@ import { db } from "@/db";
 import { netWorthSnapshots, savingsGoals, vermogenAccounts, goals } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getDebtSummary } from "@/lib/debt-calculations";
-import { getBankBalances, owesOnCard } from "@/lib/account-balances";
+import { owesOnCard } from "@/lib/account-names";
+import { getBankBalances } from "@/lib/account-balances";
 import { cardDebtsOnce } from "@/lib/card-debts";
 
 function todayISO() {

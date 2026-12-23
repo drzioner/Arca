@@ -1,7 +1,8 @@
 import { db } from "@/db";
 import { banks, goals, savingsGoals, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
 import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
-import { getBankBalances, owesOnCard, signedFlow } from "@/lib/account-balances";
+import { owesOnCard } from "@/lib/account-names";
+import { getBankBalances, signedFlow } from "@/lib/account-balances";
 import { cardDebtsOnce } from "@/lib/card-debts";
 import { getBillStatuses } from "@/lib/bill-status";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";

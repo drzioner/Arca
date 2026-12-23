@@ -39,7 +39,7 @@ import { parseMoneyInput } from "@/lib/money-input";
 import { formatEur, getCurrentCurrency } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
-import { MIN_MATCH_NAME_LENGTH, hasNoBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
+import { MIN_MATCH_NAME_LENGTH, hasNoBalance, ledgerBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
 import { cn } from "@/lib/utils";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
@@ -497,10 +497,14 @@ function BankFormBody({
     };
   }, [bank]);
 
-  const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(liveBalance) : "");
-  const enteredBalance = balanceExpr != null ? parseMoneyInput(balanceExpr) : null;
+  // A card's field holds what is owed; the balance stored and compared is the account's own.
+  const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(ledgerBalance(liveBalance, cardType)) : "");
+  const typedBalance = balanceExpr != null ? parseMoneyInput(balanceExpr) : null;
+  const enteredBalance = typedBalance != null ? ledgerBalance(typedBalance, cardType) : null;
   // With no balance set yet, typing one states it, even when it equals the movements' sum.
   const balanceChanged = enteredBalance != null && liveBalance != null && (bank?.startingBalance == null || Math.abs(enteredBalance - liveBalance) >= 0.005);
+
+  const startingBalance = parseMoneyInput(startingExpr);
 
   // A real IBAN (not the CUSTOM-<id> placeholder a manual account gets) is shown on edit.
   const iban = bank?.accountNumber && !bank.accountNumber.startsWith("CUSTOM-") ? bank.accountNumber : null;
@@ -555,7 +559,7 @@ function BankFormBody({
           color: color || null,
           cardType,
           expirationDate: expiration || null,
-          startingBalance: parseMoneyInput(startingExpr),
+          startingBalance: startingBalance == null ? null : ledgerBalance(startingBalance, cardType),
           startingDate: startingDate || null,
           transferKind: transferKind || null,
           includeInNetWorth,
@@ -666,14 +670,14 @@ function BankFormBody({
 
       {isEdit ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <ClearField label={t("bank.balance")} htmlFor={`${ids}-balance`} hint={t("bank.balanceHint")}>
+          <ClearField label={isCard ? t("bank.owed") : t("bank.balance")} htmlFor={`${ids}-balance`} hint={isCard ? t("bank.owedHint") : t("bank.balanceHint")}>
             <MoneyInput id={`${ids}-balance`} value={shownBalance} onChange={setBalanceExpr} />
           </ClearField>
           <DateField label={t("bank.expiry")} value={expiration} onChange={setExpiration} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          <ClearField label={t("bank.startingBalance")} htmlFor={`${ids}-start`}>
+          <ClearField label={isCard ? t("bank.owed") : t("bank.startingBalance")} htmlFor={`${ids}-start`}>
             <MoneyInput id={`${ids}-start`} value={startingExpr} onChange={setStartingExpr} describedBy={`${ids}-start-hint`} />
           </ClearField>
           <DateField label={t("bank.balanceAsOf")} value={startingDate} onChange={setStartingDate} />

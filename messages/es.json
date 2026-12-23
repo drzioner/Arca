@@ -2423,7 +2423,9 @@
       "statementDay": "Día de corte",
       "statementDayHint": "Día del mes, de 1 a 31.",
       "paymentDueDay": "Día límite de pago",
-      "paymentDueDayHint": "Te avisamos tres días antes."
+      "paymentDueDayHint": "Te avisamos tres días antes.",
+      "owed": "Lo que debes",
+      "owedHint": "En positivo. Si lo cambias se corrige el saldo de la tarjeta."
     },
     "asset": {
       "addTitle": "Agregar una cuenta que llevas a mano",
@@ -2490,7 +2492,10 @@
         "cash": "Efectivo",
         "possessions": "Propiedades"
       },
-      "creditLimitMeta": "Cupo {amount}"
+      "creditLimitMeta": "Cupo {amount}",
+      "setBalances": "Poner los saldos de hoy",
+      "owed": "debes {amount}",
+      "unconfirmed": "sin saldo puesto"
     },
     "overdraftMode": {
       "title": "Contar el sobregiro como dinero disponible",
@@ -2798,7 +2803,8 @@
     "hint": "El saldo inicial solo se suma al saldo visible de la cuenta: los reportes no cambian.",
     "later": "Después",
     "save": "{count, plural, one {Guardar saldo} other {Guardar saldos}}",
-    "saving": "Guardando…"
+    "saving": "Guardando…",
+    "owed": "Lo que debes"
   },
   "avatarCrop": {
     "title": "Recorta tu foto",
@@ -6020,5 +6026,23 @@
     "noDebt": "Sin deuda vinculada",
     "note": "¿Para qué fue?",
     "notePlaceholder": "Para que lo recuerdes después"
+  },
+  "setBalances": {
+    "title": "Poner los saldos de hoy",
+    "subtitle": "Copia cada saldo de tu banco. Los campos vacíos se quedan como están.",
+    "close": "Cerrar",
+    "asOf": "Saldos al",
+    "dayQuestion": "¿Incluyen los movimientos de ese día?",
+    "included": "Sí, incluidos",
+    "missing": "No, todavía no",
+    "includedHint": "Los movimientos de ese día que ya están en Arca no se vuelven a sumar. Las alertas que lleguen después sí.",
+    "missingHint": "Todos los movimientos de ese día se suman a estos saldos.",
+    "owedOn": "{name}: lo que debes",
+    "unknown": "Sin saldo todavía",
+    "now": "Ahora: {amount}",
+    "none": "Aún no hay cuentas.",
+    "failed": "No se pudieron guardar los saldos. Inténtalo de nuevo.",
+    "cancel": "Cancelar",
+    "save": "{count, plural, =0 {Guardar} one {Guardar # saldo} other {Guardar # saldos}}"
   }
 }

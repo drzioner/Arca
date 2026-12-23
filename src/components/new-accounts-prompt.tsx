@@ -14,6 +14,7 @@ import { DATE_TRIGGER, FIELD_LABEL, useAccountTypeLabels } from "@/app/settings/
 import { MoneyInput } from "@/components/clear/money-input";
 import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
+import { ledgerBalance } from "@/lib/account-names";
 import type { Bank } from "@/db/schema";
 
 /**
@@ -70,7 +71,7 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
           const body: Record<string, unknown> = { id: a.id };
           const balance = parseMoneyInput(f.balance);
           if (balance != null) {
-            body.startingBalance = balance;
+            body.startingBalance = ledgerBalance(balance, a.cardType);
             body.startingDate = f.date || null;
           }
           if (f.name.trim() !== (a.displayName ?? "")) body.displayName = f.name.trim() || null;
@@ -126,7 +127,7 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
                     className="bg-clear-card"
                   />
                 </ClearField>
-                <ClearField label={t("startingBalance")} htmlFor={`${ids}-${a.id}-balance`} className="col-span-2 min-[420px]:col-span-1">
+                <ClearField label={a.cardType === "creditcard" ? t("owed") : t("startingBalance")} htmlFor={`${ids}-${a.id}-balance`} className="col-span-2 min-[420px]:col-span-1">
                   <MoneyInput id={`${ids}-${a.id}-balance`} value={f.balance} onChange={(v) => setField(a, "balance", v)} className="bg-clear-card" />
                 </ClearField>
                 <div role="group" aria-labelledby={`${ids}-${a.id}-date`} className="col-span-2 flex flex-col gap-1.5 min-[420px]:col-span-1">

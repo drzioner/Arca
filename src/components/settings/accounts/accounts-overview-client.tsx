@@ -28,7 +28,8 @@ import type { Bank, VermogenAccount } from "@/db/schema";
 import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
-import { hasNoBalance } from "@/lib/account-names";
+import { hasNoBalance, owesOnCard } from "@/lib/account-names";
+import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
 import { OverdraftModeSwitch } from "@/components/settings/accounts/overdraft-mode-switch";
 import { AccountSuggestions } from "@/components/settings/accounts/account-suggestions";
@@ -110,6 +111,18 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   const [adding, setAdding] = useState<"bank" | "asset" | null>(
     requestedAdd === "bank" || requestedAdd === "asset" ? requestedAdd : null,
   );
+  const [settingBalances, setSettingBalances] = useState(searchParams.get("balances") === "1");
+
+  function closeBalances() {
+    setSettingBalances(false);
+    // Drop ?balances= so a reload doesn't open the dialog again.
+    if (searchParams.get("balances")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("balances");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }
   // A hand-kept account to add, filled in from a suggestion.
   const [draft, setDraft] = useState<AccountDraft | null>(null);
 
@@ -168,7 +181,13 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           onClick={() => setEditingBank(b)}
           icon={<AccountGlyph icon={b.icon} color={b.color ?? DEFAULT_BANK_COLOR} fallback={IconBuildingBank} />}
           title={name}
-          meta={[tail(b.accountNumber), imported ? t("panel.imported") : t("panel.fromTransactions"), overdraftMeta(b)].filter(Boolean).join(" · ")}
+          meta={[
+            tail(b.accountNumber),
+            imported ? t("panel.imported") : t("panel.fromTransactions"),
+            owesOnCard(b) ? t("panel.owed", { amount: formatEur(-b.balance) }) : null,
+            b.startingBalance == null ? t("panel.unconfirmed") : null,
+            overdraftMeta(b),
+          ].filter(Boolean).join(" · ")}
           trailing={<RowTrailing value={b.balance} editLabel={t("panel.edit", { name })} />}
         />
       );
@@ -206,6 +225,12 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
             {t("panel.total")} · {t("panel.accountCount", { count: accountCount })}
           </span>
           <Amount value={total} className="text-[40px] leading-none tracking-[-0.03em]" />
+          {accountCount > 0 && (
+            <button type="button" onClick={() => setSettingBalances(true)} className={clearButtonVariants({ variant: "secondary", size: "sm", className: "mt-1 self-start" })}>
+              <IconPencil aria-hidden />
+              {t("panel.setBalances")}
+            </button>
+          )}
           <div className="mt-1 flex items-center gap-2">
             <DeltaChip direction={delta >= 0 ? "up" : "down"} good={delta >= 0}>
               {delta >= 0 ? "+" : "−"}
@@ -277,6 +302,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         {/* Overdraft limits are set inside a bank account's dialog — point at the list. */}
         <AnchoredTip id="accountsOverdraft" anchor="accountsBanks" active={banks.length > 0} />
 
+        <SetBalancesDialog open={settingBalances} onOpenChange={(v) => !v && closeBalances()} />
         <BankFormDialog
           bank={editingBank}
           open={editingBank !== null}
