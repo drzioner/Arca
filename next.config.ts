@@ -1,7 +1,17 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+// On every response. Arca never shows itself in a frame and has no plug-in content. There
+// is no script-src: Next's inline scripts would need a nonce on every page.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Docker: trace only the files the server needs into .next/standalone (see Dockerfile).
   output: "standalone",
   // Card statement PDFs: pdf.js is loaded at runtime from node_modules (which the
@@ -16,6 +26,9 @@ const nextConfig: NextConfig = {
   // Other devices on the network may open the dev server (hot reload included):
   // this PC's LAN address and the phone's.
   allowedDevOrigins: ["192.168.2.35", "192.168.2.25"],
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   // Old Dutch route names — permanent redirects so bookmarks and the installed
   // PWA keep working after the rename to English routes.
   async redirects() {
