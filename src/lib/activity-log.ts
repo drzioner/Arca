@@ -75,7 +75,8 @@ async function currentUserId(): Promise<number | null> {
 
 /**
  * Stores one change-log entry (a null entry — nothing changed — is skipped) and drops
- * entries beyond the newest ACTIVITY_LOG_LIMIT. Returns the new entry's id. Never
+ * entries beyond the newest ACTIVITY_LOG_LIMIT, except an undone reading of own money: it
+ * is what keeps those rows from being read again (undecided-rows.ts). Returns the new entry's id. Never
  * throws: a change that went through must not be reported as failed because its log
  * entry couldn't be written.
  */
@@ -87,7 +88,7 @@ export async function recordActivity(entry: ActivityEntryInput | null, userId?: 
     const info = c
       .prepare(`INSERT INTO activity_log (user_id, kind, summary, params, affected_count, refs, undo_data) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(uid, entry.kind, entry.kind, JSON.stringify(entry.params), entry.affectedCount, JSON.stringify(entry.refs), entry.undoData ? JSON.stringify(entry.undoData) : null);
-    c.prepare(`DELETE FROM activity_log WHERE id NOT IN (SELECT id FROM activity_log ORDER BY id DESC LIMIT ?)`).run(ACTIVITY_LOG_LIMIT);
+    c.prepare(`DELETE FROM activity_log WHERE id NOT IN (SELECT id FROM activity_log ORDER BY id DESC LIMIT ?) AND NOT (kind = 'ownMoneyReclassified' AND undone_at IS NOT NULL)`).run(ACTIVITY_LOG_LIMIT);
     return Number(info.lastInsertRowid);
   } catch (e) {
     console.error("[activity-log] could not record", entry.kind, e);

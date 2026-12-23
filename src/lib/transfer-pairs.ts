@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
-import { isNeutralTransferText, isThirdPersonTransfer, ownMoneyKind, type Household } from "@/lib/own-money";
+import { isNeutralTransferText, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household } from "@/lib/own-money";
+import { NOT_CLAIMED, READING_NOT_UNDONE } from "@/lib/undecided-rows";
 
 // Moves between two imported accounts: the same amount leaves one account and arrives
 // in another within two days (an ING card payment to Revolut and the Revolut top-up, or
@@ -18,6 +19,9 @@ export type PairRow = {
   counterAccount: string | null;
   description: string | null;
   rawDescription: string | null;
+  /** Known to be own money already, by its text, its statement or the owner; and as what. */
+  isManualTransfer?: number | boolean;
+  transferType?: string | null;
 };
 
 export type PairAccount = {
@@ -55,30 +59,43 @@ function nameTokens(name: string | null) {
     .filter((w) => w.length >= 4 && !GENERIC_NAME_WORDS.has(w));
 }
 
+/** The same, for a leg that is stored as own money: what it is stored as, not its text. */
+function storedPointsAtOther(type: string | null, self: PairAccount | undefined, other: PairAccount | undefined): 0 | 2 {
+  const oneCard = (self?.cardType === "creditcard") !== (other?.cardType === "creditcard");
+  if (type === "credit_card_payment" || type === "cash_advance") return oneCard ? 2 : 0;
+  if (type === "cash_withdrawal") return self?.cardType === "cash" || other?.cardType === "cash" ? 2 : 0;
+  // A lender's money has no other leg here.
+  return type === "loan_received" ? 0 : 2;
+}
+
 /**
- * How clearly a leg's own text points at the other side. 2: the same move on both legs,
- * the other account as counter account or in the text, a distinctive word of the other
- * account's name ("revolut"), a transfer word, or what a Colombian bank calls a card
- * payment, an advance or a top-up. 1: bank vocabulary that names nobody ("ABONO SUCURSAL
+ * How clearly a leg points at the other side. 2: it is stored as own money that fits, the
+ * same move on both legs, the other account as counter account or in the text, a
+ * distinctive word of the other account's name ("revolut"), a transfer word, or what a
+ * Colombian bank calls a card payment, an advance or a top-up. 1: bank vocabulary that names nobody ("ABONO SUCURSAL
  * VIRTUAL"). 0: anything else, and always a transfer that carries somebody else's name.
  */
 function pointsAtOther(leg: PairRow, other: PairRow, self: PairAccount | undefined, otherAccount: PairAccount | undefined, household: Household): 0 | 1 | 2 {
+  if (leg.isManualTransfer && leg.transferType) return storedPointsAtOther(leg.transferType, self, otherAccount);
   const text = `${leg.description ?? ""} ${leg.rawDescription ?? ""}`.toLowerCase();
   if (/\bcheque\b/.test(text) || isThirdPersonTransfer(leg, household)) return 0;
   const kind = ownMoneyKind(leg, household);
   if (kind === "loan_received") return 0;
-  if (kind === "credit_card_payment" || kind === "cash_advance") {
-    // Between a card and an account that isn't one.
-    return (self?.cardType === "creditcard") !== (otherAccount?.cardType === "creditcard") ? 2 : 0;
+  if (kind === "credit_card_payment" || kind === "cash_advance") return storedPointsAtOther(kind, self, otherAccount);
+  if (kind === "own_account") {
+    // "TRANSFERENCIA A NEQUI" is half of a move to Nequi, not to a card or another bank.
+    const [between, everywhere] = [[self, otherAccount].filter((a) => a !== undefined), household.accounts].map((accounts) => namesOtherAccount(leg, { accounts }));
+    return otherAccount?.cardType !== "creditcard" && (between || !everywhere) ? 2 : 0;
   }
-  if (kind === "own_account") return 2;
   const number = normalizeAccount(otherAccount?.accountNumber);
   if (number && normalizeAccount(leg.counterAccount) === number) return 2;
   if (number && compact(text).includes(number.toLowerCase())) return 2;
+  if (isNeutralTransferText(leg, household)) return 1;
   if (nameTokens(otherAccount?.displayName ?? null).some((w) => text.includes(w))) return 2;
   if (TRANSFER_WORDS.test(text)) return 2;
   if (MOVE_WORDS.test(text) && compact(leg.description) && compact(leg.description) === compact(other.description)) return 2;
-  return isNeutralTransferText(leg, household) ? 1 : 0;
+  // Marked as own money by the owner, whatever it says.
+  return leg.isManualTransfer ? 2 : 0;
 }
 
 /** The pairs among `rows` as [expense id, income id], each row in at most one pair. */
@@ -136,18 +153,22 @@ export function findTransferPairs(rows: PairRow[], accounts: PairAccount[], hous
 }
 
 /**
- * Pairs every unpaired imported row it can and stores the links. Rows the owner marked
- * "Not a transfer" stay out. Returns how many pairs it made. Synchronous so the boot
+ * Pairs every unpaired imported row it can and stores the links. Rows the owner decided
+ * about stay out: "Not a transfer", filed by hand, paid back, a goal's, a debt's, split or
+ * a salary; and what an undone reading gave back, unless `undone`. Returns how many pairs it made. Synchronous so the boot
  * migration in src/db/index.ts can run it; imports and bank syncs call it afterwards.
  */
-export function pairTransfers(sqlite: Database.Database): number {
+export function pairTransfers(sqlite: Database.Database, { undone = false } = {}): number {
   const accounts = sqlite.prepare(`SELECT account_number AS accountNumber, display_name AS displayName, match_names AS matchNames, card_type AS cardType FROM banks`).all() as PairAccount[];
   const rows = sqlite
     .prepare(
-      `SELECT id, date, direction, amount, account, counter_account AS counterAccount,
-              description, raw_description AS rawDescription
-         FROM transactions
-        WHERE source IN ('csv_import', 'bank') AND transfer_pair_id IS NULL AND not_transfer = 0`,
+      `SELECT t.id, t.date, t.direction, t.amount, t.account, t.counter_account AS counterAccount,
+              t.description, t.raw_description AS rawDescription,
+              t.is_manual_transfer AS isManualTransfer, t.transfer_type AS transferType
+         FROM transactions t
+        WHERE t.source IN ('csv_import', 'bank') AND t.transfer_pair_id IS NULL
+          AND (t.manually_categorized = 0 OR t.is_manual_transfer = 1) AND ${NOT_CLAIMED}
+          ${undone ? "" : `AND ${READING_NOT_UNDONE}`}`,
     )
     .all() as PairRow[];
   const pairs = findTransferPairs(rows, accounts, loadHousehold(sqlite));

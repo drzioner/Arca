@@ -689,13 +689,14 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   addColumnIfMissing("transactions", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL");
   addColumnIfMissing("transactions", "alert_fingerprint", "TEXT");
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
-  pairTransfers(sqlite);
 
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
   addDebtTermAndCardColumns(sqlite);
 
-  // Stored rows are read again for own money in the bank's own words (one time).
+  // Stored rows are read again for own money in the bank's own words (one time). Before the
+  // pairing pass, so its log entry holds the pairs it makes and undoing it breaks them.
   migrateOwnMoney(sqlite);
+  pairTransfers(sqlite);
 
   // Auto-migrate: a credit card's rates and fees.
   sqlite.exec(CARD_COSTS_TABLE_SQL);
