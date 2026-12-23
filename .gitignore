@@ -68,3 +68,6 @@ CLAUDE.md
 # The data dir is the repo root in dev: the version marker and the backups the app writes
 /.arca-version
 /backups/
+
+# Working notes of coding agents
+/.agentskills/
