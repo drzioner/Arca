@@ -9,6 +9,7 @@ import { useTheme } from "@/lib/theme";
 import type { Locale } from "@/i18n/config";
 import { setLocale as saveLocale } from "@/app/actions/locale";
 import { useFinishTransition, type FinishTransitionOptions } from "@/lib/finish-transition-state";
+import { finishOnboarding } from "@/lib/onboarding-finish";
 import type { BudgetStrategy } from "@/lib/budget-parts";
 import { cn } from "@/lib/utils";
 import { OnboardingBrand, OnboardingStepper, StepFooterSlot, StepNotice, StepProgress, type StepperGroup } from "./onboarding-ui";
@@ -93,6 +94,7 @@ export function OnboardingWizard({
   const [dir, setDir] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [finishingRequest, setFinishingRequest] = useState(false);
 
   // Account
   const [about, setAbout] = useState<AboutYou>({
@@ -246,22 +248,32 @@ export function OnboardingWizard({
   // /register needs this separate signal), then hands off to the overlay in the root
   // layout, which survives the navigation — see finish-transition-state.tsx.
   async function finish(origin: FinishTransitionOptions["origin"]) {
-    await fetch("/api/onboarding/finish", { method: "POST" }).catch(() => {});
-    // An invitee never set anything household-wide, so the welcome screen ticks off
-    // nothing: no import, bills or strategy summary for them.
-    startFinishTransition({
-      name: about.firstName,
-      origin,
-      ...(invited
-        ? {}
-        : {
-            summary: {
-              imported: imports.reduce((n, f) => n + f.imported, 0),
-              bills: billsSaved,
-              strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
-            },
-          }),
-    });
+    if (finishingRequest) return;
+    setFinishingRequest(true);
+    setError(null);
+    try {
+      if (!(await finishOnboarding())) {
+        setError(t("genericError"));
+        return;
+      }
+      // An invitee never set anything household-wide, so the welcome screen ticks off
+      // nothing: no import, bills or strategy summary for them.
+      startFinishTransition({
+        name: about.firstName,
+        origin,
+        ...(invited
+          ? {}
+          : {
+              summary: {
+                imported: imports.reduce((n, f) => n + f.imported, 0),
+                bills: billsSaved,
+                strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
+              },
+            }),
+      });
+    } finally {
+      setFinishingRequest(false);
+    }
   }
 
   const groups: StepperGroup[] = GROUPS.map((g) => ({
@@ -368,16 +380,19 @@ export function OnboardingWizard({
         );
       case "finish":
         return (
-          <FinishStep
-            firstName={about.firstName}
-            imported={imports.reduce((n, f) => n + f.imported, 0)}
-            bills={billsSaved}
-            strategy={strategy}
-            appLock={appLockOn}
-            finishing={finishing}
-            invited={invited}
-            onFinish={finish}
-          />
+          <>
+            {error && <StepNotice>{error}</StepNotice>}
+            <FinishStep
+              firstName={about.firstName}
+              imported={imports.reduce((n, f) => n + f.imported, 0)}
+              bills={billsSaved}
+              strategy={strategy}
+              appLock={appLockOn}
+              finishing={finishing || finishingRequest}
+              invited={invited}
+              onFinish={finish}
+            />
+          </>
         );
     }
   }
