@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { categories, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
 import { cardDebtsOnce } from "@/lib/card-debts";
 import { resolveRecurringIcon, resolveTransactionIcon } from "@/lib/auto-brand";
-import { isInternalTransferExpr } from "@/lib/internal-transfers";
+import { findOwnAccountTransfer, isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { isVariableAmount } from "@/lib/amount-mode";
@@ -28,7 +28,7 @@ import {
 export * from "@/lib/cash-flow-forecast-shared";
 
 // Forward-looking cash flow projection: where the money lands over the next N days
-// given what Arca already knows — the live account balance, the recurring
+// given what Arca already knows — today's account balance, the recurring
 // bills/subscriptions/debts/income that haven't happened yet, and any transactions
 // already booked with a future date.
 //
@@ -53,7 +53,8 @@ export async function getCashFlowForecast(
   const to = shiftDate(today, horizonDays);
 
   const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, [billStatuses, nextStatuses], estimates] = await Promise.all([
-    getBankBalances(),
+    // As of today: what is booked for later is an event below, on its own day.
+    getBankBalances({ through: today }),
     getCashFlowWarningThreshold(),
     getOverdraftMode(),
     // Items starting later are switched off until then (syncRecurringLifecycle), but their
@@ -69,6 +70,11 @@ export async function getCashFlowForecast(
         date: transactions.date,
         direction: transactions.direction,
         amount: transactions.amount,
+        account: transactions.account,
+        transferPairId: transactions.transferPairId,
+        transferType: transactions.transferType,
+        counterAccount: transactions.counterAccount,
+        rawDescription: transactions.rawDescription,
         description: transactions.description,
         customName: transactions.customName,
         brandIcon: transactions.brandIcon,
@@ -115,11 +121,25 @@ export async function getCashFlowForecast(
   const onCards = cardDebtsOnce(bankBalances, debtRows).skipDebts;
   const paysCard = new Set(debtLinks.filter((l) => onCards.has(l.debtId)).map((l) => l.recurringItemId));
 
-  // 1. Already-booked future transactions. Internal transfers move money between the
-  //    user's own accounts, so they net to zero against the combined balance.
+  // 1. Already-booked future transactions. A transfer between own accounts nets to zero
+  //    when both its legs are still to come, or when its one leg says the other side is a
+  //    bank account or a card here. Otherwise a leg on a bank account does leave (or reach)
+  //    the combined balance, e.g. to an account kept by hand.
   const bookedRecurringMonths = new Set<string>();
+  const bankNumbers = new Set(bankBalances.map((b) => b.accountNumber));
+  const booked = new Set(futureTx.map((row) => row.id));
+  const moves = new Set<string>();
+  const hasCard = bankBalances.some((b) => b.cardType === "creditcard");
+  const staysHere = (row: (typeof futureTx)[number]) =>
+    (hasCard && (row.transferType === "credit_card_payment" || row.transferType === "cash_advance")) ||
+    findOwnAccountTransfer({ account: row.account, counterAccount: row.counterAccount, name: row.description, description: row.rawDescription }, bankBalances)?.kind === "bank";
   for (const row of futureTx) {
-    if (row.isInternalTransfer) continue;
+    if (row.isInternalTransfer) {
+      if (!row.account || !bankNumbers.has(row.account)) continue;
+      // A paired leg whose other one is already in today's balance still has to happen.
+      if (row.transferPairId != null ? booked.has(row.transferPairId) : staysHere(row)) continue;
+      moves.add(`tx-${row.id}`);
+    }
     const name = row.customName ?? row.description;
     const resolved = resolveTransactionIcon(row);
     if (row.recurringItemId != null) bookedRecurringMonths.add(`${row.recurringItemId}|${row.date.slice(0, 7)}`);
@@ -201,7 +221,8 @@ export async function getCashFlowForecast(
     if (running < lowest.amount) lowest = { amount: running, date: cursor };
   }
 
-  const nextIncome = events.find((e) => e.amount > 0) ?? null;
+  // Money moved from another own account is no income.
+  const nextIncome = events.find((e) => e.amount > 0 && !moves.has(e.key)) ?? null;
 
   // Nothing to project from — no known balance and no future movement — so the flat
   // zero line is an absence of data, not a cash flow problem. Scoring it would warn

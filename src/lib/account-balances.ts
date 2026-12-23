@@ -85,15 +85,16 @@ export async function getBalanceOn(bankId: number, date: string): Promise<number
   return row?.balance == null ? null : Number(row.balance);
 }
 
-/** Every linked bank account with its live transaction-derived balance. */
-export async function getBankBalances(): Promise<BankBalance[]> {
+/** Every linked bank account with its live transaction-derived balance; with `through`,
+ *  without the movements booked for a later day than that. */
+export async function getBankBalances({ through }: { through?: string } = {}): Promise<BankBalance[]> {
   return db
     .select({
       ...getTableColumns(banks),
       balance: liveBalance,
     })
     .from(banks)
-    .leftJoin(transactions, eq(transactions.account, banks.accountNumber))
+    .leftJoin(transactions, and(eq(transactions.account, banks.accountNumber), through ? lte(transactions.date, through) : undefined))
     .groupBy(banks.id)
     .orderBy(banks.displayName);
 }

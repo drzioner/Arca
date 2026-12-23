@@ -138,6 +138,8 @@ paid left the account, and a share paid back arrives as its own movement.
 `tests/lib/screens-agree.test.ts` holds net worth, the accounts page, Home, the forecast
 and Upcoming to the same figures.
 
+The forecast starts from the balance as of today; a movement booked for a later day counts
+once, on that day.
 
 | Question | Answer |
 |---|---|
@@ -162,6 +164,8 @@ five days of a due date, only when one movement and one date fit (`bill-match.ts
   counts twice; the difference with the bank shows it.
 - The amount of a movement typed by hand can't be edited on screen: a typing mistake is
   fixed by deleting it and adding it again.
+- A movement dated later than today already counts in the balance on the accounts page,
+  Home, net worth and Upcoming; only the forecast waits for its day.
 - A recurring bill that pays a card without being a debt's (Plan › Debts) is still projected
   on top of a starting point that already owes the card.
 
