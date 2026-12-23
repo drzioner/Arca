@@ -40,12 +40,38 @@ function pageLines(pieces: Piece[]): string[] {
   });
 }
 
+export type PdfPasswordReason = "needsPassword" | "wrongPassword";
+
+/** A protected PDF that cannot be opened without a password, or with the one given. */
+export class PdfPasswordError extends Error {
+  constructor(readonly reason: PdfPasswordReason) {
+    super(reason === "needsPassword" ? "PDF needs a password" : "Incorrect PDF password");
+    this.name = "PdfPasswordError";
+  }
+}
+
+/** pdf.js PasswordException codes: 1 = a password is needed, 2 = it was wrong. */
+function passwordExceptionCode(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) return null;
+  const { name, code } = error as { name?: unknown; code?: unknown };
+  return name === "PasswordException" && typeof code === "number" ? code : null;
+}
+
 /**
  * The whole document's text, one page after another with the line structure kept.
- * Throws when the bytes are not a readable PDF.
+ * Throws PdfPasswordError when the PDF needs a password or it is wrong, and any other
+ * error when the bytes are not a readable PDF.
  */
-export async function extractPdfText(data: Uint8Array): Promise<string> {
-  const pdf = await getDocumentProxy(data);
+export async function extractPdfText(data: Uint8Array, password?: string): Promise<string> {
+  let pdf;
+  try {
+    pdf = await getDocumentProxy(data, password ? { password } : undefined);
+  } catch (error) {
+    const code = passwordExceptionCode(error);
+    if (code === 1) throw new PdfPasswordError("needsPassword");
+    if (code === 2) throw new PdfPasswordError("wrongPassword");
+    throw error;
+  }
   try {
     const lines: string[] = [];
     for (let number = 1; number <= pdf.numPages; number++) {

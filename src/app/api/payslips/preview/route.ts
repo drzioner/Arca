@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { extractPdfText } from "@/lib/pdf-text";
+import { extractPdfText, PdfPasswordError } from "@/lib/pdf-text";
 import { isPayslipText, parsePayslipText } from "@/lib/payslip-parser";
 import { requireAuth } from "@/lib/auth";
 
@@ -22,10 +22,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "notPdf" }, { status: 422 });
   }
 
+  const passwordField = formData.get("password");
+  const password = typeof passwordField === "string" ? passwordField : undefined;
   let text: string;
   try {
-    text = await extractPdfText(new Uint8Array(await file.arrayBuffer()));
-  } catch {
+    text = await extractPdfText(new Uint8Array(await file.arrayBuffer()), password || undefined);
+  } catch (error) {
+    if (error instanceof PdfPasswordError) {
+      return NextResponse.json(
+        { error: error.reason === "wrongPassword" ? "pdfWrongPassword" : "pdfPassword" },
+        { status: 422 },
+      );
+    }
     return NextResponse.json({ error: "pdfUnreadable" }, { status: 422 });
   }
   if (!isPayslipText(text)) {

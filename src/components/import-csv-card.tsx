@@ -20,6 +20,7 @@ import type { StatementPreview } from "@/lib/statement-preview";
 import { NewAccountsPrompt } from "@/components/new-accounts-prompt";
 import { ImportColumnMapping, type ManualImportResult, type NeedsMappingResponse } from "@/components/import-column-mapping";
 import { ImportStatementCard } from "@/components/import-statement-card";
+import { PdfPasswordForm } from "@/components/pdf-password-form";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Amount } from "@/components/clear/amount";
 import { ClearChip } from "@/components/clear/chip";
@@ -55,14 +56,24 @@ type Phase =
 /** Error codes the preview/confirm routes answer with (see app/api/import). */
 const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "pdfNoText", "xlsxUnrecognised", "fileTooLarge", "noAccount"] as const;
 
+interface PasswordPromptState {
+  fileName: string;
+  wrong: boolean;
+  busy: boolean;
+}
+
 export function useCsvImport() {
   const t = useTranslations("importPage.errors");
   const [phase, setPhase] = useState<Phase>({ step: "upload" });
   const [mapping, setMapping] = useState<NeedsMappingResponse | null>(null);
   const [newAccounts, setNewAccounts] = useState<Bank[]>([]);
+  const [passwordPrompt, setPasswordPrompt] = useState<PasswordPromptState | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   /** Set by "Map columns": the next file picked skips recognition. */
   const mapNext = useRef(false);
+  /** The encrypted File kept in memory while the password form is open. */
+  const pendingPdf = useRef<{ file: File; map: boolean } | null>(null);
+  const passwordBusy = useRef(false);
 
   const fail = useCallback(
     (code: unknown) => {
@@ -98,18 +109,29 @@ export function useCsvImport() {
     [fail],
   );
 
-  const check = useCallback(
-    async (file: File) => {
-      const map = mapNext.current;
-      mapNext.current = false;
+  const send = useCallback(
+    async (file: File, map: boolean, password?: string) => {
       setPhase({ step: "reading" });
       const fd = new FormData();
       fd.append("file", file);
       if (map) fd.append("map", "1");
+      if (password !== undefined) fd.append("password", password);
       try {
         const res = await fetch("/api/import/preview", { method: "POST", body: fd });
         const data = await res.json();
-        if (!res.ok) return fail(data.error);
+        if (!res.ok) {
+          if (data.error === "pdfPassword" || data.error === "pdfWrongPassword") {
+            pendingPdf.current = { file, map };
+            setPasswordPrompt({ fileName: file.name, wrong: data.error === "pdfWrongPassword", busy: false });
+            setPhase({ step: "upload" });
+            return;
+          }
+          pendingPdf.current = null;
+          setPasswordPrompt(null);
+          return fail(data.error);
+        }
+        pendingPdf.current = null;
+        setPasswordPrompt(null);
         if (data.needsMapping) {
           setPhase({ step: "upload" });
           setMapping(data as NeedsMappingResponse);
@@ -125,11 +147,46 @@ export function useCsvImport() {
         }
         setPhase({ step: "check", preview: data as ImportPreview, fileName: file.name, importing: false });
       } catch {
+        pendingPdf.current = null;
+        setPasswordPrompt(null);
         fail(null);
       }
     },
     [fail, matchStatement],
   );
+
+  const check = useCallback(
+    async (file: File) => {
+      const map = mapNext.current;
+      mapNext.current = false;
+      pendingPdf.current = null;
+      setPasswordPrompt(null);
+      await send(file, map);
+    },
+    [send],
+  );
+
+  const submitPassword = useCallback(
+    async (password: string) => {
+      const pending = pendingPdf.current;
+      if (!pending || passwordBusy.current) return;
+      passwordBusy.current = true;
+      setPasswordPrompt((p) => (p ? { ...p, busy: true } : p));
+      try {
+        await send(pending.file, pending.map, password);
+      } finally {
+        passwordBusy.current = false;
+      }
+    },
+    [send],
+  );
+
+  const cancelPassword = useCallback(() => {
+    if (passwordBusy.current) return;
+    pendingPdf.current = null;
+    setPasswordPrompt(null);
+    setPhase({ step: "upload" });
+  }, []);
 
   const confirmStatement = useCallback(
     async (bankId: number) => {
@@ -183,7 +240,11 @@ export function useCsvImport() {
     inputRef.current?.click();
   }, []);
 
-  const reset = useCallback(() => setPhase({ step: "upload" }), []);
+  const reset = useCallback(() => {
+    pendingPdf.current = null;
+    setPasswordPrompt(null);
+    setPhase({ step: "upload" });
+  }, []);
 
   const step: ImportStep =
     phase.step === "check" || phase.step === "checkStatement" ? "check" : phase.step === "done" ? "done" : "upload";
@@ -193,11 +254,14 @@ export function useCsvImport() {
     step,
     mapping,
     newAccounts,
+    passwordPrompt,
     inputRef,
     check,
     confirm,
     matchStatement,
     confirmStatement,
+    submitPassword,
+    cancelPassword,
     choose,
     reset,
     finish,
@@ -214,6 +278,7 @@ export type CsvImporter = ReturnType<typeof useCsvImport>;
  */
 export function ImportFlow({ importer, variant = "page" }: { importer: CsvImporter; variant?: "page" | "panel" }) {
   const router = useRouter();
+  const tPassword = useTranslations("pdfPassword");
   const { phase, inputRef } = importer;
 
   function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -234,6 +299,28 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
       />
 
       <DropZone importer={importer} variant={variant} />
+
+      {importer.passwordPrompt && (
+        <PdfPasswordForm
+          fileName={importer.passwordPrompt.fileName}
+          wrong={importer.passwordPrompt.wrong}
+          busy={importer.passwordPrompt.busy}
+          className={variant === "page" ? "rounded-clear-card bg-clear-card p-5 lg:p-6" : undefined}
+          labels={{
+            title: tPassword("title"),
+            body: tPassword("body"),
+            label: tPassword("label"),
+            show: tPassword("show"),
+            hide: tPassword("hide"),
+            submit: tPassword("submit"),
+            submitting: tPassword("submitting"),
+            cancel: tPassword("cancel"),
+            wrong: tPassword("wrong"),
+          }}
+          onSubmit={importer.submitPassword}
+          onCancel={importer.cancelPassword}
+        />
+      )}
 
       {phase.step === "check" && <CheckCard importer={importer} phase={phase} variant={variant} />}
       {phase.step === "checkStatement" && (
@@ -284,9 +371,10 @@ function DropZone({ importer, variant }: { importer: CsvImporter; variant: "page
   const { phase } = importer;
   // Busy reading a file, or importing the checked one: a new file has to wait.
   const reading = phase.step === "reading";
-  // Busy reading a file, or checking/importing/matching one: a new file has to wait.
+  // Busy reading a file, asking for its password, or checking/importing/matching one: a new file has to wait.
   const busy =
     reading ||
+    importer.passwordPrompt != null ||
     (phase.step === "check" && phase.importing) ||
     (phase.step === "checkStatement" && (phase.importing || phase.matching));
   // Big while it is the only thing to do; a slim row once a file is being checked.

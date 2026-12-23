@@ -5840,6 +5840,17 @@
     },
     "estimated": "{amount} (estimated)"
   },
+  "pdfPassword": {
+    "title": "This PDF is password protected",
+    "body": "Enter the password the document asks for so Arca can read it. It is used only for this file and is not saved.",
+    "label": "PDF password",
+    "show": "Show password",
+    "hide": "Hide password",
+    "submit": "Open PDF",
+    "submitting": "Opening…",
+    "cancel": "Cancel",
+    "wrong": "That password is not correct. Try again."
+  },
   "payroll": {
     "title": "Payslips",
     "subtitle": "{count, plural, one {# payslip saved} other {# payslips saved}}",

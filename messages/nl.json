@@ -5840,6 +5840,17 @@
     },
     "estimated": "{amount} (geschat)"
   },
+  "pdfPassword": {
+    "title": "Deze PDF is beveiligd met een wachtwoord",
+    "body": "Voer het wachtwoord in dat het document vraagt, zodat Arca het kan lezen. Het wordt alleen voor dit bestand gebruikt en niet opgeslagen.",
+    "label": "Wachtwoord van de PDF",
+    "show": "Wachtwoord tonen",
+    "hide": "Wachtwoord verbergen",
+    "submit": "PDF openen",
+    "submitting": "Openen…",
+    "cancel": "Annuleren",
+    "wrong": "Dat wachtwoord is niet juist. Probeer het opnieuw."
+  },
   "payroll": {
     "title": "Salarisstroken",
     "subtitle": "{count, plural, one {# salarisstrook bewaard} other {# salarisstroken bewaard}}",

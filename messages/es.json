@@ -5840,6 +5840,17 @@
     },
     "estimated": "{amount} (estimado)"
   },
+  "pdfPassword": {
+    "title": "Este PDF está protegido con contraseña",
+    "body": "Escribe la contraseña que pide el documento para que Arca pueda leerlo. Solo se usa para este archivo y no se guarda.",
+    "label": "Contraseña del PDF",
+    "show": "Mostrar contraseña",
+    "hide": "Ocultar contraseña",
+    "submit": "Abrir PDF",
+    "submitting": "Abriendo…",
+    "cancel": "Cancelar",
+    "wrong": "La contraseña no es correcta. Inténtalo de nuevo."
+  },
   "payroll": {
     "title": "Mi nómina",
     "subtitle": "{count, plural, one {# desprendible guardado} other {# desprendibles guardados}}",

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildImportPreview, mappingRequest, resolveImport } from "@/lib/import-preview";
 import { findMatchingProfile } from "@/lib/import-profiles";
 import { buildStatementPreviewForRawId, buildStatementPreview, buildSavingsStatementPreview } from "@/lib/statement-preview";
-import { extractPdfText } from "@/lib/pdf-text";
+import { extractPdfText, PdfPasswordError } from "@/lib/pdf-text";
 import { isCardStatementText } from "@/lib/card-statement";
 import { parseSavingsStatementFromXlsx } from "@/lib/savings-statement";
 import { MAX_XLSX_BYTES, XlsxError } from "@/lib/xlsx";
@@ -45,10 +45,18 @@ export async function POST(req: NextRequest) {
 
   // A card statement PDF: extract its text and review it — nothing here writes.
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+    const passwordField = formData.get("password");
+    const password = typeof passwordField === "string" ? passwordField : undefined;
     let text: string;
     try {
-      text = await extractPdfText(new Uint8Array(await file.arrayBuffer()));
-    } catch {
+      text = await extractPdfText(new Uint8Array(await file.arrayBuffer()), password || undefined);
+    } catch (error) {
+      if (error instanceof PdfPasswordError) {
+        return NextResponse.json(
+          { error: error.reason === "wrongPassword" ? "pdfWrongPassword" : "pdfPassword" },
+          { status: 422 },
+        );
+      }
       return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
     }
     // A printed or scanned copy holds pictures of the pages and no text to read.

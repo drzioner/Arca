@@ -1,9 +1,14 @@
 // The statement PDF's text extraction, via unpdf, against a minimal well-formed PDF
 // built here (no fixture file): one page, one font, one content stream of text lines.
-// The real Bancolombia PDF was never available for tests — this only proves the
-// extraction path reads a PDF's text layer and keeps its lines.
+// The encrypted fixture is an invented PDF encoded with qpdf
+// (`qpdf --encrypt clave-inventada-2026 owner-inventado 256 -- plain.pdf encrypted.pdf`);
+// the real Bancolombia PDF was never available for tests.
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { extractPdfText } from "@/lib/pdf-text";
+import { extractPdfText, PdfPasswordError } from "@/lib/pdf-text";
+
+const ENCRYPTED_PASSWORD = "clave-inventada-2026";
+const encryptedFixture = () => new Uint8Array(fs.readFileSync("tests/fixtures/pdf-encrypted.pdf"));
 
 /** A valid single-page PDF whose page shows `lines`, with computed xref offsets. */
 function buildPdf(lines: string[]): Uint8Array {
@@ -46,5 +51,25 @@ describe("extractPdfText", () => {
 
   it("throws on bytes that are not a PDF", async () => {
     await expect(extractPdfText(new TextEncoder().encode("definitely not a pdf"))).rejects.toThrow();
+  });
+
+  it("reports a password-protected PDF when no password is given", async () => {
+    const result = extractPdfText(encryptedFixture());
+    await expect(result).rejects.toBeInstanceOf(PdfPasswordError);
+    await expect(extractPdfText(encryptedFixture())).rejects.toMatchObject({ reason: "needsPassword" });
+  });
+
+  it("reports a wrong password", async () => {
+    await expect(extractPdfText(encryptedFixture(), "clave-equivocada")).rejects.toMatchObject({
+      name: "PdfPasswordError",
+      reason: "wrongPassword",
+    });
+  });
+
+  it("reads the text once the right password is given", async () => {
+    const text = await extractPdfText(encryptedFixture(), ENCRYPTED_PASSWORD);
+    expect(text).toContain("Extracto inventado de prueba");
+    expect(text).toContain("COMPRA INVENTADA UNO");
+    expect(text).toContain("Neto Pagado 4.095.000");
   });
 });

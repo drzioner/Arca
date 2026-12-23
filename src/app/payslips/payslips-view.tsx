@@ -25,6 +25,7 @@ import { Segmented } from "@/components/clear/segmented";
 import { ListRow } from "@/components/clear/list-row";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
+import { PdfPasswordForm } from "@/components/pdf-password-form";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatEur } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
@@ -55,13 +56,17 @@ const emptyDraftLine = (): DraftLine => ({ name: "", quantity: "", unitValue: ""
 export function PayslipsView({ data }: Props) {
   const t = useTranslations("payroll");
   const tWarn = useTranslations("payroll.warnings");
+  const tPassword = useTranslations("pdfPassword");
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const pendingPdf = useRef<File | null>(null);
+  const passwordBusy = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordPrompt, setPasswordPrompt] = useState<{ fileName: string; wrong: boolean; busy: boolean } | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [saving, setSaving] = useState(false);
   // The manual form: null = closed; `edit` null = a fresh entry, else editing that row.
@@ -86,19 +91,66 @@ export function PayslipsView({ data }: Props) {
     return (row.periodFrom ?? row.periodTo) ? monthFmt.format(asDate((row.periodFrom ?? row.periodTo)!)) : t("noPeriod");
   };
 
-  async function upload(file: File) {
+  async function sendPdf(file: File, password?: string) {
     setUploading(true);
     setError(null);
     const body = new FormData();
     body.append("file", file);
-    const res = await fetch("/api/payslips/preview", { method: "POST", body });
-    const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; error?: string };
-    setUploading(false);
-    if (!res.ok || !json.payslip) {
-      setError(json.error ?? "unknown");
-      return;
+    if (password !== undefined) body.append("password", password);
+    try {
+      const res = await fetch("/api/payslips/preview", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; error?: string };
+      if (!res.ok) {
+        if (json.error === "pdfPassword" || json.error === "pdfWrongPassword") {
+          pendingPdf.current = file;
+          setPasswordPrompt({ fileName: file.name, wrong: json.error === "pdfWrongPassword", busy: false });
+          setUploading(false);
+          return;
+        }
+        pendingPdf.current = null;
+        setPasswordPrompt(null);
+        setUploading(false);
+        setError(json.error ?? "unknown");
+        return;
+      }
+      pendingPdf.current = null;
+      setPasswordPrompt(null);
+      setUploading(false);
+      if (!json.payslip) {
+        setError("unknown");
+        return;
+      }
+      setReview({ payslip: json.payslip, fileName: file.name });
+    } catch {
+      pendingPdf.current = null;
+      setPasswordPrompt(null);
+      setUploading(false);
+      setError("unknown");
     }
-    setReview({ payslip: json.payslip, fileName: file.name });
+  }
+
+  function upload(file: File) {
+    pendingPdf.current = null;
+    setPasswordPrompt(null);
+    void sendPdf(file);
+  }
+
+  async function submitPassword(password: string) {
+    const file = pendingPdf.current;
+    if (!file || passwordBusy.current) return;
+    passwordBusy.current = true;
+    setPasswordPrompt((p) => (p ? { ...p, busy: true } : p));
+    try {
+      await sendPdf(file, password);
+    } finally {
+      passwordBusy.current = false;
+    }
+  }
+
+  function cancelPassword() {
+    if (passwordBusy.current) return;
+    pendingPdf.current = null;
+    setPasswordPrompt(null);
   }
 
   /** POSTs a payslip; on a same-period conflict asks, then repeats with replace. */
@@ -220,6 +272,28 @@ export function PayslipsView({ data }: Props) {
         <p role="alert" className="m-0 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
           {t(`errors.${error === "unknown" ? "unknown" : error}`)}
         </p>
+      )}
+
+      {passwordPrompt && (
+        <PdfPasswordForm
+          fileName={passwordPrompt.fileName}
+          wrong={passwordPrompt.wrong}
+          busy={passwordPrompt.busy}
+          className="rounded-clear-card bg-clear-card p-5 lg:p-6"
+          labels={{
+            title: tPassword("title"),
+            body: tPassword("body"),
+            label: tPassword("label"),
+            show: tPassword("show"),
+            hide: tPassword("hide"),
+            submit: tPassword("submit"),
+            submitting: tPassword("submitting"),
+            cancel: tPassword("cancel"),
+            wrong: tPassword("wrong"),
+          }}
+          onSubmit={submitPassword}
+          onCancel={cancelPassword}
+        />
       )}
 
       {empty ? (
