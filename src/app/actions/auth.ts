@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { users, sessions, mfaChallenges } from "@/db/schema";
 import { createSession, destroySession, getCurrentUser, generateSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { verifyTotpCode, verifyBackupCode } from "@/lib/totp";
+import { clearLoginAttempts, takeLoginAttempt, UNKNOWN_USER_HASH } from "@/lib/login-attempts";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { getTranslations } from "next-intl/server";
 
@@ -32,14 +33,17 @@ export async function loginAction(formData: FormData): Promise<{ error?: string;
   const remember = formData.get("remember") === "on";
   const t = await getTranslations("auth.errors");
 
+  if (!takeLoginAttempt(email)) return { error: t("tooManyLogins") };
+
   const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
   const user = rows[0];
-  if (!user) return { error: t("invalidCredentials") };
 
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return { error: t("invalidCredentials") };
+  // Also without an account, so the time it takes doesn't say whether there is one.
+  const valid = await bcrypt.compare(password, user?.passwordHash ?? UNKNOWN_USER_HASH);
+  if (!user || !valid) return { error: t("invalidCredentials") };
 
   if (!user.totpEnabled) {
+    clearLoginAttempts(email);
     await createSession(user.id, { remember });
     redirect(next);
   }
@@ -114,6 +118,7 @@ export async function verifyMfaAction(formData: FormData): Promise<{ error?: str
 
   await db.delete(mfaChallenges).where(eq(mfaChallenges.id, token));
   store.delete(MFA_COOKIE);
+  clearLoginAttempts(user.email);
   await createSession(user.id, { remember: challenge.rememberMe });
   redirect(safeNextPath(challenge.redirectTo));
 }

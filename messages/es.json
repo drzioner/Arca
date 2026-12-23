@@ -52,6 +52,7 @@
     "errors": {
       "invalidCredentials": "Ese correo y contraseña no coinciden.",
       "sessionExpired": "Tu sesión expiró. Entra de nuevo.",
+      "tooManyLogins": "Demasiados intentos. Inténtalo de nuevo en 15 minutos.",
       "tooManyAttempts": "Demasiados códigos incorrectos. Entra de nuevo.",
       "wrongCode": "Ese código no es correcto. Inténtalo de nuevo."
     }

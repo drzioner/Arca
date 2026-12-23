@@ -52,6 +52,7 @@
     "errors": {
       "invalidCredentials": "That email and password don't match.",
       "sessionExpired": "Your sign-in timed out. Please sign in again.",
+      "tooManyLogins": "Too many attempts. Try again in 15 minutes.",
       "tooManyAttempts": "Too many wrong codes. Please sign in again.",
       "wrongCode": "That code isn't right. Try again."
     }

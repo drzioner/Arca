@@ -52,6 +52,7 @@
     "errors": {
       "invalidCredentials": "Dit e-mailadres en wachtwoord horen niet bij elkaar.",
       "sessionExpired": "Je inlogpoging is verlopen. Log opnieuw in.",
+      "tooManyLogins": "Te veel pogingen. Probeer het over 15 minuten opnieuw.",
       "tooManyAttempts": "Te veel verkeerde codes. Log opnieuw in.",
       "wrongCode": "Die code klopt niet. Probeer het opnieuw."
     }
