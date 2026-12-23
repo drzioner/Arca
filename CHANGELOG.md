@@ -4,6 +4,19 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.15.0 — 2026-12-23
+Safer sign-in, lighter pages and a container without root
+
+Arca 1.15.0 hardens the app and moves the project to pnpm.
+
+### 🔒 Security
+- After signing in you can only be sent to a page of the app, and repeated wrong passwords for an email are refused for a while.
+- Security headers are sent with every page, and the container runs as an unprivileged user. An existing data volume must be owned by uid 1000.
+
+### ⚡ Performance and fixes
+- The sign-in and onboarding pages load only the texts they use.
+- A debt's end date counts interest when the start date of its linked bill moves.
+
 ## 1.14.0 — 2026-12-22
 Mi nómina: your payslips, month by month
 
