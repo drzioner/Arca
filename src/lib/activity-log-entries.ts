@@ -18,7 +18,8 @@ export type ActivityKind =
   // Nothing writes this any more (the detector only suggests since then); kept so
   // entries already in users' change logs still render and undo.
   | "recurringDetected"
-  | "recurringMigrated";
+  | "recurringMigrated"
+  | "ownMoneyReclassified";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -31,6 +32,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "categoryDeleted",
   "recurringDetected",
   "recurringMigrated",
+  "ownMoneyReclassified",
 ];
 
 export type DbValue = string | number | null;
@@ -407,5 +409,23 @@ export function recurringMigratedEntry(input: {
       ...(suggestionIds.length ? { recurring_suggestions: suggestionIds } : {}),
     },
     undoData: ops.length ? { ops, rerunRules: true } : null,
+  };
+}
+
+/**
+ * Stored movements read again as own money, or as somebody else's (own-money-reclassify.ts):
+ * the transfer columns each one had, so the whole pass can be undone.
+ */
+export function ownMoneyReclassifiedEntry(
+  changes: { id: number; before: DbRow; after: DbRow }[],
+  params: { own: number; others: number },
+): ActivityEntryInput | null {
+  if (changes.length === 0) return null;
+  return {
+    kind: "ownMoneyReclassified",
+    params: { count: changes.length, ...params },
+    affectedCount: changes.length,
+    refs: { transactions: changes.map((c) => c.id) },
+    undoData: { ops: [{ op: "update", table: "transactions", rows: changes }] },
   };
 }

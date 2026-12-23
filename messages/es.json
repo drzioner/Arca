@@ -2266,7 +2266,8 @@
         "categoryDeleted": "Eliminó la categoría {name}{transactions, plural, =0 {} one { y # movimiento} other { y # movimientos}}",
         "recurringDetected": "Encontró {count, plural, one {un pago recurrente: {name}} other {# pagos recurrentes}}",
         "unknown": "Un cambio",
-        "recurringMigrated": "Se revisaron los recibos detectados automáticamente: {review, plural, =0 {todos siguen regulares} one {# parece gasto común} other {# parecen gastos comunes}}"
+        "recurringMigrated": "Se revisaron los recibos detectados automáticamente: {review, plural, =0 {todos siguen regulares} one {# parece gasto común} other {# parecen gastos comunes}}",
+        "ownMoneyReclassified": "{count, plural, one {Se releyó # movimiento guardado} other {Se releyeron # movimientos guardados}}: el dinero entre tus cuentas, los pagos de tarjeta y los avances ya no cuentan"
       },
       "someBank": "un banco"
     },

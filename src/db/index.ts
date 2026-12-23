@@ -13,6 +13,7 @@ import { migrateBrandRulesToMerchants } from "@/lib/brand-rules-migration";
 import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
+import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 
@@ -690,6 +691,9 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
 
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
   addDebtTermAndCardColumns(sqlite);
+
+  // Stored rows are read again for own money in the bank's own words (one time).
+  migrateOwnMoney(sqlite);
 
   // Auto-migrate: a credit card's rates and fees.
   sqlite.exec(CARD_COSTS_TABLE_SQL);

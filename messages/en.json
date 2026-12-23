@@ -2266,7 +2266,8 @@
         "categoryDeleted": "Deleted the category {name}{transactions, plural, =0 {} one { and # transaction} other { and # transactions}}",
         "recurringDetected": "Found {count, plural, one {a recurring payment: {name}} other {# recurring payments}}",
         "unknown": "A change",
-        "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}"
+        "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}",
+        "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count"
       },
       "someBank": "a bank"
     },

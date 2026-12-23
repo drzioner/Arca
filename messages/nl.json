@@ -2266,7 +2266,8 @@
         "categoryDeleted": "Categorie {name} verwijderd{transactions, plural, =0 {} one { met # transactie} other { met # transacties}}",
         "recurringDetected": "{count, plural, one {Vaste betaling gevonden: {name}} other {# vaste betalingen gevonden}}",
         "unknown": "Een wijziging",
-        "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}"
+        "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}",
+        "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee"
       },
       "someBank": "een bank"
     },

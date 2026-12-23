@@ -14,6 +14,7 @@ import {
   IconFolderX,
   IconHistory,
   IconRepeat,
+  IconTransfer,
   IconWand,
 } from "@tabler/icons-react";
 import { ListRow } from "@/components/clear/list-row";
@@ -40,6 +41,7 @@ const KIND_LOOK: Record<ActivityKind, { icon: React.ComponentType<{ stroke?: num
   // Only older entries: the detector no longer adds items without the user.
   recurringDetected: { icon: IconRepeat, tone: "mint" },
   recurringMigrated: { icon: IconRepeat, tone: "butter" },
+  ownMoneyReclassified: { icon: IconTransfer, tone: "sky" },
 };
 
 /** Entries shown before "Show all". */

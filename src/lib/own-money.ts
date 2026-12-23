@@ -90,7 +90,8 @@ function foreignWords(tokens: string[], household: Household): string[] {
 }
 
 /** Whether the text names another own account: its number, a whole name, or its bank or wallet. */
-function namesOtherAccount(leg: OwnMoneyLeg, tokens: string[], household: Household): boolean {
+export function namesOtherAccount(leg: OwnMoneyLeg, household: Household): boolean {
+  const tokens = tokensOf(textOf(leg));
   const text = compact(textOf(leg));
   const self = household.accounts.find((a) => isSelf(a, leg));
   const selfTokens = new Set(self ? accountNames(self).flatMap(tokensOf) : []);
@@ -149,7 +150,7 @@ export function ownMoneyKind(leg: OwnMoneyLeg, household: Household): OwnMoneyKi
   if (!income && hasCard && has(PAY_VERBS) && has(CARD_WORDS)) return namesForeignCard(tokens, household) ? null : "credit_card_payment";
   if (income && hasCard && tokens.some((t) => /^AVANCES?$/.test(t))) return "cash_advance";
   if (tokens.some((t) => /^PROPIAS?$/.test(t)) && has(TRANSFER_VERBS)) return "own_account";
-  if (has(TRANSFER_VERBS) && namesOtherAccount(leg, tokens, household)) return "own_account";
+  if (has(TRANSFER_VERBS) && namesOtherAccount(leg, household)) return "own_account";
   // Topping up a wallet: the money comes from an account of the same household.
   const hasSource = household.accounts.some((a) => !isSelf(a, leg) && !isCard(a));
   return income && /^RECARGA/.test(tokens[0]) && hasSource ? "own_account" : null;

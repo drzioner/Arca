@@ -4,6 +4,18 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.17.0 — 2026-12-23
+Your own money, borrowed money and money that is really yours to spend
+
+Arca 1.17.0 tells money that only changes places from money earned or spent. Your database is backed up before the first start, as with every new version; what the first start changes in stored movements is in Settings › Data health › Recent changes, with an Undo.
+
+### 🔁 Money between your own accounts
+- Card payments, cash advances and wallet top-ups are recognised by what Colombian banks call them, from an e-mail alert or a statement, whichever side arrives first. They count as neither income nor spending.
+- A transfer that names somebody else is never taken for one of yours, not even through a bank you have an account at.
+- The money of a cash advance is borrowed: it is not income where it lands and not spending on the card. Its fee and its interest are spending.
+- Movements stored by earlier versions are read again once: only the ones without a category that nobody edited.
+- An alert about a movement your statement already brought no longer adds it twice.
+
 ## 1.16.0 — 2026-12-23
 Node 26 and current libraries
 
