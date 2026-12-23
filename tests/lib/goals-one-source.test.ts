@@ -81,3 +81,21 @@ describe("a goal from before Plan › Goals", () => {
     expect(sqlite.prepare("SELECT count(*) AS n FROM savings_goals").get()).toEqual({ n: 1 });
   });
 });
+
+describe("moving goals on a database without the old one-month changes", () => {
+  it("still moves the goals", async () => {
+    const { default: Database } = await import("better-sqlite3");
+    const { moveSavingsGoals } = await import("@/lib/savings-goals-migration");
+    const sqlite = new Database(":memory:");
+    sqlite.exec(`
+      CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE savings_goals (id INTEGER PRIMARY KEY, name TEXT, target_amount REAL, current_amount REAL, monthly_contribution REAL, start_date TEXT, end_date TEXT, color TEXT, icon TEXT, active INTEGER);
+      CREATE TABLE goals (id INTEGER PRIMARY KEY AUTOINCREMENT, goal_type TEXT, name TEXT, target_amount REAL, current_amount REAL, monthly_contribution REAL, start_date TEXT, end_date TEXT, color TEXT, icon TEXT, active INTEGER);
+      CREATE TABLE goal_month_overrides (goal_id INTEGER, month TEXT, override_amount REAL, UNIQUE(goal_id, month));
+      INSERT INTO savings_goals (name, target_amount, current_amount, monthly_contribution, active) VALUES ('Colchón', 1000, 100, 10, 1);
+    `);
+    moveSavingsGoals(sqlite);
+    expect(sqlite.prepare("SELECT name FROM goals").all()).toEqual([{ name: "Colchón" }]);
+    sqlite.close();
+  });
+});

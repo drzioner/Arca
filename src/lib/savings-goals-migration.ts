@@ -12,12 +12,16 @@ export function moveSavingsGoals(sqlite: Database.Database): void {
   const same = sqlite.prepare("SELECT 1 FROM goals WHERE goal_type = 'savings' AND lower(name) = lower(?)");
   const copy = sqlite.prepare(`INSERT INTO goals (goal_type, name, target_amount, current_amount, monthly_contribution, start_date, end_date, color, icon, active)
     SELECT 'savings', name, target_amount, current_amount, monthly_contribution, start_date, end_date, color, icon, active FROM savings_goals WHERE id = ?`);
-  const overrides = sqlite.prepare(`INSERT OR IGNORE INTO goal_month_overrides (goal_id, month, override_amount)
-    SELECT ?, month, override_amount FROM savings_month_overrides WHERE goal_id = ?`);
+  // A database that never changed a goal for one month may not have the old table.
+  const overrides = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'savings_month_overrides'").get()
+    ? sqlite.prepare(`INSERT OR IGNORE INTO goal_month_overrides (goal_id, month, override_amount)
+        SELECT ?, month, override_amount FROM savings_month_overrides WHERE goal_id = ?`)
+    : null;
   sqlite.transaction(() => {
     for (const goal of old) {
       if (same.get(goal.name)) continue;
-      overrides.run(copy.run(goal.id).lastInsertRowid, goal.id);
+      const moved = copy.run(goal.id).lastInsertRowid;
+      overrides?.run(moved, goal.id);
     }
     sqlite.prepare("INSERT INTO app_settings (key, value) VALUES (?, '1')").run(DONE_KEY);
   })();

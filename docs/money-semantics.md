@@ -172,6 +172,9 @@ payback or to a debt somebody owes the household.
   counts twice; the difference with the bank shows it.
 - The amount of a movement typed by hand can't be edited on screen: a typing mistake is
   fixed by deleting it and adding it again.
+- Going back to a version from before the goals moved to Plan › Goals counts a moved goal
+  twice in that version's net worth: the old rows are kept, and the copies are there too.
+  Restore the database backup taken before the upgrade, or switch the old goals off there.
 - A movement dated later than today already counts in the balance on the accounts page,
   Home, net worth and Upcoming; only the forecast waits for its day.
 - A recurring bill that pays a card without being a debt's (Plan › Debts) is still projected
