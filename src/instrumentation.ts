@@ -22,6 +22,13 @@ export async function register() {
     } catch (err) {
       console.error("Arca: could not apply the first-run defaults:", err);
     }
+    const { applyRecurringPatterns } = await import("./lib/recurring-bank-patterns");
+    try {
+      const count = await applyRecurringPatterns(process.env.ARCA_RECURRING_PATTERNS);
+      if (count > 0) console.log(`Arca: filled the match pattern of ${count} recurring items.`);
+    } catch (err) {
+      console.error("Arca: could not apply the recurring patterns:", err);
+    }
     const { startBankScheduler } = await import("./lib/bank-scheduler");
     startBankScheduler();
     const { startNotificationScheduler } = await import("./lib/notifications");
