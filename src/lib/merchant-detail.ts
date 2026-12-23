@@ -1,9 +1,9 @@
 import { db } from "@/db";
-import { merchants, transactions } from "@/db/schema";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
-import { countsInReportsCondition } from "@/lib/internal-transfers";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits, getTransactionSplitTotal } from "@/lib/transaction-splits";
+import { merchants } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
+import { roundToCents } from "@/lib/transaction-splits";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import type { CategorySpendPoint } from "@/lib/category-detail";
 
@@ -59,13 +59,10 @@ const RECENT_LIMIT = 10;
 /** All-time profile for one merchant: the headline stats, a per-year trend, the split
  * of categories its transactions landed in, and the most recent purchases.
  *
- * Scope decisions, mirroring how the rest of the app counts spend:
- *  - expenses only (an incoming refund from a shop isn't a "visit");
- *  - internal transfers excluded;
- *  - a visit is one *transaction*, so a split expense counts once and at its full
- *    amount for the visit stats — only the category breakdown uses the split parts;
- *  - amounts are gross: reimbursements received are not netted off, same as the
- *    category detail page.
+ * What counts is what every screen calls spent (lib/money-flow.ts), in the shared-cost
+ * mode that is set, so an incoming refund, a transfer or a row left out of reports isn't a
+ * "visit". A visit is one *transaction*: a split expense counts once for the visit stats,
+ * and only the category breakdown uses its parts.
  *
  * `from`/`to` optionally narrow the window; omitted means all time. */
 export async function getMerchantDetail(
@@ -76,33 +73,13 @@ export async function getMerchantDetail(
   const [merchant] = await db.select().from(merchants).where(eq(merchants.id, merchantId));
   if (!merchant) return null;
 
-  const rangeConditions = [
-    eq(transactions.merchantId, merchantId),
-    eq(transactions.direction, "expense"),
-    countsInReportsCondition,
-  ];
-  if (from) rangeConditions.push(gte(transactions.date, from));
-  if (to) rangeConditions.push(lte(transactions.date, to));
+  const { movements, rowById } = await loadMovements({ from: from ?? undefined, to: to ?? undefined, merchant: merchantId });
+  const spending = movements.filter((m) => isSpendingKind(m.kind));
 
-  const rows = await db
-    .select({
-      id: transactions.id,
-      date: transactions.date,
-      direction: transactions.direction,
-      amount: transactions.amount,
-      correctedAmount: transactions.correctedAmount,
-      description: transactions.description,
-      customName: transactions.customName,
-      account: transactions.account,
-      categoryId: transactions.categoryId,
-      isReimbursement: transactions.isReimbursement,
-      categoryName: sql<string | null>`(SELECT c.name FROM categories c WHERE c.id = ${transactions.categoryId})`,
-      categoryColor: sql<string | null>`(SELECT c.color FROM categories c WHERE c.id = ${transactions.categoryId})`,
-      categoryIcon: sql<string | null>`(SELECT c.icon FROM categories c WHERE c.id = ${transactions.categoryId})`,
-    })
-    .from(transactions)
-    .where(and(...rangeConditions))
-    .orderBy(desc(transactions.date), desc(transactions.id));
+  // One entry per transaction, split parts summed back together, newest first.
+  const totals = new Map<number, number>();
+  for (const m of spending) totals.set(m.transactionId, roundToCents((totals.get(m.transactionId) ?? 0) + m.amount));
+  const perVisit = [...totals].map(([id, total]) => ({ ...rowById.get(id)!, total })).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
   const empty: MerchantDetail = {
     merchantId: merchant.id,
@@ -120,15 +97,9 @@ export async function getMerchantDetail(
     categories: [],
     recent: [],
   };
-  if (rows.length === 0) return empty;
+  if (perVisit.length === 0) return empty;
 
-  // ── Per-visit figures (one entry per transaction, splits summed back together) ──
-  const perVisit = rows.map((r) => ({
-    ...r,
-    total: getTransactionSplitTotal(r.amount, r.correctedAmount),
-  }));
-
-  const totalSpent = perVisit.reduce((s, v) => s + v.total, 0);
+  const totalSpent = roundToCents(perVisit.reduce((s, v) => s + v.total, 0));
   const visitCount = perVisit.length;
   const largestPurchase = Math.max(...perVisit.map((v) => v.total));
   const dates = perVisit.map((v) => v.date).sort();
@@ -186,13 +157,9 @@ export async function getMerchantDetail(
 
   // ── Category breakdown — split-aware, so a split receipt contributes to each of
   //    its categories proportionally rather than only its primary one. ──
-  const splitRows = await getTransactionSplitRows(rows.map((r) => r.id));
-  const splitMap = groupTransactionSplits(splitRows);
-  const allocations = buildSplitAllocations(rows, splitMap);
-
   const byCategory = new Map<string, MerchantCategorySlice>();
   const visitsPerCategory = new Map<string, Set<number>>();
-  for (const a of allocations) {
+  for (const a of spending) {
     const key = a.categoryId != null ? String(a.categoryId) : "none";
     const slice = byCategory.get(key) ?? {
       categoryId: a.categoryId,

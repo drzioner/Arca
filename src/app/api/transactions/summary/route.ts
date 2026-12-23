@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const month = searchParams.get("month");
 
-  const { movements } = await loadMovements({ from: month ? `${month}-01` : "0000-01-01", to: month ? `${month}-31` : "9999-12-31" });
+  const { movements } = await loadMovements(month ? { from: `${month}-01`, to: `${month}-31` } : {});
   const counted = movements.flatMap((m) => (m.kind === "income" || isSpendingKind(m.kind) ? [{ ...m, direction: m.kind === "income" ? "income" : "expense" }] : []));
   const { income, spent, commitments, saved, unresolved } = moneyTotals(movements);
   const totals = [

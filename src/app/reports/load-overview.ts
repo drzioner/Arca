@@ -9,6 +9,7 @@ import { loadMovements, type Movement } from "@/lib/money-flow";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { averagePerDay, previousPeriod, runningTotalBudget, runningTotals } from "@/lib/period-facts";
 import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
+import { roundToCents } from "@/lib/transaction-splits";
 import type { CategorySpendCard } from "@/components/category-spending-row";
 import { MERCHANTS, change, type AccountRow, type CalendarDay, type FlowGrain, type MerchantRow, type SafeToSpendHint } from "./overview-cards";
 
@@ -21,6 +22,18 @@ function toDateStr(d: Date): string {
 /** Monday = 0 … Sunday = 6. */
 function mondayIndex(date: string): number {
   return (new Date(`${date}T00:00:00`).getDay() + 6) % 7;
+}
+
+/** The largest purchase, its split parts together, under the category of its largest part. */
+function largestPurchase(spending: readonly Movement[]): Movement | null {
+  const byTransaction = new Map<number, Movement[]>();
+  for (const m of spending) byTransaction.set(m.transactionId, [...(byTransaction.get(m.transactionId) ?? []), m]);
+  let largest: Movement | null = null;
+  for (const parts of byTransaction.values()) {
+    const amount = roundToCents(parts.reduce((sum, m) => sum + m.amount, 0));
+    if (!largest || amount > largest.amount) largest = { ...parts.reduce((max, m) => (m.amount > max.amount ? m : max)), amount };
+  }
+  return largest;
 }
 
 /** One request, one budget overview — the heading pills and the tab share it. */
@@ -91,7 +104,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   const dailyExpense = new Map<string, number>();
   const dailyIncome = new Map<string, number>();
   for (const r of relevant) {
-    const map = r.direction === "expense" ? dailyExpense : dailyIncome;
+    const map = isSpendingKind(r.kind) ? dailyExpense : dailyIncome;
     map.set(r.date, (map.get(r.date) ?? 0) + r.amount);
   }
   const prevDailyExpense = new Map<string, number>();
@@ -233,9 +246,9 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   // Largest single expense, with where and when.
   const { rowById } = current;
   const expenseRows = relevant.filter((r) => r.direction === "expense");
-  const largest = expenseRows.reduce<(typeof expenseRows)[number] | null>((max, r) => (!max || r.amount > max.amount ? r : max), null);
+  const largest = largestPurchase(expenseRows);
   const largestRow = largest ? rowById.get(largest.transactionId) : undefined;
-  const prevLargest = prevRelevant.filter((r) => r.direction === "expense").reduce((max, r) => Math.max(max, r.amount), 0);
+  const prevLargest = largestPurchase(prevRelevant.filter((r) => r.direction === "expense"))?.amount ?? 0;
 
   // Top merchants: expense allocations by the transaction's merchant, with the visits.
   const merchantMap = new Map<string, { name: string; total: number; visits: Set<number>; icon: string | null; color: string | null }>();
@@ -289,7 +302,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   // Most active weekday, by number of transactions, and what it saw spent on average
   // over its days so far in the period.
   const weekdayCounts = new Array<number>(7).fill(0);
-  for (const r of relevant) weekdayCounts[mondayIndex(r.date)]++;
+  for (const [, date] of new Map(relevant.map((r) => [r.transactionId, r.date]))) weekdayCounts[mondayIndex(date)]++;
   const popularDayIdx = relevant.length > 0 ? weekdayCounts.reduce((best, v, i) => (v > weekdayCounts[best] ? i : best), 0) : null;
   const popularDays = popularDayIdx != null ? calendar.filter((d) => !d.future && mondayIndex(d.date) === popularDayIdx) : [];
   const popularDayAvg = popularDays.length > 0 ? averagePerDay(popularDays.reduce((sum, d) => sum + d.spent, 0), popularDays.length) : null;

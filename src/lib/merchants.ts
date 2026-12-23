@@ -4,6 +4,9 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { deriveMerchantName, normalizeMerchantKey } from "@/lib/merchant-name";
 import { detectBrandIcon } from "@/lib/auto-brand";
 import { notInternalTransferCondition } from "@/lib/internal-transfers";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
+import { roundToCents } from "@/lib/transaction-splits";
 import { descriptionMatches, matchMerchantPattern, normalizeMatchType, sortPatterns, type PatternMatchType } from "@/lib/merchant-patterns";
 import { recordActivity } from "@/lib/activity-log";
 import { merchantDeletedEntry } from "@/lib/activity-log-entries";
@@ -103,8 +106,6 @@ export async function listMerchants(): Promise<MerchantListItem[]> {
       color: merchants.color,
       defaultCategoryId: merchants.defaultCategoryId,
       transactionCount: sql<number>`COUNT(${transactions.id})`,
-      // Expenses only, mirroring the merchant profile's own scope.
-      totalSpent: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.direction} = 'expense' THEN COALESCE(${transactions.correctedAmount}, ${transactions.amount}) ELSE 0 END), 0)`,
       lastVisit: sql<string | null>`MAX(${transactions.date})`,
     })
     .from(merchants)
@@ -119,7 +120,14 @@ export async function listMerchants(): Promise<MerchantListItem[]> {
     list.push({ pattern: p.pattern, matchType: normalizeMatchType(p.matchType) });
     byMerchant.set(p.merchantId, list);
   }
-  return rows.map((r) => ({ ...r, patterns: byMerchant.get(r.id) ?? [] }));
+  // What the merchant's own profile calls spent there.
+  const { movements, rowById } = await loadMovements({ merchant: "any" });
+  const spent = new Map<number, number>();
+  for (const m of movements) {
+    const id = rowById.get(m.transactionId)?.merchantId;
+    if (id != null && isSpendingKind(m.kind)) spent.set(id, roundToCents((spent.get(id) ?? 0) + m.amount));
+  }
+  return rows.map((r) => ({ ...r, totalSpent: spent.get(r.id) ?? 0, patterns: byMerchant.get(r.id) ?? [] }));
 }
 
 /**

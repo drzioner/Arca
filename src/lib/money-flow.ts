@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, like, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, merchants, recurringItems, transactions } from "@/db/schema";
 import { getSharedCostMode } from "@/lib/app-settings";
@@ -40,16 +40,21 @@ export interface Movement {
 }
 
 export interface MovementFilter {
-  from: string;
-  to: string;
-  /** Only movements filed in one of these categories. */
+  /** Both days included; without one, since or until always. */
+  from?: string;
+  to?: string;
+  /** Only movements filed in one of these categories; of a split one, the parts that are. */
   categoryIds?: number[];
   /** Only movements of one of these accounts (banks.accountNumber). */
   accounts?: string[];
+  /** Only movements at this merchant, or at any. */
+  merchant?: number | "any";
+  /** Only movements whose description contains this. */
+  text?: string;
 }
 
-/** Every movement dated in [from, to], split parts apart, in the shared-cost mode that is set. */
-export async function loadMovements({ from, to, categoryIds, accounts }: MovementFilter) {
+/** Every movement in the period, split parts apart, in the shared-cost mode that is set. */
+export async function loadMovements({ from, to, categoryIds, accounts, merchant, text }: MovementFilter) {
   const netReimbursements = (await getSharedCostMode()) === "net";
   let rows = await db
     .select({
@@ -68,6 +73,7 @@ export async function loadMovements({ from, to, categoryIds, accounts }: Movemen
       account: transactions.account,
       description: transactions.description,
       customName: transactions.customName,
+      merchantId: transactions.merchantId,
       merchantName: merchants.name,
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
@@ -81,9 +87,15 @@ export async function loadMovements({ from, to, categoryIds, accounts }: Movemen
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
-    .where(and(gte(transactions.date, from), lte(transactions.date, to)))
+    .where(
+      and(
+        from != null ? gte(transactions.date, from) : undefined,
+        to != null ? lte(transactions.date, to) : undefined,
+        merchant === "any" ? isNotNull(transactions.merchantId) : merchant != null ? eq(transactions.merchantId, merchant) : undefined,
+        text != null ? like(transactions.description, `%${text}%`) : undefined,
+      ),
+    )
     .orderBy(asc(transactions.date), asc(transactions.id));
-  if (categoryIds?.length) rows = rows.filter((r) => r.categoryId != null && categoryIds.includes(r.categoryId));
   if (accounts?.length) rows = rows.filter((r) => r.account != null && accounts.includes(r.account));
 
   const [splitRows, categoryRows] = await Promise.all([
@@ -94,7 +106,7 @@ export async function loadMovements({ from, to, categoryIds, accounts }: Movemen
   const budgetTypeOf = new Map(categoryRows.map((c) => [c.id, c.budgetType]));
   const rowById = new Map(rows.map((r) => [r.id, r]));
 
-  const movements = buildSplitAllocations(rows, splitMap, { netReimbursements }).map((a): Movement => {
+  let movements = buildSplitAllocations(rows, splitMap, { netReimbursements }).map((a): Movement => {
     const row = rowById.get(a.transactionId)!;
     // A split's parts take their own categories' budget types; the override is the whole row's.
     const override = splitMap.has(a.transactionId) ? null : row.budgetTypeOverride;
@@ -122,10 +134,16 @@ export async function loadMovements({ from, to, categoryIds, accounts }: Movemen
       recurring: row.recurringItemId != null,
     };
   });
+  if (categoryIds?.length) {
+    // After the split, so a part counts under its own category and not under the whole's.
+    movements = movements.filter((m) => m.categoryId != null && categoryIds.includes(m.categoryId));
+    const kept = new Set(movements.map((m) => m.transactionId));
+    rows = rows.filter((r) => kept.has(r.id));
+  }
   return { rows, rowById, movements };
 }
 
-/** Income, spent, saved and commitments over [from, to]. */
+/** Income, spent, saved and commitments over the same movements. */
 export async function getMoneyTotals(filter: MovementFilter): Promise<MoneyTotals> {
   return moneyTotals((await loadMovements(filter)).movements);
 }

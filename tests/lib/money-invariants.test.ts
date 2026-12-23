@@ -183,16 +183,50 @@ describe("the same money by e-mail and by statement", () => {
 });
 
 describe("one source", () => {
+  const files = fs.readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f)).map((f) => path.posix.join("src", f.split(path.sep).join("/")));
+  const source = (file: string) => fs.readFileSync(file, "utf8");
+
   it("only lib/money-flow.ts decides what counts in a total", () => {
-    // These read the same expressions for something else than a total of income or spent:
-    // the rule itself, one category's or merchant's own list.
-    const allowed = [
-      "src/lib/money-flow.ts",
-      "src/lib/category-detail.ts",
-      "src/lib/merchant-detail.ts",
-    ];
-    const files = fs.readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f)).map((f) => path.posix.join("src", f.split(path.sep).join("/")));
-    const users = files.filter((f) => /import \{[^}]*(outOfReportsExpr|savedTransferExpr|countsInReportsCondition)[^}]*\}/.test(fs.readFileSync(f, "utf8")));
-    expect(users.filter((f) => !allowed.includes(f)), "load the movements with loadMovements (src/lib/money-flow.ts) instead").toEqual([]);
+    const users = files.filter((f) => /import \{[^}]*\b(outOfReportsExpr|savedTransferExpr|countsInReportsCondition|reimbursedAmountExpr|buildSplitAllocations)\b[^}]*\}/.test(source(f)));
+    expect(users, "load the movements with loadMovements (src/lib/money-flow.ts) instead").toEqual(["src/lib/money-flow.ts"]);
+  });
+
+  // Reading the table and adding up amounts, in SQL or in the file itself.
+  const ADDS_UP = /sql[^`\n]*`[^`]*\bsum\((?:[^`]*amount|\$\{\w+\}\))|(?:\+=|\.reduce\()[^;\n]*amount/i;
+  const READS = /\b(?:from|leftJoin|innerJoin)\(transactions\b|\bfrom transactions\b/i;
+
+  it("whoever else adds up stored transactions adds up something else", () => {
+    const allowed: Record<string, string> = {
+      "src/app/api/reimbursements/route.ts": "what was linked to an expense",
+      "src/app/api/reimbursements/suggestions/route.ts": "what was linked to an expense",
+      "src/lib/open-advances.ts": "what was linked to an expense",
+      "src/app/api/search/overview/route.ts": "an account's balance",
+      "src/app/net-worth/load-net-worth.ts": "an account's balance",
+      "src/app/transactions/add/page.tsx": "an account's balance",
+      "src/lib/account-balances.ts": "an account's balance",
+      "src/app/api/transactions/route.ts": "the parts of one split",
+      "src/app/debts/load-debts.ts": "what was paid on a debt",
+      "src/lib/debt-recurring-paid.ts": "what was paid on a debt",
+      "src/lib/payment-plan-progress.ts": "what was paid on a plan",
+      "src/app/goals/load-goals.ts": "what was put towards a goal",
+      "src/app/forecast/load-forecast.ts": "what is planned",
+      "src/lib/cash-flow-forecast.ts": "what is still to come",
+      "src/lib/account-suggestions.ts": "how much went to an account that isn't here yet",
+      "src/lib/category-suggestions.ts": "the rows somebody selected",
+      "src/lib/review-summary.ts": "what waits without a category",
+    };
+    const adders = files.filter((f) => READS.test(source(f)) && ADDS_UP.test(source(f)) && !/\b(loadMovements|getMoneyTotals)\b/.test(source(f)));
+    expect(adders.filter((f) => !(f in allowed)), "load the movements with loadMovements (src/lib/money-flow.ts), or say what this adds up").toEqual([]);
+    // The list only holds files that need it.
+    expect(Object.keys(allowed).filter((f) => !adders.includes(f))).toEqual([]);
+  });
+
+  it("the guard sees the ways around it", () => {
+    const seen = (code: string) => READS.test(code) && ADDS_UP.test(code);
+    expect(seen("db.select({ t: sql`SUM(${transactions.amount})` }).from(transactions)")).toBe(true);
+    expect(seen("db.select({ t: sql`SUM(CASE WHEN ${transactions.direction} = 'expense' THEN COALESCE(${transactions.correctedAmount}, ${transactions.amount}) ELSE 0 END)` }).leftJoin(transactions, x)")).toBe(true);
+    expect(seen("const rows = await db.select().from(transactions);\nconst total = rows.reduce((s, r) => s + r.amount, 0);")).toBe(true);
+    expect(seen("for (const r of await db.select().from(transactions)) total += r.correctedAmount ?? r.amount;")).toBe(true);
+    expect(seen("const rows = await db.select().from(transactions);")).toBe(false);
   });
 });
