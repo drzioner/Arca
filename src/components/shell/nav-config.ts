@@ -7,6 +7,7 @@ import {
   IconTarget,
   IconWallet,
 } from "@tabler/icons-react";
+import { isPublicPath } from "@/lib/public-paths";
 
 // The information architecture, shared by the phone tab bar and the desktop top bar
 // so both always agree on what is active:
@@ -68,7 +69,8 @@ export function activeNavKey(pathname: string): NavKey | null {
   return null;
 }
 
-/** Routes that render without any app chrome (auth and the offline fallback). */
+/** Routes that render without any app chrome: the public ones, 404s under them included.
+ *  They must be the same as in lib/client-messages.ts, which leaves the shell's texts out. */
 export function isChromeless(pathname: string) {
-  return pathname === "/login" || pathname === "/register" || pathname === "/offline";
+  return isPublicPath(pathname);
 }

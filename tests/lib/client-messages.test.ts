@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clientNamespaces } from "../helpers/client-namespaces";
 import { SIGN_IN_NAMESPACES, WIZARD_NAMESPACES, clientMessages, type Visitor } from "@/lib/client-messages";
 import { isChromeless } from "@/components/shell/nav-config";
+import { PUBLIC_PATHS } from "@/lib/public-paths";
 
 const messages = JSON.parse(fs.readFileSync("messages/en.json", "utf8")) as Record<string, unknown>;
 
@@ -48,7 +49,15 @@ describe("messages sent to the public pages", () => {
   });
 
   it("leave out the app shell because it draws nothing there", () => {
-    for (const path of ["/login", "/register", "/offline"]) expect(isChromeless(path), path).toBe(true);
+    // Also under a public path: a 404 there renders inside the layout like any page.
+    for (const path of PUBLIC_PATHS.flatMap((path) => [path, `${path}/x`])) {
+      expect(clientMessages(messages, path, "joining"), path).not.toHaveProperty("nav");
+      expect(isChromeless(path), path).toBe(true);
+    }
+    for (const path of ["/", "/budget", "/registered", "/login-help"]) {
+      expect(clientMessages(messages, path, "joining"), path).toBe(messages);
+      expect(isChromeless(path), path).toBe(false);
+    }
     expect(fs.readFileSync(SHELL, "utf8")).toContain("const chromeless = isChromeless(pathname) ||");
   });
 });
