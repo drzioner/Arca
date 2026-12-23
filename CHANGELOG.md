@@ -4,6 +4,19 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.16.0 — 2026-12-23
+Node 26 and current libraries
+
+Arca 1.16.0 looks and works the same. It moves the app to the current long-term version of Node and brings its libraries up to date. Your database is backed up before the first start, as with every new version.
+
+### 🔒 Security
+- Next.js 16.5 closes several published vulnerabilities, among them in image handling and in redirects after a form is sent.
+
+### ⚙️ Under the hood
+- The container runs on Node 26 instead of Node 22.
+- SQLite is now 3.54. Its driver comes ready to use, so installing Arca from source no longer downloads or compiles it.
+- React, the animations, the push notifications and the brand icons use their current versions. The OpenAI and WhatsApp icons have newer artwork.
+
 ## 1.15.0 — 2026-12-23
 Safer sign-in, lighter pages and a container without root
 
