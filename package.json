@@ -24,7 +24,7 @@
   "dependencies": {
     "@base-ui/react": "^1.3.0",
     "@tabler/icons-react": "^3.44.0",
-    "@thesvg/icons": "^3.0.18",
+    "@thesvg/icons": "^4.1.8",
     "@types/bcryptjs": "^2.4.6",
     "@types/qrcode": "^1.5.6",
     "bcryptjs": "^3.0.3",

@@ -192,8 +192,8 @@ importers:
         specifier: ^3.44.0
         version: 3.61.0(react@19.3.1)
       '@thesvg/icons':
-        specifier: ^3.0.18
-        version: 3.4.2
+        specifier: ^4.1.8
+        version: 4.1.8
       '@types/bcryptjs':
         specifier: ^2.4.6
         version: 2.4.6
@@ -1575,8 +1575,8 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@thesvg/icons@3.4.2':
-    resolution: {integrity: sha512-4ETh12RmWLc+SL/hkzU6SrSzjsEUECusHC1yePnS6/dl0glyFj8sLe6yFOUG41a/5RYnQ6HKOQUabOC9wpFFmQ==}
+  '@thesvg/icons@4.1.8':
+    resolution: {integrity: sha512-TROPPah7M6HkwoHFw2RvZ2Qo0VUr84GkqiiICEJTEbOpbLsp0q/VX1mtY9iQj8/JdhMzYPMRhd3pQWGiXaZ1ww==}
     engines: {node: '>=18'}
 
   '@ts-morph/common@0.29.1':
@@ -4466,7 +4466,7 @@ snapshots:
       postcss: 8.5.35
       tailwindcss: 4.3.5
 
-  '@thesvg/icons@3.4.2': {}
+  '@thesvg/icons@4.1.8': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:
