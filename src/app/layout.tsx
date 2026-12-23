@@ -26,7 +26,10 @@ import { MotionProvider } from "@/components/motion-provider";
 import { GooFilterDefs } from "@/components/ui/goo-filter-defs";
 import { PageTransition } from "@/components/page-transition";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale } from "next-intl/server";
+import { getLocale, getMessages } from "next-intl/server";
+import { clientMessages, type Visitor } from "@/lib/client-messages";
+import { isOpenSignupAllowed } from "@/lib/invites";
+import { isFirstUser } from "@/app/actions/auth";
 import { parseLocale } from "@/i18n/config";
 import { ensureCategoryNamesLocale } from "@/lib/category-locale";
 import "leaflet/dist/leaflet.css";
@@ -105,6 +108,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     redirect("/register");
   }
 
+  let visitor: Visitor = "visitor";
+  if (user) visitor = user.onboardingComplete ? "member" : "joining";
+  else if (isOpenSignupAllowed() || (await isFirstUser())) visitor = "joining";
+
   // Fire-and-forget-ish: cheap select-first check after the first request of the day,
   // wrapped internally in try/catch so it can never break the layout render.
   // One time, for installs seeded before category names followed the language: the
@@ -146,7 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-dvh antialiased">
       <CurrencySync currency={defaultCurrency} />
       <GooFilterDefs />
-      <NextIntlClientProvider>
+      <NextIntlClientProvider messages={clientMessages(await getMessages(), pathname, visitor)}>
         <SettingsPortalProvider>
           <FinishTransitionProvider>
             {/* Tips and page tours: what this account has seen, loaded once here. Nothing
