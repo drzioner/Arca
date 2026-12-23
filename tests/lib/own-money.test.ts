@@ -95,6 +95,78 @@ describe("ownMoneyKind", () => {
   });
 });
 
+describe("in doubt, never own money", () => {
+  const other = (name: string, cardType: string, accountNumber = "00000000077") => ({ accountNumber, displayName: name, cardType });
+
+  it.each([
+    ["a card of a bank the household has no card at", SAVINGS, "expense", "PAGO TARJETA NUBANK", HOME],
+    ["a card at a bank where the household only saves", SAVINGS, "expense", "PAGO TARJETA NUBANK", { accounts: [...ACCOUNTS, other("Nubank Ahorros", "debitcard")] }],
+    ["the same with a bank the app has no list for", SAVINGS, "expense", "PAGO TARJETA ITAU", { accounts: [...ACCOUNTS, other("Itaú Ahorros", "debitcard")] }],
+    ["another card network than the household's", SAVINGS, "expense", "PAGO TC MASTER", { accounts: [ACCOUNTS[0], other("Visa Bancolombia", "creditcard")] }],
+    ["a top-up from a bank the household has no account at", WALLET, "income", "RECARGA DESDE DAVIVIENDA", HOME],
+    ["a top-up from a bank where the household only has a card", WALLET, "income", "RECARGA DESDE NUBANK", { accounts: [...ACCOUNTS, other("Tarjeta Nubank", "creditcard")] }],
+    ["a top-up that doesn't say where from", WALLET, "income", "RECARGA", HOME],
+    ["a transfer to a bank the household has no account at", SAVINGS, "expense", "TRANSFERENCIA A CUENTA PROPIA DAVIVIENDA", HOME],
+    ["a card nobody told the digits of", SAVINGS, "expense", "PAGO TARJETA *9999", { accounts: [ACCOUNTS[0], other("Tarjeta Bancolombia", "creditcard", "CUSTOM-2")] }],
+    ["a shop's refund on the card", CARD, "income", "ABONO TIENDA EJEMPLO", HOME],
+    ["a refund by a payment platform on the card", CARD, "income", "PAGO*PLATAFORMA EJEMPLO", HOME],
+    ["somebody's other bank paying the card", CARD, "income", "PAGO DESDE DAVIVIENDA", HOME],
+    ["a shop whose name starts like an advance", CARD, "expense", "AVANCES EJEMPLO SAS", HOME],
+    ["an advance of a card the household doesn't have", SAVINGS, "income", "ABONO AVANCE TC NUBANK", HOME],
+  ] as [string, string, "income" | "expense", string, Household][])("%s", (_name, account, direction, text, home) => {
+    expect(kind(account, direction, text, home)).toBeNull();
+  });
+
+  it.each(["300 999 9999", "300-999-9999", "300.999.9999", "(300) 9999999", "+57 300 999 9999", "3009999999", "*9999", "***9999", "300***9999", "XXXXXX9999", "3XX XXX 9999", "9999", "•••• 9999"])(
+    "somebody's wallet written %s",
+    (number) => {
+      expect(kind(SAVINGS, "expense", `TRANSFERENCIA A NEQUI ${number}`)).toBeNull();
+      expect(isThirdPersonTransfer({ account: SAVINGS, direction: "expense", description: `TRANSFERENCIA A NEQUI ${number}` }, HOME)).toBe(true);
+    },
+  );
+
+  it.each(["300 000 0001", "300-000-0001", "+57 300 000 0001", "*0001", "300***0001", "XXXXXX0001"])("the household's own wallet written %s", (number) => {
+    expect(kind(SAVINGS, "expense", `TRANSFERENCIA A NEQUI ${number}`)).toBe("own_account");
+  });
+
+  it("compares every digit it can: another card with three equal digits is somebody else's", () => {
+    const home: Household = { accounts: [ACCOUNTS[0], other("Tarjeta Bancolombia", "creditcard", "CUSTOM-242")], cardDigits: ["4321"] };
+    expect(kind(SAVINGS, "expense", "PAGO TARJETA *4321", home)).toBe("credit_card_payment");
+    expect(kind(SAVINGS, "expense", "PAGO TARJETA *9321", home)).toBeNull();
+    expect(kind(SAVINGS, "expense", "PAGO TARJETA *4242", home)).toBeNull();
+  });
+
+  it("a date in the text is no account number", () => {
+    expect(kind(SAVINGS, "expense", "TRANSFERENCIA A NEQUI 10/06/2026")).toBe("own_account");
+    expect(kind(SAVINGS, "expense", "TRANSFERENCIA A NEQUI 2026-06-10 14:30")).toBe("own_account");
+  });
+
+  it("a bank word is own once the household has that kind of account there", () => {
+    const home: Household = { accounts: [...ACCOUNTS, other("Tarjeta Nubank", "creditcard"), other("Davivienda Ahorros", "savings", "00000000088")] };
+    expect(kind(SAVINGS, "expense", "PAGO TARJETA NUBANK", home)).toBe("credit_card_payment");
+    expect(kind(WALLET, "income", "RECARGA DESDE DAVIVIENDA", home)).toBe("own_account");
+  });
+});
+
+describe("texts Colombian banks print", () => {
+  it.each([
+    [SAVINGS, "expense", "PAGO SUC VIRT TC MC PESOS", "credit_card_payment"],
+    [SAVINGS, "expense", "PAGO SUC VIRT TC MC DOLARES", "credit_card_payment"],
+    [SAVINGS, "expense", "PAGO SUC VIRT TC DINERS", "credit_card_payment"],
+    [SAVINGS, "expense", "PAGO TC VISA USD", "credit_card_payment"],
+    [CARD, "income", "ABONO COMPRA DE CARTERA", "loan_received"],
+    [SAVINGS, "income", "DESEMBOLSO CREDITO NOMINA", "loan_received"],
+  ] as const)("%s %s «%s» → %s", (account, direction, text, expected) => {
+    expect(kind(account, direction, text)).toBe(expected);
+  });
+
+  it("a payroll loan is no salary, a sueldo is", () => {
+    const salary = (description: string) => isSalaryText({ account: SAVINGS, direction: "income", description });
+    expect(salary("DESEMBOLSO CREDITO NOMINA")).toBe(false);
+    expect(salary("PAGO SUELDO EMPRESA EJEMPLO")).toBe(true);
+  });
+});
+
 let nextId = 1;
 const row = (account: string, direction: "income" | "expense", description: string, extra: Partial<PairRow> = {}): PairRow => ({
   id: nextId++,

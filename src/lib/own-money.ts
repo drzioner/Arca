@@ -5,10 +5,12 @@
 // Pure (no database): imports, the alert endpoint, the pairing pass and the one-time
 // reclassification all ask the same question here.
 //
-// The rule against false positives: a text only speaks about own money when every word in
-// it is bank vocabulary or names an own account. Any other word ("TRANSFERENCIA A NEQUI
-// JUAN …", "PAGO TARJETA FALABELLA") may be somebody else, so the row stays for the owner
-// to decide in Needs review.
+// The rule against false positives: in doubt, never hide money. A text only speaks about
+// own money when every word in it is bank vocabulary or names an own account of the kind
+// the move needs (a card is paid, an account is transferred to), and every number in it is
+// an own account's. Anything else ("TRANSFERENCIA A NEQUI JUAN …", "PAGO TARJETA
+// FALABELLA", "A NEQUI *9999") may be somebody else, so the row stays for the owner to
+// decide in Needs review.
 
 import { parseMatchNames } from "@/lib/account-names";
 
@@ -53,73 +55,130 @@ const words = (list: string) => new Set(list.split(/\s+/).filter(Boolean));
 const NEUTRAL = words(`
   TRANSFERENCIA TRANSFERENCIAS TRANSFERISTE TRANSF TRASLADO TRASLADOS ENVIO ENVIASTE RECIBISTE RECIBIDA RECIBIDO
   RECARGA RECARGASTE ABONO ABONOS PAGO PAGOS PAGASTE AVANCE AVANCES EFECTIVO
-  A AL DE DEL DESDE HACIA EN ENTRE POR PARA LA EL TU TUS SU MI MIS
+  A AL DE DEL DESDE HACIA EN ENTRE POR PARA LA EL TU TUS SU MI MIS NO NRO NUM NUMERO CEL CELULAR
   CTA CTAS CUENTA CUENTAS AHORRO AHORROS CORRIENTE PROPIA PROPIAS BANCO BANCA
-  SUC SUCURSAL VIRT VIRTUAL APP DIGITAL PSE INTERNET CANAL AUTOMATICO AUTOM AUTO NAL NACIONAL COP PESOS
-  TARJETA TARJ TC TCREDITO CREDITO CRED VISA MASTER MASTERCARD AMEX AMERICAN EXPRESS
+  SUC SUCURSAL VIRT VIRTUAL APP DIGITAL PSE INTERNET CANAL CAJERO CAJEROS AUTOMATICO AUTOM AUTO NAL NACIONAL
+  COP PESOS USD DOLAR DOLARES
+  TARJETA TARJ TC TCREDITO CREDITO CRED VISA MASTER MASTERCARD MC AMEX AMERICAN EXPRESS DINERS CLUB
 `);
 
-/** Banks and wallets: their name is not a person's, but it only means "own" when an own account carries it. */
+/** Banks and wallets: one word of an account's name that is enough to name it. */
 const ISSUERS = words(`BANCOLOMBIA NEQUI DAVIPLATA DAVIVIENDA BBVA COLPATRIA SCOTIABANK NUBANK MOVII DALE LULO RAPPIPAY RAPPICARD`);
 
 const TRANSFER_VERBS = words(`TRANSFERENCIA TRANSFERENCIAS TRANSFERISTE TRANSF TRASLADO TRASLADOS ENVIO ENVIASTE RECIBISTE RECARGA RECARGASTE`);
 const PAY_VERBS = words(`PAGO PAGOS PAGASTE ABONO ABONOS`);
+/** Paying for something: also through a wallet the household has one at. */
+const SPEND_WORDS = words(`PAGO PAGOS PAGASTE QR COMPRA COMPRAS COMPRASTE`);
 const CARD_WORDS = words(`TARJETA TARJ TC TCREDITO`);
 const LOAN_WORDS = words(`PRESTAMO CREDITO CREDIAGIL LIBRANZA CARTERA CONSUMO INVERSION`);
+const CARD_NETWORKS: Record<string, string> = { VISA: "VISA", MASTER: "MC", MASTERCARD: "MC", MC: "MC", AMEX: "AMEX", AMERICAN: "AMEX", DINERS: "DINERS" };
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
 const tokensOf = (value: string | null | undefined) => fold(value ?? "").split(/[^A-Z0-9]+/).filter(Boolean);
 const compact = (value: string | null | undefined) => fold(value ?? "").replace(/[^A-Z0-9]/g, "");
+const digitsOf = (value: string) => value.replace(/\D/g, "");
 
-const textOf = (leg: OwnMoneyLeg) => `${leg.description ?? ""} ${leg.rawDescription ?? ""}`;
+const textOf = (leg: OwnMoneyLeg) => `${leg.description ?? ""} | ${leg.rawDescription ?? ""}`;
 const accountNames = (account: OwnAccount) => [account.displayName ?? "", ...parseMatchNames(account.matchNames)].filter(Boolean);
 const isSelf = (account: OwnAccount, leg: OwnMoneyLeg) => compact(account.accountNumber) !== "" && compact(account.accountNumber) === compact(leg.account);
 const isCard = (account: OwnAccount | undefined) => account?.cardType === "creditcard";
+const hasAny = (tokens: string[], set: Set<string>) => tokens.some((t) => set.has(t));
 
-/** A number long enough to identify somebody: a Colombian mobile (a Nequi) or an account. */
-const isIdentifier = (token: string) => /^\d{10,}$/.test(token);
+/** A word every bank uses, so it names no account ("Cuenta de ahorros"). */
+export const isBankWord = (word: string) => NEUTRAL.has(compact(word));
 
-/** The words that are neither vocabulary nor an own account's: possibly somebody else. */
-function foreignWords(tokens: string[], household: Household): string[] {
-  const own = new Set(household.accounts.flatMap((a) => [...accountNames(a).flatMap(tokensOf), compact(a.accountNumber)]));
-  return tokens.filter((t) => {
-    if (NEUTRAL.has(t) || ISSUERS.has(t) || own.has(t)) return false;
-    // Shorter numbers are references, dates and card digits (those are checked apart).
-    return /^\d+$/.test(t) ? isIdentifier(t) : true;
+// ─── Numbers in a text ───────────────────────────────────────────────────────
+
+const DATES = /(?<!\d[-/]?)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?|\d{1,2}:\d{2}(?::\d{2})?)(?![-/]?\d)/g;
+// "300 999 9999", "300-999-9999", "300***9999", "XXXXXX9999": digits and masks, however
+// they are separated, that are not part of a word.
+const NUMBER = /(?<![A-Z0-9])[X*•●·#…\d][X*•●·#…\d.() -]*(?![A-Z0-9])/g;
+
+/** The words and the numbers of a text apart; dates and times are neither. */
+function readText(leg: OwnMoneyLeg): { tokens: string[]; numbers: string[] } {
+  const numbers: string[] = [];
+  const text = fold(textOf(leg))
+    .replace(DATES, " | ")
+    .replace(NUMBER, (match) => {
+      if (/\d/.test(match)) numbers.push(match.trim());
+      return " ";
+    });
+  return { tokens: tokensOf(text), numbers };
+}
+
+/** Whether a printed number, whole or by its last digits, is this account's. */
+function isNumberOf(printed: string, account: OwnAccount): boolean {
+  const pieces = printed.split(/[X*•●·#…]+/).map(digitsOf);
+  const masked = pieces.length > 1;
+  while (pieces.length > 1 && pieces.at(-1) === "") pieces.pop();
+  const last = pieces.at(-1)!;
+  // Too few digits say nothing about whose it is.
+  if (last.length < (masked ? 3 : 4)) return false;
+  return [account.accountNumber ?? "", ...accountNames(account)].some((value) => {
+    // The app's own placeholder for an account without a number.
+    const own = /^CUSTOM-\d+$/.test(value) ? "" : digitsOf(value);
+    if (own.length < 3) return false;
+    // A card is known by its last digits only, whatever is printed before them.
+    if (isCard(account)) {
+      const shown = Math.min(4, own.length, last.length);
+      return own.slice(-shown) === last.slice(-shown);
+    }
+    if (own.length < 4) return false;
+    if (masked) return new RegExp(`^${pieces.join("\\d*")}$`).test(own);
+    // "+57" is the country, not part of the number.
+    const local = last.length === 12 && last.startsWith("57") ? last.slice(2) : last;
+    return own.endsWith(local) || (local.length >= 8 && own.replace(/^0+/, "") === local.replace(/^0+/, ""));
   });
 }
 
+/** Whether a printed number can only be one of `accounts`; one or two digits aren't one. */
+function isKnownNumber(printed: string, accounts: OwnAccount[]): boolean {
+  const known = (value: string) => digitsOf(value).length < 3 || accounts.some((a) => isNumberOf(value, a));
+  return known(printed) || printed.split(/\s+/).every(known);
+}
+
+// ─── Whose words they are ────────────────────────────────────────────────────
+
+/** Whether a text carries a word or a number that is neither vocabulary nor of `accounts`. */
+function hasForeign({ tokens, numbers }: ReturnType<typeof readText>, accounts: OwnAccount[]): boolean {
+  const own = new Set(accounts.flatMap((a) => [...accountNames(a).flatMap(tokensOf), compact(a.accountNumber)]));
+  return tokens.some((t) => !NEUTRAL.has(t) && !own.has(t)) || numbers.some((n) => !isKnownNumber(n, accounts));
+}
+
+/** The household's cards, also the ones only their statements' digits are known of. */
+function cardsOf(household: Household): OwnAccount[] {
+  const cards = household.accounts.filter(isCard);
+  if (cards.length === 0) return [];
+  return [...cards, ...(household.cardDigits ?? []).map((d) => ({ accountNumber: d, displayName: null, cardType: "creditcard" }))];
+}
+
+/** Whether the text names a card network ("VISA") none of the household's cards is on. */
+function namesOtherNetwork(tokens: string[], household: Household): boolean {
+  const networks = (list: string[]) => list.flatMap((t) => CARD_NETWORKS[t] ?? []);
+  const printed = networks(tokens);
+  const own = household.accounts.filter(isCard).map((a) => networks(accountNames(a).flatMap(tokensOf)));
+  return printed.length > 0 && own.every((list) => list.length > 0 && !list.some((n) => printed.includes(n)));
+}
+
 /** Whether the text names another own account: its number, a whole name, or its bank or wallet. */
-export function namesOtherAccount(leg: OwnMoneyLeg, household: Household): boolean {
-  const tokens = tokensOf(textOf(leg));
+export function namesOtherAccount(leg: OwnMoneyLeg, household: Household, { cards = false } = {}): boolean {
+  const { tokens, numbers } = readText(leg);
   const text = compact(textOf(leg));
   const self = household.accounts.find((a) => isSelf(a, leg));
   const selfTokens = new Set(self ? accountNames(self).flatMap(tokensOf) : []);
   return household.accounts.some((account) => {
     // A card is paid, not transferred to: "PAGO TARJETA" has its own rule.
-    if (account === self || isCard(account)) return false;
+    if (account === self || (isCard(account) && !cards)) return false;
     const number = compact(account.accountNumber);
     if (number.length >= 4 && text.includes(number)) return true;
+    if (numbers.some((n) => isNumberOf(n, account))) return true;
     return accountNames(account).some(
       (name) =>
-        (compact(name).length >= 4 && text.includes(compact(name))) ||
+        (compact(name).length >= 4 && !tokensOf(name).every((t) => NEUTRAL.has(t)) && text.includes(compact(name))) ||
         // "Nequi Ana" is named by "NEQUI", never by "ANA"; a bank both accounts share names neither.
         tokensOf(name).some((t) => ISSUERS.has(t) && !selfTokens.has(t) && tokens.includes(t)),
     );
   });
-}
-
-/** Card digits in the text that belong to none of the household's cards. */
-function namesForeignCard(tokens: string[], household: Household): boolean {
-  const known = new Set([
-    ...(household.cardDigits ?? []),
-    ...household.accounts.filter(isCard).flatMap((a) => {
-      const digits = compact(a.accountNumber).match(/\d{4}$/)?.[0];
-      return digits ? [digits] : [];
-    }),
-  ]);
-  const printed = tokens.filter((t) => /^\d{4}$/.test(t));
-  return known.size > 0 && printed.length > 0 && !printed.some((d) => known.has(d));
 }
 
 /**
@@ -127,56 +186,81 @@ function namesForeignCard(tokens: string[], household: Household): boolean {
  * somebody else's, or when the household has no account the money could have gone to.
  */
 export function ownMoneyKind(leg: OwnMoneyLeg, household: Household): OwnMoneyKind | null {
-  const tokens = tokensOf(textOf(leg));
-  const has = (set: Set<string>) => tokens.some((t) => set.has(t));
+  const text = readText(leg);
+  const { tokens } = text;
+  const has = (set: Set<string>) => hasAny(tokens, set);
   if (tokens.length === 0 || tokens.includes("CHEQUE")) return null;
   // Fees, interest and money given back are what they are, whatever they are about.
   if (tokens.some((t) => /^(COMISION|INTERES|INTERESES|MANEJO|DEVOLUCION|REVERSION|REVERSO|REINTEGRO|IMPTO|IMPUESTO)$/.test(t))) return null;
 
-  const account = household.accounts.find((a) => isSelf(a, leg));
+  const self = household.accounts.find((a) => isSelf(a, leg));
   const income = leg.direction === "income";
   const balanceTransfer = /\bCOMPRA DE CARTERA\b/.test(fold(textOf(leg)));
+  const cards = cardsOf(household);
+  const isAdvance = tokens.some((t) => /^AVANCES?$/.test(t));
 
-  if (isCard(account)) {
-    if (income) return !balanceTransfer && PAY_VERBS.has(tokens[0]) ? "credit_card_payment" : null;
-    if (/^AVANCES?$/.test(tokens[0])) return "cash_advance";
-    return balanceTransfer ? "loan_received" : null;
+  if (isCard(self)) {
+    // Another lender paid this card off: owed there now, nothing earned.
+    if (balanceTransfer) return "loan_received";
+    if (hasForeign(text, [...household.accounts, ...cards])) return null;
+    if (income) return PAY_VERBS.has(tokens[0]) ? "credit_card_payment" : null;
+    return /^AVANCES?$/.test(tokens[0]) ? "cash_advance" : null;
   }
 
   if (income && ((tokens.includes("DESEMBOLSO") && has(LOAN_WORDS)) || balanceTransfer)) return "loan_received";
-  if (foreignWords(tokens, household).length > 0) return null;
 
-  const hasCard = household.accounts.some(isCard);
-  if (!income && hasCard && has(PAY_VERBS) && has(CARD_WORDS)) return namesForeignCard(tokens, household) ? null : "credit_card_payment";
-  if (income && hasCard && tokens.some((t) => /^AVANCES?$/.test(t))) return "cash_advance";
-  if (tokens.some((t) => /^PROPIAS?$/.test(t)) && has(TRANSFER_VERBS)) return "own_account";
-  if (has(TRANSFER_VERBS) && namesOtherAccount(leg, household)) return "own_account";
-  // Topping up a wallet: the money comes from an account of the same household.
-  const hasSource = household.accounts.some((a) => !isSelf(a, leg) && !isCard(a));
-  return income && /^RECARGA/.test(tokens[0]) && hasSource ? "own_account" : null;
+  if (cards.length > 0 && !hasForeign(text, self ? [...cards, { ...self, displayName: null, matchNames: null }] : cards) && !namesOtherNetwork(tokens, household)) {
+    if (!income && has(PAY_VERBS) && has(CARD_WORDS)) return "credit_card_payment";
+    if (income && isAdvance) return "cash_advance";
+  }
+  // Between accounts that aren't cards. Paying is not moving, also through an own wallet.
+  if (!has(TRANSFER_VERBS) || has(SPEND_WORDS) || hasForeign(text, household.accounts.filter((a) => !isCard(a)))) return null;
+  return tokens.some((t) => /^PROPIAS?$/.test(t)) || namesOtherAccount(leg, household) ? "own_account" : null;
 }
 
-/** A transfer whose text carries a name or number the household doesn't know: never own money. */
+/** Written the way Colombian banks do, or about a bank or wallet the household has there. */
+function isColombianText(tokens: string[], household: Household): boolean {
+  if (hasAny(tokens, TRANSFER_VERBS) || hasAny(tokens, PAY_VERBS) || hasAny(tokens, SPEND_WORDS)) return true;
+  const issuers = new Set(household.accounts.flatMap((a) => accountNames(a).flatMap(tokensOf)).filter((t) => ISSUERS.has(t)));
+  return hasAny(tokens, issuers);
+}
+
+/** A text that carries a name or number the household doesn't know: never own money. */
 export function isThirdPersonTransfer(leg: OwnMoneyLeg, household: Household): boolean {
-  const tokens = tokensOf(textOf(leg));
-  return tokens.some((t) => TRANSFER_VERBS.has(t)) && foreignWords(tokens, household).length > 0;
+  const text = readText(leg);
+  if (!isColombianText(text.tokens, household)) return false;
+  const aboutCards = hasAny(text.tokens, CARD_WORDS) || isCard(household.accounts.find((a) => isSelf(a, leg)));
+  return hasForeign(text, aboutCards ? [...household.accounts, ...cardsOf(household)] : household.accounts.filter((a) => !isCard(a)));
+}
+
+/**
+ * Whether a text that contains an own account's name is still no proof of own money: it
+ * pays for something ("PAGO A NEQUI", "QR NEQUI TIENDA"), or it carries somebody else's
+ * name or number ("TRANSFERENCIA A NEQUI PERSONA"). Texts of other countries' banks keep
+ * the plain name match. Only the bank's own counter account outranks this.
+ */
+export function deniesOwnMoney(leg: OwnMoneyLeg, household: Household): boolean {
+  const { tokens } = readText(leg);
+  if (!isColombianText(tokens, household) || ownMoneyKind(leg, household)) return false;
+  const pays = hasAny(tokens, SPEND_WORDS) || (hasAny(tokens, PAY_VERBS) && !hasAny(tokens, TRANSFER_VERBS));
+  return pays || isThirdPersonTransfer(leg, household) || !namesOtherAccount(leg, household, { cards: true });
 }
 
 /** Bank vocabulary only ("ABONO SUCURSAL VIRTUAL"): says nothing, and nothing against it. */
 export function isNeutralTransferText(leg: OwnMoneyLeg, household: Household): boolean {
-  const tokens = tokensOf(textOf(leg));
-  return tokens.some((t) => TRANSFER_VERBS.has(t) || PAY_VERBS.has(t)) && foreignWords(tokens, household).length === 0;
+  const text = readText(leg);
+  return (hasAny(text.tokens, TRANSFER_VERBS) || hasAny(text.tokens, PAY_VERBS)) && !hasForeign(text, [...household.accounts, ...cardsOf(household)]);
 }
 
 /**
  * Money in that the bank itself calls a payroll or a pension: a known salary. An advance
- * on it, or somebody passing it on, isn't.
+ * or a loan on it, or somebody passing it on, isn't.
  */
 export function isSalaryText(leg: OwnMoneyLeg): boolean {
   const tokens = tokensOf(textOf(leg));
   return (
     leg.direction === "income" &&
-    tokens.some((t) => /^(NOMINA|SALARIO|PENSION|PENSIONAL)$/.test(t)) &&
-    !tokens.some((t) => TRANSFER_VERBS.has(t) || /^(AVANCE|ANTICIPO|ADELANTO|PRESTAMO|LIBRANZA|CHEQUE)$/.test(t))
+    tokens.some((t) => /^(NOMINA|SALARIO|SUELDO|PENSION|PENSIONAL)$/.test(t)) &&
+    !tokens.some((t) => TRANSFER_VERBS.has(t) || /^(AVANCE|ANTICIPO|ADELANTO|DESEMBOLSO|PRESTAMO|CREDITO|CREDIAGIL|LIBRANZA|CHEQUE)$/.test(t))
   );
 }
