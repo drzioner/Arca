@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { transactions, categories, banks, goals, merchants, recurringItems } from "@/db/schema";
-import { eq, and, gte, lte, desc, like, or, sql, asc, isNotNull, inArray } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray } from "drizzle-orm";
+import { transactionSearchFilter } from "@/lib/activity-search";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
 import { currentFinancialMonth, financialMonthRange, shiftDate } from "@/lib/date-range";
 import { loadMovements } from "@/lib/money-flow";
@@ -47,16 +48,8 @@ async function getTransactions(
   if (from && !ignoreDateFilter) conditions.push(gte(transactions.date, from));
   if (to && !ignoreDateFilter) conditions.push(lte(transactions.date, to));
   if (direction) conditions.push(eq(transactions.direction, direction as "income" | "expense"));
-  if (search) conditions.push(or(
-    like(transactions.description, `%${search}%`),
-    // What the row shows and what the bank sent: the custom name, the raw bank text,
-    // the user's notes, the amount and the category all count as a hit.
-    like(transactions.rawDescription, `%${search}%`),
-    like(transactions.customName, `%${search}%`),
-    like(transactions.notes, `%${search}%`),
-    like(sql`CAST(${transactions.amount} AS TEXT)`, `%${search}%`),
-    like(categories.name, `%${search}%`),
-  )!);
+  const searchCondition = search ? transactionSearchFilter(search) : undefined;
+  if (searchCondition) conditions.push(searchCondition);
   if (accounts && accounts.length > 0) conditions.push(inArray(transactions.account, accounts));
   if (recurring) conditions.push(isNotNull(transactions.recurringItemId));
   // Sum range is sign-agnostic — it matches the magnitude of the operation, letting the
@@ -142,7 +135,8 @@ export default async function TransactionsPage({
   // would silently open on a range/account the user never picked from this filter.
   const from = sp.from ?? ALL_FROM;
   const to = sp.to ?? todayStr();
-  const { direction, category, search } = sp;
+  const { direction, category } = sp;
+  const search = sp.search?.trim() || undefined;
   const account = sp.account ?? undefined;
   const accountList = account ? account.split(",").filter(Boolean) : [];
   const sort = sp.sort;

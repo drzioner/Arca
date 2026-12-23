@@ -159,8 +159,9 @@ function ActivitySearch({ search, variant }: { search?: string; variant: "toolba
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function push(query: string) {
+    const trimmed = query.trim();
     const next = new URLSearchParams(params.toString());
-    if (query) next.set("search", query);
+    if (trimmed) next.set("search", trimmed);
     else next.delete("search");
     next.delete("limit");
     next.delete("tx");

@@ -16,6 +16,7 @@ import { pairTransfers } from "@/lib/transfer-pairs";
 import { moveSavingsGoals } from "@/lib/savings-goals-migration";
 import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
+import { registerSearchFunctions } from "@/lib/search-text";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addBalanceColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 
@@ -41,6 +42,7 @@ function initDb(): BetterSQLite3Database<typeof schema> {
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");
 registerOwnMoneyFunctions(sqlite);
+registerSearchFunctions(sqlite);
 
 // A brand-new database (first run, or DB_PATH pointing at a file that doesn't exist yet)
 // has no tables: create the full schema and default rows first, so `npm run db:init` is
