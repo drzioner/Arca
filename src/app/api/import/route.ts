@@ -4,7 +4,8 @@ import { importParsedRows } from "@/lib/import-rows";
 import { recordImport } from "@/lib/activity-log";
 import { runNotificationChecks } from "@/lib/notifications";
 import { mappingRequest, resolveImport } from "@/lib/import-preview";
-import { requireAuth } from "@/lib/auth";
+import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { onboardingInvitee } from "@/lib/onboarding-access";
 
 /**
  * One-shot import: recognise the file and import it straight away (the register
@@ -14,6 +15,10 @@ import { requireAuth } from "@/lib/auth";
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const user = await getCurrentUser();
+  if (user && onboardingInvitee(user)) {
+    return NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
+  }
 
   const formData = await req.formData();
   const file = formData.get("file") as File | null;

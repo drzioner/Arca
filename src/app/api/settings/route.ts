@@ -1,9 +1,12 @@
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { onboardingInvitee } from "@/lib/onboarding-access";
 import { isCompleteStrategy, parseBudgetStrategy } from "@/lib/budget-parts";
 import { isSupportedCurrency } from "@/lib/format";
+
+const householdOnly = () => NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
 
 // Settings that must never reach the browser or be written through this generic route:
 // the AI keys (Gemini, local server), the Enable Banking credentials and the app-lock
@@ -31,6 +34,9 @@ export async function GET() {
 export async function POST(req: Request) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (onboardingInvitee(user)) return householdOnly();
 
   const { key, value } = await req.json();
   if (typeof key !== "string" || !key || value === undefined) {

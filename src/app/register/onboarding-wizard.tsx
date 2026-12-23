@@ -69,7 +69,15 @@ export interface ResumeUser {
 // run again (re-submitting the same email would 409 as "already registered").
 const RESUME_STEP: StepKey = "mfa";
 
-export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUser?: ResumeUser | null; inviteToken?: string | null }) {
+export function OnboardingWizard({
+  resumeUser,
+  inviteToken = null,
+  invited,
+}: {
+  resumeUser?: ResumeUser | null;
+  inviteToken?: string | null;
+  invited: boolean;
+}) {
   const t = useTranslations("onboarding");
   const router = useRouter();
   const currentLocale = useLocale() as Locale;
@@ -77,7 +85,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   const { active: finishing, start: startFinishTransition } = useFinishTransition();
 
   // The steps an invitee walks: their own account only (see INVITE_STEPS).
-  const steps = inviteToken ? INVITE_STEPS : STEPS;
+  const steps = invited ? INVITE_STEPS : STEPS;
   const at = (s: StepKey) => steps.indexOf(s);
 
   const [accountCreated, setAccountCreated] = useState(!!resumeUser);
@@ -217,7 +225,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
 
   async function saveStrategy() {
     // The split belongs to the household: someone joining by invite must not replace it.
-    if (inviteToken) return forward();
+    if (invited) return forward();
     setPending(true);
     try {
       const res = await fetch("/api/settings", {
@@ -244,7 +252,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
     startFinishTransition({
       name: about.firstName,
       origin,
-      ...(inviteToken
+      ...(invited
         ? {}
         : {
             summary: {
@@ -273,7 +281,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   function renderStep() {
     switch (step) {
       case "welcome":
-        return <WelcomeStep onStart={forward} signedIn={accountCreated} invited={!!inviteToken} />;
+        return <WelcomeStep onStart={forward} signedIn={accountCreated} invited={invited} />;
       case "about":
         return (
           <AboutYouStep
@@ -367,7 +375,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
             strategy={strategy}
             appLock={appLockOn}
             finishing={finishing}
-            invited={!!inviteToken}
+            invited={invited}
             onFinish={finish}
           />
         );

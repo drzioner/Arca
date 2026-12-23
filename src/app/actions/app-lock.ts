@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { onboardingInvitee } from "@/lib/onboarding-access";
 
 const KEY_ENABLED = "app_lock_enabled";
 const KEY_PIN_HASH = "app_lock_pin_hash";
@@ -58,6 +59,7 @@ export async function getAppLockStatus(): Promise<{
 export async function setAppLockEnabledAction(enabled: boolean): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not logged in." };
+  if (onboardingInvitee(user)) return { error: "Household settings belong to the household." };
 
   await setSetting(KEY_ENABLED, enabled ? "1" : "0");
   return {};
@@ -66,6 +68,7 @@ export async function setAppLockEnabledAction(enabled: boolean): Promise<{ error
 export async function setPinAction(pin: string): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not logged in." };
+  if (onboardingInvitee(user)) return { error: "Household settings belong to the household." };
 
   if (!/^\d{4,6}$/.test(pin)) return { error: "Passcode must be 4–6 digits." };
 

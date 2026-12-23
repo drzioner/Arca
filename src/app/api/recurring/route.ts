@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { debts, debtRecurring, recurringItems } from "@/db/schema";
 import { eq, asc, inArray } from "drizzle-orm";
-import { requireAuth } from "@/lib/auth";
+import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { onboardingInvitee } from "@/lib/onboarding-access";
 import { applyAllRules } from "@/lib/apply-rules";
 import { withConsistentAmount } from "@/lib/amount-mode";
 import { toBudgetPart } from "@/lib/budget-parts";
@@ -123,9 +124,18 @@ export async function GET() {
   return NextResponse.json(withEstimates(rows, await loadRecurringEstimates()));
 }
 
+const householdOnly = () => NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
+
+async function denyOnboardingInvitee() {
+  const user = await getCurrentUser();
+  return user && onboardingInvitee(user) ? householdOnly() : null;
+}
+
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const inviteeDenied = await denyOnboardingInvitee();
+  if (inviteeDenied) return inviteeDenied;
 
   const parsed = withStoredBudgetType(await req.json());
   if (!parsed) return unknownBudgetType();
@@ -147,6 +157,8 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const inviteeDenied = await denyOnboardingInvitee();
+  if (inviteeDenied) return inviteeDenied;
 
   const { id, ...raw } = await req.json();
   const parsed = withStoredBudgetType(raw);
@@ -174,6 +186,8 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const inviteeDenied = await denyOnboardingInvitee();
+  if (inviteeDenied) return inviteeDenied;
 
   const { id } = await req.json();
   const [existing] = await db
