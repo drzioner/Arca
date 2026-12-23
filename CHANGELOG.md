@@ -4,6 +4,25 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.18.0 — 2026-12-23
+The salary is the next month's money
+
+Arca 1.18.0 counts the salary paid in the last days of the month in the month it pays
+for, not the one it arrived in. The screens say where it counts, and you can move it
+when it was not so. Your database is backed up before the first start, as with every
+new version; nothing about stored movements changes by itself.
+
+### 💰 When the money counts
+- A salary or benefit received in the last five days of the month counts in the next month — a payroll that lands on the last weekend starts counting from the Friday before. Home, Activity, Budget, every Insights tab and the totals agree on it.
+- Two people can be paid on different schedules: every recurring income item can choose automatic, same month or next month, and the movements it matches follow.
+- Any income movement can be moved by hand ("Disponible en" in the detail panel, and the add form shows where it will count). What you set by hand never moves again; what was automatic follows date, category and the recurring link. Old movements can be moved too, and a stored month is never rewritten when the financial-month setting changes.
+- The activity list keeps showing a salary received in the month even when its money counts in the next one, with an "In January" label; a month also shows salary money received the month before.
+- An expected salary that has not arrived says so ("pending, not yet available") and is never counted.
+- Settings › Financial month has a new panel for how many days count as "the last days of the month" (0 to 10) and the weekend rollback. Everything else — balances, cash flow, forecast, savings — keeps counting by the real date.
+
+### ⚙️ Under the hood
+- A new column `funds_month` on transactions (income only) and a per-item choice on recurring items, added on first start like every column; nothing is backfilled.
+
 ## 1.17.0 — 2026-12-23
 Your own money, borrowed money and money that is really yours to spend
 

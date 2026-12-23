@@ -166,6 +166,41 @@ five days of a due date, only when one movement and one date fit (`bill-match.ts
 `arrived-income.ts`). An import links it once all its rows are in, and never to an expected
 payback or to a debt somebody owes the household.
 
+## When the salary is available (funds month)
+
+The salary is paid in the last days of the month and is the money available for the NEXT
+month. The screens say so, and the totals put it there.
+
+- `transactions.funds_month` (YYYY-MM) holds the month, income only; every other
+  movement counts by its real `date`, and so do balances, cash-flow, forecast and
+  reconciliation. The rule lives in `src/lib/funding-month.ts` (pure part in
+  `funding-month-rule.ts`); the reading in `money-flow.ts` is the one shared source.
+- A NULL funds month reads as the month of `date`: rows stored before 1.18 are never
+  backfilled, so historical totals do not move. Income that funds its own month stays
+  NULL too, so changing the financial-month start day never rewrites stored values.
+- Automatic rule, only for a salary or benefit (category configKey Salary or Benefits,
+  own or the linked recurring item's): when the date falls in the last
+  `income_funding_days` calendar days of the month (Settings › Financial month, default
+  5, 0 off, range 0..10) the money funds the next month. A window that begins on a
+  Saturday or Sunday starts the Friday before (`income_funding_weekend_rollback`).
+  Other income funds its own month.
+- Per recurring income item: automatic / same month / next month (the item's
+  `funding_mode`), because two people can be paid on different schedules. An explicit
+  choice wins over the window and applies to the movements linked to the item.
+- Per movement: "Disponible en" in the detail panel (and the add form) shows the month
+  and can override it; a manual value (`funds_month_manual`) is never recalculated,
+  "back to automatic" recalculates. Automatic ones are recalculated when date, category
+  or the recurring link changes — the add/edit API, imports and the e-mail ingest
+  (`recalculateFundsMonths`).
+- Reading: an income row counts in the period that contains the 1st of its funds month,
+  consistent with how Budget labels periods (`financialMonthForDate`). So a stored
+  funds month maps into a financial period and is never rewritten when the start-day
+  setting changes. Rows received in a period but funding another one stay visible with
+  an "In January" label (Activity's list loads them on purpose; totals leave them out).
+- An expected salary that has not arrived (an unpaid occurrence of an income recurring
+  item) is pending, not yet available, and is never added to any total; the Budget
+  page's next-income tile says so. Reuse the existing bill matching for what arrived.
+
 ## Known limits
 
 - An alert that arrives late, for a purchase made before a balance was read that same day,
@@ -196,3 +231,6 @@ payback or to a debt somebody owes the household.
 2. `tests/lib/golden-month.test.ts` holds one month added up by hand. If its figures change,
    recompute them by hand from the list of movements; never paste what the code returns.
 3. Settings › Data health (`money-health.ts`) shows what the rule can't settle in real data.
+4. The funds month has its own tests (`tests/lib/funding-month.test.ts`): the window's
+   boundaries, the manual override, the exactly-once invariant and what every screen counts.
+   Change the rule there and in `funding-month-rule.ts` together.
