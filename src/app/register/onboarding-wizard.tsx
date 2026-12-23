@@ -438,7 +438,7 @@ export function OnboardingWizard({
                         step === "welcome" ? "gap-[30px] sm:p-11" : "gap-6 pb-5 sm:p-9 sm:pb-5",
                       )}
                     >
-                      <StepProgress current={index + 1} total={STEPS.length} group={t(`groups.${groupOf(step)}`)} />
+                      <StepProgress current={index + 1} total={steps.length} group={t(`groups.${groupOf(step)}`)} />
                       {error && <StepNotice>{error}</StepNotice>}
                       <StepFooterSlot value={footerSlot}>{renderStep()}</StepFooterSlot>
                     </div>
