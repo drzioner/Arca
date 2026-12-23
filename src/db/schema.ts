@@ -169,6 +169,16 @@ export const transactions = sqliteTable("transactions", {
   // kept so a reload shows it again without paying for another call. Only meaningful
   // while the transaction has no category; cleared when it gets one.
   aiSuggestedCategoryId: integer("ai_suggested_category_id").references(() => categories.id, { onDelete: "set null" }),
+  // The calendar month (YYYY-MM) this movement's money is available in: the salary paid
+  // in the last days of December pays for January. Only income uses it (lib/
+  // funding-month.ts); every other movement counts by its real date. NULL = its own
+  // month: legacy rows keep counting by date, and income that funds its own month stays
+  // NULL so changing the financial-month start day never moves historical totals.
+  fundsMonth: text("funds_month"),
+  // true = the owner picked that month by hand ("Disponible en" in the detail panel):
+  // it is never recalculated, while an automatic one is whenever date, category or the
+  // recurring link changes (src/lib/funding-month.ts).
+  fundsMonthManual: integer("funds_month_manual", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
@@ -270,6 +280,10 @@ export const recurringItems = sqliteTable("recurring_items", {
   // Progress is derived from the parts paid (see lib/payment-plan-progress.ts).
   planTotal: real("plan_total"),
   planParts: integer("plan_parts"),
+  // When the money of the movements this item matches is available (lib/funding-month.ts):
+  // "automatic" (the income-funding window, stored as NULL), "same_month" or
+  // "next_month". NULL = automatic. Two people can be paid on different schedules.
+  fundingMode: text("funding_mode"),
 });
 
 // ─── Recurring suggestions ──────────────────────────────────────────────────

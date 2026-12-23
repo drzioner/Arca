@@ -512,6 +512,17 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
   try {
+    // The month a salary paid in the last days of the month is available in, and whether
+    // the owner set it by hand (lib/funding-month.ts).
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN funds_month TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN funds_month_manual INTEGER NOT NULL DEFAULT 0`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN funding_mode TEXT`);
+  } catch { /* column already exists */ }
+  try {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN alt_match_patterns TEXT`);
   } catch { /* column already exists */ }
   try {

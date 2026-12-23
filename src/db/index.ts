@@ -108,6 +108,13 @@ sqlite.exec(`
 addColumnIfMissing("transactions", "account", "TEXT");
 addColumnIfMissing("transactions", "counter_account", "TEXT");
 
+// Auto-migrate: income funding month (lib/funding-month.ts). The month a salary paid in
+// the last days of the month is available in, and whether the owner set it by hand.
+addColumnIfMissing("transactions", "funds_month", "TEXT");
+addColumnIfMissing("transactions", "funds_month_manual", "INTEGER NOT NULL DEFAULT 0");
+// Per recurring income item: automatic / same_month / next_month (NULL = automatic).
+addColumnIfMissing("recurring_items", "funding_mode", "TEXT");
+
 // Auto-migrate: change categories.name UNIQUE → UNIQUE(name, "group")
 {
   const row = sqlite.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='categories'`).get() as { sql: string } | undefined;
