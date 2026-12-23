@@ -74,6 +74,12 @@ only contains an own account's name (`isInternalTransferExpr`) asks the same fil
 the SQLite function `denies_own_money` (`own-money-sql.ts`); texts of banks elsewhere keep
 the plain name match.
 
+An account is named by its whole name, as whole words ("Trade Republic" and "TradeRepublic",
+never "Visa" inside "TELEVISA"). A name made only of words every bank uses or of a card
+network ("Visa", "Ahorros") names nothing; a card payment or a move is then read by the
+table above. A fee, insurance, interest or money given back ("CUOTA DE MANEJO", "SEGURO",
+"DEVOLUCION") is never own money, whatever account it names.
+
 One leg is enough: it is marked when it arrives (`importParsedRows`, used by alerts,
 statements, CSV files and bank syncs). `src/lib/transfer-pairs.ts` links the two legs once
 both are in, within two days. One leg must say it is own money; the other may be vague

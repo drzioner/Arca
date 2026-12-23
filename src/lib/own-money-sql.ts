@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { JOINT_TYPE } from "@/lib/account-names";
-import { deniesOwnMoney, type Household } from "@/lib/own-money";
+import { deniesOwnMoney, namesAccount, type Household } from "@/lib/own-money";
 
 // own-money.ts inside SQLite, so the expressions that say what a stored row is
 // (internal-transfers.ts) and the import that stores it can't disagree.
@@ -19,13 +19,17 @@ export const HOUSEHOLD_JSON = `(SELECT json_object(
   'cardDigits', json((SELECT json_group_array(substr(key, length('card_statement_account:') + 1)) FROM app_settings WHERE key LIKE 'card_statement_account:%'))
 ))`;
 
-/** denies_own_money(household, account, counter_account, direction, description, raw_description) */
+/**
+ * names_account(text, name), and
+ * denies_own_money(household, account, counter_account, direction, description, raw_description)
+ */
 export function registerOwnMoneyFunctions(sqlite: Database.Database) {
   // The same household comes with every row of a query, and most texts repeat.
   let json = "";
   let household: Household = { accounts: [] };
   let known = new Map<string, number>();
   type Text = string | null;
+  sqlite.function("names_account", { deterministic: true }, (text: Text, name: Text) => (namesAccount(text, name) ? 1 : 0));
   sqlite.function(
     "denies_own_money",
     { deterministic: true },

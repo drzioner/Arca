@@ -12,7 +12,7 @@
 // FALABELLA", "A NEQUI *9999") may be somebody else, so the row stays for the owner to
 // decide in Needs review.
 
-import { parseMatchNames } from "@/lib/account-names";
+import { MIN_MATCH_NAME_LENGTH, parseMatchNames } from "@/lib/account-names";
 
 export type OwnAccount = {
   accountNumber: string | null;
@@ -67,6 +67,16 @@ const NEUTRAL = words(`
 /** Banks and wallets: one word of an account's name that is enough to name it. */
 const ISSUERS = words(`BANCOLOMBIA NEQUI DAVIPLATA DAVIVIENDA BBVA COLPATRIA SCOTIABANK NUBANK MOVII DALE LULO RAPPIPAY RAPPICARD`);
 
+/** With the vocabulary above, the words that name no account on their own. */
+const UNNAMING = words(`CARD CREDITCARD DEBIT CLUB MAESTRO`);
+
+/** A fee, insurance, interest or money given back: never the household's own money moving. */
+const CHARGE_WORDS = words(`
+  COMISION COMISIONES MANEJO INTERES INTERESES SEGURO SEGUROS POLIZA IMPTO IMPUESTO IVA GMF
+  DEVOLUCION REVERSION REVERSO ANULACION REINTEGRO REEMBOLSO
+  FEE FEES INTEREST INSURANCE REFUND RENTE KOSTEN VERZEKERING TERUGBETALING
+`);
+
 const TRANSFER_VERBS = words(`TRANSFERENCIA TRANSFERENCIAS TRANSFERISTE TRANSF TRASLADO TRASLADOS ENVIO ENVIASTE RECIBISTE RECARGA RECARGASTE`);
 const PAY_VERBS = words(`PAGO PAGOS PAGASTE ABONO ABONOS`);
 /** Paying for something: also through a wallet the household has one at. */
@@ -89,6 +99,23 @@ const hasAny = (tokens: string[], set: Set<string>) => tokens.some((t) => set.ha
 
 /** A word every bank uses, so it names no account ("Cuenta de ahorros"). */
 export const isBankWord = (word: string) => NEUTRAL.has(compact(word));
+
+/**
+ * Whether a text names an account by `name` (its display name or one of its other names):
+ * as whole words, however they are spaced ("TradeRepublic", "Trade Republic"), never
+ * inside another word ("TELEVISA"). A name made only of words every bank uses or of a
+ * card network ("Visa", "Ahorros") names none.
+ */
+export function namesAccount(text: string | null | undefined, name: string | null | undefined): boolean {
+  const wanted = compact(name);
+  if (wanted.length < MIN_MATCH_NAME_LENGTH || tokensOf(name).every((t) => NEUTRAL.has(t) || UNNAMING.has(t))) return false;
+  const tokens = tokensOf(text);
+  return tokens.some((_, from) => {
+    let run = "";
+    for (let i = from; i < tokens.length && run.length < wanted.length; i++) run += tokens[i];
+    return run === wanted;
+  });
+}
 
 // ─── Numbers in a text ───────────────────────────────────────────────────────
 
@@ -169,6 +196,7 @@ function namesOtherNetwork(tokens: string[], household: Household): boolean {
 export function namesOtherAccount(leg: OwnMoneyLeg, household: Household, { cards = false } = {}): boolean {
   const { tokens, numbers } = readText(leg);
   const text = compact(textOf(leg));
+  const named = (name: string) => namesAccount(leg.description, name) || namesAccount(leg.rawDescription, name);
   const self = household.accounts.find((a) => isSelf(a, leg));
   const selfTokens = new Set(self ? accountNames(self).flatMap(tokensOf) : []);
   return household.accounts.some((account) => {
@@ -179,7 +207,7 @@ export function namesOtherAccount(leg: OwnMoneyLeg, household: Household, { card
     if (numbers.some((n) => isNumberOf(n, account))) return true;
     return accountNames(account).some(
       (name) =>
-        (compact(name).length >= 4 && !tokensOf(name).every((t) => NEUTRAL.has(t)) && text.includes(compact(name))) ||
+        named(name) ||
         // "Nequi Ana" is named by "NEQUI", never by "ANA"; a bank both accounts share names neither.
         tokensOf(name).some((t) => ISSUERS.has(t) && !selfTokens.has(t) && tokens.includes(t)),
     );
@@ -196,7 +224,7 @@ export function ownMoneyKind(leg: OwnMoneyLeg, household: Household): OwnMoneyKi
   const has = (set: Set<string>) => hasAny(tokens, set);
   if (tokens.length === 0 || tokens.includes("CHEQUE")) return null;
   // Fees, interest and money given back are what they are, whatever they are about.
-  if (tokens.some((t) => /^(COMISION|INTERES|INTERESES|MANEJO|DEVOLUCION|REVERSION|REVERSO|REINTEGRO|IMPTO|IMPUESTO)$/.test(t))) return null;
+  if (has(CHARGE_WORDS)) return null;
 
   const self = household.accounts.find((a) => isSelf(a, leg));
   const income = leg.direction === "income";
@@ -241,13 +269,14 @@ export function isThirdPersonTransfer(leg: OwnMoneyLeg, household: Household): b
 
 /**
  * Whether a text that contains an own account's name is still no proof of own money: it
- * pays for something ("PAGO A NEQUI", "QR NEQUI TIENDA"), or it carries somebody else's
+ * is a charge or money given back ("SEGURO NEQUI"), it pays for something ("PAGO A NEQUI", "QR NEQUI TIENDA"), or it carries somebody else's
  * name or number ("TRANSFERENCIA A NEQUI PERSONA"). Texts of other countries' banks keep
  * the plain name match. Only the bank's own counter account outranks this.
  */
 export function deniesOwnMoney(leg: OwnMoneyLeg, household: Household): boolean {
   if (household.accounts.some(isCounterOf(leg))) return false;
   const { tokens } = readText(leg);
+  if (hasAny(tokens, CHARGE_WORDS)) return true;
   if (!isColombianText(tokens, household) || ownMoneyKind(leg, household)) return false;
   const pays = hasAny(tokens, SPEND_WORDS) || (hasAny(tokens, PAY_VERBS) && !hasAny(tokens, TRANSFER_VERBS));
   return pays || compact(leg.counterAccount) !== "" || isThirdPersonTransfer(leg, household) || !namesOtherAccount(leg, household, { cards: true });

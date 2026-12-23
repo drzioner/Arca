@@ -1,8 +1,9 @@
 import type Database from "better-sqlite3";
-import { sql } from "drizzle-orm";
+import { sql, type Column, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, transactions, vermogenAccounts } from "@/db/schema";
-import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND, JOINT_TYPE, MIN_MATCH_NAME_LENGTH, parseMatchNames } from "@/lib/account-names";
+import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND, JOINT_TYPE, parseMatchNames } from "@/lib/account-names";
+import { namesAccount } from "@/lib/own-money";
 import { HOUSEHOLD_JSON } from "@/lib/own-money-sql";
 import { pairTransfers, unpairTransfer } from "@/lib/transfer-pairs";
 
@@ -43,8 +44,6 @@ export function normalizeAccountNumber(value: string | null | undefined) {
 }
 
 const compact = (value: string) => value.toLowerCase().replace(/\s+/g, "");
-const namesIn = (haystack: string, raw: string | null | undefined) =>
-  parseMatchNames(raw).some((name) => compact(name).length >= MIN_MATCH_NAME_LENGTH && haystack.includes(compact(name)));
 
 /** Money to or from a hand-kept account of this type is a transfer (a joint account's is spending). */
 export function isHandKeptTransferTarget(type: string) {
@@ -65,10 +64,10 @@ export function findOwnAccountTransfer<B extends BankRef, H extends HandKeptRef>
   const account = normalizeAccountNumber(row.account);
   const counterAccount = normalizeAccountNumber(row.counterAccount);
   const haystack = compact(`${row.name ?? ""} ${row.description ?? ""} ${counterAccount ?? ""}`);
+  const namedBy = (name: string) => [row.name, row.description, counterAccount].some((text) => namesAccount(text, name));
 
   for (const bank of ownBanks) {
     const bankAccount = normalizeAccountNumber(bank.accountNumber);
-    const bankName = bank.displayName?.trim().toLowerCase();
 
     // The account a row is in can't be the other side of its own transfer, and a very
     // short account name would be found inside ordinary shop names.
@@ -76,18 +75,16 @@ export function findOwnAccountTransfer<B extends BankRef, H extends HandKeptRef>
     if (bankAccount) {
       if (counterAccount === bankAccount) return { kind: "bank", account: bank };
       if (haystack.includes(bankAccount.toLowerCase())) return { kind: "bank", account: bank };
-      if (namesIn(haystack, bank.matchNames)) return { kind: "bank", account: bank };
+      if (parseMatchNames(bank.matchNames).some(namedBy)) return { kind: "bank", account: bank };
     }
-    if (bankName && compact(bankName).length >= MIN_MATCH_NAME_LENGTH && haystack.includes(compact(bankName))) {
-      return { kind: "bank", account: bank };
-    }
+    if (bank.displayName && namedBy(bank.displayName)) return { kind: "bank", account: bank };
   }
   for (const own of handKept) {
     const number = normalizeAccountNumber(own.accountNumber);
     if (number && (counterAccount === number || haystack.includes(number.toLowerCase()))) {
       return { kind: "handKept", account: own };
     }
-    if (namesIn(haystack, own.matchNames)) return { kind: "handKept", account: own };
+    if (parseMatchNames(own.matchNames).some(namedBy)) return { kind: "handKept", account: own };
   }
   return null;
 }
@@ -105,19 +102,17 @@ const normalizedCounterAccount = sql<string>`upper(replace(coalesce(${transactio
 const normalizedDescription = sql<string>`lower(replace(coalesce(${transactions.description}, ''), ' ', ''))`;
 const normalizedRawDescription = sql<string>`lower(replace(coalesce(${transactions.rawDescription}, ''), ' ', ''))`;
 const normalizedBankAccount = sql<string>`upper(replace(coalesce(${banks.accountNumber}, ''), ' ', ''))`;
-const normalizedBankName = sql<string>`lower(replace(coalesce(${banks.displayName}, ''), ' ', ''))`;
 const normalizedHandKeptNumber = sql<string>`upper(replace(coalesce(${vermogenAccounts.accountNumber}, ''), ' ', ''))`;
 
-// The row's text contains one of the names in a match_names column (a JSON array).
-// instr, not like, so a "_" or "%" in a name is just a character.
+// The row's text names an account as whole words (own-money.ts, namesAccount).
+const namedInRow = (name: SQL | Column) =>
+  sql<boolean>`(names_account(${transactions.description}, ${name}) or names_account(${transactions.rawDescription}, ${name}))`;
+
+// The row's text carries one of the names in a match_names column (a JSON array).
 const namesMatch = (column: typeof banks.matchNames | typeof vermogenAccounts.matchNames) => sql<boolean>`exists (
   select 1
   from json_each(case when json_valid(${column}) then ${column} else '[]' end) as match_name
-  where length(replace(match_name.value, ' ', '')) >= ${MIN_MATCH_NAME_LENGTH}
-    and (
-      instr(${normalizedDescription}, lower(replace(match_name.value, ' ', ''))) > 0
-      or instr(${normalizedRawDescription}, lower(replace(match_name.value, ' ', ''))) > 0
-    )
+  where ${namedInRow(sql`match_name.value`)}
 )`;
 
 // The row's counter account, number, name or other names point at another imported account.
@@ -134,12 +129,8 @@ const bankMatchExpr = sql<boolean>`exists (
       or ${namesMatch(banks.matchNames)}
     )
   ) or (
-    length(${normalizedBankName}) >= ${MIN_MATCH_NAME_LENGTH}
-    and ${normalizedBankAccount} <> ${normalizedTransactionAccount}
-    and (
-      instr(${normalizedDescription}, ${normalizedBankName}) > 0
-      or instr(${normalizedRawDescription}, ${normalizedBankName}) > 0
-    )
+    ${normalizedBankAccount} <> ${normalizedTransactionAccount}
+    and ${namedInRow(banks.displayName)}
   )
 )`;
 
