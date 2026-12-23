@@ -264,7 +264,9 @@ function parseInterestRows(lines: string[]): StatementRow[] {
 /** A Bancolombia card statement? The movements header plus a few readable rows. */
 export function isCardStatementText(text: string): boolean {
   const lines = text.split(/\r?\n/);
-  const hasHeader = lines.some((l) => /movimientos/i.test(l) && /inter[eé]s/i.test(l));
+  // The column header spans two printed lines in the bank's PDF, so the two words are
+  // looked for in the document, not on one line.
+  const hasHeader = lines.some((l) => /movimientos/i.test(l)) && lines.some((l) => /inter[eé]s/i.test(l));
   if (!hasHeader) return false;
   let rows = 0;
   for (const line of lines) {

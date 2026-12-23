@@ -2111,7 +2111,7 @@
       "noRows": "Er zijn geen transacties in dit bestand gevonden.",
       "parseFailed": "Dit bestand kon niet worden gelezen als bankexport.",
       "expired": "De upload is verlopen. Kies het bestand opnieuw.",
-      "pdfUnrecognised": "Deze PDF is geen kaartafschrift dat Arca kan lezen.",
+      "pdfUnrecognised": "Deze PDF is geen kaartafschrift dat Arca kan lezen. Upload voor een spaarrekening het XLSX-bestand.",
       "xlsxUnrecognised": "Dit XLSX-bestand is geen spaarafschrift dat Arca kan lezen.",
       "fileTooLarge": "Dit bestand is te groot (maximaal 10 MB).",
       "noAccount": "Kies de rekening waar deze kaart of dit afschrift bij hoort.",

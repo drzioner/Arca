@@ -2111,7 +2111,7 @@
       "noRows": "No se encontraron movimientos en este archivo.",
       "parseFailed": "Este archivo no se pudo leer como una exportación bancaria.",
       "expired": "La subida venció. Elige el archivo de nuevo.",
-      "pdfUnrecognised": "Este PDF no es un extracto de tarjeta que Arca pueda leer.",
+      "pdfUnrecognised": "Este PDF no es un extracto de tarjeta que Arca pueda leer. Para la cuenta de ahorros, sube el archivo XLSX.",
       "xlsxUnrecognised": "Este XLSX no es un extracto de ahorros que Arca pueda leer.",
       "fileTooLarge": "Este archivo es demasiado grande (máximo 10 MB).",
       "noAccount": "Elige la cuenta a la que pertenece esta tarjeta o este extracto.",
