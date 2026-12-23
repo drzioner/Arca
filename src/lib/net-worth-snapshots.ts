@@ -2,7 +2,8 @@ import { db } from "@/db";
 import { netWorthSnapshots, savingsGoals, vermogenAccounts, goals } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getDebtSummary } from "@/lib/debt-calculations";
-import { getBankBalances } from "@/lib/account-balances";
+import { getBankBalances, owesOnCard } from "@/lib/account-balances";
+import { cardDebtsOnce } from "@/lib/card-debts";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -28,12 +29,19 @@ export async function computeNetWorth() {
   ]);
   const totalSavings = savingsGoalRows.reduce((s, g) => s + g.currentAmount, 0)
     + savingsGoalTypeRows.reduce((s, g) => s + g.currentAmount, 0);
+  // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
+  const counted = bankBalances.filter((b) => !b.netWorthExcluded);
+  const debtRows = debtSummary?.debts ?? [];
+  const once = cardDebtsOnce(counted, debtRows.map((d) => d.debt));
+  const onBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
+  const cardDebt = onBanks.filter(owesOnCard).reduce((s, b) => s - b.balance, 0);
   const totalAccounts = accounts.reduce((s, a) => s + a.value, 0)
-    + bankBalances.filter((b) => b.includeInNetWorth).reduce((s, b) => s + b.balance, 0);
+    + onBanks.filter((b) => !owesOnCard(b)).reduce((s, b) => s + b.balance, 0);
   // Money owed to the user (direction 'owed') is a receivable asset, so it adds to net worth.
   const owedToUser = debtSummary?.totalOwed ?? 0;
   const totalAssets = totalSavings + totalAccounts + owedToUser;
-  const totalDebt = debtSummary?.totalBalance ?? 0;
+  const onCards = debtRows.filter((d) => once.skipDebts.has(d.debt.id)).reduce((s, d) => s + d.currentBalance, 0);
+  const totalDebt = (debtSummary?.totalBalance ?? 0) - onCards + cardDebt;
   const netWorth = totalAssets - totalDebt;
   return { totalSavings, totalAccounts, totalAssets, totalDebt, netWorth };
 }

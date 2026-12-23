@@ -455,7 +455,7 @@ function BankFormBody({
   const savedType = bank?.cardType;
   const [cardType, setCardType] = useState<BankType>(isBankType(savedType) ? savedType : "debitcard");
   const [expiration, setExpiration] = useState(bank?.expirationDate ?? "");
-  const [includeInNetWorth, setIncludeInNetWorth] = useState(bank?.includeInNetWorth ?? false);
+  const [includeInNetWorth, setIncludeInNetWorth] = useState(!(bank?.netWorthExcluded ?? false));
   const [overdraftExpr, setOverdraftExpr] = useState(bank?.overdraftLimit ? moneyToExpr(bank.overdraftLimit) : "");
   // Credit cards have a credit limit instead. One saved as an overdraft (from before, or
   // before the account became a card) is what the field starts from.

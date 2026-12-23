@@ -1,7 +1,8 @@
 import { db } from "@/db";
 import { banks, goals, savingsGoals, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
 import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
-import { getBankBalances, signedFlow } from "@/lib/account-balances";
+import { getBankBalances, owesOnCard, signedFlow } from "@/lib/account-balances";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { getBillStatuses } from "@/lib/bill-status";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getNetWorthForecast } from "@/lib/net-worth-forecast";
@@ -48,6 +49,8 @@ export interface NetWorthAccount {
   group: ChangeGroup;
   // Per type, for the meta line:
   cardType?: string | null;
+  /** A bank account nobody set a balance on: its figure is only its movements added up. */
+  unconfirmed?: boolean;
   accountNumber?: string | null;
   manualType?: string;
   lastUpdated?: string | null;
@@ -87,7 +90,7 @@ export async function loadManualValues() {
   const today = todayStr();
   const [rows, bankRows] = await Promise.all([
     db.select().from(vermogenAccounts).where(and(eq(vermogenAccounts.active, true), eq(vermogenAccounts.includeInNetWorth, true))),
-    db.select({ accountNumber: banks.accountNumber }).from(banks).where(eq(banks.includeInNetWorth, true)),
+    db.select({ accountNumber: banks.accountNumber }).from(banks).where(eq(banks.netWorthExcluded, false)),
   ]);
   const lastImport = await lastImportDate(bankRows.map((b) => b.accountNumber).filter((n): n is string => !!n));
   return { today, items: toManualValues(rows, today), lastImport };
@@ -123,7 +126,10 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     loadDebtsData(),
     getDebtRecurringLinks(financialMonth),
   ]);
-  const netWorthBanks = bankRows.filter((b) => b.includeInNetWorth);
+  // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
+  const counted = bankRows.filter((b) => !b.netWorthExcluded);
+  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => c.debt));
+  const netWorthBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
 
   // Synced accounts: what moved per day after the earliest date (lib/account-balances).
   const bankIds = netWorthBanks.map((b) => b.id);
@@ -158,11 +164,14 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
 
   for (const b of netWorthBanks) {
     const flows = flowRows.filter((f) => f.bankId === b.id).map((f) => ({ date: f.date, amount: Number(f.amount) || 0 }));
-    const { series, monthStart } = at(balanceSeries(b.balance, flows, allDates));
+    // What is owed on a card is a debt, shown as the positive amount still to pay.
+    const card = owesOnCard(b);
+    const sign = card ? -1 : 1;
+    const { series, monthStart } = at(balanceSeries(b.balance, flows, allDates).map((v) => sign * v));
     accounts.push({
       key: `bank-${b.id}`,
       name: b.displayName ?? b.accountNumber ?? "",
-      side: "asset",
+      side: card ? "debt" : "asset",
       kind: "cash",
       source: "synced",
       type: "bank",
@@ -170,11 +179,12 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: b.color,
       values: series,
       start: series[0],
-      end: b.balance,
+      end: sign * b.balance,
       monthStart,
       href: b.accountNumber ? `/transactions?account=${encodeURIComponent(b.accountNumber)}` : "/settings?panel=accounts",
-      group: "cash",
+      group: card ? "debts" : "cash",
       cardType: b.cardType,
+      unconfirmed: b.startingBalance == null,
       accountNumber: b.accountNumber,
     });
   }
@@ -281,6 +291,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     });
   }
   for (const c of debtsData.computed) {
+    if (once.skipDebts.has(c.debt.id)) continue;
     const { series, monthStart } = at(balanceOn(c.debt));
     if (Math.max(...series, c.currentBalance) <= 0) continue;
     accounts.push({

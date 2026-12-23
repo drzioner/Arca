@@ -228,7 +228,8 @@ function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string)
   switch (a.type) {
     case "bank": {
       const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.bank");
-      return a.accountNumber ? t("accounts.metaBank", { kind, suffix: maskAccountNumber(a.accountNumber) }) : t("accounts.metaBankNoNumber", { kind });
+      const meta = a.accountNumber ? t("accounts.metaBank", { kind, suffix: maskAccountNumber(a.accountNumber) }) : t("accounts.metaBankNoNumber", { kind });
+      return a.unconfirmed ? `${meta} · ${t("accounts.unconfirmed")}` : meta;
     }
     case "manual": {
       const kind = a.manualType && MANUAL_TYPES.has(a.manualType) ? t(`accounts.types.${a.manualType}`) : t("accounts.types.other");

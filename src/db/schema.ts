@@ -428,6 +428,8 @@ export const debts = sqliteTable("debts", {
   rateHistory: text("rate_history"),
   // "fixed" | "constant_capital" | "irregular", see INSTALMENT_TYPES in lib/debt-terms.ts.
   instalmentType: text("instalment_type").notNull().default("fixed"),
+  // The credit card account this is the debt of, so it counts once (lib/card-debts.ts).
+  bankId: integer("bank_id").references((): AnySQLiteColumn => banks.id, { onDelete: "set null" }),
   color: text("color"),
   icon: text("icon"),
   notes: text("notes"),
@@ -526,7 +528,11 @@ export const banks = sqliteTable("banks", {
   // e.g. "Revolut**4527" for the card payments that top it up. Money to or from a row
   // that names it is an internal transfer (see src/lib/internal-transfers.ts).
   matchNames: text("match_names"),
+  // Net worth counts every account unless the owner turned it off; includeInNetWorth says
+  // the same for rows saved from the dialog, but defaulted to off for imported accounts,
+  // so it is netWorthExcluded that is read.
   includeInNetWorth: integer("include_in_net_worth", { mode: "boolean" }).notNull().default(false),
+  netWorthExcluded: integer("net_worth_excluded", { mode: "boolean" }).notNull().default(false),
   // How far below zero the bank lets this account go, as a positive amount (500 = the
   // account may reach −500). Null = no overdraft. The forecast only calls a dip a
   // shortfall once it passes the combined limit; whether the unused room also counts as

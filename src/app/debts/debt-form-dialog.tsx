@@ -203,6 +203,15 @@ function DebtFormBody({
   const [icon, setIcon] = useState<string | null>(debt?.icon ?? null);
   const [color, setColor] = useState<string>(debt?.color ?? DEFAULT_DEBT_COLOR);
   const [iconOpen, setIconOpen] = useState(false);
+  // The credit card account this debt stands for, so net worth counts it once.
+  const [cardId, setCardId] = useState(debt?.bankId ? String(debt.bankId) : "");
+  const [cards, setCards] = useState<{ id: number; displayName: string | null; accountNumber: string | null; cardType: string | null }[]>([]);
+  useEffect(() => {
+    fetch("/api/banks")
+      .then((r) => r.json())
+      .then((rows) => setCards(Array.isArray(rows) ? rows.filter((b) => b.cardType === "creditcard") : []))
+      .catch(() => {});
+  }, []);
   const [recurringIds, setRecurringIds] = useState<number[]>(currentRecurringIds);
   const [recurringOpen, setRecurringOpen] = useState(false);
   // Adding only: saving also creates a monthly recurring bill from this debt's name,
@@ -321,6 +330,7 @@ function DebtFormBody({
       color: color || null,
       icon: icon || null,
       notes: notes.trim() || null,
+      bankId: direction === "owe" && cardId ? Number(cardId) : null,
       recurringIds,
     };
     await fetch("/api/debts", {
@@ -539,6 +549,22 @@ function DebtFormBody({
             options={[{ value: null, label: t("firstPaymentAuto") }, ...firstPaymentOptions.map((month) => ({ value: month, label: monthLabel(month) }))]}
           />
         </div>
+
+        {direction === "owe" && cards.length > 0 && (
+          <div role="group" aria-labelledby="debt-card" className="flex flex-col gap-1.5">
+            <span className="flex items-center gap-1.5">
+              <span id="debt-card" className={LABEL}>{t("card")}</span>
+              <InfoHint label={t("card")}>{t("cardHint")}</InfoHint>
+            </span>
+            <ClearSelect
+              value={cardId}
+              onChange={setCardId}
+              ariaLabelledBy="debt-card"
+              className="font-bold"
+              options={[{ value: "", label: t("cardNone") }, ...cards.map((c) => ({ value: String(c.id), label: c.displayName ?? c.accountNumber ?? "" }))]}
+            />
+          </div>
+        )}
 
         <div data-tip-anchor="debtStartDate" role="group" aria-labelledby="debt-start-date" className="flex flex-col gap-1.5">
           <span id="debt-start-date" className={LABEL}>{t("startDate")}</span>

@@ -3588,7 +3588,8 @@
         "rate": "{rate}% a year",
         "neverPaysOff": "never paid off at this rate",
         "debtFree": "debt-free {date}",
-        "rateEa": "{rate}% E.A."
+        "rateEa": "{rate}% E.A.",
+        "unconfirmed": "from movements only: set its balance"
       },
       "changes": {
         "title": "What changed in {month}",
@@ -5252,7 +5253,10 @@
       "hint": "The new rate applies from this month. Earlier months keep the rate they had.",
       "save": "Save rate",
       "error": "That didn't save. Try again."
-    }
+    },
+    "card": "Credit card account",
+    "cardNone": "Not a card's debt",
+    "cardHint": "A card's debt is counted once in net worth: from the card's account while its balance is set."
   },
   "upcoming": {
     "title": "Upcoming",

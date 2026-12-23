@@ -52,7 +52,8 @@ export async function POST(req: NextRequest) {
       startingBalance: body.startingBalance != null ? Number(body.startingBalance) : null,
       ...(body.startingDate ? await balanceAnchor(body.startingDate, body.startingIncludesDay ?? true) : {}),
       transferKind: body.transferKind || null,
-      includeInNetWorth: body.includeInNetWorth ?? false,
+      includeInNetWorth: body.includeInNetWorth ?? true,
+      netWorthExcluded: body.includeInNetWorth === false,
       overdraftLimit: parseOverdraftLimit(body.overdraftLimit),
       creditLimit: parseOverdraftLimit(body.creditLimit),
       statementDay: parseMonthDay(body.statementDay),
@@ -105,6 +106,7 @@ export async function PATCH(req: NextRequest) {
       ...anchor,
       transferKind: data.transferKind !== undefined ? (data.transferKind || null) : undefined,
       includeInNetWorth: data.includeInNetWorth !== undefined ? !!data.includeInNetWorth : undefined,
+      netWorthExcluded: data.includeInNetWorth !== undefined ? !data.includeInNetWorth : undefined,
       overdraftLimit:
         data.overdraftLimit !== undefined
           ? parseOverdraftLimit(data.overdraftLimit)

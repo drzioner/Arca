@@ -1,6 +1,7 @@
 import { and, eq, gt, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, recurringItems, transactions } from "@/db/schema";
+import { categories, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { resolveRecurringIcon, resolveTransactionIcon } from "@/lib/auto-brand";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
@@ -101,6 +102,12 @@ export async function getCashFlowForecast(
 
   const events: ForecastEvent[] = [];
 
+  // What is owed on a card is already off the starting point, so a bill paying the debt
+  // that stands for that card (Plan › Debts) would take it off again.
+  const [debtRows, debtLinks] = await Promise.all([db.select().from(debts), db.select().from(debtRecurring)]);
+  const onCards = cardDebtsOnce(bankBalances, debtRows).skipDebts;
+  const paysCard = new Set(debtLinks.filter((l) => onCards.has(l.debtId)).map((l) => l.recurringItemId));
+
   // 1. Already-booked future transactions. Internal transfers move money between the
   //    user's own accounts, so they net to zero against the combined balance.
   const bookedRecurringMonths = new Set<string>();
@@ -140,7 +147,7 @@ export async function getCashFlowForecast(
   const statusMonth = financialMonthRangeByMonth(currentFinancialMonth(financialMonth), financialMonth);
 
   for (const item of items) {
-    if (item.amount == null || item.amount === 0) continue;
+    if (item.amount == null || item.amount === 0 || paysCard.has(item.id)) continue;
     const isIncome = item.type === "income" || (item.categoryId != null && groupById.get(item.categoryId) === "income");
     const resolved = resolveRecurringIcon(item, categoriesById);
 

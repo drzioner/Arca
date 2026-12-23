@@ -142,6 +142,11 @@ function tomorrowIso(from: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** A card with something left to pay: net worth shows it as a debt, not as negative cash. */
+export function owesOnCard(account: { cardType: string | null; balance: number }) {
+  return account.cardType === "creditcard" && account.balance < 0;
+}
+
 /** The everyday accounts: debit cards, savings accounts and accounts without a type (not
  *  credit cards or cash, and none marked for savings or investments). */
 function isCheckingAccount(b: Bank) {

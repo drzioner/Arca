@@ -250,6 +250,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
               cardType: card?.cardType ?? "debitcard",
               transferKind: card?.transferKind ?? null,
               includeInNetWorth: kept.includeInNetWorth,
+              netWorthExcluded: !kept.includeInNetWorth,
               matchNames: kept.matchNames,
             }
           : { accountNumber: acct },

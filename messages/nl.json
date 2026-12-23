@@ -3588,7 +3588,8 @@
         "rate": "{rate}% per jaar",
         "neverPaysOff": "in dit tempo nooit afbetaald",
         "debtFree": "schuldvrij {date}",
-        "rateEa": "{rate}% E.A."
+        "rateEa": "{rate}% E.A.",
+        "unconfirmed": "alleen uit transacties: stel het saldo in"
       },
       "changes": {
         "title": "Wat veranderde in {month}",
@@ -5252,7 +5253,10 @@
       "hint": "De nieuwe rente geldt vanaf deze maand. Eerdere maanden houden de rente die ze hadden.",
       "save": "Rente opslaan",
       "error": "Dat is niet opgeslagen. Probeer het opnieuw."
-    }
+    },
+    "card": "Creditcardrekening",
+    "cardNone": "Geen creditcardschuld",
+    "cardHint": "Een creditcardschuld telt één keer mee in het vermogen: via de kaartrekening zodra die een saldo heeft."
   },
   "upcoming": {
     "title": "Binnenkort",

@@ -3588,7 +3588,8 @@
         "rate": "{rate}% al año",
         "neverPaysOff": "nunca se paga a este ritmo",
         "debtFree": "sin deudas el {date}",
-        "rateEa": "{rate}% E.A."
+        "rateEa": "{rate}% E.A.",
+        "unconfirmed": "solo por movimientos: pon su saldo"
       },
       "changes": {
         "title": "Qué cambió en {month}",
@@ -5252,7 +5253,10 @@
       "hint": "La tasa nueva se aplica desde este mes. Los meses anteriores conservan la que tenían.",
       "save": "Guardar tasa",
       "error": "Eso no se guardó. Inténtalo de nuevo."
-    }
+    },
+    "card": "Cuenta de la tarjeta",
+    "cardNone": "No es deuda de una tarjeta",
+    "cardHint": "La deuda de una tarjeta se cuenta una sola vez en el patrimonio: desde la cuenta de la tarjeta si tiene saldo."
   },
   "upcoming": {
     "title": "Por venir",
