@@ -20,6 +20,8 @@ import type { ActivityItem } from "@/lib/activity-log";
 import { RecentChanges } from "@/components/settings/recent-changes";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { findRegularPaymentsAction } from "@/app/actions/recurring-suggestions";
+import { MoneyHealthCard } from "@/components/settings/money-health-card";
+import type { MoneyHealth } from "@/lib/money-health";
 import { BackupsCard } from "@/components/settings/backups-card";
 import type { BackupInfo } from "@/lib/backups";
 
@@ -29,17 +31,20 @@ import type { BackupInfo } from "@/lib/backups";
  *
  * These rows can't be reached from the transactions list: it filters on a TEXT date
  * column, so a value like "Albert Heijn" falls outside every range. This panel is the
- * only place they can be seen, corrected or removed. Below that: the full pass of the
+ * only place they can be seen, corrected or removed. Below that: the money the figures
+ * can't be sure about, the full pass of the
  * recurring detector ("Look for regular payments") and Recent changes, the change log
  * with undo.
  */
 export function DataHealthClient({
   rows,
+  money,
   changes,
   backups,
   canManageBackups,
 }: {
   rows: BrokenDateRow[];
+  money: MoneyHealth;
   changes: ActivityItem[];
   backups: BackupInfo[];
   canManageBackups: boolean;
@@ -213,6 +218,8 @@ export function DataHealthClient({
             </div>
           </>
         )}
+
+        <MoneyHealthCard health={money} />
 
         <BackupsCard backups={backups} canManage={canManageBackups} />
 
