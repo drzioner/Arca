@@ -35,8 +35,7 @@ export async function POST(req: Request) {
   const denied = await requireAuth();
   if (denied) return denied;
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (onboardingInvitee(user)) return householdOnly();
+  if (user && onboardingInvitee(user)) return householdOnly();
 
   const { key, value } = await req.json();
   if (typeof key !== "string" || !key || value === undefined) {

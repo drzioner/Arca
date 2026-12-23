@@ -17,5 +17,5 @@ export function isInvited(
  * account; household settings and the global app lock stay closed until they finish.
  */
 export function onboardingInvitee(user: Pick<User, "isAdmin" | "onboardingComplete">): boolean {
-  return !user.isAdmin && !user.onboardingComplete;
+  return user.isAdmin === false && user.onboardingComplete === false;
 }
