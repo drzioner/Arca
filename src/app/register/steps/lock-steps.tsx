@@ -170,6 +170,7 @@ export function FinishStep({
   strategy,
   appLock,
   finishing,
+  invited = false,
   onFinish,
 }: {
   firstName: string;
@@ -178,7 +179,9 @@ export function FinishStep({
   strategy: BudgetStrategy;
   appLock: boolean;
   finishing: boolean;
-  /** Gets the check circle's centre and radius (viewport px), where the bloom starts. */
+  /** A member who joined by invite set up none of the household settings, so the
+   *  summary tiles that describe them stay hidden. */
+  invited?: boolean;
   onFinish: (origin: { x: number; y: number; r: number } | null) => void;
 }) {
   const t = useTranslations("onboarding.finish");
@@ -186,37 +189,38 @@ export function FinishStep({
   const app = tApp("appName");
   const checkRef = useRef<HTMLSpanElement>(null);
 
-  const tiles: { key: string; tone: ClearTone; icon: React.ReactNode; title: string; hint: string }[] = [
-    {
-      key: "import",
-      tone: "mint",
-      icon: <IconFileSpreadsheet stroke={1.9} />,
-      title: imported > 0 ? t("transactions", { count: imported }) : t("noImport"),
-      hint: imported > 0 ? t("imported") : t("noImportHint"),
-    },
-    {
-      key: "bills",
-      tone: "sky",
-      icon: <IconCalendarRepeat stroke={1.9} />,
-      title: t("bills", { count: bills }),
-      hint: bills > 0 ? t("billsHint") : t("billsNone"),
-    },
-    {
-      key: "strategy",
-      tone: "peach",
-      icon: <IconChartPie stroke={1.9} />,
-      title: t("strategy", { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen }),
-      hint: t("strategyHint"),
-    },
-    {
-      key: "lock",
-      tone: "lilac",
-      icon: <IconLock stroke={1.9} />,
-      title: appLock ? t("lockOn") : t("lockOff"),
-      hint: appLock ? t("lockOnHint") : t("lockOffHint"),
-    },
-  ];
-
+  const tiles: { key: string; tone: ClearTone; icon: React.ReactNode; title: string; hint: string }[] = invited
+    ? []
+    : [
+        {
+          key: "import",
+          tone: "mint",
+          icon: <IconFileSpreadsheet stroke={1.9} />,
+          title: imported > 0 ? t("transactions", { count: imported }) : t("noImport"),
+          hint: imported > 0 ? t("imported") : t("noImportHint"),
+        },
+        {
+          key: "bills",
+          tone: "sky",
+          icon: <IconCalendarRepeat stroke={1.9} />,
+          title: t("bills", { count: bills }),
+          hint: bills > 0 ? t("billsHint") : t("billsNone"),
+        },
+        {
+          key: "strategy",
+          tone: "peach",
+          icon: <IconChartPie stroke={1.9} />,
+          title: t("strategy", { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen }),
+          hint: t("strategyHint"),
+        },
+        {
+          key: "lock",
+          tone: "lilac",
+          icon: <IconLock stroke={1.9} />,
+          title: appLock ? t("lockOn") : t("lockOff"),
+          hint: appLock ? t("lockOnHint") : t("lockOffHint"),
+        },
+      ];
   // Everything but the check fades while it pulses; the ember bloom
   // (FinishTransitionOverlay) then grows out of the check itself.
   const fade = cn("transition-opacity duration-300", finishing && "pointer-events-none opacity-0");
@@ -248,19 +252,21 @@ export function FinishStep({
         <p className="m-0 text-base leading-normal text-clear-ink-2">{t("subtitle", { app })}</p>
       </div>
 
-      <ul aria-label={t("summaryLabel")} className={cn("m-0 grid w-full max-w-[820px] list-none grid-cols-1 gap-3 p-0 text-left min-[420px]:grid-cols-2 xl:grid-cols-4", fade)}>
-        {tiles.map((tile) => (
-          <li key={tile.key} className="flex flex-col gap-2.5 rounded-clear-tile bg-clear-card p-3.5">
-            <IconTile tone={tile.tone} size="sm">
-              {tile.icon}
-            </IconTile>
-            <span className="flex flex-col gap-0.5">
-              <span className="text-[15px] font-extrabold tabular-nums">{tile.title}</span>
-              <span className="text-xs text-clear-muted">{tile.hint}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {tiles.length > 0 && (
+        <ul aria-label={t("summaryLabel")} className={cn("m-0 grid w-full max-w-[820px] list-none grid-cols-1 gap-3 p-0 text-left min-[420px]:grid-cols-2 xl:grid-cols-4", fade)}>
+          {tiles.map((tile) => (
+            <li key={tile.key} className="flex flex-col gap-2.5 rounded-clear-tile bg-clear-card p-3.5">
+              <IconTile tone={tile.tone} size="sm">
+                {tile.icon}
+              </IconTile>
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[15px] font-extrabold tabular-nums">{tile.title}</span>
+                <span className="text-xs text-clear-muted">{tile.hint}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <ClearButton size="lg" onClick={finish} disabled={finishing} className={cn("mt-2 h-13 px-[30px] text-base", fade)}>
         {finishing ? t("opening") : t("open", { app })}

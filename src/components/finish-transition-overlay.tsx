@@ -118,11 +118,13 @@ export function FinishTransitionOverlay() {
   const x = options.origin?.x ?? window.innerWidth / 2;
   const y = options.origin?.y ?? window.innerHeight / 2;
   const r = options.origin?.r ?? 0;
-  const items = [
-    summary.imported > 0 ? t("transactions", { count: summary.imported }) : null,
-    t("plan", summary.strategy),
-    summary.bills > 0 ? t("bills", { count: summary.bills }) : null,
-  ].filter((item): item is string => item !== null);
+  const items = summary
+    ? [
+        summary.imported > 0 ? t("transactions", { count: summary.imported }) : null,
+        t("plan", summary.strategy),
+        summary.bills > 0 ? t("bills", { count: summary.bills }) : null,
+      ].filter((item): item is string => item !== null)
+    : [];
 
   return (
     <m.div
@@ -151,22 +153,24 @@ export function FinishTransitionOverlay() {
         <Rise delay={0.85}>
           <p className="m-0 mt-4 text-base font-semibold sm:text-lg">{t("ready")}</p>
         </Rise>
-        <ul className="m-0 mt-10 flex list-none flex-col items-start gap-3 p-0 sm:flex-row sm:items-center sm:gap-7">
-          {items.map((item, i) => (
-            <m.li
-              key={item}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 1.05 + i * 0.25, ease: easeOutQuart }}
-              className="inline-flex items-center gap-2.5 text-[15px] font-bold"
-            >
-              <span aria-hidden className="inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-ember-ink text-clear-ember">
-                <IconCheck size={14} stroke={3} />
-              </span>
-              {item}
-            </m.li>
-          ))}
-        </ul>
+        {items.length > 0 && (
+          <ul className="m-0 mt-10 flex list-none flex-col items-start gap-3 p-0 sm:flex-row sm:items-center sm:gap-7">
+            {items.map((item, i) => (
+              <m.li
+                key={item}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 1.05 + i * 0.25, ease: easeOutQuart }}
+                className="inline-flex items-center gap-2.5 text-[15px] font-bold"
+              >
+                <span aria-hidden className="inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-ember-ink text-clear-ember">
+                  <IconCheck size={14} stroke={3} />
+                </span>
+                {item}
+              </m.li>
+            ))}
+          </ul>
+        )}
       </m.div>
     </m.div>
   );

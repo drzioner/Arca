@@ -31,6 +31,14 @@ const GROUPS = [
 type StepKey = (typeof GROUPS)[number]["steps"][number];
 const STEPS: StepKey[] = GROUPS.flatMap((g) => [...g.steps]);
 const groupOf = (step: StepKey) => GROUPS.find((g) => (g.steps as readonly StepKey[]).includes(step))!.key;
+
+/**
+ * A member who joins by invite only sets up their own account: security (skippable)
+ * and the photo (skippable). The theme, the budget strategy, the bills, the import and
+ * the app lock belong to the household that invited them — the wizard never writes
+ * any of those for an invitee, and the finish screen shows no household summary.
+ */
+const INVITE_STEPS: StepKey[] = ["welcome", "about", "password", "mfa", "backupCodes", "profile", "finish"];
 const at = (step: StepKey) => STEPS.indexOf(step);
 
 /** The card's width per step, as drawn. */
@@ -67,6 +75,10 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   const currentLocale = useLocale() as Locale;
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { active: finishing, start: startFinishTransition } = useFinishTransition();
+
+  // The steps an invitee walks: their own account only (see INVITE_STEPS).
+  const steps = inviteToken ? INVITE_STEPS : STEPS;
+  const at = (s: StepKey) => steps.indexOf(s);
 
   const [accountCreated, setAccountCreated] = useState(!!resumeUser);
   const [index, setIndex] = useState(() => (resumeUser ? at(RESUME_STEP) : 0));
@@ -118,7 +130,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
     };
   }, [cardBody]);
 
-  const step = STEPS[index];
+  const step = steps[index];
   const minIndex = accountCreated ? at(RESUME_STEP) : 0;
 
   function go(next: StepKey, direction = at(next) > index ? 1 : -1) {
@@ -126,13 +138,13 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
     setDir(direction);
     setIndex(at(next));
   }
-  const forward = () => go(STEPS[index + 1], 1);
+  const forward = () => go(steps[index + 1], 1);
 
   function back() {
     if (index <= minIndex) return;
     // Backup codes only show right after turning two-factor on.
     if (step === "profile" && backupCodes.length === 0) return go("mfa", -1);
-    go(STEPS[index - 1], -1);
+    go(steps[index - 1], -1);
   }
   const onBack = index > minIndex && !finishing ? back : undefined;
 
@@ -227,21 +239,27 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   // layout, which survives the navigation — see finish-transition-state.tsx.
   async function finish(origin: FinishTransitionOptions["origin"]) {
     await fetch("/api/onboarding/finish", { method: "POST" }).catch(() => {});
+    // An invitee never set anything household-wide, so the welcome screen ticks off
+    // nothing: no import, bills or strategy summary for them.
     startFinishTransition({
       name: about.firstName,
       origin,
-      summary: {
-        imported: imports.reduce((n, f) => n + f.imported, 0),
-        bills: billsSaved,
-        strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
-      },
+      ...(inviteToken
+        ? {}
+        : {
+            summary: {
+              imported: imports.reduce((n, f) => n + f.imported, 0),
+              bills: billsSaved,
+              strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
+            },
+          }),
     });
   }
 
   const groups: StepperGroup[] = GROUPS.map((g) => ({
     name: t(`groups.${g.key}`),
-    steps: g.steps.map((s) => ({ key: s, label: t(`steps.${s}`) })),
-  }));
+    steps: g.steps.filter((s) => steps.includes(s)).map((s) => ({ key: s, label: t(`steps.${s}`) })),
+  })).filter((g) => g.steps.length > 0);
 
   const signInLink = !accountCreated && (
     <>
@@ -349,6 +367,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
             strategy={strategy}
             appLock={appLockOn}
             finishing={finishing}
+            invited={!!inviteToken}
             onFinish={finish}
           />
         );
