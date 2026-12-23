@@ -1,0 +1,23 @@
+# Git hooks. Install them once per clone: pnpm exec lefthook install
+pre-commit:
+  parallel: true
+  jobs:
+    - name: oxlint
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      run: pnpm exec oxlint --no-error-on-unmatched-pattern {staged_files}
+
+    - name: gitleaks
+      run: |
+        if ! command -v gitleaks >/dev/null 2>&1; then
+          echo "gitleaks is not installed, so this commit was not checked for secrets." >&2
+          echo "Install it (https://github.com/gitleaks/gitleaks#installing) and commit again." >&2
+          exit 1
+        fi
+        gitleaks git --pre-commit --staged --redact --no-banner
+
+pre-push:
+  jobs:
+    - name: typecheck
+      run: pnpm typecheck
+    - name: tests
+      run: pnpm test

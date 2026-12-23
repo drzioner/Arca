@@ -148,12 +148,13 @@ Node 22 and pnpm (the version in `package.json`, `packageManager`):
 
 ```bash
 pnpm install
+pnpm exec lefthook install   # git hooks: lint and gitleaks on commit, types and tests on push
 pnpm dev                     # http://localhost:3000
 pnpm check                   # type check, lint and tests
 pnpm build
 ```
 
-The user guide in `website/` is a separate project with its own npm lockfile.
+The commit hook needs [gitleaks](https://github.com/gitleaks/gitleaks#installing) on your PATH. The user guide in `website/` is a separate project with its own npm lockfile.
 
 ## 🆘 Support
 
