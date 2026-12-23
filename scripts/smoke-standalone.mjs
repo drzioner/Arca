@@ -7,7 +7,8 @@
  * the two cannot drift apart) into a temporary folder, makes that folder read-only except
  * .next/cache, starts it through docker-entrypoint.mjs with a throwaway data folder, and
  * checks what breaks when a traced file or a pnpm link is missing: onboarding, sign-in, a
- * signed-in page, an avatar upload, reading a PDF, and the backup before a new version.
+ * signed-in page, an avatar upload, reading a PDF, a clean stop, and
+ * the backup before a new version.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -187,6 +188,9 @@ async function main() {
   console.log("ok  PDF text extraction loads");
 
   await stop();
+  assert.ok(!fs.existsSync(path.join(data, "finance.db-wal")), "SIGTERM left the database open");
+  console.log("ok  SIGTERM (docker stop) closes the database");
+
   fs.writeFileSync(path.join(data, ".arca-version"), "0.0.1");
   await start(port);
   const backups = fs.readdirSync(path.join(data, "backups")).filter((name) => name.includes("-v0.0.1-update"));

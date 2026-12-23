@@ -14,6 +14,7 @@ Arca 1.16.0 looks and works the same. It moves the app to the current long-term 
 
 ### ⚙️ Under the hood
 - The container runs on Node 26 instead of Node 22, on Google's distroless image: Node and its libraries, with no shell and no system tools. `docker exec … sh` no longer works; `docker exec … node` does.
+- Stopping the container closes the database, so its folder is left with one complete `finance.db`.
 - SQLite is now 3.54. Its driver comes ready to use, so installing Arca from source no longer downloads or compiles it.
 - React, the animations, the push notifications and the brand icons use their current versions. The OpenAI and WhatsApp icons have newer artwork.
 

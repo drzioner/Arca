@@ -30,6 +30,9 @@ const DB_PATH =
 // until the first real query keeps the build DB-free and keeps finance.db out of the image.
 function initDb(): BetterSQLite3Database<typeof schema> {
   const sqlite = new Database(DB_PATH);
+  // Next.js ends the process itself after a SIGTERM (`docker stop`). Closing here folds the
+  // -wal file into the database, so what a stopped container leaves is one complete file.
+  process.once("exit", () => sqlite.close());
 
   // Enable WAL mode for better performance
 sqlite.pragma("journal_mode = WAL");
