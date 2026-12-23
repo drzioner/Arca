@@ -546,6 +546,8 @@ export const bankReportedBalances = sqliteTable("bank_reported_balances", {
   bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
   date: text("date").notNull(), // YYYY-MM-DD
   balance: real("balance").notNull(),
+  source: text("source"), // "alert" | "statement"
+  occurredAt: text("occurred_at"), // an alert's YYYY-MM-DDTHH:MM
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 }, (t) => [
   uniqueIndex("bank_reported_balances_bank_date_unique").on(t.bankId, t.date),

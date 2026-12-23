@@ -150,7 +150,7 @@ once, on that day.
 | A card's debt also in Plan › Debts | Counted once (`card-debts.ts`): from the card account while its balance is set, else from the debt. Tied by the debt's card field or the card's last four digits, or by name when the debt says it is a card ("Tarjeta …", "TC …", "Visa …"): "Crédito <bank>" is a loan of its own |
 | A paid-off debt on a card with no set balance | What the card's movements owe still counts |
 | A goal | Its money is in an account: net worth adds nothing for it |
-| The bank's own figure | A statement's closing balance or total to pay, or an alert's `balance`, is compared (`reported-balances.ts`), never used as the balance |
+| The bank's own figure | A statement's closing balance or total to pay, or an alert's `balance`, is compared (`reported-balances.ts`), never used as the balance. Per day a statement's replaces any alert's, a later alert's replaces an earlier one's, and an alert that records nothing gives none |
 
 A screen takes a money threshold from `src/lib/money-scale.ts`, which scales an amount
 written in euros to the household's currency.

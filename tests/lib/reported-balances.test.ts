@@ -96,3 +96,36 @@ describe("the bank's figure beside Arca's", () => {
     expect(await alert({ balance: "850000" })).toBe("rejected");
   });
 });
+
+describe("which figure of a day stays", () => {
+  const fp = (n: number) => String(n).padStart(64, "0");
+  const at = (time: string, balance: number, n: number) => alert({ occurredAt: `2026-12-30T${time}`, balance, fingerprint: fp(n), merchant: `TIENDA EJEMPLO ${n}` });
+  const reported = async () => (await compared())[0]?.reported;
+
+  it("is the later alert's, in whichever order they arrive", async () => {
+    await at("18:00", 700_000, 1);
+    await at("09:00", 900_000, 2);
+    expect(await reported()).toBe(700_000);
+    await at("19:00", 600_000, 3);
+    expect(await reported()).toBe(600_000);
+  });
+
+  it("is not touched by an alert that records nothing", async () => {
+    await at("09:00", 900_000, 1);
+    await at("18:00", 700_000, 2);
+    expect(await at("09:00", 900_000, 1)).toBe("duplicate");
+    expect(await reported()).toBe(700_000);
+  });
+
+  it("is the statement's, over any alert of that day", async () => {
+    const { db } = await import("@/db");
+    const { bankReportedBalances } = await import("@/db/schema");
+    const { recordReportedBalance } = await import("@/lib/reported-balances");
+    await at("09:00", 900_000, 1);
+    await recordReportedBalance(ids.savings, "2026-12-30", 812_000);
+    expect(await reported()).toBe(812_000);
+    await at("23:59", 600_000, 2);
+    expect(await reported()).toBe(812_000);
+    expect(await db.select().from(bankReportedBalances)).toHaveLength(1);
+  });
+});

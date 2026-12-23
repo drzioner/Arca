@@ -10,12 +10,21 @@ import { getBalanceOn } from "@/lib/account-balances";
 import { getDefaultCurrency } from "@/lib/app-settings";
 import { scaledAmount } from "@/lib/money-scale";
 
-/** Keeps the bank's figure for the account at the end of `date`; a later one replaces it. */
-export async function recordReportedBalance(bankId: number, date: string, balance: number): Promise<void> {
+/**
+ * Keeps the bank's figure for the account at the end of `date`. `alertAt` is when an alert's
+ * movement happened (YYYY-MM-DDTHH:MM); without it the figure is a statement's, which closes
+ * the day and replaces anything. An alert only replaces an alert that is not later than it.
+ */
+export async function recordReportedBalance(bankId: number, date: string, balance: number, alertAt?: string): Promise<void> {
   await db
     .insert(bankReportedBalances)
-    .values({ bankId, date, balance })
-    .onConflictDoUpdate({ target: [bankReportedBalances.bankId, bankReportedBalances.date], set: { balance: sql`excluded.balance` } });
+    .values({ bankId, date, balance, source: alertAt ? "alert" : "statement", occurredAt: alertAt ?? null })
+    .onConflictDoUpdate({
+      target: [bankReportedBalances.bankId, bankReportedBalances.date],
+      set: { balance: sql`excluded.balance`, source: sql`excluded.source`, occurredAt: sql`excluded.occurred_at` },
+      // A row without a source is of unknown origin: no alert replaces it.
+      setWhere: sql`excluded.source = 'statement' OR (${bankReportedBalances.source} = 'alert' AND excluded.occurred_at >= ${bankReportedBalances.occurredAt})`,
+    });
 }
 
 export interface ComparedBalance {

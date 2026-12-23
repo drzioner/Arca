@@ -19,7 +19,8 @@ import type { ParsedRow } from "@/lib/bank-parsers";
  *     -d '{"account":"…","occurredAt":"2026-12-21T14:30","amount":19900,"currency":"COP",
  *          "direction":"expense","merchant":"Éxito","fingerprint":"<64 hex>","balance":850000}'
  * `balance` is optional: what the bank says the account holds after the movement (for a
- * credit card, what is owed). It is only compared with Arca's own figure.
+ * credit card, what is owed). It is only compared with Arca's own figure, and only an alert
+ * that records a movement gives one.
  * Public in the proxy (no session cookie), like /api/bank/cron: it only works when the
  * INGEST_TOKEN environment variable is set (at least 32 characters) and the request
  * carries it. The row is written through importParsedRows (source "bank"), so
@@ -111,8 +112,8 @@ export async function POST(req: NextRequest) {
     hash: (b.fingerprint as string).toLowerCase(),
   };
   const result = await importParsedRows([row], { source: "bank", alert: true });
-  if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType));
   if (result.imported > 0) {
+    if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType), b.occurredAt as string);
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "created" });
   }

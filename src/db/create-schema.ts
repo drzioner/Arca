@@ -687,9 +687,13 @@ export function addBalanceColumns(sqlite: Database.Database): void {
       bank_id    INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
       date       TEXT    NOT NULL,
       balance    REAL    NOT NULL,
+      source     TEXT,
+      occurred_at TEXT,
       created_at TEXT    DEFAULT (datetime('now')),
       UNIQUE(bank_id, date)
     )`);
+    add("bank_reported_balances", "source", "TEXT");
+    add("bank_reported_balances", "occurred_at", "TEXT");
     sqlite.exec(`CREATE TABLE IF NOT EXISTS goal_month_overrides (
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
       goal_id         INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
