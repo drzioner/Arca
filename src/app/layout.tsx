@@ -119,7 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // (src/lib/category-locale.ts). Afterwards only a language change renames them, and
   // this is a single settings read (none once this process has seen the setting).
   // Not mid-onboarding: the wizard's language step makes that choice (setLocale).
-  if (user?.onboardingComplete) ensureCategoryNamesLocale(parseLocale(locale));
+  if (user?.onboardingComplete && user.isAdmin) ensureCategoryNamesLocale(parseLocale(locale));
 
   if (user) {
     void maybeRecordDailyNetWorthSnapshot();
