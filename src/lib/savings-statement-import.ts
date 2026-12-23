@@ -14,6 +14,7 @@ import { banks, categories, transactions, vermogenAccounts } from "@/db/schema";
 import type { StatementParsedRow } from "@/lib/card-statement";
 import { classifyStatement, rememberSavingsAccount } from "@/lib/statement-preview";
 import { importParsedRows, type ImportResult } from "@/lib/import-rows";
+import { explainMatchedRows } from "@/lib/statement-own-money";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND } from "@/lib/account-names";
 import { isValidISODate } from "@/lib/date-valid";
@@ -41,6 +42,7 @@ export async function importSavingsStatement(statement: SavingsStatement, bankId
 
   const result = await importParsedRows(fresh.map((meta) => meta.parsed), { source: "csv_import" });
   await patchInsertedRows(fresh, result.insertedIds);
+  await explainMatchedRows(classification);
   await rememberSavingsAccount(statement.accountNumber, bankId);
   return { ...result, total: statement.rows.length, autoCategorised: await countCategorised(result.insertedIds) };
 }
@@ -65,7 +67,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
 
   const hashes = fresh.map((meta) => meta.parsed.hash);
   const inserted = await db
-    .select({ id: transactions.id, hash: transactions.importHash, categoryId: transactions.categoryId })
+    .select({ id: transactions.id, hash: transactions.importHash, categoryId: transactions.categoryId, transferType: transactions.transferType })
     .from(transactions)
     .where(inArray(transactions.importHash, hashes));
   const freshIds = new Set(insertedIds);
@@ -123,7 +125,8 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
         patch.isManualTransfer = true;
         patch.categoryId = null;
         patch.merchantId = null;
-        if (matched) {
+        // What the text itself said (a card payment, an advance, a loan) stays.
+        if (matched && row.transferType == null) {
           const transferType =
             matched.kind === "bank"
               ? matched.account.transferKind ??

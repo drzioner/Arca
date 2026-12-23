@@ -17,6 +17,8 @@ export type RecurringMatcher = {
   categoryId: number | null;
   friendlyName: string | null;
   active: boolean;
+  /** recurring_items.type; "income" is a known salary or benefit. */
+  type?: string;
   // Payload rather than matching criteria: these ride along on a match but never affect
   // whether one happens, so callers that only ask "does anything already cover this?"
   // (see lib/recurring-suggestions.ts) can build a matcher without them.
@@ -128,6 +130,7 @@ export async function loadRecurringMatchers(): Promise<RecurringMatcher[]> {
       categoryId: recurringItems.categoryId,
       friendlyName: recurringItems.friendlyName,
       active: recurringItems.active,
+      type: recurringItems.type,
       isReimbursement: recurringItems.isReimbursement,
       sharedReimbursedAmount: recurringItems.sharedReimbursedAmount,
     })

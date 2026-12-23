@@ -1,4 +1,6 @@
 import type Database from "better-sqlite3";
+import { loadHousehold } from "@/lib/household";
+import { isNeutralTransferText, isThirdPersonTransfer, ownMoneyKind, type Household } from "@/lib/own-money";
 
 // Moves between two imported accounts: the same amount leaves one account and arrives
 // in another within two days (an ING card payment to Revolut and the Revolut top-up, or
@@ -18,12 +20,21 @@ export type PairRow = {
   rawDescription: string | null;
 };
 
-export type PairAccount = { accountNumber: string | null; displayName: string | null };
+export type PairAccount = {
+  accountNumber: string | null;
+  displayName: string | null;
+  matchNames?: string | null;
+  cardType?: string | null;
+};
 
 export const PAIR_WINDOW_DAYS = 2;
 
-// Words that say "this is a move of my own money" in either leg's text.
-const TRANSFER_WORDS = /top-?up|opwaarder|overboeking|overschrijving|transfer|eigen rekening/;
+// Words that say "this is a move of my own money" in either leg's text. "transfer" only as
+// a whole word: the Spanish "transferencia" is how money goes to anybody (own-money.ts).
+const TRANSFER_WORDS = /top-?up|opwaarder|overboeking|overschrijving|\btransfers?\b|eigen rekening/;
+// A text that reads as a move ("To EUR …"), so the same one on both legs is one move. Two
+// legs that only share a person's name are money lent and paid back.
+const MOVE_WORDS = /\b(to|from|naar|van)\b/;
 // Name words too common to identify an account ("Revolut Main" → only "revolut" counts).
 const GENERIC_NAME_WORDS = new Set([
   "main", "account", "rekening", "betaalrekening", "spaarrekening", "savings", "current", "checking",
@@ -45,23 +56,33 @@ function nameTokens(name: string | null) {
 }
 
 /**
- * Whether a leg's own text points at the other side: the same description on both legs,
+ * How clearly a leg's own text points at the other side. 2: the same move on both legs,
  * the other account as counter account or in the text, a distinctive word of the other
- * account's name ("revolut"), or a transfer word. A pair needs this on both legs, so a
- * card payment at a shop never pairs with a top-up that happens to have the same amount.
+ * account's name ("revolut"), a transfer word, or what a Colombian bank calls a card
+ * payment, an advance or a top-up. 1: bank vocabulary that names nobody ("ABONO SUCURSAL
+ * VIRTUAL"). 0: anything else, and always a transfer that carries somebody else's name.
  */
-function pointsAtOther(leg: PairRow, other: PairRow, otherAccount: PairAccount | undefined) {
-  if (compact(leg.description) && compact(leg.description) === compact(other.description)) return true;
-  const number = normalizeAccount(otherAccount?.accountNumber);
-  if (number && normalizeAccount(leg.counterAccount) === number) return true;
+function pointsAtOther(leg: PairRow, other: PairRow, self: PairAccount | undefined, otherAccount: PairAccount | undefined, household: Household): 0 | 1 | 2 {
   const text = `${leg.description ?? ""} ${leg.rawDescription ?? ""}`.toLowerCase();
-  if (number && compact(text).includes(number.toLowerCase())) return true;
-  if (nameTokens(otherAccount?.displayName ?? null).some((w) => text.includes(w))) return true;
-  return TRANSFER_WORDS.test(text);
+  if (/\bcheque\b/.test(text) || isThirdPersonTransfer(leg, household)) return 0;
+  const kind = ownMoneyKind(leg, household);
+  if (kind === "loan_received") return 0;
+  if (kind === "credit_card_payment" || kind === "cash_advance") {
+    // Between a card and an account that isn't one.
+    return (self?.cardType === "creditcard") !== (otherAccount?.cardType === "creditcard") ? 2 : 0;
+  }
+  if (kind === "own_account") return 2;
+  const number = normalizeAccount(otherAccount?.accountNumber);
+  if (number && normalizeAccount(leg.counterAccount) === number) return 2;
+  if (number && compact(text).includes(number.toLowerCase())) return 2;
+  if (nameTokens(otherAccount?.displayName ?? null).some((w) => text.includes(w))) return 2;
+  if (TRANSFER_WORDS.test(text)) return 2;
+  if (MOVE_WORDS.test(text) && compact(leg.description) && compact(leg.description) === compact(other.description)) return 2;
+  return isNeutralTransferText(leg, household) ? 1 : 0;
 }
 
 /** The pairs among `rows` as [expense id, income id], each row in at most one pair. */
-export function findTransferPairs(rows: PairRow[], accounts: PairAccount[]): [number, number][] {
+export function findTransferPairs(rows: PairRow[], accounts: PairAccount[], household: Household = { accounts }): [number, number][] {
   const accountByNumber = new Map(accounts.map((a) => [normalizeAccount(a.accountNumber), a]));
   accountByNumber.delete("");
   const own = (r: PairRow) => accountByNumber.has(normalizeAccount(r.account));
@@ -91,7 +112,11 @@ export function findTransferPairs(rows: PairRow[], accounts: PairAccount[]): [nu
       const inCounter = normalizeAccount(inc.counterAccount);
       if (outCounter && outCounter !== inAccount) continue;
       if (inCounter && inCounter !== outAccount) continue;
-      if (!pointsAtOther(out, inc, accountByNumber.get(inAccount)) || !pointsAtOther(inc, out, accountByNumber.get(outAccount))) continue;
+      // Both legs have to fit, and at least one has to say it: a pair needs this on both,
+      // so a card payment at a shop never pairs with a top-up of the same amount.
+      const outPoints = pointsAtOther(out, inc, accountByNumber.get(outAccount), accountByNumber.get(inAccount), household);
+      const inPoints = pointsAtOther(inc, out, accountByNumber.get(inAccount), accountByNumber.get(outAccount), household);
+      if (!outPoints || !inPoints || outPoints + inPoints < 3) continue;
       const sameText = compact(out.description) === compact(inc.description);
       edges.push({ out, in: inc, days, score: (sameText ? 2 : 0) - days });
     }
@@ -116,7 +141,7 @@ export function findTransferPairs(rows: PairRow[], accounts: PairAccount[]): [nu
  * migration in src/db/index.ts can run it; imports and bank syncs call it afterwards.
  */
 export function pairTransfers(sqlite: Database.Database): number {
-  const accounts = sqlite.prepare(`SELECT account_number AS accountNumber, display_name AS displayName FROM banks`).all() as PairAccount[];
+  const accounts = sqlite.prepare(`SELECT account_number AS accountNumber, display_name AS displayName, match_names AS matchNames, card_type AS cardType FROM banks`).all() as PairAccount[];
   const rows = sqlite
     .prepare(
       `SELECT id, date, direction, amount, account, counter_account AS counterAccount,
@@ -125,13 +150,20 @@ export function pairTransfers(sqlite: Database.Database): number {
         WHERE source IN ('csv_import', 'bank') AND transfer_pair_id IS NULL AND not_transfer = 0`,
     )
     .all() as PairRow[];
-  const pairs = findTransferPairs(rows, accounts);
+  const pairs = findTransferPairs(rows, accounts, loadHousehold(sqlite));
   if (pairs.length === 0) return 0;
   const link = sqlite.prepare(`UPDATE transactions SET transfer_pair_id = ? WHERE id = ?`);
+  // The savings leg of an advance is the advance too, not a card payment (which is what a
+  // transfer from a card reads as when nothing is stored).
+  const advance = sqlite.prepare(
+    `UPDATE transactions SET transfer_type = 'cash_advance'
+      WHERE id = ? AND transfer_type IS NULL AND (SELECT transfer_type FROM transactions WHERE id = ?) = 'cash_advance'`,
+  );
   sqlite.transaction(() => {
     for (const [out, inc] of pairs) {
       link.run(inc, out);
       link.run(out, inc);
+      advance.run(inc, out);
     }
   })();
   return pairs.length;

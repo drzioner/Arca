@@ -1,10 +1,10 @@
 // Importing a card statement, from its extracted PDF text: the review screen ran first
 // (nothing was written), so this writes only what it showed as new, matched rows stay
 // untouched, and each written row keeps what the statement knew about it — instalment
-// and rates on the notes, interest/fees/advances as their own movements with a
-// sensible category when the user's rules didn't pick one, and a card payment as an
-// internal transfer, never an expense. Everything is recomputed here, never trusted
-// from the client.
+// and rates on the notes, interest and fees as their own movements with a sensible
+// category when the user's rules didn't pick one, and a card payment or the principal of
+// a cash advance as an internal transfer, never an expense. Everything is recomputed
+// here, never trusted from the client.
 
 import { eq, inArray, isNotNull, and, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -12,6 +12,8 @@ import { banks, categories, transactions } from "@/db/schema";
 import { parseCardStatement, type StatementParsedRow } from "@/lib/card-statement";
 import { classifyStatement, rememberCardAccount } from "@/lib/statement-preview";
 import { importParsedRows, type ImportResult } from "@/lib/import-rows";
+import { ownMoneyPatch } from "@/lib/household";
+import { explainMatchedRows } from "@/lib/statement-own-money";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { isValidISODate } from "@/lib/date-valid";
 
@@ -46,6 +48,7 @@ export async function importCardStatement(text: string, bankId: number): Promise
     { source: "csv_import" },
   );
   await patchInsertedRows(fresh, result.insertedIds);
+  await explainMatchedRows(classification);
   // The flow repeats monthly: next statement of this card starts on this account.
   await rememberCardAccount(statement.cardDigits, bankId);
   // "Total" is what the CSV flow reports too — the rows in the file, not the ones written.
@@ -57,8 +60,10 @@ export async function importCardStatement(text: string, bankId: number): Promise
  * by their import hash; a matched row has no hash here, so it is never touched):
  *  - payment (ABONO): an internal transfer — the money moved between the owner's own
  *    accounts, it is never spending or income;
- *  - interest / fee / advance: no merchant; a category only fills a gap left open
- *    after the user's rules and recurrings had their say;
+ *  - advance (AVANCE): the principal is borrowed money, neither spending here nor income
+ *    where it lands; its fee and its interest are rows of their own;
+ *  - interest / fee: no merchant; a category only fills a gap left open after the user's
+ *    rules and recurrings had their say;
  *  - purchase: instalment number and the printed rates on the notes.
  */
 async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: number[]): Promise<void> {
@@ -78,19 +83,18 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
     const row = byHash.get(meta.parsed.hash);
     if (!row || !freshIds.has(row.id)) continue;
 
-    const patch: Partial<{ notes: string; isManualTransfer: boolean; transferType: string; categoryId: number | null; merchantId: number | null }> = {};
+    const patch: Partial<{ notes: string; isManualTransfer: boolean; transferType: string | null; categoryId: number | null; merchantId: number | null }> = {};
     if (meta.notes) patch.notes = meta.notes;
 
     switch (meta.kind) {
       case "payment":
-        patch.isManualTransfer = true;
-        patch.transferType = "credit_card_payment";
-        patch.categoryId = null;
-        patch.merchantId = null;
+        Object.assign(patch, ownMoneyPatch("credit_card_payment"));
+        break;
+      case "advance":
+        Object.assign(patch, ownMoneyPatch("cash_advance"));
         break;
       case "interest":
       case "fee":
-      case "advance":
         // Charged by the bank itself, not spent at a shop.
         patch.merchantId = null;
         if (row.categoryId == null && sensible[meta.kind] != null) patch.categoryId = sensible[meta.kind];
@@ -110,16 +114,15 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
  * by keyword on the category name. Nothing is ever created: no match leaves the row
  * uncategorised, for Needs review.
  */
-const SENSIBLE_KEYWORDS: Record<"interest" | "fee" | "advance", string[]> = {
+const SENSIBLE_KEYWORDS: Record<"interest" | "fee", string[]> = {
   interest: ["interes", "interest"],
   fee: ["cuota de manejo", "comision", "fee"],
-  advance: ["avance", "advance", "anticipo"],
 };
 
-async function sensibleCategoryIds(): Promise<Record<"interest" | "fee" | "advance", number | null>> {
+async function sensibleCategoryIds(): Promise<Record<"interest" | "fee", number | null>> {
   const rows = await db.select({ id: categories.id, name: categories.name, isGroup: categories.isGroup }).from(categories);
-  const result: Record<"interest" | "fee" | "advance", number | null> = { interest: null, fee: null, advance: null };
-  for (const kind of ["interest", "fee", "advance"] as const) {
+  const result: Record<"interest" | "fee", number | null> = { interest: null, fee: null };
+  for (const kind of ["interest", "fee"] as const) {
     const match = rows.find(
       (row) => !row.isGroup && SENSIBLE_KEYWORDS[kind].some((keyword) => row.name.toLowerCase().includes(keyword)),
     );

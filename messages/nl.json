@@ -5933,5 +5933,17 @@
       "invalid": "Er ontbreken gegevens om de strook op te slaan.",
       "unknown": "Er ging iets mis. Probeer het opnieuw."
     }
+  },
+  "moneyMoves": {
+    "types": {
+      "savings": "Sparen",
+      "investments": "Beleggingen",
+      "credit_card_payment": "Creditcardbetaling",
+      "cash_advance": "Geldopname op krediet",
+      "loan_received": "Lening ontvangen",
+      "cash_withdrawal": "Geldopname",
+      "shared_account": "Overboeking gedeelde rekening",
+      "other": "Tussen mijn rekeningen"
+    }
   }
 }

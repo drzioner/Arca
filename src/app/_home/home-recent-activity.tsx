@@ -8,7 +8,7 @@ import { StatusDot } from "@/components/clear/chip";
 import { Icon } from "@/components/icon";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { resolveDisplayName } from "@/lib/friendly-names";
-import { TRANSFER_TYPE_LABELS } from "@/lib/transfer-types";
+import { isTransferType } from "@/lib/transfer-types";
 import { cn } from "@/lib/utils";
 import { TransactionPanelSheet } from "@/app/transactions/_activity/transaction-panel-sheet";
 import type { Category, Goal } from "@/db/schema";
@@ -49,6 +49,7 @@ export function HomeRecentActivity({
   savingsGoals: Goal[];
 }) {
   const t = useTranslations("home.activity");
+  const tTypes = useTranslations("moneyMoves.types");
   const locale = useLocale();
   const [detailRow, setDetailRow] = useState<TransactionDetail | null>(null);
   // Category changes made in the panel show here at once, before the page refreshes.
@@ -94,7 +95,7 @@ export function HomeRecentActivity({
               const icon = resolveTransactionIcon(row);
               const status = statusOf(row);
               const category = row.isInternalTransfer
-                ? (row.transferType && TRANSFER_TYPE_LABELS[row.transferType]) || t("status.transfer")
+                ? isTransferType(row.transferType) ? tTypes(row.transferType) : t("status.transfer")
                 : row.categoryName ?? t("noCategory");
               const income = row.direction === "income";
               return (

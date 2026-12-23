@@ -4,6 +4,9 @@ import { matchRules, applyAllRules } from "@/lib/apply-rules";
 import { detectRecurringSuggestions } from "@/lib/recurring-suggestions";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { isHandKeptTransferTarget, isOwnAccountTransfer, normalizeAccountNumber, pairNewTransfers } from "@/lib/internal-transfers";
+import { loadHousehold, ownMoneyPatch } from "@/lib/household";
+import { isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
+import { claimRecorded } from "@/lib/recorded-alerts";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { BANK_CARD_FOR_HAND_KEPT } from "@/lib/account-names";
 import type Database from "better-sqlite3";
@@ -31,6 +34,9 @@ export interface ImportResult {
 export interface ImportOptions {
   /** transactions.source for the new rows: "csv_import" (default) or "bank" for a bank sync. */
   source?: "csv_import" | "bank";
+  /** Bank alerts (POST /api/ingest): money a statement or a bill marked paid already
+   *  recorded is the same money, so the alert adds no second row (recorded-alerts.ts). */
+  alert?: boolean;
 }
 
 /**
@@ -40,10 +46,10 @@ export interface ImportOptions {
  */
 export function importParsedRows(rows: ParsedRow[], options: ImportOptions = {}): Promise<ImportResult> {
   // Marked as running for the whole pass, so the bank sync waits its turn.
-  return withImportLock(() => insertRows(rows, options.source ?? "csv_import"));
+  return withImportLock(() => insertRows(rows, options.source ?? "csv_import", options.alert ?? false));
 }
 
-async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Promise<ImportResult> {
+async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", alert: boolean): Promise<ImportResult> {
   // 1. Load all category rules (highest priority).
   const rules = await db.select().from(categoryRules);
   const recurringMatchers = await loadRecurringMatchers();
@@ -51,6 +57,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
   const ownBanks = allBanks.map((b) => ({ accountNumber: b.accountNumber, displayName: b.displayName, matchNames: b.matchNames }));
   const handKept = await db.select().from(vermogenAccounts).where(eq(vermogenAccounts.active, true));
   const handKeptTargets = handKept.filter((v) => isHandKeptTransferTarget(v.type));
+  const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
 
   // Build banksByAccountNumber map for matchRules
   const banksByAccountNumber = new Map(
@@ -59,17 +66,19 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
 
   // 2. Build a "memory" map: description → categoryId from previously categorised transactions.
   const learned = await db
-    .select({ id: transactions.id, description: transactions.description, categoryId: transactions.categoryId })
+    .select({ id: transactions.id, description: transactions.description, direction: transactions.direction, categoryId: transactions.categoryId })
     .from(transactions)
     .where(isNotNull(transactions.categoryId))
     .orderBy(sql`${transactions.date} desc`);
   const splitRows = await db.select({ transactionId: transactionSplits.transactionId }).from(transactionSplits);
   const splitTransactionIds = new Set(splitRows.map((row) => row.transactionId));
 
+  // Per direction: what a transfer to somebody was for says nothing about money from them.
   const learnedMap = new Map<string, number>();
+  const learnedKey = (name: string, direction: string) => `${direction}|${name.toLowerCase()}`;
   for (const row of learned) {
     if (splitTransactionIds.has(row.id)) continue;
-    const key = row.description.toLowerCase();
+    const key = learnedKey(row.description, row.direction);
     if (!learnedMap.has(key)) learnedMap.set(key, row.categoryId!);
   }
 
@@ -88,7 +97,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
     if (ruleMatch !== null) return ruleMatch;
 
     // Priority 2: learned from past manual categorisations
-    if (learnedMap.has(name.toLowerCase())) return learnedMap.get(name.toLowerCase())!;
+    const learnedId = learnedMap.get(learnedKey(name, direction));
+    if (learnedId !== undefined) return learnedId;
 
     // Priority 3: keyword match against category names
     const combined = (name + " " + rawDescription).toLowerCase();
@@ -127,7 +137,12 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
     const isTikkie = (row.name + " " + row.description).toLowerCase().includes("tikkie");
     const isReimbursement =
       row.direction === "income" && (isTikkie || recurringMatch?.isReimbursement === true);
-    const isInternalTransfer = isOwnAccountTransfer(
+    // Own money by the bank's own words (a card payment, an advance, a top-up), known
+    // before the other leg arrives. A recurring income is a salary whatever its text says.
+    const leg = { direction: row.direction, account: normalizeAccountNumber(row.account), description: row.name, rawDescription: row.description };
+    const knownIncome = recurringMatch?.type === "income" && row.direction === "income";
+    const ownMoney = knownIncome ? null : ownMoneyKind(leg, household);
+    const namesOwnAccount = isOwnAccountTransfer(
       {
         account: row.account,
         counterAccount: row.counterAccount,
@@ -137,6 +152,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
       ownBanks,
       handKeptTargets,
     );
+    // "TRANSFERENCIA A NEQUI <somebody>" names the wallet's bank, not the own wallet.
+    const thirdPerson = namesOwnAccount && ownMoney == null && !row.counterAccount && isThirdPersonTransfer(leg, household);
+    const isInternalTransfer = ownMoney != null || (namesOwnAccount && !thirdPerson);
 
     let categoryId = recurringMatch?.categoryId
       ?? guessCategory(row.name, row.description, row.amount, row.direction, normalizeAccountNumber(row.account));
@@ -149,6 +167,11 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
     // so they never get one — the counterparty there is you, not a shop.
     const merchantName = isInternalTransfer ? null : deriveMerchantName({ description: row.name, rawDescription: row.description });
     const merchantId = merchantName ? await getOrCreateMerchantId(merchantName) : null;
+
+    if (alert && (await claimRecorded(row, leg.account, recurringMatch?.id ?? null))) {
+      skipped++;
+      continue;
+    }
 
     try {
       const [inserted] = await db.insert(transactions).values({
@@ -168,6 +191,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank"): Pro
         counterAccount: normalizeAccountNumber(row.counterAccount),
         // Verbatim from the bank when the file had a balance column; null otherwise.
         reportedBalance: row.reportedBalance ?? null,
+        notTransfer: thirdPerson,
+        ...(ownMoney ? ownMoneyPatch(ownMoney) : {}),
       }).returning({ id: transactions.id });
       imported++;
       insertedIds.push(inserted.id);

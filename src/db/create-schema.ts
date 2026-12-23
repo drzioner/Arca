@@ -619,6 +619,14 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN not_transfer INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
+  // 1.17.0: the debt a movement belongs to, and the bank alert a recorded row answers for.
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN debt_id INTEGER REFERENCES debts(id) ON DELETE SET NULL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN alert_fingerprint TEXT`);
+  } catch { /* column already exists */ }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
   addDebtTermAndCardColumns(sqlite);
   // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
   try {

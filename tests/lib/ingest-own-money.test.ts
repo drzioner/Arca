@@ -1,0 +1,163 @@
+// Own money arriving through POST /api/ingest (always without a counter account), one leg
+// at a time and in either order, and the same money told twice (an e-mail and a
+// statement). Every account, name and amount is made up.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+
+const TOKEN = "ingest-own-money-token-0123456789abcdef";
+const SAVINGS = "00000000001";
+const CARD = "TC0000004242";
+const WALLET = "3000000001";
+
+let serial = 0;
+type Alert = readonly [account: string, date: string, direction: "income" | "expense", amount: number, merchant: string, fingerprint?: string];
+async function alert(...[account, date, direction, amount, merchant, fingerprint]: Alert) {
+  const { POST } = await import("@/app/api/ingest/route");
+  const res = await POST(
+    new NextRequest("http://localhost:3000/api/ingest", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ account, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, fingerprint: fingerprint ?? String(++serial).padStart(64, "0") }),
+    }),
+  );
+  return (await res.json()).status as string;
+}
+
+async function rows() {
+  const { db } = await import("@/db");
+  const { transactions } = await import("@/db/schema");
+  const { outOfReportsExpr } = await import("@/lib/internal-transfers");
+  const { getTableColumns } = await import("drizzle-orm");
+  return db.select({ ...getTableColumns(transactions), out: outOfReportsExpr }).from(transactions).orderBy(transactions.id);
+}
+
+beforeAll(async () => {
+  process.env.INGEST_TOKEN = TOKEN;
+  migrateTestDb();
+  await clearFixtures();
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  await db.insert(s.appSettings).values({ key: "default_currency", value: "COP" });
+  await db.insert(s.banks).values([
+    { accountNumber: SAVINGS, displayName: "Ahorros Bancolombia", cardType: "debitcard" },
+    { accountNumber: CARD, displayName: "Tarjeta Bancolombia", cardType: "creditcard" },
+    { accountNumber: WALLET, displayName: "Nequi", cardType: "debitcard" },
+  ]);
+});
+
+afterAll(() => {
+  delete process.env.INGEST_TOKEN;
+  removeTestDb();
+});
+
+beforeEach(async () => {
+  const { db } = await import("@/db");
+  const { sql } = await import("drizzle-orm");
+  for (const table of ["bill_payments", "transactions", "recurring_items", "merchants", "categories"]) await db.run(sql.raw(`DELETE FROM ${table}`));
+});
+
+describe("own money through /api/ingest", () => {
+  const legs: Record<"payment" | "advance" | "topUp", [Alert, Alert]> = {
+    payment: [
+      [SAVINGS, "2026-06-10", "expense", 900000, "PAGO SUC VIRT TC VISA"],
+      [CARD, "2026-06-11", "income", 900000, "ABONO SUCURSAL VIRTUAL"],
+    ],
+    advance: [
+      [CARD, "2026-06-10", "expense", 500000, "AVANCE SUCURSAL VIRTUAL"],
+      [SAVINGS, "2026-06-10", "income", 500000, "ABONO SUCURSAL VIRTUAL"],
+    ],
+    topUp: [
+      [SAVINGS, "2026-06-10", "expense", 200000, "TRANSFERENCIA A NEQUI"],
+      [WALLET, "2026-06-10", "income", 200000, "RECARGA DESDE BANCOLOMBIA"],
+    ],
+  };
+
+  it.each(Object.entries(legs))("%s: both legs end out of every total and paired, in either order", async (_name, [a, b]) => {
+    for (const order of [[a, b], [b, a]]) {
+      const { db } = await import("@/db");
+      const { transactions } = await import("@/db/schema");
+      await db.delete(transactions);
+      for (const leg of order) await alert(...leg);
+      const stored = await rows();
+      expect(stored.map((r) => !!r.out)).toEqual([true, true]);
+      expect(stored[0].transferPairId).toBe(stored[1].id);
+      expect(stored[1].transferPairId).toBe(stored[0].id);
+    }
+  });
+
+  it("a card payment, an advance or a top-up is known before its other leg arrives", async () => {
+    await alert(...legs.payment[0]);
+    await alert(...legs.advance[0]);
+    await alert(...legs.topUp[1]);
+    const stored = await rows();
+    expect(stored.map((r) => !!r.out)).toEqual([true, true, true]);
+    expect(stored.map((r) => r.transferType)).toEqual(["credit_card_payment", "cash_advance", null]);
+  });
+
+  it("the landing leg of an advance is the advance too, not a card payment", async () => {
+    for (const leg of legs.advance) await alert(...leg);
+    expect((await rows()).map((r) => r.transferType)).toEqual(["cash_advance", "cash_advance"]);
+  });
+
+  it("money to and from other people is never own money, not even through Nequi", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 50000, "TRANSFERENCIA A NEQUI PERSONA EJEMPLO");
+    await alert(WALLET, "2026-06-10", "income", 50000, "TRANSFERENCIA DE PERSONA DISTINTA");
+    await alert(SAVINGS, "2026-06-10", "income", 700000, "ABONO EN CHEQUE");
+    const stored = await rows();
+    expect(stored.map((r) => !!r.out)).toEqual([false, false, false]);
+    expect(stored.map((r) => r.transferPairId)).toEqual([null, null, null]);
+    const { getNeedsReviewTransactions } = await import("@/lib/needs-review");
+    expect(await getNeedsReviewTransactions()).toHaveLength(3);
+  });
+
+  it("what a transfer to somebody was for doesn't file the money that comes back", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [rent] = await db.insert(s.categories).values({ name: "Arriendo", group: "", budgetType: "nodig" }).returning();
+    await db.insert(s.transactions).values({ date: "2026-05-10", direction: "expense", type: "variabel", amount: 100, description: "PERSONA EJEMPLO", categoryId: rent.id, manuallyCategorized: true });
+    await alert(SAVINGS, "2026-06-10", "income", 80000, "PERSONA EJEMPLO");
+    await alert(SAVINGS, "2026-06-10", "expense", 80000, "PERSONA EJEMPLO");
+    expect((await rows()).slice(1).map((r) => r.categoryId)).toEqual([null, rent.id]);
+  });
+
+  it("a recurring income is a salary whatever its text says", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    await db.insert(s.recurringItems).values({ name: "Salario", type: "income", amount: 3000000, frequency: "monthly", dueDay: 10, matchPattern: "TRANSFERENCIA DESDE BANCOLOMBIA" });
+    await alert(WALLET, "2026-06-10", "income", 3000000, "TRANSFERENCIA DESDE BANCOLOMBIA");
+    const [row] = await rows();
+    expect(row).toMatchObject({ isManualTransfer: false });
+    expect(row.recurringItemId).not.toBeNull();
+  });
+});
+
+describe("the same money told twice", () => {
+  const insertStatementRow = async (date: string, amount: number, hash: string) => {
+    const { importParsedRows } = await import("@/lib/import-rows");
+    await importParsedRows([{ date, name: "TIENDA EJEMPLO", account: SAVINGS, counterAccount: "", code: "", direction: "expense", amount, type: "", description: "TIENDA EJEMPLO", hash }]);
+  };
+
+  it("an e-mail about a row the statement brought adds nothing, however often it is sent", async () => {
+    await insertStatementRow("2026-06-11", 45000, "s1");
+    const fingerprint = "a".repeat(64);
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda", fingerprint)).toBe("duplicate");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda", fingerprint)).toBe("duplicate");
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("one recorded row answers for one alert: a second equal purchase is its own row", async () => {
+    await insertStatementRow("2026-06-10", 45000, "s1");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda")).toBe("duplicate");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda")).toBe("created");
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("a purchase after the statement, or on another account, is new", async () => {
+    await insertStatementRow("2026-06-10", 45000, "s1");
+    expect(await alert(SAVINGS, "2026-06-11", "expense", 45000, "Tienda")).toBe("created");
+    expect(await alert(WALLET, "2026-06-10", "expense", 45000, "Tienda")).toBe("created");
+  });
+});

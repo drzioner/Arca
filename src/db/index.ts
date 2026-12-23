@@ -683,6 +683,9 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   migrateOwnAccounts(sqlite);
   addColumnIfMissing("transactions", "not_transfer", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("transactions", "transfer_pair_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
+  addColumnIfMissing("transactions", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL");
+  addColumnIfMissing("transactions", "alert_fingerprint", "TEXT");
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
   pairTransfers(sqlite);
 
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.

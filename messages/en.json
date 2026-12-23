@@ -5933,5 +5933,17 @@
       "invalid": "Some data is missing to save the payslip.",
       "unknown": "Something went wrong. Try again."
     }
+  },
+  "moneyMoves": {
+    "types": {
+      "savings": "Savings",
+      "investments": "Investments",
+      "credit_card_payment": "Credit card payment",
+      "cash_advance": "Cash advance",
+      "loan_received": "Loan received",
+      "cash_withdrawal": "Cash withdrawal",
+      "shared_account": "Shared account transfer",
+      "other": "Between my own accounts"
+    }
   }
 }

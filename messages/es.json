@@ -5933,5 +5933,17 @@
       "invalid": "Faltan datos para guardar el desprendible.",
       "unknown": "Algo falló. Intenta de nuevo."
     }
+  },
+  "moneyMoves": {
+    "types": {
+      "savings": "Ahorros",
+      "investments": "Inversiones",
+      "credit_card_payment": "Pago de tarjeta de crédito",
+      "cash_advance": "Avance en efectivo",
+      "loan_received": "Préstamo recibido",
+      "cash_withdrawal": "Retiro de efectivo",
+      "shared_account": "Transferencia a cuenta compartida",
+      "other": "Entre mis cuentas"
+    }
   }
 }

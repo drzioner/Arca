@@ -21,7 +21,8 @@ import type { ParsedRow } from "@/lib/bank-parsers";
  * INGEST_TOKEN environment variable is set (at least 32 characters) and the request
  * carries it. The row is written through importParsedRows (source "bank"), so
  * categorisation, merchant profiles and recurring matching apply, and the fingerprint —
- * stored as the import hash — dedups an alert sent twice. The account must already exist
+ * stored as the import hash — dedups an alert sent twice. An alert about money a statement
+ * (or a bill marked paid by hand) already recorded answers "duplicate" too. The account must already exist
  * (matched by account number, display name or match name): an unknown account is
  * rejected, never created. Nothing about the request (amounts, merchants, tokens) is
  * ever logged.
@@ -105,7 +106,7 @@ export async function POST(req: NextRequest) {
     description: merchant,
     hash: (b.fingerprint as string).toLowerCase(),
   };
-  const result = await importParsedRows([row], { source: "bank" });
+  const result = await importParsedRows([row], { source: "bank", alert: true });
   if (result.imported > 0) {
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "created" });

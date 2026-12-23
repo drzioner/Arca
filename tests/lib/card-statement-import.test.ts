@@ -112,10 +112,14 @@ describe("card statement flow", () => {
     const mora = byName.get("Intereses de mora")!;
     expect(mora).toMatchObject({ amount: 9900, categoryId: ids.intereses, merchantId: null });
     expect(byName.get("Intereses corrientes")!).toMatchObject({ amount: 210450, categoryId: ids.intereses });
-    // Fees and advances: no merchant, a sensible category when nothing else chose one.
+    // Fees: no merchant, a sensible category when nothing else chose one.
     expect(byName.get("CUOTA DE MANEJO")).toMatchObject({ categoryId: ids.comisiones, merchantId: null });
     const advance = rows.find((r) => r.description === "AVANCE SUCURSAL VIRTUAL" && r.amount === 1500000)!;
-    expect(advance).toMatchObject({ categoryId: ids.avances, merchantId: null });
+    // The principal of an advance is borrowed, not spent — even with a category by that name.
+    expect(advance).toMatchObject({ isManualTransfer: true, transferType: "cash_advance", categoryId: null, merchantId: null });
+    expect(byName.get("COMISION AVANCE SUCURSA")).toMatchObject({ isManualTransfer: false, categoryId: ids.comisiones });
+    // An alert that only said "PAGO BANCOLOMBIA" is a card payment too.
+    expect(rows.find((r) => r.id === ids.abono)).toMatchObject({ isManualTransfer: true, transferType: "credit_card_payment" });
     // Instalment and rates kept verbatim on the row's notes.
     expect(advance.notes).toBe("Cuota 1/24 · Interés 2,1234 % mensual · 30,4567 % anual");
 

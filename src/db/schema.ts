@@ -137,7 +137,7 @@ export const transactions = sqliteTable("transactions", {
   // Drives the auto-assigned category and the recurring item's friendly-name override.
   recurringItemId: integer("recurring_item_id").references(() => recurringItems.id, { onDelete: "set null" }),
   // Manual override for the internal-transfer sub-type (savings/investments/credit_card_payment/
-  // cash_withdrawal/shared_account/other). Null = derive it from the opposite account's
+  // cash_advance/loan_received/cash_withdrawal/shared_account/other). Null = derive it from the opposite account's
   // banks.transferKind (see src/lib/internal-transfers.ts effectiveTransferTypeExpr).
   transferType: text("transfer_type"),
   // The other leg when this row is one half of a move between two imported accounts
@@ -147,6 +147,13 @@ export const transactions = sqliteTable("transactions", {
   // true = the owner said this is not a transfer ("Not a transfer" in the detail panel):
   // overrides every automatic rule (account match, pair) and keeps it out of pairing.
   notTransfer: integer("not_transfer", { mode: "boolean" }).notNull().default(false),
+  // The debt this movement belongs to: the money received when it was taken on, or a
+  // payment on it. A record for the debt's money trail (src/lib/debt-trail.ts); it never
+  // changes the debt's balance.
+  debtId: integer("debt_id").references((): AnySQLiteColumn => debts.id, { onDelete: "set null" }),
+  // The fingerprint of a bank alert (POST /api/ingest) about money that was recorded
+  // already, by a statement or by hand: the alert counts as seen and adds no second row.
+  alertFingerprint: text("alert_fingerprint"),
   // The account balance the bank itself reported *after* this transaction ("Saldo na
   // mutatie" / "Resulting balance"), when the import mapped such a column. Null for
   // manual entries and for every import whose file has no balance column.

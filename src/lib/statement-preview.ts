@@ -30,6 +30,9 @@ import {
   type SavingsWarning,
 } from "@/lib/savings-statement";
 import { cacheRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
+import type Database from "better-sqlite3";
+import { loadHousehold } from "@/lib/household";
+import { isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
@@ -170,7 +173,7 @@ export interface StatementClassification {
  * Savings rows: money sent to another own account ("A NEQUI" or a card payment) is an
  * internal transfer, but only when the household's own account names/numbers match the
  * row's text. Same rule as import-rows.ts, so an unknown "A NEQUI" stays a normal
- * movement until the owner adds that account.
+ * movement until the owner adds that account, and so does one that names somebody else.
  */
 async function savingsRowKinds(statement: SavingsStatement, accountNumber: string | null): Promise<StatementRowKind[]> {
   const ownBanks = await db
@@ -181,8 +184,12 @@ async function savingsRowKinds(statement: SavingsStatement, accountNumber: strin
     .from(vermogenAccounts)
     .where(eq(vermogenAccounts.active, true));
   const handKept = handKeptRows.filter((account) => isHandKeptTransferTarget(account.type));
+  const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
   return statement.rows.map((row) => {
     if (row.kind === "interest" || row.kind === "tax" || row.kind === "transfer") return row.kind;
+    const leg = { direction: row.amount < 0 ? "expense" : "income", account: accountNumber, description: row.name };
+    if (ownMoneyKind(leg, household)) return "transfer";
+    if (isThirdPersonTransfer(leg, household)) return row.kind;
     const matched = findOwnAccountTransfer(
       { account: accountNumber, counterAccount: "", name: row.name, description: row.name },
       ownBanks,

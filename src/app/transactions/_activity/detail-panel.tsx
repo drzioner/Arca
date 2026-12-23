@@ -69,7 +69,7 @@ import { isValidISODate } from "@/lib/date-valid";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { getMatchedTransactionInfoFields } from "@/lib/transaction-info-fields";
-import { TRANSFER_TYPES, TRANSFER_TYPE_LABELS } from "@/lib/transfer-types";
+import { TRANSFER_TYPES, isTransferType } from "@/lib/transfer-types";
 import { getTransactionSplitTotal } from "@/lib/transaction-splits";
 import { nextOccurrence } from "@/lib/recurring-occurrence";
 import { cn } from "@/lib/utils";
@@ -160,6 +160,7 @@ export function TransactionDetailPanel({
   const tHistory = useTranslations("activity.detail.history");
   const tTags = useTranslations("activity.tags");
   const tFreq = useTranslations("activity.frequency");
+  const tTypes = useTranslations("moneyMoves.types");
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -648,7 +649,7 @@ export function TransactionDetailPanel({
         {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange) && (
           <div className={cn("flex flex-wrap gap-2", layout === "card" && "justify-center")}>
             {!!row.isInternalTransfer && (
-              <ClearChip icon={<IconTransfer aria-hidden />}>{(transferType && TRANSFER_TYPE_LABELS[transferType]) || t("internalTransfer")}</ClearChip>
+              <ClearChip icon={<IconTransfer aria-hidden />}>{isTransferType(transferType) ? tTypes(transferType) : t("internalTransfer")}</ClearChip>
             )}
             {uncategorised && <ClearChip tone="peach">{t("needsCategory")}</ClearChip>}
             {row.isSplit && (
@@ -722,7 +723,7 @@ export function TransactionDetailPanel({
               <span className="flex min-w-0 flex-col">
                 <span className="text-xs font-semibold text-clear-muted">{t("fields.transferType")}</span>
                 <span className="inline-flex items-center gap-1 truncate text-[15px] font-extrabold">
-                  {(transferType && TRANSFER_TYPE_LABELS[transferType]) || t("transferAuto")}
+                  {isTransferType(transferType) ? tTypes(transferType) : t("transferAuto")}
                   <IconChevronDown className="size-3.5 shrink-0 text-clear-muted" stroke={2.2} aria-hidden />
                 </span>
               </span>
@@ -1060,7 +1061,7 @@ export function TransactionDetailPanel({
         </ChoiceRow>
         {TRANSFER_TYPES.map((x) => (
           <ChoiceRow key={x.value} active={transferType === x.value} onClick={() => saveTransferType(x.value)}>
-            {x.label}
+            {tTypes(x.value)}
           </ChoiceRow>
         ))}
       </ChoiceDialog>
