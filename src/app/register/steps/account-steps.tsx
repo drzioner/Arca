@@ -134,6 +134,7 @@ export function AboutYouStep({
     <>
       <StepHeading title={t("title")} subtitle={t("subtitle")} />
       <form
+        noValidate
         className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
@@ -141,10 +142,25 @@ export function AboutYouStep({
         }}
       >
         <ClearField label={t("firstName")} htmlFor="ob-first" error={firstNameMissing ? t("firstNameMissing") : undefined}>
-          <ClearInput id="ob-first" value={value.firstName} onChange={(e) => set("firstName", e.target.value)} autoFocus autoComplete="given-name" placeholder={t("firstNamePlaceholder")} />
+          <ClearInput
+            id="ob-first"
+            value={value.firstName}
+            onChange={(e) => set("firstName", e.target.value)}
+            autoFocus
+            autoComplete="given-name"
+            placeholder={t("firstNamePlaceholder")}
+            aria-invalid={firstNameMissing || undefined}
+          />
         </ClearField>
         <ClearField label={t("lastName")} htmlFor="ob-last" error={lastNameMissing ? t("lastNameMissing") : undefined}>
-          <ClearInput id="ob-last" value={value.lastName} onChange={(e) => set("lastName", e.target.value)} autoComplete="family-name" placeholder={t("lastNamePlaceholder")} />
+          <ClearInput
+            id="ob-last"
+            value={value.lastName}
+            onChange={(e) => set("lastName", e.target.value)}
+            autoComplete="family-name"
+            placeholder={t("lastNamePlaceholder")}
+            aria-invalid={lastNameMissing || undefined}
+          />
         </ClearField>
         <ClearField
           label={t("email")}
@@ -159,7 +175,7 @@ export function AboutYouStep({
             value={value.email}
             onChange={(e) => set("email", e.target.value)}
             onBlur={() => setEmailTouched(true)}
-            aria-invalid={emailError != null || emailInvalid || undefined}
+            aria-invalid={emailError != null || emailInvalid || invalidEmail || emailMissing || undefined}
             autoComplete="email"
             placeholder={t("emailPlaceholder")}
           />
