@@ -1,6 +1,6 @@
 # Checks every pull request (Dependabot's included) and every branch push: the type
 # check, oxlint, the vitest suite and a production build, on the Node the image runs
-# (node:26-slim in the Dockerfile). Releases are not built here: publish.yml builds the
+# (Node 26 in the Dockerfile). Releases are not built here: publish.yml builds the
 # image from the version tag.
 name: CI
 

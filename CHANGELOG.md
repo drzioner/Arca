@@ -13,7 +13,7 @@ Arca 1.16.0 looks and works the same. It moves the app to the current long-term 
 - Next.js 16.5 closes several published vulnerabilities, among them in image handling and in redirects after a form is sent.
 
 ### ⚙️ Under the hood
-- The container runs on Node 26 instead of Node 22.
+- The container runs on Node 26 instead of Node 22, on Google's distroless image: Node and its libraries, with no shell and no system tools. `docker exec … sh` no longer works; `docker exec … node` does.
 - SQLite is now 3.54. Its driver comes ready to use, so installing Arca from source no longer downloads or compiles it.
 - React, the animations, the push notifications and the brand icons use their current versions. The OpenAI and WhatsApp icons have newer artwork.
 

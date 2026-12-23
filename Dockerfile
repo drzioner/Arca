@@ -22,10 +22,21 @@ RUN mkdir -p build && { [ -f build/changes.json ] || echo '{"since":null,"commit
 
 RUN pnpm run build
 
+# Empty folders for the runner, which has no shell to make them with.
+RUN mkdir -p /empty/data /empty/cache
 
-FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
+
+# Google's distroless Node 26 on Debian 13, the same as the builder: Node, its libraries and
+# the certificates, without a shell, coreutils or a package manager. So this stage has no RUN,
+# and ENTRYPOINT is a list. The digest is the index of the `latest` tag of 2026-12-23
+# (Node 26.15.1). To look inside a container, see "Troubleshooting" in DOCKER.md.
+FROM gcr.io/distroless/nodejs26-debian13@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578 AS runner
 
 WORKDIR /app
+
+# The base leaves its Node out of PATH; with it, `docker exec <container> node …` and a health
+# check that calls `node` work as they do on the official Node images.
+ENV PATH=/nodejs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 ENV NODE_ENV=production
 # The standalone server listens on these; Docker maps the port.
@@ -66,14 +77,14 @@ COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
 # …and, on prerelease builds, the commits since the last release from this one.
 COPY --from=builder /app/build/changes.json ./build/changes.json
 
-COPY docker-entrypoint.sh ./docker-entrypoint.sh
-RUN chmod +x ./docker-entrypoint.sh
+COPY docker-entrypoint.mjs ./docker-entrypoint.mjs
 
-# The app runs as `node` (uid and gid 1000). It writes to two places only, so the rest can
+# The app runs as uid and gid 1000, a user without a name in this image. It writes to two places only, so the rest can
 # be a read-only file system (docker run --read-only, with a tmpfs on /tmp and on
 # /app/.next/cache). /data gets its owner before VOLUME, so a new named volume copies it;
 # a bind mount keeps the owner it has on the host.
-RUN mkdir -p /data ./.next/cache && chown node:node /data ./.next/cache
+COPY --from=builder --chown=1000:1000 /empty/cache ./.next/cache
+COPY --from=builder --chown=1000:1000 /empty/data /data
 
 # Persist the SQLite database here. This is an ANONYMOUS volume by default:
 # you MUST bind-mount a host path to /data (e.g. -v /mnt/user/appdata/arca:/data)
@@ -81,8 +92,8 @@ RUN mkdir -p /data ./.next/cache && chown node:node /data ./.next/cache
 # container is recreated.
 VOLUME ["/data"]
 
-USER node
+USER 1000:1000
 
 EXPOSE 3000
 
-ENTRYPOINT ["./docker-entrypoint.sh"]
+ENTRYPOINT ["/nodejs/bin/node", "/app/docker-entrypoint.mjs"]

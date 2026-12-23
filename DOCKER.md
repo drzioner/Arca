@@ -1,8 +1,8 @@
 # Running Arca in Docker
 
-The app ships with a `Dockerfile` (`node:26-slim`, two stages) and a `docker-compose.yml`
-that wires up the one thing that has to survive container recreation: the `/data`
-folder, which holds the database, the uploads and the backups.
+The app ships with a `Dockerfile` (two stages: `node:26-slim` builds, distroless Node 26
+runs) and a `docker-compose.yml` that wires up the one thing that has to survive container
+recreation: the `/data` folder, which holds the database, the uploads and the backups.
 
 Most people do not build the image themselves: `damianeickhoff/arca:latest` on Docker
 Hub (mirrored to `ghcr.io/damianeickhoff/arca`) is what the user guide installs. This file
@@ -36,11 +36,15 @@ Arca creates and seeds a fresh database and shows the onboarding flow.
   own layer so an update reuses it when the dependencies did not change), `server.js`,
   the build output, `public/` and `CHANGELOG.md` (Settings › About reads it). No full
   `node_modules`, no `src/`, no build cache.
-- The app runs as the `node` user (uid and gid 1000) and writes only to `/data` and
+- The runner's base is `gcr.io/distroless/nodejs26-debian13`, pinned by digest: Node and the
+  libraries it needs, without a shell, coreutils or a package manager. To update it, read the
+  digest of its `latest` tag and keep the Node major and the Debian version of the builder.
+- The app runs as uid and gid 1000 and writes only to `/data` and
   `/app/.next/cache`. The rest can be read-only: `--read-only --tmpfs /tmp
   --tmpfs /app/.next/cache:uid=1000,gid=1000`.
-- `docker-entrypoint.sh` sets `DB_PATH`, checks that its folder exists and can be written
-  to, and runs `node server.js`. Schema creation, migrations and the pre-update backup happen inside
+- `docker-entrypoint.mjs` sets `DB_PATH`, checks that its folder exists and can be written
+  to, and loads `server.js` in the same process, so `docker stop` reaches the server
+  directly. Schema creation, migrations and the pre-update backup happen inside
   the app on start (`src/db/index.ts`, `src/instrumentation.ts`).
 
 ## Where your data lives
@@ -109,3 +113,25 @@ docker compose logs -f arca   # tail app logs
 docker compose down             # stop (keeps ./data)
 docker compose up -d            # start again without rebuilding
 ```
+
+## Troubleshooting
+
+The image has no shell, so `docker exec -it arca sh` does not work. Node does, for a look
+at the files or the database:
+
+```bash
+docker exec arca node -p "fs.readdirSync('/data')"
+docker exec arca node -p "new (require('node:sqlite').DatabaseSync)('/data/finance.db', { readOnly: true }).prepare('PRAGMA integrity_check').get()"
+```
+
+For a shell, run the `:debug` image of the same base, which adds busybox, inside the
+container's process and network namespaces. Arca's own files are under `/proc/1/root`:
+
+```bash
+docker run --rm -it --user 1000:1000 --pid container:arca --network container:arca \
+  --entrypoint sh gcr.io/distroless/nodejs26-debian13:debug
+```
+
+When Arca does not start at all, build a copy with that base instead: add `:debug` to the
+runner's `FROM` line in place of the digest, build it under another tag, and start it with
+`--entrypoint sh`. Never deploy that copy.

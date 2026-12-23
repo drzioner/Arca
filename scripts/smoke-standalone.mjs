@@ -5,7 +5,7 @@
  *
  * Copies the pieces the Dockerfile copies (read from its `COPY --from=builder` lines, so
  * the two cannot drift apart) into a temporary folder, makes that folder read-only except
- * .next/cache, starts it through docker-entrypoint.sh with a throwaway data folder, and
+ * .next/cache, starts it through docker-entrypoint.mjs with a throwaway data folder, and
  * checks what breaks when a traced file or a pnpm link is missing: onboarding, sign-in, a
  * signed-in page, an avatar upload, reading a PDF, and the backup before a new version.
  */
@@ -42,7 +42,7 @@ function copyImageFiles() {
     // Docker's COPY keeps symbolic links as they are.
     fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true });
   }
-  fs.copyFileSync(path.join(root, "docker-entrypoint.sh"), path.join(app, "docker-entrypoint.sh"));
+  fs.copyFileSync(path.join(root, "docker-entrypoint.mjs"), path.join(app, "docker-entrypoint.mjs"));
   fs.mkdirSync(path.join(app, ".next/cache"), { recursive: true });
   fs.mkdirSync(data);
 }
@@ -80,7 +80,7 @@ let running = null;
 
 async function start(port) {
   const env = { PATH: process.env.PATH, HOME: work, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port), DB_PATH: path.join(data, "finance.db") };
-  const child = spawn("sh", ["./docker-entrypoint.sh"], { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["./docker-entrypoint.mjs"], { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] });
   running = { child, log: "" };
   child.stdout.on("data", (chunk) => (running.log += chunk));
   child.stderr.on("data", (chunk) => (running.log += chunk));

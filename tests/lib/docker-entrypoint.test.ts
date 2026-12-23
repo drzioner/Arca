@@ -1,4 +1,4 @@
-// docker-entrypoint.sh stops with an explanation when the container's user can't write to
+// docker-entrypoint.mjs stops with an explanation when the container's user can't write to
 // the data folder, instead of letting SQLite fail with "unable to open database file".
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -6,11 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const script = path.resolve("docker-entrypoint.sh");
 let work: string;
 
 beforeAll(() => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), "arca-entrypoint-"));
+  fs.copyFileSync("docker-entrypoint.mjs", path.join(work, "docker-entrypoint.mjs"));
   // Stands in for the app: says it was started.
   fs.writeFileSync(path.join(work, "server.js"), 'console.log("server started");');
 });
@@ -20,12 +20,12 @@ afterAll(() => {
 });
 
 function run(dbPath: string) {
-  const { status, stdout, stderr } = spawnSync("sh", [script], { cwd: work, env: { ...process.env, DB_PATH: dbPath }, encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync(process.execPath, ["docker-entrypoint.mjs"], { cwd: work, env: { ...process.env, DB_PATH: dbPath }, encoding: "utf8" });
   return { status, stdout, stderr };
 }
 
 // Root may write anywhere, so there is nothing to refuse.
-describe.skipIf(process.getuid?.() === 0)("docker-entrypoint.sh", () => {
+describe.skipIf(process.getuid?.() === 0)("docker-entrypoint.mjs", () => {
   it("starts the app on a folder it can write to, creating it when needed", () => {
     const result = run(path.join(work, "new", "finance.db"));
     expect(result).toMatchObject({ status: 0, stderr: "" });
