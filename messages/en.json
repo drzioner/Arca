@@ -1502,8 +1502,8 @@
           "body": "Pick a category and press Save and next (or Enter). Switch on the rule and similar transactions get that category from now on."
         },
         "transfer": {
-          "title": "Money to your own account",
-          "body": "Pick Internal transfer for money to one of your own accounts, also one that isn't in Arca. It stays out of your budgets and spending."
+          "title": "Money that only changed places",
+          "body": "Between your own accounts, a card payment, a loan or paying one back: pick it here, link the debt and write what it was for. It never counts as income."
         },
         "select": {
           "title": "Sort several at once",
@@ -4260,7 +4260,8 @@
         "transferType": "Transfer type",
         "savingsGoal": "Savings goal",
         "note": "Note",
-        "receipt": "Receipt"
+        "receipt": "Receipt",
+        "debt": "Debt"
       },
       "actions": {
         "split": "Split",
@@ -4355,7 +4356,8 @@
       "nextPayment": "Next payment",
       "incomeUp": "Income went up {amount} in {month}",
       "incomeDown": "Income went down {amount} in {month}",
-      "receivedInYear": "{amount} received in {year}"
+      "receivedInYear": "{amount} received in {year}",
+      "chooseDebt": "Which debt does it belong to?"
     },
     "rule": {
       "titleCreate": "Create a rule",
@@ -4879,7 +4881,14 @@
         "freeByEstimate": "Debt-free around {date}",
         "updateRate": "Update rate",
         "instalmentNow": "Next instalment",
-        "estimateNote": "Estimated payments: the real ones change with the rate or with what you pay."
+        "estimateNote": "Estimated payments: the real ones change with the rate or with what you pay.",
+        "trail": {
+          "title": "What happened to this money",
+          "received": "Money received",
+          "receivedOwed": "Money lent",
+          "payment": "Payment",
+          "logged": "Payment you logged"
+        }
       },
       "logPayment": {
         "button": "Log a payment",
@@ -5355,7 +5364,7 @@
     },
     "why": {
       "title": "Why this matters",
-      "body": "Uncategorised spending is left out of your budgets and insights until it has a category."
+      "body": "Money that came in without a category doesn't count as income until you say what it was, and spending without one stays out of your category budgets."
     },
     "empty": {
       "title": "Nothing to sort",
@@ -5388,7 +5397,6 @@
       "pickTitle": "Category for {name}"
     },
     "transfer": {
-      "choice": "Internal transfer",
       "allTitle": "Mark all of {name} as internal transfers?",
       "allBody": "{count, plural, one {# transaction} other {# transactions}} from {name} {count, plural, one {is} other {are}} waiting. Internal transfers stay out of your budgets and spending.",
       "all": "All {count}",
@@ -5945,6 +5953,25 @@
       "cash_withdrawal": "Cash withdrawal",
       "shared_account": "Shared account transfer",
       "other": "Between my own accounts"
-    }
+    },
+    "title": "Or: it only changed places",
+    "help": "Neither income nor day-to-day spending",
+    "choices": {
+      "own_account": "Between my own accounts",
+      "credit_card_payment": "Card payment",
+      "loan_received": "Loan received",
+      "debt_repayment": "Debt repayment"
+    },
+    "effect": {
+      "own_account": "It counts as neither income nor spending.",
+      "credit_card_payment": "It counts as neither: what you bought with the card already did.",
+      "loan_received": "It isn't income: you owe it. What you spend it on counts when you spend it.",
+      "debt_repayment": "It counts under commitments, not as day-to-day spending."
+    },
+    "debt": "Which debt?",
+    "debtHint": "Optional. The debt then lists this movement; its balance doesn't change.",
+    "noDebt": "Not linked to a debt",
+    "note": "What was it for?",
+    "notePlaceholder": "So you remember later"
   }
 }

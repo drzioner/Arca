@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { IconCalendarCheck, IconChevronRight, IconNote, IconPencil, IconPercentage, IconTrash, IconX } from "@tabler/icons-react";
@@ -103,6 +103,7 @@ export function DebtDetailDialog({
         {shown && !isDesktop && (
           <>
             <PhoneBody computed={shown} onClose={onClose} />
+            <DebtTrail trail={shown.trail} owed={shown.debt.direction === "owed"} />
             {rateButton && <div className="flex">{rateButton}</div>}
             <ClearDialogFooterDock className="pb-1">
               <div className="flex gap-2.5">
@@ -159,6 +160,34 @@ export function DebtDetailDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The money received and every payment, with what it was for (lib/debt-trail.ts). */
+function DebtTrail({ trail, owed }: { trail: ComputedDebt["trail"]; owed: boolean }) {
+  const t = useTranslations("plan.debts.sheet.trail");
+  const locale = useLocale();
+  const longDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const id = useId();
+  if (trail.length === 0) return null;
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h3 id={id} className="m-0 text-base font-bold">{t("title")}</h3>
+      <ol className="clear-scrollbar m-0 flex max-h-80 list-none flex-col gap-1.5 overflow-auto overscroll-contain p-0">
+        {trail.map((e) => (
+          <li key={e.key} className="flex items-start justify-between gap-3 rounded-clear-tile bg-clear-tile px-3.5 py-2.5">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-bold">{e.kind === "received" ? t(owed ? "receivedOwed" : "received") : t(e.kind)}</span>
+              {e.note && <span className="text-sm break-words text-clear-ink">{e.note}</span>}
+              <span className="text-[13px] break-words text-clear-muted">
+                {[longDate.format(new Date(`${e.date}T12:00:00`)), e.name, e.account].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span className="shrink-0 text-sm font-extrabold tabular-nums"><MoneyText>{formatEur(e.amount)}</MoneyText></span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -399,6 +428,8 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
           )}
         </div>
       )}
+
+      <DebtTrail trail={computed.trail} owed={owed} />
 
       {schedule.length > 0 && (
         <section aria-labelledby="debt-schedule-title" className="flex flex-col gap-2">

@@ -7,13 +7,16 @@ import type { RecurringItem } from "@/db/schema";
  *                    (getBudgetOverview), for the summary card's budget bar;
  *   • budgetPeriod — that period's dates and days left;
  *   • recurring    — the recurring items the visible rows are linked to, for the
- *                    history row and its popup (next charge, last 12 charges).
+ *                    history row and its popup (next charge, last 12 charges);
+ *   • debts        — the debts a movement can belong to.
  */
 export interface ActivityContext {
   budgets: Record<number, { budget: number | null; spent: number }>;
   /** The budget period those figures cover, so the panel knows whether a payment counts in it. */
   budgetPeriod?: { from: string; to: string; daysLeft: number };
   recurring: Record<number, RecurringItem>;
+  /** Every debt, for the movement's link to one. */
+  debts?: { id: number; name: string }[];
 }
 
 /** The cards beside the period hero: upcoming bills and needs-a-category. */

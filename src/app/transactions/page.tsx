@@ -102,6 +102,7 @@ async function getTransactions(
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
       goalId: transactions.goalId,
+      debtId: transactions.debtId,
       recurringItemId: transactions.recurringItemId,
       recurringName: recurringItems.name,
       recurringFriendlyName: recurringItems.friendlyName,

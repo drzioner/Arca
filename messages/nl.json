@@ -1502,8 +1502,8 @@
           "body": "Kies een categorie en druk op Opslaan en volgende (of Enter). Zet de regel aan en vergelijkbare transacties krijgen die categorie voortaan vanzelf."
         },
         "transfer": {
-          "title": "Geld naar je eigen rekening",
-          "body": "Kies Eigen overboeking voor geld naar een van je eigen rekeningen, ook een die niet in Arca staat. Het telt niet mee in je budgetten en uitgaven."
+          "title": "Geld dat alleen van plek veranderde",
+          "body": "Tussen je eigen rekeningen, een creditcardbetaling, een lening of een aflossing: kies het hier, koppel de schuld en schrijf waar het voor was. Het telt nooit als inkomen."
         },
         "select": {
           "title": "Meerdere tegelijk",
@@ -4260,7 +4260,8 @@
         "transferType": "Soort overboeking",
         "savingsGoal": "Spaardoel",
         "note": "Notitie",
-        "receipt": "Bon"
+        "receipt": "Bon",
+        "debt": "Schuld"
       },
       "actions": {
         "split": "Splitsen",
@@ -4355,7 +4356,8 @@
       "nextPayment": "Volgende betaling",
       "incomeUp": "Inkomen ging {amount} omhoog in {month}",
       "incomeDown": "Inkomen ging {amount} omlaag in {month}",
-      "receivedInYear": "{amount} ontvangen in {year}"
+      "receivedInYear": "{amount} ontvangen in {year}",
+      "chooseDebt": "Bij welke schuld hoort het?"
     },
     "rule": {
       "titleCreate": "Regel maken",
@@ -4879,7 +4881,14 @@
         "freeByEstimate": "Schuldenvrij rond {date}",
         "updateRate": "Rente bijwerken",
         "instalmentNow": "Volgende termijn",
-        "estimateNote": "Geschatte betalingen: de echte veranderen met de rente of met wat je betaalt."
+        "estimateNote": "Geschatte betalingen: de echte veranderen met de rente of met wat je betaalt.",
+        "trail": {
+          "title": "Wat er met dit geld gebeurde",
+          "received": "Geld ontvangen",
+          "receivedOwed": "Geld uitgeleend",
+          "payment": "Betaling",
+          "logged": "Betaling die je noteerde"
+        }
       },
       "logPayment": {
         "button": "Betaling vastleggen",
@@ -5355,7 +5364,7 @@
     },
     "why": {
       "title": "Waarom dit ertoe doet",
-      "body": "Uitgaven zonder categorie tellen niet mee in je budgetten en inzichten tot ze een categorie hebben."
+      "body": "Geld dat zonder categorie binnenkwam telt pas als inkomen als je zegt wat het was, en uitgaven zonder categorie tellen niet mee in je categoriebudgetten."
     },
     "empty": {
       "title": "Niets te sorteren",
@@ -5388,7 +5397,6 @@
       "pickTitle": "Categorie voor {name}"
     },
     "transfer": {
-      "choice": "Eigen overboeking",
       "allTitle": "Alles van {name} als eigen overboeking markeren?",
       "allBody": "Er {count, plural, one {wacht # transactie} other {wachten # transacties}} van {name}. Eigen overboekingen tellen niet mee in je budgetten en uitgaven.",
       "all": "Alle {count}",
@@ -5945,6 +5953,25 @@
       "cash_withdrawal": "Geldopname",
       "shared_account": "Overboeking gedeelde rekening",
       "other": "Tussen mijn rekeningen"
-    }
+    },
+    "title": "Of: het veranderde alleen van plek",
+    "help": "Geen inkomen en geen dagelijkse uitgave",
+    "choices": {
+      "own_account": "Tussen mijn rekeningen",
+      "credit_card_payment": "Creditcardbetaling",
+      "loan_received": "Lening ontvangen",
+      "debt_repayment": "Aflossing van een schuld"
+    },
+    "effect": {
+      "own_account": "Het telt niet als inkomen en niet als uitgave.",
+      "credit_card_payment": "Het telt niet mee: wat je met de kaart kocht telde al.",
+      "loan_received": "Het is geen inkomen: je bent het schuldig. Wat je ermee koopt telt als je het uitgeeft.",
+      "debt_repayment": "Het telt bij verplichtingen, niet als dagelijkse uitgave."
+    },
+    "debt": "Welke schuld?",
+    "debtHint": "Niet verplicht. De schuld toont deze transactie; het saldo verandert niet.",
+    "noDebt": "Niet aan een schuld gekoppeld",
+    "note": "Waar was het voor?",
+    "notePlaceholder": "Zodat je het later nog weet"
   }
 }

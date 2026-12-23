@@ -13,6 +13,7 @@ import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate"
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
 import { firstPaymentDate } from "@/lib/debt-terms";
+import { getDebtTrails } from "@/lib/debt-trail";
 import { computeDebt } from "./debt-shared";
 import type { ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
 
@@ -40,10 +41,11 @@ export async function loadDebtBills(): Promise<RecurringItem[]> {
 // Loads + computes everything the Debts page needs: every debt with its payoff
 // figures, split by direction, and the totals the summary tiles show.
 export async function loadDebtsData(): Promise<DebtsPageData> {
-  const [rows, bills, financialMonth] = await Promise.all([
+  const [rows, bills, financialMonth, trails] = await Promise.all([
     db.select().from(debts).orderBy(asc(debts.name)),
     loadDebtBills(),
     getFinancialMonthConfig(),
+    getDebtTrails(),
   ]);
 
   // Payoff progress comes from the paid-months history of each debt's linked
@@ -54,7 +56,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const computedAll = rows.map((debt) => {
     const linkedBillIds = linkMap.get(debt.id) ?? [];
     const linkedBills = linkedBillIds.map((id) => billMap.get(id)).filter((b): b is RecurringItem => !!b);
-    return { debt, linkedBills, linkedBillIds, ...computeDebt(debt, paidFor(debt), extrasFor(debt.id)) };
+    return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computeDebt(debt, paidFor(debt), extrasFor(debt.id)) };
   }).sort((a, b) => b.currentBalance - a.currentBalance);
 
   // Split by direction: the payoff model (progress, simulator, timeline) is about "owe"

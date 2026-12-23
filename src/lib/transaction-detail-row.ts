@@ -46,6 +46,7 @@ export async function getTransactionDetailById(id: number) {
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,
       goalId: transactions.goalId,
+      debtId: transactions.debtId,
       recurringItemId: transactions.recurringItemId,
       recurringName: recurringItems.name,
       recurringFriendlyName: recurringItems.friendlyName,

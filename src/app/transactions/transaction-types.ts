@@ -43,6 +43,8 @@ export type TransactionRow = {
   // exclude the selection or put it back.
   excludeFromReports?: boolean | number;
   goalId: number | null;
+  /** The debt it belongs to: money received on it, or a payment. */
+  debtId?: number | null;
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
@@ -85,6 +87,7 @@ export type TransactionDetail = {
   customName?: string | null;
   receiptUrl?: string | null;
   goalId?: number | null;
+  debtId?: number | null;
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;

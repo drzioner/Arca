@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { recurringItems } from "@/db/schema";
-import { inArray } from "drizzle-orm";
+import { debts, recurringItems } from "@/db/schema";
+import { asc, inArray } from "drizzle-orm";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import type { FinancialMonthConfig } from "@/lib/date-range";
@@ -15,10 +15,11 @@ import type { ActivityContext } from "@/app/transactions/_activity/context";
  */
 export async function getActivityContext(financialMonth: FinancialMonthConfig, recurringIds: number[]): Promise<ActivityContext> {
   const ids = [...new Set(recurringIds)];
-  const [budgetOverview, storedRows, estimates] = await Promise.all([
+  const [budgetOverview, storedRows, estimates, debtRows] = await Promise.all([
     getBudgetOverview(financialMonth),
     ids.length > 0 ? db.select().from(recurringItems).where(inArray(recurringItems.id, ids)) : Promise.resolve([]),
     loadRecurringEstimates(financialMonth),
+    db.select({ id: debts.id, name: debts.name }).from(debts).orderBy(asc(debts.name)),
   ]);
   const recurringRows = withEstimates(storedRows, estimates);
 
@@ -26,5 +27,6 @@ export async function getActivityContext(financialMonth: FinancialMonthConfig, r
     budgets: Object.fromEntries(budgetOverview.categories.map((c) => [c.categoryId, { budget: c.budget, spent: c.spent }])),
     budgetPeriod: { from: budgetOverview.from, to: budgetOverview.to, daysLeft: budgetOverview.daysLeft },
     recurring: Object.fromEntries(recurringRows.map((r) => [r.id, r])),
+    debts: debtRows,
   };
 }

@@ -7,7 +7,8 @@ import { groupTransactionSplits } from "@/lib/transaction-splits";
 
 // A transaction "needs review" when it has no category. Internal transfers have no
 // category by nature (they're never categorized), and split transactions carry their
-// categories on the individual splits — so both are excluded from the review queue.
+// categories on the individual splits — so both are excluded from the review queue. So is
+// a debt repayment in a household without the Loans category: the owner said what it is.
 export async function getNeedsReviewTransactions() {
   const rows = await db
     .select({
@@ -32,6 +33,8 @@ export async function getNeedsReviewTransactions() {
       receiptUrl: transactions.receiptUrl,
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
+      manuallyCategorized: transactions.manuallyCategorized,
+      debtId: transactions.debtId,
       isReimbursement: transactions.isReimbursement,
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,
@@ -55,5 +58,7 @@ export async function getNeedsReviewTransactions() {
   // Exclude internal transfers (no category expected) and split transactions
   // (categorized per-split, so the parent's null category isn't a gap).
   const splitMap = groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id)));
-  return rows.filter((r) => !r.isInternalTransfer && (splitMap.get(r.id)?.length ?? 0) === 0);
+  return rows.filter(
+    (r) => !r.isInternalTransfer && !(r.manuallyCategorized && r.budgetTypeOverride === "schulden") && (splitMap.get(r.id)?.length ?? 0) === 0,
+  );
 }

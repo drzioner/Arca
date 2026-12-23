@@ -171,6 +171,7 @@ export function TransactionDetailPanel({
   const [budgetTypeOverride, setBudgetTypeOverride] = useState<string | null>(row.budgetTypeOverride ?? null);
   const [transferType, setTransferType] = useState<string | null>(row.transferType ?? null);
   const [goalId, setGoalId] = useState<number | null>(row.goalId);
+  const [debtId, setDebtId] = useState<number | null>(row.debtId ?? null);
   const [notes, setNotes] = useState<string | null>(row.notes);
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
@@ -236,6 +237,7 @@ export function TransactionDetailPanel({
   const [goalOpen, setGoalOpen] = useState(false);
   const [budgetTypeOpen, setBudgetTypeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [debtOpen, setDebtOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
   const [iconOpen, setIconOpen] = useState(false);
@@ -261,6 +263,8 @@ export function TransactionDetailPanel({
   const infoFields = getMatchedTransactionInfoFields(row.rawDescription);
   const recurringItem = recurringId != null ? context.recurring[recurringId] ?? null : null;
   const goal = savingsGoals.find((g) => g.id === goalId) ?? null;
+  const debts = context.debts ?? [];
+  const debt = debts.find((d) => d.id === debtId) ?? null;
   const uncategorised = needsCategory({ ...row, categoryId });
 
   const icon = resolveTransactionIcon({
@@ -381,6 +385,13 @@ export function TransactionDetailPanel({
     setGoalOpen(false);
     setGoalId(value);
     await patchTransaction({ id: row.id, goalId: value });
+    router.refresh();
+  }
+
+  async function applyDebt(value: number | null) {
+    setDebtOpen(false);
+    setDebtId(value);
+    await patchTransaction({ id: row.id, debtId: value });
     router.refresh();
   }
 
@@ -857,6 +868,11 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.savingsGoal")} onClick={savingsGoals.length > 0 && !row.isInternalTransfer ? () => setGoalOpen(true) : undefined}>
                 {goal ? <span className="truncate">{goal.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
               </FieldRow>
+              {(debts.length > 0 || debtId != null) && (
+                <FieldRow label={t("fields.debt")} onClick={debts.length > 0 ? () => setDebtOpen(true) : undefined}>
+                  {debt ? <span className="truncate">{debt.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
+                </FieldRow>
+              )}
               <FieldRow label={t("fields.note")} onClick={() => setNoteOpen(true)}>
                 {notes ? <span className="truncate">{notes}</span> : <span className={mutedValue}>{t("addNote")}</span>}
               </FieldRow>
@@ -1035,6 +1051,17 @@ export function TransactionDetailPanel({
               <Icon iconKey={g.icon} color={g.color} size="sm" glyphSize={16} soft />
             </span>
             <span className="truncate">{g.name}</span>
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
+      <ChoiceDialog open={debtOpen} onOpenChange={setDebtOpen} title={t("chooseDebt")} subtitle={txSubtitle}>
+        <ChoiceRow active={debtId == null} onClick={() => applyDebt(null)}>
+          {t("notLinked")}
+        </ChoiceRow>
+        {debts.map((d) => (
+          <ChoiceRow key={d.id} active={debtId === d.id} onClick={() => applyDebt(d.id)}>
+            <span className="truncate">{d.name}</span>
           </ChoiceRow>
         ))}
       </ChoiceDialog>

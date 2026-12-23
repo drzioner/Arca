@@ -16,6 +16,11 @@ Arca 1.17.0 tells money that only changes places from money earned or spent. You
 - Movements stored by earlier versions are read again once: only the ones without a category that nobody edited.
 - An alert about a movement your statement already brought no longer adds it twice.
 
+### 📝 What happened to the money, and why
+- Needs a category also asks what a movement did when it was neither earned nor spent: between your own accounts, a card payment, a loan received or a debt repayment. Link the debt it belongs to and write what it was for.
+- A debt shows what happened to its money: what came in and every payment, with your notes. A movement shows its debt and its note.
+- Paying a debt back counts under commitments, not as day-to-day spending.
+
 ## 1.16.0 — 2026-12-23
 Node 26 and current libraries
 

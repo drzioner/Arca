@@ -21,6 +21,7 @@ import {
 } from "@/lib/debt-terms";
 import { addMonths } from "@/lib/debt-rate";
 import type { Debt, RecurringItem } from "@/db/schema";
+import type { DebtTrailEntry } from "@/lib/debt-trail";
 import type { BillControl } from "@/lib/bill-groups";
 
 /**
@@ -431,6 +432,8 @@ export type ComputedDebt = {
   startsIn: number;
   /** Its projections are estimates (variable rate or irregular payments). */
   estimated: boolean;
+  /** The money that came in on it and the payments, with their notes (lib/debt-trail.ts). */
+  trail: DebtTrailEntry[];
 };
 
 /** What the Debts page loads (see load-debts.ts). */

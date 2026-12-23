@@ -107,6 +107,7 @@ async function getHomeData(from: string, to: string, financialMonth: Awaited<Ret
         isInternalTransfer: isInternalTransferExpr,
         transferType: effectiveTransferTypeExpr,
         goalId: transactions.goalId,
+        debtId: transactions.debtId,
         recurringItemId: transactions.recurringItemId,
         recurringName: recurringItems.name,
         recurringFriendlyName: recurringItems.friendlyName,

@@ -1502,8 +1502,8 @@
           "body": "Elige una categoría y presiona Guardar y siguiente (o Enter). Activa la regla y los movimientos parecidos recibirán esa categoría de aquí en adelante."
         },
         "transfer": {
-          "title": "Dinero a tu propia cuenta",
-          "body": "Elige Transferencia interna para dinero a una de tus cuentas, incluso una que no esté en Arca. Queda por fuera de tus presupuestos y gastos."
+          "title": "Dinero que solo cambió de lugar",
+          "body": "Entre tus cuentas, un pago de tarjeta, un préstamo o un abono: elígelo aquí, vincula la deuda y escribe para qué fue. Nunca cuenta como ingreso."
         },
         "select": {
           "title": "Clasifica varios a la vez",
@@ -4260,7 +4260,8 @@
         "transferType": "Tipo de transferencia",
         "savingsGoal": "Meta de ahorro",
         "note": "Nota",
-        "receipt": "Recibo"
+        "receipt": "Recibo",
+        "debt": "Deuda"
       },
       "actions": {
         "split": "Dividir",
@@ -4355,7 +4356,8 @@
       "nextPayment": "Próximo pago",
       "incomeUp": "El ingreso subió {amount} en {month}",
       "incomeDown": "El ingreso bajó {amount} en {month}",
-      "receivedInYear": "Se recibieron {amount} en {year}"
+      "receivedInYear": "Se recibieron {amount} en {year}",
+      "chooseDebt": "¿A qué deuda pertenece?"
     },
     "rule": {
       "titleCreate": "Crear una regla",
@@ -4879,7 +4881,14 @@
         "freeByEstimate": "Libre de deudas aprox. {date}",
         "updateRate": "Actualizar tasa",
         "instalmentNow": "Próxima cuota",
-        "estimateNote": "Pagos estimados: los reales cambian con la tasa o con lo que pagues."
+        "estimateNote": "Pagos estimados: los reales cambian con la tasa o con lo que pagues.",
+        "trail": {
+          "title": "Qué pasó con este dinero",
+          "received": "Dinero recibido",
+          "receivedOwed": "Dinero prestado",
+          "payment": "Pago",
+          "logged": "Pago que anotaste"
+        }
       },
       "logPayment": {
         "button": "Registrar un pago",
@@ -5355,7 +5364,7 @@
     },
     "why": {
       "title": "Por qué importa",
-      "body": "Los gastos sin categoría quedan fuera de tus presupuestos y análisis hasta que tengan una."
+      "body": "El dinero que entró sin categoría no cuenta como ingreso hasta que digas qué fue, y los gastos sin categoría quedan fuera de tus presupuestos por categoría."
     },
     "empty": {
       "title": "Nada que clasificar",
@@ -5388,7 +5397,6 @@
       "pickTitle": "Categoría para {name}"
     },
     "transfer": {
-      "choice": "Transferencia interna",
       "allTitle": "¿Marcar todos los de {name} como transferencias internas?",
       "allBody": "{count, plural, one {# movimiento} other {# movimientos}} de {name} {count, plural, one {está} other {están}} esperando. Las transferencias internas quedan fuera de tus presupuestos y gastos.",
       "all": "Todos los {count}",
@@ -5945,6 +5953,25 @@
       "cash_withdrawal": "Retiro de efectivo",
       "shared_account": "Transferencia a cuenta compartida",
       "other": "Entre mis cuentas"
-    }
+    },
+    "title": "O: solo cambió de lugar",
+    "help": "No es ingreso ni gasto del día a día",
+    "choices": {
+      "own_account": "Entre mis cuentas",
+      "credit_card_payment": "Pago de tarjeta",
+      "loan_received": "Préstamo recibido",
+      "debt_repayment": "Abono a una deuda"
+    },
+    "effect": {
+      "own_account": "No cuenta como ingreso ni como gasto.",
+      "credit_card_payment": "No cuenta: ya contó lo que compraste con la tarjeta.",
+      "loan_received": "No es ingreso: lo debes. Lo que compres con él cuenta cuando lo gastes.",
+      "debt_repayment": "Cuenta en compromisos, no como gasto del día a día."
+    },
+    "debt": "¿Cuál deuda?",
+    "debtHint": "Opcional. La deuda mostrará este movimiento; su saldo no cambia.",
+    "noDebt": "Sin deuda vinculada",
+    "note": "¿Para qué fue?",
+    "notePlaceholder": "Para que lo recuerdes después"
   }
 }

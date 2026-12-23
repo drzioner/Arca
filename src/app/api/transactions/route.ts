@@ -43,6 +43,7 @@ const WRITABLE_FIELDS = [
   "sharedWithCount",
   "receiptUrl",
   "goalId",
+  "debtId",
   "recurringItemId",
   "transferType",
 ] as const;
@@ -68,6 +69,7 @@ function pickWritable(body: unknown): TransactionPatch | null {
   if (data.notTransfer !== undefined && typeof data.notTransfer !== "boolean") {
     throw new Error("notTransfer must be true or false.");
   }
+  if (data.debtId !== undefined && data.debtId !== null && parseId(data.debtId) === null) throw new Error("Invalid debt.");
   if (data.budgetTypeOverride !== undefined) {
     data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
     if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
