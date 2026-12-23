@@ -796,8 +796,9 @@ function BillsCard({ data }: { data: BudgetViewData }) {
     }
     if (!b.dueDate) return { text: withFreq(t("thisMonth")), ink: "text-clear-muted" };
     const d = days(b.dueDate);
-    if (b.overdue) return { text: withFreq(t("dueAgo", { date: short(b.dueDate), days: -d })), ink: "text-clear-ember-text" };
-    if (!data.ended && d >= 0 && d <= 3) return { text: withFreq(t("dueIn", { date: short(b.dueDate), days: d })), ink: "text-clear-ember-text" };
+    // A date gone by with no payment seen reads the same whether or not Arca can check it.
+    if (b.overdue || d < 0) return { text: withFreq(t("dueAgo", { date: short(b.dueDate), days: -d })), ink: "text-clear-ember-text" };
+    if (!data.ended && d <= 3) return { text: withFreq(t("dueIn", { date: short(b.dueDate), days: d })), ink: "text-clear-ember-text" };
     return { text: withFreq(t("due", { date: short(b.dueDate) })), ink: "text-clear-muted" };
   }
 

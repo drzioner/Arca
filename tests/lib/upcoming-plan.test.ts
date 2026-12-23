@@ -49,12 +49,13 @@ describe("weekEnd", () => {
 
 describe("groupUpcomingBills", () => {
   it("splits the month in progress into Overdue, This week and Later, totals without income", () => {
-    const { groups, done } = groupUpcomingBills(october, today, from, to);
+    const { groups, expected, done } = groupUpcomingBills(october, today, from, to);
     expect(groups.map((g) => [g.key, g.items.map((b) => b.name), g.total])).toEqual([
       ["overdue", ["Water"], 28.5],
       ["thisWeek", ["Gym", "Health"], 176.99],
-      ["later", ["Phone", "Car insurance", "Salary", "Gift"], 82.5],
+      ["later", ["Phone", "Car insurance", "Gift"], 82.5],
     ]);
+    expect(expected.map((b) => b.name)).toEqual(["Salary"]);
     expect(done.map((b) => b.name)).toEqual(["Rent", "Holiday fund"]);
   });
 

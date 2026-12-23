@@ -41,7 +41,7 @@ export function StillDueCard({
   const t = useTranslations("upcoming.list");
   const d = useDates();
   const [doneOpen, setDoneOpen] = useState(false);
-  const { groups, done } = groupUpcomingBills(data.bills, data.today, data.from, data.to);
+  const { groups, expected, done } = groupUpcomingBills(data.bills, data.today, data.from, data.to);
   const counted = data.bills.filter((b) => !b.skipped);
   const open = counted.filter((b) => !b.isIncome && !b.paid);
   const received = counted.filter((b) => b.isIncome && b.paid);
@@ -50,14 +50,17 @@ export function StillDueCard({
   const skippedCount = done.filter((b) => b.skipped).length;
   const allPaid = !day && groups.length === 0;
 
-  const dayBills = day ? data.bills.filter((b) => b.dueDate === day) : null;
+  // What comes in is its own card: it is never among what there is to pay.
+  const dayBills = day ? data.bills.filter((b) => b.dueDate === day && !b.isIncome) : null;
+  const incoming = day ? data.bills.filter((b) => b.dueDate === day && b.isIncome) : expected;
   // The tip points at the first row that shows a status control.
   const firstShown = (dayBills ?? groups.flatMap((g) => g.items))[0] ?? (doneOpen ? done[0] : undefined);
 
   const row = (b: UpcomingBill) => <BillLine key={`${b.id}-${b.dueDate}`} bill={b} data={data} tipAnchor={b === firstShown} />;
 
   return (
-    <ClearCard aria-labelledby="upcoming-due-title" className={cn("gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-5", className)}>
+    <ClearCard aria-labelledby="upcoming-due-title" className="gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4">
       <div className="flex items-baseline justify-between gap-3 px-1 pb-1.5">
         <h2 id="upcoming-due-title" className="m-0 text-lg font-bold">{t("title")}</h2>
         <span className="text-[15px] font-extrabold tabular-nums">
@@ -135,6 +138,13 @@ export function StillDueCard({
         </div>
       )}
     </ClearCard>
+    {incoming.length > 0 && (
+      <ClearCard aria-labelledby="upcoming-expected-title" className="gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4">
+        <h2 id="upcoming-expected-title" className="m-0 px-1 pb-1.5 text-lg font-bold">{t("expected")}</h2>
+        <ul className="m-0 flex list-none flex-col p-0">{incoming.map(row)}</ul>
+      </ClearCard>
+    )}
+    </div>
   );
 }
 
@@ -197,10 +207,11 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
   if (b.dueDate) parts.push(d.day(b.dueDate));
   else parts.push(t("thisMonth"));
   const days = b.dueDate ? daysBetween(data.today, b.dueDate) : null;
+  const late = days != null && days < 0 && data.period === "current";
   if (b.skipped) parts.push(t("skippedNote", { month: data.monthName }));
   else if (b.paid) parts.push(b.isIncome ? t("received") : b.paidSource === "match" ? t("matched") : t("marked"));
-  else if (b.overdue && days != null) {
-    parts.push(t("overdueDays", { count: -days }));
+  else if ((b.overdue || late) && days != null) {
+    parts.push(t(b.isIncome ? "expectedAgo" : "overdueDays", { count: -days }));
     if (b.hasPattern) parts.push(t("noPayment"));
     tone = "text-clear-negative";
   } else if (days != null && data.period === "current" && days >= 0) {

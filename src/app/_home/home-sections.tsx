@@ -6,6 +6,7 @@ import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/componen
 import { ListRow } from "@/components/clear/list-row";
 import { StatTile } from "@/components/clear/stat-tile";
 import { Icon } from "@/components/icon";
+import { dueLabel } from "@/lib/relative-due";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
@@ -243,10 +244,9 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
   const locale = await getLocale();
 
   function when(b: ComingUpBill) {
-    if (b.overdue) return t("overdue");
-    const days = Math.round((new Date(`${b.dueDate}T12:00:00`).getTime() - new Date(`${today}T12:00:00`).getTime()) / 86_400_000);
+    const { key, days } = dueLabel(today, b.dueDate, b.isIncome);
     const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${b.dueDate}T12:00:00`));
-    return t("inDays", { count: days, date });
+    return t(key, { count: days, date });
   }
 
   return (
@@ -265,7 +265,7 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
                 className="min-h-14 border-b-0 px-0"
                 icon={<Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />}
                 title={b.name}
-                meta={<span className={cn("font-bold", b.overdue || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{b.estimated ? `${when(b)} · ${t("estimated")}` : when(b)}</span>}
+                meta={<span className={cn("font-bold", b.overdue || b.dueDate < today || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{b.estimated ? `${when(b)} · ${t("estimated")}` : when(b)}</span>}
                 trailing={
                   <Amount
                     value={b.amount}

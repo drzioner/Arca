@@ -1,9 +1,10 @@
-import { and, eq, gt, gte, lte, or } from "drizzle-orm";
+import { and, eq, gt, gte, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { billPayments, billSkips, categories, recurringItems, transactions } from "@/db/schema";
 import type { RecurringItem } from "@/db/schema";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { isVariableAmount } from "@/lib/amount-mode";
+import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paidAmount, paymentFitsItem } from "@/lib/bill-match";
 import { financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
@@ -91,6 +92,7 @@ export async function getBillStatuses(
       description: transactions.description,
       rawDescription: transactions.rawDescription,
       recurringItemId: transactions.recurringItemId,
+      notIncome: sql<number>`(${isInternalTransferExpr} OR ${transactions.isReimbursement})`,
     })
       .from(transactions)
       .where(and(

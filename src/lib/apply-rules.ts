@@ -1,8 +1,9 @@
 import { db } from "@/db";
-import { billPayments, categories, categoryRules, merchants, transactions, transactionSplits, banks } from "@/db/schema";
+import { billPayments, categories, categoryRules, merchants, recurringItems, transactions, transactionSplits, banks } from "@/db/schema";
 import { eq, gte, isNotNull } from "drizzle-orm";
 import type { CategoryRule, Bank } from "@/db/schema";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
+import { recurringItemPatterns } from "@/lib/recurring-patterns";
 
 /** |amount| in whole cents. */
 function cents(amount: number): number {
@@ -162,12 +163,20 @@ export async function planRulePass(opts: { since?: string } = {}): Promise<RuleP
   // has no pattern its text could match.
   const recorded = new Set((await db.select({ id: billPayments.transactionId }).from(billPayments).where(isNotNull(billPayments.transactionId))).map((r) => r.id));
 
+  // Likewise money in linked to an income without a pattern: its amount and date linked it
+  // (arrived-income.ts), and no text could link it again.
+  const unpatterned = new Set(
+    (await db.select().from(recurringItems).where(eq(recurringItems.type, "income"))).filter((i) => recurringItemPatterns(i).length === 0).map((i) => i.id),
+  );
+  const keeps = (row: (typeof rows)[number]) =>
+    recorded.has(row.id) || (row.direction === "income" && row.recurringItemId != null && unpatterned.has(row.recurringItemId));
+
   const changes: RulePassChange[] = [];
   for (const row of rows) {
     if (splitTransactionIds.has(row.id)) continue;
 
     const recurringMatch = matchRecurringItem(row.description, row.amount, recurring);
-    const newRecurringItemId = recurringMatch?.id ?? (recorded.has(row.id) ? row.recurringItemId : null);
+    const newRecurringItemId = recurringMatch?.id ?? (keeps(row) ? row.recurringItemId : null);
 
     const patch: RulePassChange["patch"] = {};
     if (newRecurringItemId !== row.recurringItemId) patch.recurringItemId = newRecurringItemId;

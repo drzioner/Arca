@@ -5,12 +5,12 @@ import { cardDebtsOnce } from "@/lib/card-debts";
 import { resolveRecurringIcon, resolveTransactionIcon } from "@/lib/auto-brand";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
-import { getBillStatuses } from "@/lib/bill-status";
+import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { roundToCents } from "@/lib/transaction-splits";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { getCashFlowWarningThreshold, getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
-import { currentFinancialMonth, financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
 import {
   FORECAST_HORIZON_DAYS,
@@ -52,7 +52,7 @@ export async function getCashFlowForecast(
   const from = shiftDate(today, 1);
   const to = shiftDate(today, horizonDays);
 
-  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, billStatuses, estimates] = await Promise.all([
+  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, [billStatuses, nextStatuses], estimates] = await Promise.all([
     getBankBalances(),
     getCashFlowWarningThreshold(),
     getOverdraftMode(),
@@ -84,8 +84,14 @@ export async function getCashFlowForecast(
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .where(and(gt(transactions.date, today), lte(transactions.date, to)))
       .orderBy(transactions.date),
-    // Skipped occurrences ("Skip October") included, so they can count as settled below.
-    getBillStatuses(currentFinancialMonth(financialMonth), financialMonth, undefined, { includeSkipped: true }),
+    // Skipped occurrences ("Skip October") included, so they can count as settled below,
+    // and income types, so a salary that arrived isn't expected again. Next month's too:
+    // a salary often lands before the month it is due in starts.
+    Promise.all(
+      [0, 1].map((ahead) =>
+        getBillStatuses(offsetFinancialMonth(currentFinancialMonth(financialMonth), ahead), financialMonth, UPCOMING_TYPES, { includeSkipped: true }),
+      ),
+    ),
     loadRecurringEstimates(financialMonth),
   ]);
   const items = withEstimates(storedItems, estimates);
@@ -140,7 +146,7 @@ export async function getCashFlowForecast(
   // its own, and once every date this month is paid the whole month is.
   // A skipped month counts as settled: nothing leaves the account for it.
   const settled = (s: (typeof billStatuses)[number]) => s.paid === true || s.skipped;
-  const paidDates = new Set(billStatuses.filter((s) => settled(s) && s.dueDate).map((s) => `${s.item.id}|${s.dueDate}`));
+  const paidDates = new Set([...billStatuses, ...nextStatuses].filter((s) => settled(s) && s.dueDate).map((s) => `${s.item.id}|${s.dueDate}`));
   const unpaidItems = new Set(billStatuses.filter((s) => !settled(s)).map((s) => s.item.id));
   const paidThisMonth = new Set(billStatuses.filter((s) => settled(s) && !unpaidItems.has(s.item.id)).map((s) => s.item.id));
   // "This month" is the financial month the statuses were read for (payday to payday),

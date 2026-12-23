@@ -32,13 +32,16 @@ export function weekEnd(date: string) {
 }
 
 /**
- * One list for the month. The month in progress: Overdue, This week (to Sunday), Later
+ * One list for the month of what there is to pay. The month in progress: Overdue (the due
+ * date passed, whether or not Arca can check the payment), This week (to Sunday), Later
  * this month (a bill without a due day at its end). An ended month: Not paid. A month
- * still to come: Coming up. Income sits in the groups on its day; every group's total
- * counts expenses only. Paid, received and skipped items go to `done` (the folded row).
+ * still to come: Coming up. Money still to come in is never among them: it is
+ * `expected`. Paid, received and skipped items go to `done` (the folded row).
  */
 export function groupUpcomingBills<T extends PlanBill>(bills: readonly T[], today: string, from: string, to: string) {
-  const open = bills.filter(isOpen).sort(byDueDate);
+  const waiting = bills.filter(isOpen).sort(byDueDate);
+  const open = waiting.filter((b) => !b.isIncome);
+  const expected = waiting.filter((b) => b.isIncome);
   const done = bills.filter((b) => !isOpen(b)).sort(byDueDate);
   const make = (key: GroupKey, items: T[]) => ({ key, items, total: billsTotal(items) });
   let groups: { key: GroupKey; items: T[]; total: number }[];
@@ -46,12 +49,13 @@ export function groupUpcomingBills<T extends PlanBill>(bills: readonly T[], toda
   else if (today < from) groups = [make("comingUp", open)];
   else {
     const end = weekEnd(today);
-    const overdue = open.filter((b) => b.overdue);
-    const thisWeek = open.filter((b) => !b.overdue && b.dueDate != null && b.dueDate <= end);
-    const later = open.filter((b) => !b.overdue && (b.dueDate == null || b.dueDate > end));
+    const late = (b: T) => b.overdue || (b.dueDate != null && b.dueDate < today);
+    const overdue = open.filter(late);
+    const thisWeek = open.filter((b) => !late(b) && b.dueDate != null && b.dueDate <= end);
+    const later = open.filter((b) => !late(b) && (b.dueDate == null || b.dueDate > end));
     groups = [make("overdue", overdue), make("thisWeek", thisWeek), make("later", later)];
   }
-  return { groups: groups.filter((g) => g.items.length > 0), done };
+  return { groups: groups.filter((g) => g.items.length > 0), expected, done };
 }
 
 /**

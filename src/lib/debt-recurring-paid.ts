@@ -16,7 +16,8 @@ import { occurrencesBetween } from "@/lib/recurring-occurrence";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { debtBalanceDate, type DebtExtraPayment, type DebtProgress } from "@/app/debts/debt-shared";
 import {
   currentFinancialMonth,
@@ -141,6 +142,7 @@ export async function getDebtRecurringLinks(
       description: transactions.description,
       rawDescription: transactions.rawDescription,
       recurringItemId: transactions.recurringItemId,
+      notIncome: sql<number>`(${isInternalTransferExpr} OR ${transactions.isReimbursement})`,
     }).from(transactions),
     loadRecurringEstimates(financialMonth),
   ]);

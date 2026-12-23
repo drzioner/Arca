@@ -168,13 +168,10 @@ export default async function TransactionsPage({
   // Upcoming = active recurring items with a due date this financial month that haven't
   // been paid yet. Items without a due date are excluded.
   const upcomingStatuses = billStatuses
-    .filter((s) => s.dueDate != null && s.paid !== true)
+    .filter((s) => s.dueDate != null && s.paid !== true && s.item.type !== "income")
     .sort((a, z) => (a.dueDate! < z.dueDate! ? -1 : 1));
   const upcomingCount = upcomingStatuses.length;
-  // Expenses only — upcoming income belongs on the calendar, not in the amount due.
-  const upcomingTotal = billsDueTotal(
-    upcomingStatuses.map((s) => ({ amount: s.amount, isIncome: s.item.type === "income" })),
-  );
+  const upcomingTotal = billsDueTotal(upcomingStatuses);
 
   const splitRows = await getTransactionSplitRows(rows.map((row) => row.id));
 
@@ -282,7 +279,7 @@ export default async function TransactionsPage({
     end: monthRange.to,
     today,
     spending: expenseRows,
-    scheduled: upcomingStatuses.filter((s) => s.item.type !== "income").map((s) => ({ date: s.dueDate!, amount: Math.abs(s.amount ?? 0) })),
+    scheduled: upcomingStatuses.map((s) => ({ date: s.dueDate!, amount: Math.abs(s.amount ?? 0) })),
   });
 
   // ── The cards beside the hero ──────────────────────────────────────────────
@@ -294,7 +291,7 @@ export default async function TransactionsPage({
     .slice(0, 3)
     .map((s) => ({ id: `${s.item.id}-${s.dueDate}`, name: s.item.name, date: s.dueDate!, amount: Math.abs(s.amount ?? 0), estimated: s.estimated }));
   const tiles = {
-    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, estimated: hasEstimate(upcomingStatuses.map((s) => ({ estimated: s.estimated, isIncome: s.item.type === "income" }))), until, next } : null,
+    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, estimated: hasEstimate(upcomingStatuses), until, next } : null,
     needsReview:
       needsReview.length > 0
         ? { count: needsReview.length, total: needsReview.reduce((sum, r) => sum + (r.correctedAmount ?? r.amount), 0) }
