@@ -100,6 +100,9 @@ const hasAny = (tokens: string[], set: Set<string>) => tokens.some((t) => set.ha
 /** A word every bank uses, so it names no account ("Cuenta de ahorros"). */
 export const isBankWord = (word: string) => NEUTRAL.has(compact(word));
 
+/** Whether the text is about a fee, insurance, interest or money given back. */
+export const isChargeText = (leg: OwnMoneyLeg) => hasAny(readText(leg).tokens, CHARGE_WORDS);
+
 /**
  * Whether a text names an account by `name` (its display name or one of its other names):
  * as whole words, however they are spaced ("TradeRepublic", "Trade Republic"), never

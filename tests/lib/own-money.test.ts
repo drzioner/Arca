@@ -207,3 +207,25 @@ describe("findTransferPairs with Colombian texts", () => {
     expect(findTransferPairs([row(SAVINGS, "expense", "PAGO TARJETA VISA"), row(WALLET, "income", "RECARGA DESDE BANCOLOMBIA")], ACCOUNTS)).toEqual([]);
   });
 });
+
+describe("pairing a leg somebody marked by hand", () => {
+  const leg = (id: number, account: string, direction: string, description: string, marked = false): PairRow =>
+    ({ id, date: "2026-12-10", direction, amount: 90_000, account, counterAccount: null, description, rawDescription: null, isManualTransfer: marked, transferType: null });
+
+  it("pairs it though its text says nothing", () => {
+    const out = leg(1, SAVINGS, "expense", "TRANSFERENCIA SUCURSAL VIRTUAL", true);
+    const inc = leg(2, WALLET, "income", "ABONO SUCURSAL VIRTUAL");
+    expect(findTransferPairs([out, inc], ACCOUNTS)).toEqual([[1, 2]]);
+  });
+
+  it("does not pair two legs nobody marked and that say nothing", () => {
+    expect(findTransferPairs([leg(1, SAVINGS, "expense", "TRANSFERENCIA SUCURSAL VIRTUAL"), leg(2, WALLET, "income", "ABONO SUCURSAL VIRTUAL")], ACCOUNTS)).toEqual([]);
+  });
+
+  it("never takes a name inside another word for the other account", () => {
+    const accounts = [{ accountNumber: SAVINGS, displayName: "Ahorros Ejemplo" }, { accountNumber: CARD, displayName: "Visa", cardType: "creditcard" }];
+    const out = leg(1, SAVINGS, "expense", "TELEVISA SUSCRIPCION");
+    const inc = leg(2, CARD, "income", "ABONO SUCURSAL VIRTUAL");
+    expect(findTransferPairs([out, inc], accounts)).toEqual([]);
+  });
+});

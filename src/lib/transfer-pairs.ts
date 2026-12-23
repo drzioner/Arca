@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
-import { isNeutralTransferText, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household } from "@/lib/own-money";
+import { isBankWord, isChargeText, isNeutralTransferText, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household } from "@/lib/own-money";
 import { NOT_CLAIMED, READING_NOT_UNDONE } from "@/lib/undecided-rows";
 
 // Moves between two imported accounts: the same amount leaves one account and arrives
@@ -56,7 +56,7 @@ function nameTokens(name: string | null) {
   return (name ?? "")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 4 && !GENERIC_NAME_WORDS.has(w));
+    .filter((w) => w.length >= 4 && !GENERIC_NAME_WORDS.has(w) && !isBankWord(w));
 }
 
 /** The same, for a leg that is stored as own money: what it is stored as, not its text. */
@@ -71,9 +71,10 @@ function storedPointsAtOther(type: string | null, self: PairAccount | undefined,
 /**
  * How clearly a leg points at the other side. 2: it is stored as own money that fits, the
  * same move on both legs, the other account as counter account or in the text, a
- * distinctive word of the other account's name ("revolut"), a transfer word, or what a
- * Colombian bank calls a card payment, an advance or a top-up. 1: bank vocabulary that names nobody ("ABONO SUCURSAL
- * VIRTUAL"). 0: anything else, and always a transfer that carries somebody else's name.
+ * distinctive word of the other account's name ("revolut"), a transfer word, what a
+ * Colombian bank calls a card payment, an advance or a top-up, or a mark by hand on a text
+ * that says nothing. 1: bank vocabulary that names nobody ("ABONO SUCURSAL VIRTUAL").
+ * 0: anything else, a charge, and always a transfer that carries somebody else's name.
  */
 function pointsAtOther(leg: PairRow, other: PairRow, self: PairAccount | undefined, otherAccount: PairAccount | undefined, household: Household): 0 | 1 | 2 {
   if (leg.isManualTransfer && leg.transferType) return storedPointsAtOther(leg.transferType, self, otherAccount);
@@ -90,8 +91,11 @@ function pointsAtOther(leg: PairRow, other: PairRow, self: PairAccount | undefin
   const number = normalizeAccount(otherAccount?.accountNumber);
   if (number && normalizeAccount(leg.counterAccount) === number) return 2;
   if (number && compact(text).includes(number.toLowerCase())) return 2;
-  if (isNeutralTransferText(leg, household)) return 1;
-  if (nameTokens(otherAccount?.displayName ?? null).some((w) => text.includes(w))) return 2;
+  // A fee or money given back is half of no move, whatever it names.
+  if (isChargeText(leg)) return leg.isManualTransfer ? 2 : 0;
+  if (isNeutralTransferText(leg, household)) return leg.isManualTransfer ? 2 : 1;
+  const textWords = new Set(text.split(/[^\p{L}\p{N}]+/u));
+  if (nameTokens(otherAccount?.displayName ?? null).some((w) => textWords.has(w))) return 2;
   if (TRANSFER_WORDS.test(text)) return 2;
   if (MOVE_WORDS.test(text) && compact(leg.description) && compact(leg.description) === compact(other.description)) return 2;
   // Marked as own money by the owner, whatever it says.
