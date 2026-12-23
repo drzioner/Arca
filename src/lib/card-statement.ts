@@ -27,7 +27,15 @@ import { roundToCents } from "@/lib/transaction-splits";
 import { isValidISODate } from "@/lib/date-valid";
 import { parseLocaleAmount, type ParsedRow } from "@/lib/bank-parsers/types";
 
-export type StatementRowKind = "purchase" | "fee" | "advance" | "payment" | "interest";
+export type StatementRowKind =
+  | "purchase"
+  | "fee"
+  | "advance"
+  | "payment"
+  | "interest"
+  | "movement"
+  | "transfer"
+  | "tax";
 
 export interface StatementRow {
   /** "Número de autorización"; absent on some rows. */
@@ -49,6 +57,11 @@ export interface StatementRow {
   kind: StatementRowKind;
   /** Instalment + rates as a compact string, stored on the imported row's notes. */
   notes: string | null;
+  /** Savings statements: the branch (SUCURSAL) and document (DCTO.) columns. */
+  branch?: string | null;
+  reference?: string | null;
+  /** Savings statements: the running balance after this movement (SALDO). */
+  balance?: number | null;
 }
 
 export interface CardStatement {
@@ -332,6 +345,7 @@ export function buildStatementParsedRows(rows: StatementRow[], accountNumber: st
         type: "",
         description: row.name,
         hash,
+        reportedBalance: row.balance ?? null,
       },
       kind: row.kind,
       notes: row.notes,

@@ -178,6 +178,7 @@ export function toMonthly(amount: number | null, frequency: string): number {
   switch (frequency) {
     case "yearly":    return amount / 12;
     case "quarterly": return amount / 3;
+    case "semiannual": return amount / 6;
     case "weekly":    return amount * (52 / 12);
     case "four_weekly": return amount * (13 / 12);
     case "every_30_days": return amount * (365.25 / 30) / 12;

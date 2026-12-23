@@ -1950,7 +1950,8 @@
       "addTransaction": "Add transaction",
       "importCsv": "Import CSV",
       "budget": "Go to Budget",
-      "insights": "Go to Insights"
+      "insights": "Go to Insights",
+      "payroll": "Open Payslips"
     },
     "actionHints": {
       "budget": "Plan",
@@ -1991,9 +1992,9 @@
       "completed": "(done)"
     },
     "drop": {
-      "title": "Drop a CSV or card statement here or choose a file",
+      "title": "Drop a CSV, card statement or savings XLSX here or choose a file",
       "titleAnother": "Drop another CSV or statement here or choose a file",
-      "hint": "The CSV or TXT export from your bank's website or app, or your credit card statement as a PDF · nothing is imported until you check it",
+      "hint": "The CSV or TXT export from your bank's website or app, your credit card statement as a PDF or your savings statement as an XLSX · nothing is imported until you check it",
       "choose": "Choose file",
       "reading": "Reading your file…",
       "release": "Let go to check this file"
@@ -2052,6 +2053,26 @@
       "matchedBody": "Matched by amount and date; their categories stay untouched",
       "newBody": "Your rules set their categories as they come in, like any import",
       "otherBody": "These stay as they are — from an earlier statement or typed by hand",
+      "savings": {
+        "label": "Check your savings statement",
+        "recognised": "Savings statement",
+        "account": "account ••{digits}",
+        "accountLabel": "Which account does this statement belong to?"
+      },
+      "warnings": {
+        "title": "The statement doesn't add up",
+        "creditsMismatch": "Credits add up to {actual}, but TOTAL ABONOS says {expected}.",
+        "debitsMismatch": "Debits add up to {actual}, but TOTAL CARGOS says {expected}.",
+        "closingMismatch": "Opening balance + credits − debits gives {expected}, but SALDO ACTUAL says {actual}.",
+        "runningBalanceMismatch": "The balance on {date} doesn't add up: the running sum gives {expected} and the statement says {actual}.",
+        "summaryMissing": "Missing from the summary: {fields}."
+      },
+      "summaryFields": {
+        "openingBalance": "SALDO ANTERIOR",
+        "totalCredits": "TOTAL ABONOS",
+        "totalDebits": "TOTAL CARGOS",
+        "closingBalance": "SALDO ACTUAL"
+      },
       "columns": {
         "date": "Date",
         "description": "Description",
@@ -2091,7 +2112,9 @@
       "parseFailed": "This file couldn't be read as a bank export.",
       "expired": "The upload expired. Choose the file again.",
       "pdfUnrecognised": "This PDF isn't a card statement Arca can read.",
-      "noAccount": "Pick the account this card belongs to.",
+      "xlsxUnrecognised": "This XLSX isn't a savings statement Arca can read.",
+      "fileTooLarge": "This file is too large (10 MB max).",
+      "noAccount": "Pick the account this card or statement belongs to.",
       "generic": "Something went wrong. Try again."
     },
     "profiles": {
@@ -2117,7 +2140,7 @@
     },
     "tabs": {
       "label": "How to import",
-      "csv": "CSV file",
+      "csv": "CSV or statement",
       "bank": "Bank connection"
     },
     "syncLog": {
@@ -3003,6 +3026,7 @@
       "weekly": "Weekly",
       "monthly": "Monthly",
       "quarterly": "Quarterly",
+      "semiannual": "Every 6 months",
       "yearly": "Yearly",
       "four_weekly": "Every 4 weeks",
       "every_30_days": "Every 30 days"
@@ -3061,7 +3085,8 @@
     "rangeReversed": "The minimum can't be higher than the maximum.",
     "variableHint": "A payment inside this range is recognised. Until it is paid, the amount is estimated from the last payment or, before the first one, the middle of the range.",
     "matchAmountHint": "Optional: only match transactions of this amount.",
-    "advanced": "Advanced"
+    "advanced": "Advanced",
+    "nextDatesIncome": "Next income dates"
   },
   "sharedCost": {
     "row": "Shared cost",
@@ -3147,7 +3172,8 @@
       "branch": "Beta · {ref} {sha}"
     },
     "notifications": "Notifications",
-    "notificationsBadge": "{count, plural, one {# unread notification} other {# unread notifications}}"
+    "notificationsBadge": "{count, plural, one {# unread notification} other {# unread notifications}}",
+    "payroll": "Payslips"
   },
   "insights": {
     "title": "Insights",
@@ -3850,6 +3876,7 @@
           "monthlyOn": "Monthly on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
           "weekly": "{amount} a week",
           "quarterly": "{amount} a quarter",
+          "semiannual": "{amount} every 6 months",
           "yearly": "{amount} a year",
           "daily": "{amount} a day",
           "once": "Once · {date}",
@@ -4409,6 +4436,7 @@
       "weekly": "weekly",
       "monthly": "monthly",
       "quarterly": "quarterly",
+      "semiannual": "every 6 months",
       "yearly": "yearly",
       "once": "one-off",
       "four_weekly": "every four weeks",
@@ -4577,6 +4605,7 @@
           "four_weekly": "every four weeks",
           "every_30_days": "every 30 days",
           "quarterly": "quarterly",
+          "semiannual": "every 6 months",
           "yearly": "yearly"
         },
         "estimated": "estimated"
@@ -5552,6 +5581,7 @@
       "monthly": "every month",
       "monthlyOn": "every month around the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
       "quarterly": "every quarter",
+      "semiannual": "every 6 months",
       "yearly": "every year"
     },
     "confidence": {
@@ -5808,5 +5838,87 @@
       "body": "Push works on this device."
     },
     "estimated": "{amount} (estimated)"
+  },
+  "payroll": {
+    "title": "Payslips",
+    "subtitle": "{count, plural, one {# payslip saved} other {# payslips saved}}",
+    "upload": "Upload payslip",
+    "uploading": "Reading the PDF…",
+    "manual": "Type it in",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "emptyTitle": "Save your first payslip",
+    "emptyBody": "Upload your payroll PDF or type it in by hand. It stays here month by month: what you earned, what was withheld (pension, health and income tax) and your net pay. It never changes your transactions: the salary deposit already counts where it belongs.",
+    "evolutionTitle": "Evolution",
+    "evolutionSubtitle": "Pension, health, income tax and net pay, month by month",
+    "evolutionEmpty": "The chart starts with two payslips from different months.",
+    "ytdTitle": "Year to date",
+    "monthsTitle": "Month by month",
+    "monthsSubtitle": "Every payslip with all of its lines",
+    "noPeriod": "No period",
+    "noEmployer": "No employer",
+    "unknownNet": "not read",
+    "noLines": "This payslip has no readable lines.",
+    "net": "Net",
+    "earned": "Earned",
+    "deducted": "Deducted",
+    "pension": "Pension",
+    "health": "Health",
+    "withholding": "Income tax withholding",
+    "totalEarned": "Total earned",
+    "totalDeducted": "Total deducted",
+    "private": "Private",
+    "sharedBy": "Shared by {name}",
+    "shareLabel": "Share with the household",
+    "sourceManual": "Typed",
+    "sourcePdf": "From the PDF",
+    "edit": "Edit",
+    "editTitle": "Edit payslip",
+    "delete": "Delete",
+    "deleteTitle": "Delete this payslip?",
+    "deleteBody": "Its concept lines go with it. Your transactions are untouched.",
+    "concept": "Concept",
+    "quantity": "Quantity",
+    "unitValue": "Unit value",
+    "chartDescription": "Monthly evolution of pension, health, income tax withholding and net pay",
+    "replaceTitle": "You already saved a payslip for this period",
+    "replaceBody": "The one storing {net} net, with all of its lines, is replaced.",
+    "replaceConfirm": "Replace",
+    "review": {
+      "title": "Review payslip",
+      "save": "Save",
+      "discard": "Discard",
+      "fixManually": "Fix it by hand"
+    },
+    "form": {
+      "title": "Payslip by hand",
+      "subtitle": "Type what the PDF says, line by line.",
+      "save": "Save",
+      "employer": "Employer",
+      "from": "From",
+      "to": "To",
+      "lineName": "Concept",
+      "addLine": "Add a line",
+      "removeLine": "Remove the line",
+      "editSubtitle": "Change what you need and save: the payslip is replaced.",
+      "totalsNote": "Totals and net come from what you type. Saving never touches your transactions."
+    },
+    "warnings": {
+      "periodMissing": "The PDF's period was unreadable; complete it when saving.",
+      "totalsMissing": "The PDF carries no totals or net pay: check the figures before saving.",
+      "earnedMismatch": "The printed total earned ({expected}) does not add up to the concept lines ({actual}).",
+      "deductedMismatch": "The printed total deducted ({expected}) does not add up to the concept lines ({actual}).",
+      "netMismatch": "The printed net ({expected}) does not match earned minus deducted ({actual})."
+    },
+    "errors": {
+      "noFile": "No file arrived.",
+      "tooLarge": "The PDF is too large.",
+      "notPdf": "That file is not a PDF.",
+      "pdfUnreadable": "The PDF could not be read.",
+      "notPayslip": "The PDF does not look like a payslip.",
+      "invalid": "Some data is missing to save the payslip.",
+      "unknown": "Something went wrong. Try again."
+    }
   }
 }

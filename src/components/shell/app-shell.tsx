@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { IconBell, IconDeviceDesktop, IconFileUpload, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
+import { IconBell, IconDeviceDesktop, IconFileText, IconFileUpload, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { logoutAction } from "@/app/actions/auth";
 import { useNavHidden } from "@/lib/nav-visibility";
@@ -265,6 +265,17 @@ function DesktopSidebar({
             </div>
           );
         })}
+        {/* Payroll ("Mi nómina"): the household's payslips. A destination of its own,
+            not a tab-bar one — phones reach it from the global search (and the page is
+            only data entry and reading, so it has no add button to host). */}
+        <Link
+          href="/payslips"
+          aria-current={pathname.startsWith("/payslips") ? "page" : undefined}
+          className={cn(row, pathname.startsWith("/payslips") ? "bg-clear-primary font-bold text-clear-primary-ink" : idle)}
+        >
+          <IconFileText size={20} stroke={1.9} aria-hidden />
+          <span className="flex-1">{t("payroll")}</span>
+        </Link>
       </nav>
 
       <div className="mt-auto flex flex-col gap-1">

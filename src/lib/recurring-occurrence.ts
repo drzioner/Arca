@@ -35,6 +35,7 @@ export const FREQUENCY_LABELS: Record<string, string> = {
   every_30_days: "Every 30 days",
   monthly: "Monthly",
   quarterly: "Quarterly",
+  semiannual: "Every six months",
   yearly: "Yearly",
   once: "One-off",
 };
@@ -70,7 +71,7 @@ function dayStep(frequency: string): number | null {
 
 /** Months between occurrences for the month-based frequencies. */
 function monthStep(frequency: string): number {
-  return frequency === "quarterly" ? 3 : frequency === "yearly" ? 12 : 1;
+  return frequency === "quarterly" ? 3 : frequency === "semiannual" ? 6 : frequency === "yearly" ? 12 : 1;
 }
 
 /**

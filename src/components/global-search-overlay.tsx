@@ -12,6 +12,7 @@ import {
   IconChevronRight,
   IconCompass,
   IconCreditCard,
+  IconFileText,
   IconFileUpload,
   IconPlus,
   IconReload,
@@ -52,6 +53,7 @@ interface Props {
 const ACTIONS = [
   { key: "addTransaction", href: "/transactions/add", Glyph: IconPlus, hint: false },
   { key: "importCsv", href: "/settings?panel=import", Glyph: IconFileUpload, hint: false },
+  { key: "payroll", href: "/payslips", Glyph: IconFileText, hint: false },
   { key: "budget", href: "/budget", Glyph: IconCompass, hint: true },
   { key: "insights", href: "/reports", Glyph: IconChartBar, hint: true },
 ] as const;

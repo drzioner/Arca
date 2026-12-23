@@ -914,7 +914,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
   );
 }
 
-const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "every_30_days", "quarterly", "yearly"]);
+const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "every_30_days", "quarterly", "semiannual", "yearly"]);
 
 // ── Needs a category ──────────────────────────────────────────────────────────
 

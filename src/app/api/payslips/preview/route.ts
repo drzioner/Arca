@@ -1,0 +1,41 @@
+import { NextRequest, NextResponse } from "next/server";
+import { extractPdfText } from "@/lib/pdf-text";
+import { isPayslipText, parsePayslipText } from "@/lib/payslip-parser";
+import { requireAuth } from "@/lib/auth";
+
+/** A payslip PDF is read, never stored: the bytes go in, the parsed figures come out,
+ *  and nothing is written. The review screen (the /payslips page) shows the parse and
+ *  only POSTs its own save when the user confirms. */
+export async function POST(req: NextRequest) {
+  const denied = await requireAuth();
+  if (denied) return denied;
+
+  const formData = await req.formData();
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return NextResponse.json({ error: "noFile" }, { status: 400 });
+  }
+  if (file.size > MAX_PDF_BYTES) {
+    return NextResponse.json({ error: "tooLarge" }, { status: 413 });
+  }
+  if (!(file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"))) {
+    return NextResponse.json({ error: "notPdf" }, { status: 422 });
+  }
+
+  let text: string;
+  try {
+    text = await extractPdfText(new Uint8Array(await file.arrayBuffer()));
+  } catch {
+    return NextResponse.json({ error: "pdfUnreadable" }, { status: 422 });
+  }
+  if (!isPayslipText(text)) {
+    return NextResponse.json({ error: "notPayslip" }, { status: 422 });
+  }
+  const payslip = parsePayslipText(text);
+  if (!payslip) {
+    return NextResponse.json({ error: "notPayslip" }, { status: 422 });
+  }
+  return NextResponse.json({ payslip });
+}
+
+const MAX_PDF_BYTES = 15 * 1024 * 1024;

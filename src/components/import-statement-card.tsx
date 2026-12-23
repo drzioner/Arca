@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  IconAlertTriangle,
+  IconBuildingBank,
   IconCheck,
   IconChevronDown,
   IconCreditCard,
@@ -11,6 +13,7 @@ import {
   IconLoader2,
 } from "@tabler/icons-react";
 import type { StatementPreview } from "@/lib/statement-preview";
+import { formatEur } from "@/lib/format";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Amount } from "@/components/clear/amount";
 import { ClearChip } from "@/components/clear/chip";
@@ -19,7 +22,8 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { TONE_FILL, type ClearTone } from "@/components/clear/tones";
 import { cn } from "@/lib/utils";
 
-// The card statement's Check step: a review screen before anything is written.
+// The statement's Check step (card PDF or savings XLSX): a review screen before
+// anything is written.
 // "Already recorded" rows are matched one-to-one against the chosen account's
 // transactions (same amount, date within 2 days) and are never touched; "new" rows are
 // what confirming adds; the last group lists what that account already has inside the
@@ -51,6 +55,7 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
   const t = useTranslations("importPage.statement");
   const locale = useLocale();
   const [bankId, setBankId] = useState<string>(() => (preview.suggestedBankId != null ? String(preview.suggestedBankId) : ""));
+  const isSavings = preview.savingsStatement === true;
 
   const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const shortFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
@@ -64,7 +69,11 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
 
   const meta = [
     t("source", { rows: preview.total }),
-    preview.cardDigits ? t("card", { digits: preview.cardDigits }) : null,
+    preview.cardDigits
+      ? t("card", { digits: preview.cardDigits })
+      : isSavings && preview.accountNumber
+        ? t("savings.account", { digits: preview.accountNumber.slice(-4) })
+        : null,
     preview.from && preview.to
       ? preview.from === preview.to
         ? dateFmt.format(new Date(`${preview.from}T12:00:00`))
@@ -74,6 +83,28 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
     .filter(Boolean)
     .join(" · ");
 
+  const toText = (value: number | undefined) => formatEur(value ?? 0);
+  const warningText = (warning: StatementPreview["warnings"][number]) => {
+    switch (warning.code) {
+      case "creditsMismatch":
+        return t("warnings.creditsMismatch", { expected: toText(warning.expected), actual: toText(warning.actual) });
+      case "debitsMismatch":
+        return t("warnings.debitsMismatch", { expected: toText(warning.expected), actual: toText(warning.actual) });
+      case "closingMismatch":
+        return t("warnings.closingMismatch", { expected: toText(warning.expected), actual: toText(warning.actual) });
+      case "runningBalanceMismatch":
+        return t("warnings.runningBalanceMismatch", {
+          date: warning.date ? short(warning.date) : "",
+          expected: toText(warning.expected),
+          actual: toText(warning.actual),
+        });
+      case "summaryMissing":
+        return t("warnings.summaryMissing", {
+          fields: (warning.missing ?? []).map((field) => t(`summaryFields.${field}`)).join(", "),
+        });
+    }
+  };
+
   function pick(value: string) {
     setBankId(value);
     const id = Number(value);
@@ -82,23 +113,43 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
 
   return (
     <section
-      aria-label={t("label")}
+      aria-label={isSavings ? t("savings.label") : t("label")}
       className={cn("flex min-w-0 flex-col gap-5 font-clear text-clear-ink", variant === "page" && "rounded-clear-card bg-clear-card p-5 lg:p-6")}
     >
       <div className="flex flex-wrap items-center gap-3.5 rounded-clear-tile bg-clear-tile px-4 py-3.5">
         <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-clear-icon bg-clear-card [&_svg]:size-5">
-          <IconCreditCard stroke={1.9} />
+          {isSavings ? <IconBuildingBank stroke={1.9} /> : <IconCreditCard stroke={1.9} />}
         </span>
         <span className="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2.5">
             <span className="min-w-0 truncate text-[15px] font-bold">{fileName}</span>
-            <ClearChip tone="mint" icon={<IconCheck stroke={3} aria-hidden />}>{t("recognised")}</ClearChip>
+            <ClearChip tone="mint" icon={<IconCheck stroke={3} aria-hidden />}>
+              {isSavings ? t("savings.recognised") : t("recognised")}
+            </ClearChip>
           </span>
           <span className="text-[13px] text-clear-ink-2">{meta}</span>
         </span>
       </div>
 
-      <ClearField label={t("accountLabel")} htmlFor="import-statement-account" hint={bankId ? t("accountHint") : t("pickFirst")}>
+      {preview.warnings.length > 0 && (
+        <div role="alert" className="flex items-start gap-3 rounded-clear-tile bg-clear-rose p-4 text-clear-rose-ink">
+          <IconAlertTriangle className="mt-0.5 size-[18px] shrink-0" stroke={2.2} aria-hidden />
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-[15px] font-extrabold">{t("warnings.title")}</span>
+            <ul className="m-0 flex list-disc flex-col gap-0.5 pl-4 text-[13px] font-semibold">
+              {preview.warnings.map((warning, index) => (
+                <li key={`${warning.code}-${warning.rowIndex ?? index}`}>{warningText(warning)}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      <ClearField
+        label={isSavings ? t("savings.accountLabel") : t("accountLabel")}
+        htmlFor="import-statement-account"
+        hint={bankId ? t("accountHint") : t("pickFirst")}
+      >
         <div className="relative">
           <select id="import-statement-account" value={bankId} onChange={(e) => pick(e.target.value)} className={SELECT_CLASS}>
             <option value="">{t("accountPlaceholder")}</option>

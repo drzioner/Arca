@@ -1,0 +1,421 @@
+// Parser for a Colombian payroll statement (desprendible de nómina) exported as a PDF
+// text, plus the arithmetic checks on its totals and net pay. Pure (no database) like
+// card-statement.ts is for card statements: unit tests, the preview and the save all
+// build on this file. The input is the text extractPdfText returned (src/lib/pdf-text.ts),
+// which rebuilds printed lines by position and separates columns with three spaces.
+//
+// Layout facts this relies on (checked against a Bancolombia payroll print):
+//  - The top block gives the employer's name and a "… al periodo del dd/mm/yyyy al
+//    dd/mm/yyyy" period line (the dates may sit on their own line after "del … al").
+//  - The concept table header reads Concepto Nómina | Cantidad | Unidad/Valor Unitario |
+//    Devengado | Deducido; a concept row carries any subset of the numeric columns.
+//  - A deduction row prints its amount under Deducido and its quantity may sit far to
+//    the right of the Cantidad column (right before the amount), so columns are read
+//    from the header's anchors and rows are then read by token shape + name: rows whose
+//    name is a known deduction (pension, salud, fondo, retención, …) keep their last
+//    number as the deduction, whatever column it leans into.
+//  - The summary prints "… Total <total devengado> <total deducido>" and "Neto Pagado
+//    <neto>", Colombian amounts: dots for thousands, comma for cents ("1.234.567,89").
+//
+// Privacy: nothing here keeps identity data. The employer's name is kept; the employee's
+// ID, the NIT line and any account number are never read — the parser only looks for
+// names, dates and amounts, and the caller stores what the schema defines (no IDs).
+
+import { isValidISODate } from "@/lib/date-valid";
+import { roundToCents } from "@/lib/transaction-splits";
+
+export type PayslipConceptKind = "pension" | "health" | "withholding" | "other";
+
+export interface PayslipConcept {
+  /** The concept's name, verbatim from the statement ("Sueldo", "Aportes Salud …"). */
+  name: string;
+  /** Cantidad column: days or units the concept was paid over, when printed. */
+  quantity: number | null;
+  /** Valor Unitario column, when printed. */
+  unitValue: number | null;
+  /** Devengado column (money in), null when the row has none. */
+  earned: number | null;
+  /** Deducido column (money out), null when the row has none. */
+  deducted: number | null;
+}
+
+export type PayslipWarningCode =
+  | "periodMissing"
+  | "totalsMissing"
+  | "earnedMismatch"
+  | "deductedMismatch"
+  | "netMismatch";
+
+export interface PayslipWarning {
+  code: PayslipWarningCode;
+  /** The statement's printed/expected figure, for the mismatch codes. */
+  expected?: number;
+  /** The figure derived from the concepts. */
+  actual?: number;
+}
+
+export interface ParsedPayslip {
+  employer: string | null;
+  /** Period dates as ISO (dd/mm/yyyy → YYYY-MM-DD), null when absent/unreadable. */
+  periodFrom: string | null;
+  periodTo: string | null;
+  concepts: PayslipConcept[];
+  /** The printed "Total devengado", null when absent. */
+  totalEarned: number | null;
+  /** The printed "Total deducido", null when absent. */
+  totalDeducted: number | null;
+  /** The printed "Neto Pagado", null when absent. */
+  netPaid: number | null;
+  warnings: PayslipWarning[];
+  reconciled: boolean;
+}
+
+// ─── Token shapes ────────────────────────────────────────────────────────────
+
+// Colombian amount: dots for thousands, comma for cents ("4.500.000", "1.234.567,89",
+// "-50.000,00"). A plain run of 4+ digits ("900000") or a comma decimal ("0,89") also
+// counts; a plain run of 1–3 digits is a quantity, not an amount.
+const AMOUNT_TOKEN = /^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$|^-?\d{4,}(?:,\d{1,2})?$|^-?\d+,\d{1,2}$/;
+// Cantidad: a plain small integer ("30" days, "1" unit).
+const QUANTITY_TOKEN = /^\d{1,3}$/;
+const SLASH_DATE = /(\d{1,2})\/(\d{1,2})\/(\d{4})/g;
+
+interface Token {
+  value: number;
+  plainSmall: boolean;
+  start: number;
+  end: number;
+}
+
+/** Folds text for matching: uppercase, accents and repeated whitespace gone. */
+function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+export function parseAmountToken(token: string): number | null {
+  if (!AMOUNT_TOKEN.test(token)) return null;
+  const value = Number.parseFloat(token.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(value) ? roundToCents(value) : null;
+}
+
+/** The numeric tokens of a line with their character positions, in print order. */
+function numericTokens(line: string): Token[] {
+  const tokens: Token[] = [];
+  for (const match of line.matchAll(/-?\d[\d.,]*/g)) {
+    const raw = match[0].replace(/[.,]+$/, "");
+    const value = parseAmountToken(raw) ?? (QUANTITY_TOKEN.test(raw) ? Number.parseInt(raw, 10) : null);
+    if (value == null) continue;
+    tokens.push({ value, plainSmall: QUANTITY_TOKEN.test(raw), start: match.index ?? 0, end: (match.index ?? 0) + match[0].length });
+  }
+  return tokens;
+}
+
+function isoFromParts(day: number, month: number, year: number): string | null {
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return isValidISODate(iso) ? iso : null;
+}
+
+function isoFromToken(token: string): string | null {
+  const m = token.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? isoFromParts(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+}
+
+// ─── The period ──────────────────────────────────────────────────────────────
+
+/** "… al periodo del 01/12/2026 al 31/12/2026", also when the dates sit on two lines
+ *  ("… al periodo del" / "01/12/2026 al 31/12/2026"). */
+function parsePeriod(lines: string[]): { from: string | null; to: string | null } {
+  for (const line of lines) {
+    if (!/\bal\b/i.test(line)) continue;
+    const dates = [...line.matchAll(SLASH_DATE)].map((m) => isoFromToken(m[0])).filter((iso): iso is string => iso != null);
+    // An inline pair joined by "al" wins; the separator has to carry it, so two
+    // unrelated dates on one page line are not read as a period.
+    if (dates.length >= 2) return { from: dates[0], to: dates[1] };
+  }
+  // A date at the end of one line and one at the start of the next ("… del" / "… al …").
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const here = [...lines[i].matchAll(SLASH_DATE)].map((m) => isoFromToken(m[0]));
+    const next = [...lines[i + 1].matchAll(SLASH_DATE)].map((m) => isoFromToken(m[0]));
+    const from = here.length === 1 ? here[0] : null;
+    const to = next.length >= 1 ? next[0] : null;
+    if (from && to && /\b(al|del|periodo)\b/i.test(lines[i])) return { from, to };
+  }
+  // Last resort: the first two slash dates anywhere.
+  const all: string[] = [];
+  for (const line of lines) {
+    for (const m of line.matchAll(SLASH_DATE)) {
+      const iso = isoFromToken(m[0]);
+      if (iso) all.push(iso);
+    }
+    if (all.length >= 2) break;
+  }
+  return all.length >= 2 ? { from: all[0], to: all[1] } : { from: null, to: null };
+}
+
+// ─── The employer ────────────────────────────────────────────────────────────
+
+/** The first non-empty line, unless it is a label line rather than a name. */
+function parseEmployer(lines: string[]): string | null {
+  // Prefer the employer block that repeats the name with its NIT: the text before the
+  // NIT label is the employer, whatever the first line of the page is.
+  for (const line of lines) {
+    const m = /\b(raz[oó]n social|n\.?i\.?t\.?)\b\s*:?/i.exec(line);
+    if (m && /\p{L}/u.test(line.slice(0, m.index))) {
+      const name = line.slice(0, m.index).trim();
+      if (name) return name;
+    }
+  }
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^n[oó]mina\b/i.test(trimmed)) return null;
+    if (/^(concepto|periodo|devengado|deducido)\b/i.test(trimmed)) return null;
+    if (!/\p{L}/u.test(trimmed)) return null;
+    return trimmed;
+  }
+  return null;
+}
+
+// ─── Concept classification ──────────────────────────────────────────────────
+
+/**
+ * What a concept counts as in the evolution view. The deduction names a Colombian
+ * payroll always prints, folded (accents gone): "Aportes Pension …", "Aportes Salud
+ * … EPS …", "Fondo de Solidaridad …", "Retencion en la Fuente".
+ */
+export function classifyConcept(name: string): PayslipConceptKind {
+  const f = fold(name);
+  if (/PENSION/.test(f)) return "pension";
+  if (/\bSALUD\b|EPS\b/.test(f)) return "health";
+  if (/RETENCION/.test(f)) return "withholding";
+  return "other";
+}
+
+/** A concept whose money sits in the Deducido column, read from its name. Names the
+ *  real statements print for deductions (cooperativas, libranzas, sindicatos,
+ *  embargos, fondos, aportaciones) all fold-match here; everything else is earned. */
+export function isDeductionName(name: string): boolean {
+  return /PENSION|SALUD|EPS\b|FONDO|RETENCION|SINDICATO|COOPERATIVA|LIBRANZA|EMBARGO|DEDUCCION|APORTE\b|PRESTA|SANCION|IMPUESTO|GRAVAMEN/.test(fold(name));
+}
+
+// ─── Concept rows ────────────────────────────────────────────────────────────
+
+/** The header's column anchors: where "Devengado" and "Deducido" start. */
+interface Anchors {
+  devX: number | null;
+  dedX: number | null;
+}
+
+function parseAnchors(lines: string[]): Anchors {
+  for (const line of lines) {
+    const devX = /\bDevengado\b/i.exec(line)?.index ?? null;
+    const dedX = /\bDeducid\w*/i.exec(line)?.index ?? null;
+    if (devX != null && dedX != null) return { devX, dedX };
+  }
+  return { devX: null, dedX: null };
+}
+
+function assignConceptNumbers(
+  name: string,
+  tokens: Token[],
+  anchors: Anchors,
+): Pick<PayslipConcept, "quantity" | "unitValue" | "earned" | "deducted"> {
+  const out: Pick<PayslipConcept, "quantity" | "unitValue" | "earned" | "deducted"> = {
+    quantity: null,
+    unitValue: null,
+    earned: null,
+    deducted: null,
+  };
+  if (tokens.length === 0) return out;
+
+  // Two money columns with a 0 in the one that doesn't apply ("… 900.000 0" earned,
+  // "… 0 90.000" deducted): the last two numbers are Devengado and Deducido, wherever
+  // they happen to sit on the line.
+  if (anchors.devX != null && tokens.length >= 2) {
+    const [earned, deducted] = tokens.slice(-2);
+    if ((earned.value === 0) !== (deducted.value === 0)) {
+      if (earned.value !== 0) out.earned = earned.value;
+      else out.deducted = deducted.value;
+      const before = tokens.slice(0, -2);
+      const quantity = before.find((token) => token.plainSmall);
+      out.quantity = quantity?.value ?? null;
+      out.unitValue = before.find((token) => token !== quantity)?.value ?? null;
+      return out;
+    }
+  }
+
+  // Known deduction rows keep their small plain numbers as the quantity and their last
+  // remaining number as the deduction: its quantity prints close to the amount, leaning
+  // into the Devengado column, so position alone would misread it as earned.
+  if (isDeductionName(name)) {
+    const rest = [...tokens];
+    const firstPlain = rest.findIndex((t) => t.plainSmall);
+    if (firstPlain >= 0) {
+      out.quantity = rest[firstPlain].value;
+      rest.splice(firstPlain, 1);
+    }
+    const last = rest[rest.length - 1];
+    if (last) out.deducted = last.value;
+    return out;
+  }
+
+  // Without the header's anchors ("Devengado"/"Deducido" not found) the shape decides:
+  // the row's last number is its money, a small plain number before it is the quantity.
+  if (anchors.devX == null) {
+    const last = tokens[tokens.length - 1];
+    out.earned = last.value;
+    const plains = tokens.slice(0, -1).filter((t) => t.plainSmall);
+    if (plains.length > 0) out.quantity = plains[0].value;
+    const dotted = tokens.slice(0, -1).filter((t) => !t.plainSmall);
+    if (dotted.length > 0) out.unitValue = dotted[0].value;
+    return out;
+  }
+
+  // Every other row: position decides. A number ending at or past the Deducido anchor
+  // (the amounts right-align under their labels) is the deduction; one ending at or
+  // past the Devengado anchor is the earning; anything left of that is Cantidad /
+  // Valor Unitario (the first small plain number is the quantity, the next is the unit).
+  let sawLeftQuantity = false;
+  for (const token of tokens) {
+    if (anchors.dedX != null && token.end >= anchors.dedX - 2) {
+      out.deducted = out.deducted ?? token.value;
+    } else if (anchors.devX != null && token.end >= anchors.devX - 2) {
+      out.earned = out.earned ?? token.value;
+    } else if (!sawLeftQuantity && token.plainSmall) {
+      out.quantity = token.value;
+      sawLeftQuantity = true;
+    } else if (out.unitValue == null) {
+      out.unitValue = token.value;
+    }
+  }
+  return out;
+}
+
+function parseConceptRow(line: string, anchors: Anchors): PayslipConcept | null {
+  const tokens = numericTokens(line);
+  if (tokens.length === 0) return null;
+  const name = line.slice(0, tokens[0].start).trim().replace(/[\s.:,-]+$/, "");
+  if (!name) return null;
+  // A row whose every number is a plain, separator-free run of 7+ digits is an
+  // identity line (a NIT or document number), never a concept: payroll money is
+  // printed with dot-grouped thousands or with cents.
+  if (tokens.every((t) => /^\d{7,}$/.test(line.slice(t.start, t.end)))) return null;
+  return { name, ...assignConceptNumbers(name, tokens, anchors) };
+}
+
+// ─── The summary rows ────────────────────────────────────────────────────────
+
+/** A totals row: "Costos del Empleado  Total  4.900.000  1.326.000", or the inline
+ *  "Total Devengado 4.900.000 … Total Deducido 1.326.000" spelling. */
+function parseTotalRow(line: string, anchors: Anchors): { earned: number | null; deducted: number | null } {
+  const inlineDev = /\bDevengado\b/i.exec(line);
+  const inlineDed = /\bDeducid\w*/i.exec(line);
+  if (inlineDev && inlineDed) {
+    const afterDev = numericTokens(line.slice((inlineDev.index ?? 0) + inlineDev[0].length))[0];
+    const afterDed = numericTokens(line.slice((inlineDed.index ?? 0) + inlineDed[0].length))[0];
+    return { earned: afterDev?.value ?? null, deducted: afterDed?.value ?? null };
+  }
+  const tokens = numericTokens(line);
+  if (tokens.length === 0) return { earned: null, deducted: null };
+  // Two numbers on the totals row are the two columns, in order.
+  if (tokens.length >= 2) return { earned: tokens[tokens.length - 2].value, deducted: tokens[tokens.length - 1].value };
+  const ded = anchors.dedX != null ? tokens.find((t) => t.end >= anchors.dedX! - 2) ?? null : null;
+  const rest = tokens.filter((t) => t !== ded);
+  return { earned: rest[0]?.value ?? null, deducted: ded?.value ?? null };
+}
+
+/** The net row: "Neto Pagado  3.574.000" (also "Neto a Pagar" / "PAGADO NETO"). */
+function parseNetRow(line: string): number | null {
+  const tokens = numericTokens(line);
+  return tokens.length > 0 ? tokens[tokens.length - 1].value : null;
+}
+
+// ─── The whole statement ─────────────────────────────────────────────────────
+
+/** True when a text looks like a payroll statement and not any other document. */
+export function isPayslipText(text: string): boolean {
+  const f = fold(text);
+  return f.includes("DEVENGADO") && f.includes("DEDUCID") && (f.includes("NETO PAGADO") || /\bTOTAL\b/.test(f));
+}
+
+/**
+ * Parse a payroll statement from its extracted text. Returns null unless the concept
+ * table was found with at least one concept or a net figure.
+ */
+export function parsePayslipText(text: string): ParsedPayslip | null {
+  const lines = text.split("\n");
+  const anchors = parseAnchors(lines);
+  const period = parsePeriod(lines);
+  const employer = parseEmployer(lines);
+
+  const concepts: PayslipConcept[] = [];
+  let totalEarned: number | null = null;
+  let totalDeducted: number | null = null;
+  let netPaid: number | null = null;
+  let tableOpen = false;
+  // The summary closes the concept table for good: it prints after every concept, so
+  // what follows (footers, dates, page ends) is never read as a concept.
+  let tableDone = false;
+
+  for (const line of lines) {
+    const f = fold(line);
+    if (!f) continue;
+
+    // The summary comes after the concepts and closes the table.
+    if (/\bTOTAL\b/.test(f) && numericTokens(line).length > 0) {
+      const parsed = parseTotalRow(line, anchors);
+      totalEarned = totalEarned ?? parsed.earned;
+      totalDeducted = totalDeducted ?? parsed.deducted;
+      tableOpen = false;
+      tableDone = true;
+      continue;
+    }
+    if (/NETO PAGADO|NETO A PAGAR|PAGADO NETO/.test(f)) {
+      netPaid = netPaid ?? parseNetRow(line);
+      continue;
+    }
+
+    if (!tableOpen && !tableDone && /\bCONCEPTO\b/.test(f)) tableOpen = true;
+    if (!tableOpen) continue;
+
+    // "Cargo: <title> … Sueldo Básico 4.500.000" annotates the salary row; the salary
+    // itself arrives as its own concept row, so the annotation is skipped.
+    if (/^CARGO\b/.test(f) || /SUELDO BASICO/.test(f)) continue;
+    // The employer block between the header and the concepts repeats name and NIT.
+    if (/\bNIT\b|N\.I\.T\.|RAZON SOCIAL/.test(f)) continue;
+    // A printed date inside the table region (a page footer) is never a concept.
+    if (/(\d{1,2})\/(\d{1,2})\/(\d{4})/.test(line)) continue;
+
+    const concept = parseConceptRow(line, anchors);
+    if (concept) concepts.push(concept);
+  }
+
+  if (concepts.length === 0 && netPaid == null) return null;
+
+  const warnings: PayslipWarning[] = [];
+  if (period.from == null || period.to == null) warnings.push({ code: "periodMissing" });
+  if (totalEarned == null && totalDeducted == null && netPaid == null) warnings.push({ code: "totalsMissing" });
+
+  const sumEarned = roundToCents(concepts.reduce((sum, c) => sum + (c.earned ?? 0), 0));
+  const sumDeducted = roundToCents(concepts.reduce((sum, c) => sum + (c.deducted ?? 0), 0));
+  const same = (a: number, b: number) => Math.abs(roundToCents(a) - roundToCents(b)) < 0.01;
+  if (totalEarned != null && !same(totalEarned, sumEarned)) {
+    warnings.push({ code: "earnedMismatch", expected: totalEarned, actual: sumEarned });
+  }
+  if (totalDeducted != null && !same(totalDeducted, sumDeducted)) {
+    warnings.push({ code: "deductedMismatch", expected: totalDeducted, actual: sumDeducted });
+  }
+  if (netPaid != null) {
+    const derivedNet = roundToCents((totalEarned ?? sumEarned) - (totalDeducted ?? sumDeducted));
+    if (!same(netPaid, derivedNet)) {
+      warnings.push({ code: "netMismatch", expected: netPaid, actual: derivedNet });
+    }
+  }
+
+  return { employer, periodFrom: period.from, periodTo: period.to, concepts, totalEarned, totalDeducted, netPaid, warnings, reconciled: warnings.length === 0 };
+}

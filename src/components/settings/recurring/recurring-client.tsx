@@ -84,7 +84,7 @@ interface EditProps {
 type Props = AddProps | EditProps;
 
 const TYPES = ["bill", "subscription", "income", "debt", "plan", "savings"] as const;
-const FREQUENCIES = ["daily", "weekly", "four_weekly", "every_30_days", "monthly", "quarterly", "yearly"] as const;
+const FREQUENCIES = ["daily", "weekly", "four_weekly", "every_30_days", "monthly", "quarterly", "semiannual", "yearly"] as const;
 const BUDGET_TYPES = [
   { value: "nodig", key: "needs" },
   { value: "schulden", key: "commitments" },
@@ -471,7 +471,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
         ).slice(0, 3)
       : [];
   const shortMonth = (() => {
-    if (!["monthly", "quarterly", "yearly"].includes(form.frequency) || previewDueDay == null || previewDueDay <= 28) return null;
+    if (!["monthly", "quarterly", "semiannual", "yearly"].includes(form.frequency) || previewDueDay == null || previewDueDay <= 28) return null;
     let year = Number(today.slice(0, 4));
     let month = Number(today.slice(5, 7));
     for (let i = 0; i < 12; i++) {
@@ -680,7 +680,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
 
       {upcomingDates.length > 0 && (
         <div className="flex flex-col gap-1 rounded-clear-tile bg-clear-tile px-4 py-3">
-          <span className="text-[13px] font-bold text-clear-ink-2">{t("nextDates")}</span>
+          <span className="text-[13px] font-bold text-clear-ink-2">{t(form.type === "income" ? "nextDatesIncome" : "nextDates")}</span>
           <span className="text-[15px] font-bold text-clear-ink">{upcomingDates.map(dateLabel).join(" · ")}</span>
           {shortMonth && (
             <span className="text-[13px] text-clear-muted">

@@ -201,7 +201,7 @@ export const recurringItems = sqliteTable("recurring_items", {
   // "fixed": `amount` is the amount. "variable": only the range matchAmountMin–Max is
   // known; it matches the payment, and an unpaid month is an estimate (lib/amount-mode.ts).
   amountMode: text("amount_mode").notNull().default("fixed"),
-  // daily | weekly | four_weekly | every_30_days | monthly | quarterly | yearly | once
+  // daily | weekly | four_weekly | every_30_days | monthly | quarterly | semiannual | yearly | once
   frequency: text("frequency").notNull().default("monthly"),
   dueDay: integer("due_day"), // day of month (1-31); derived from startDate's day when set
   // Period: the recurrence's start (anchor/first due date) and an optional end date.
@@ -921,3 +921,58 @@ export const idempotencyKeys = sqliteTable("idempotency_keys", {
 }, (t) => [
   primaryKey({ columns: [t.userId, t.key] }),
 ]);
+
+// ─── Payslips ("Mi nómina") ─────────────────────────────────────────────────
+// 1.14.0: a payroll statement (desprendible de nómina) uploaded as a PDF or typed by
+// hand (src/lib/payslip-parser.ts, src/lib/payslip-store.ts, the /payslips page). A
+// record-keeping feature only: it never creates transactions or touches income,
+// budget or reports — the salary's bank deposit is already counted there.
+//
+// One row per payslip and per user who uploads it. `shared` is false by default: the
+// rest of the household doesn't see it until the owner turns sharing on. `periodFrom`/
+// `periodTo` are the statement's printed period; the (user, period) unique index is
+// what stops the same payslip being saved twice (a second save for the same period
+// replaces the first, only after the user confirms). No employee ID number, no account
+// number — only the employer's name, the period and the money concepts are kept.
+export const payslips = sqliteTable("payslips", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  periodFrom: text("period_from"), // ISO date string: YYYY-MM-DD
+  periodTo: text("period_to"), // ISO date string: YYYY-MM-DD
+  employer: text("employer"),
+  /** The statement's printed totals; null when the print didn't show them. */
+  totalEarned: real("total_earned"),
+  totalDeducted: real("total_deducted"),
+  netPaid: real("net_paid"),
+  // pdf | manual — how this row was entered
+  source: text("source").notNull().default("pdf"),
+  /** The uploaded file's name, for the owner's reference. Never identity data. */
+  fileName: text("file_name"),
+  // true = the rest of the household can see it (owner keeps control of the toggle)
+  shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at"),
+}, (t) => [
+  // NULL periods are distinct in SQLite, so manual entries without a period coexist.
+  uniqueIndex("payslips_user_period_unique").on(t.userId, t.periodFrom, t.periodTo),
+]);
+export type Payslip = typeof payslips.$inferSelect;
+export type NewPayslip = typeof payslips.$inferInsert;
+
+// One row per concept line of a payslip, in printed order ("Sueldo", "Aportes Salud…").
+export const payslipLines = sqliteTable("payslip_lines", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  payslipId: integer("payslip_id").notNull().references(() => payslips.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  name: text("name").notNull(),
+  /** Cantidad (days or units), when printed. */
+  quantity: real("quantity"),
+  /** Valor Unitario, when printed. */
+  unitValue: real("unit_value"),
+  /** Devengado column (money in), null when the row has none. */
+  earned: real("earned"),
+  /** Deducido column (money out), null when the row has none. */
+  deducted: real("deducted"),
+});
+export type PayslipLine = typeof payslipLines.$inferSelect;
+export type NewPayslipLine = typeof payslipLines.$inferInsert;

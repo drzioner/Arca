@@ -51,34 +51,52 @@ export function isHandKeptTransferTarget(type: string) {
 }
 
 /**
- * The import-time version of isInternalTransferExpr's account rules (pairs are found
- * after the rows are in): another imported account, or an account kept by hand.
+ * Which own account (if any) a row's text points at: another imported account or an
+ * account kept by hand. Same rules as the SQL isInternalTransferExpr, available before
+ * rows are inserted (and for a statement preview). Returns the matched reference so
+ * callers can also read the account's transfer kind.
  */
-export function isOwnAccountTransfer(row: ImportedTransferRef, ownBanks: BankRef[], handKept: HandKeptRef[] = []) {
+export function findOwnAccountTransfer<B extends BankRef, H extends HandKeptRef>(
+  row: ImportedTransferRef,
+  ownBanks: B[],
+  handKept: H[] = [],
+): { kind: "bank"; account: B } | { kind: "handKept"; account: H } | null {
   const account = normalizeAccountNumber(row.account);
   const counterAccount = normalizeAccountNumber(row.counterAccount);
   const haystack = compact(`${row.name ?? ""} ${row.description ?? ""} ${counterAccount ?? ""}`);
 
-  const byBank = ownBanks.some((bank) => {
+  for (const bank of ownBanks) {
     const bankAccount = normalizeAccountNumber(bank.accountNumber);
     const bankName = bank.displayName?.trim().toLowerCase();
 
     // The account a row is in can't be the other side of its own transfer, and a very
     // short account name would be found inside ordinary shop names.
-    if (bankAccount && bankAccount === account) return false;
+    if (bankAccount && bankAccount === account) continue;
     if (bankAccount) {
-      if (counterAccount === bankAccount) return true;
-      if (haystack.includes(bankAccount.toLowerCase())) return true;
-      if (namesIn(haystack, bank.matchNames)) return true;
+      if (counterAccount === bankAccount) return { kind: "bank", account: bank };
+      if (haystack.includes(bankAccount.toLowerCase())) return { kind: "bank", account: bank };
+      if (namesIn(haystack, bank.matchNames)) return { kind: "bank", account: bank };
     }
-
-    return !!bankName && compact(bankName).length >= MIN_MATCH_NAME_LENGTH && haystack.includes(compact(bankName));
-  });
-  return byBank || handKept.some((own) => {
+    if (bankName && compact(bankName).length >= MIN_MATCH_NAME_LENGTH && haystack.includes(compact(bankName))) {
+      return { kind: "bank", account: bank };
+    }
+  }
+  for (const own of handKept) {
     const number = normalizeAccountNumber(own.accountNumber);
-    if (number && (counterAccount === number || haystack.includes(number.toLowerCase()))) return true;
-    return namesIn(haystack, own.matchNames);
-  });
+    if (number && (counterAccount === number || haystack.includes(number.toLowerCase()))) {
+      return { kind: "handKept", account: own };
+    }
+    if (namesIn(haystack, own.matchNames)) return { kind: "handKept", account: own };
+  }
+  return null;
+}
+
+/**
+ * The import-time version of isInternalTransferExpr's account rules (pairs are found
+ * after the rows are in): another imported account, or an account kept by hand.
+ */
+export function isOwnAccountTransfer(row: ImportedTransferRef, ownBanks: BankRef[], handKept: HandKeptRef[] = []) {
+  return findOwnAccountTransfer(row, ownBanks, handKept) != null;
 }
 
 const normalizedTransactionAccount = sql<string>`upper(replace(coalesce(${transactions.account}, ''), ' ', ''))`;

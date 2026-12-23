@@ -1,15 +1,17 @@
-// What a card statement upload would do, without writing anything: which movements
-// are already recorded on the chosen account (matched — one-to-one on amount and a
-// date within 2 days), which are new, and which transactions that account has in the
+// What a statement upload would do, without writing anything: which movements are
+// already recorded on the chosen account (matched — one-to-one on amount and a date
+// within 2 days), which are new, and which transactions that account has in the
 // statement's period that the statement doesn't show. Shared by the preview route
 // (which never writes) and the confirm import (which re-runs the classification
-// server-side instead of trusting the client) — see src/lib/card-statement-import.ts.
+// server-side instead of trusting the client) — see src/lib/card-statement-import.ts
+// and src/lib/savings-statement-import.ts.
 //
-// The parsing and matching itself is pure: src/lib/card-statement.ts.
+// The parsing and matching itself is pure: src/lib/card-statement.ts and
+// src/lib/savings-statement.ts.
 
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, banks, transactions } from "@/db/schema";
+import { appSettings, banks, transactions, vermogenAccounts } from "@/db/schema";
 import {
   buildStatementParsedRows,
   matchStatementRows,
@@ -20,8 +22,17 @@ import {
   type StatementRow,
   type StatementRowKind,
 } from "@/lib/card-statement";
-import { cacheRawImport, peekRawStatement } from "@/lib/import-raw-cache";
-import { normalizeAccountNumber } from "@/lib/internal-transfers";
+import {
+  deserializeSavingsStatement,
+  isSavingsStatement,
+  serializeSavingsStatement,
+  type SavingsStatement,
+  type SavingsWarning,
+} from "@/lib/savings-statement";
+import { cacheRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
+import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
+
+export type ParsedStatement = CardStatement | SavingsStatement;
 
 export interface StatementPreviewAccount {
   id: number;
@@ -33,11 +44,13 @@ export interface StatementPreviewRow {
   index: number;
   date: string;
   name: string;
-  /** Signed: negative = abono (money in), positive = cargo. */
+  /** Signed: negative = expense/money out, positive = income/money in (app convention). */
   amount: number;
   kind: StatementRowKind;
   /** "Cuota 2/24 · Interés 2,1234 % mensual · 30,4567 % anual", as on the statement. */
   notes: string | null;
+  /** Savings statements: the bank's running balance after the movement. */
+  balance: number | null;
   status: "matched" | "new";
   /** The transaction already recorded for this row, when one was found. */
   matchedId: number | null;
@@ -53,11 +66,15 @@ export interface StatementRecordedRow {
 }
 
 export interface StatementPreview {
-  cardStatement: true;
+  /** Card PDF statements set this; savings XLSX statements set savingsStatement. */
+  cardStatement?: true;
+  savingsStatement?: true;
   rawId: string;
   cardDigits: string | null;
+  /** Savings statements: the account number printed in the header block. */
+  accountNumber: string | null;
   accounts: StatementPreviewAccount[];
-  /** The remembered account for this card, else the single credit card, else null. */
+  /** The remembered account for this card/account, else the single matching account. */
   suggestedBankId: number | null;
   /** Matching only runs once an account is chosen. */
   matching: "pending" | "done";
@@ -66,6 +83,8 @@ export interface StatementPreview {
   rows: StatementPreviewRow[];
   /** Recorded on the account in this period but not in the statement. */
   otherRecorded: StatementRecordedRow[];
+  /** Savings reconciliation warnings (summary totals or running balance off). */
+  warnings: SavingsWarning[];
   total: number;
   newCount: number;
   matchedCount: number;
@@ -73,23 +92,34 @@ export interface StatementPreview {
 
 /** appSettings keeps the last account a card's statements were filed under. */
 const REMEMBER_KEY_PREFIX = "card_statement_account:";
+/** And the last account a savings account number's statements were filed under. */
+const SAVINGS_REMEMBER_PREFIX = "savings_statement_account:";
 
-async function rememberedBankId(cardDigits: string | null): Promise<number | null> {
-  if (!cardDigits) return null;
-  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, REMEMBER_KEY_PREFIX + cardDigits)).limit(1);
+async function rememberedBankId(marker: string | null, prefix: string): Promise<number | null> {
+  if (!marker) return null;
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, prefix + marker)).limit(1);
   const id = Number(row?.value);
   if (!Number.isInteger(id)) return null;
   const [bank] = await db.select({ id: banks.id }).from(banks).where(eq(banks.id, id)).limit(1);
   return bank?.id ?? null;
 }
 
-/** Save the account a card's statements go to, so next month needs no picking. */
-export async function rememberCardAccount(cardDigits: string | null, bankId: number): Promise<void> {
-  if (!cardDigits) return;
+async function rememberAccount(marker: string | null, prefix: string, bankId: number): Promise<void> {
+  if (!marker) return;
   await db
     .insert(appSettings)
-    .values({ key: REMEMBER_KEY_PREFIX + cardDigits, value: String(bankId) })
+    .values({ key: prefix + marker, value: String(bankId) })
     .onConflictDoUpdate({ target: appSettings.key, set: { value: String(bankId) } });
+}
+
+/** Save the account a card's statements go to, so next month needs no picking. */
+export async function rememberCardAccount(cardDigits: string | null, bankId: number): Promise<void> {
+  await rememberAccount(cardDigits, REMEMBER_KEY_PREFIX, bankId);
+}
+
+/** Save the account a savings statement's account number was filed under. */
+export async function rememberSavingsAccount(accountNumber: string | null, bankId: number): Promise<void> {
+  await rememberAccount(normalizeAccountNumber(accountNumber), SAVINGS_REMEMBER_PREFIX, bankId);
 }
 
 async function listAccounts(): Promise<StatementPreviewAccount[]> {
@@ -101,6 +131,19 @@ async function listAccounts(): Promise<StatementPreviewAccount[]> {
   }));
 }
 
+async function suggestedSavingsBankId(accountNumber: string | null, accounts: StatementPreviewAccount[]): Promise<number | null> {
+  const normalized = normalizeAccountNumber(accountNumber);
+  if (normalized) {
+    const rows = await db.select({ id: banks.id, accountNumber: banks.accountNumber }).from(banks);
+    const matched = rows.find((b) => normalizeAccountNumber(b.accountNumber) === normalized);
+    if (matched) return matched.id;
+    const remembered = await rememberedBankId(normalized, SAVINGS_REMEMBER_PREFIX);
+    if (remembered != null) return remembered;
+  }
+  const candidates = accounts.filter((a) => a.cardType !== "creditcard");
+  return candidates.length === 1 ? candidates[0].id : null;
+}
+
 /**
  * The full statement classification against one account: the one-to-one amount/date
  * matches (row index → id), the rows a previous import of this same file already
@@ -108,7 +151,7 @@ async function listAccounts(): Promise<StatementPreviewAccount[]> {
  * statement's period that nothing in it claims.
  */
 export interface StatementClassification {
-  statement: CardStatement;
+  statement: ParsedStatement;
   /** Normalized account number of the chosen account; null for a custom bank. */
   accountNumber: string | null;
   /** Import rows aligned with statement.rows (their hashes decide re-imports). */
@@ -123,13 +166,47 @@ export interface StatementClassification {
   claimed: Set<number>;
 }
 
-export async function classifyStatement(statement: CardStatement, bankId: number): Promise<StatementClassification> {
+/**
+ * Savings rows: money sent to another own account ("A NEQUI" or a card payment) is an
+ * internal transfer, but only when the household's own account names/numbers match the
+ * row's text. Same rule as import-rows.ts, so an unknown "A NEQUI" stays a normal
+ * movement until the owner adds that account.
+ */
+async function savingsRowKinds(statement: SavingsStatement, accountNumber: string | null): Promise<StatementRowKind[]> {
+  const ownBanks = await db
+    .select({ accountNumber: banks.accountNumber, displayName: banks.displayName, matchNames: banks.matchNames })
+    .from(banks);
+  const handKeptRows = await db
+    .select({ accountNumber: vermogenAccounts.accountNumber, matchNames: vermogenAccounts.matchNames, type: vermogenAccounts.type })
+    .from(vermogenAccounts)
+    .where(eq(vermogenAccounts.active, true));
+  const handKept = handKeptRows.filter((account) => isHandKeptTransferTarget(account.type));
+  return statement.rows.map((row) => {
+    if (row.kind === "interest" || row.kind === "tax" || row.kind === "transfer") return row.kind;
+    const matched = findOwnAccountTransfer(
+      { account: accountNumber, counterAccount: "", name: row.name, description: row.name },
+      ownBanks,
+      handKept,
+    );
+    return matched ? "transfer" : row.kind;
+  });
+}
+
+export async function classifyStatement(statement: ParsedStatement, bankId: number): Promise<StatementClassification> {
   const [bank] = await db.select().from(banks).where(eq(banks.id, bankId)).limit(1);
   const accountNumber = normalizeAccountNumber(bank?.accountNumber ?? null);
 
   // Built once, aligned with statement.rows: the hash of the row at index i is
   // rowsMeta[i].parsed.hash everywhere (preview and confirm must agree).
-  const rowsMeta = buildStatementParsedRows(statement.rows, accountNumber ?? "");
+  let rowsMeta = buildStatementParsedRows(statement.rows, accountNumber ?? "");
+
+  if (isSavingsStatement(statement)) {
+    const kinds = await savingsRowKinds(statement, accountNumber ?? null);
+    rowsMeta = rowsMeta.map((meta, index) =>
+      kinds[index] !== meta.kind ? { ...meta, kind: kinds[index] } : meta,
+    );
+  }
+
   const hashes = [...new Set(rowsMeta.map((r) => r.parsed.hash))];
   const hashToId = new Map<string, number>();
   for (let i = 0; i < hashes.length; i += 500) {
@@ -140,7 +217,7 @@ export async function classifyStatement(statement: CardStatement, bankId: number
     for (const f of found) if (f.hash) hashToId.set(f.hash, f.id);
   }
 
-  // A statement's rows spread over at most a few weeks; ±2 days around both ends
+  // A statement's rows spread over at most a few months; ±2 days around both ends
   // covers every date the matcher will look at.
   let candidates: (StatementMatchCandidate & { description: string })[] = [];
   if (accountNumber && statement.from && statement.to) {
@@ -188,8 +265,8 @@ function shiftDays(iso: string, days: number): string {
 }
 
 /**
- * Build the review-screen payload for an uploaded statement's text. `bankId` is the
- * account chosen for this card — matching stays pending until one is picked; the
+ * Build the review-screen payload for an uploaded card statement's text. `bankId` is
+ * the account chosen for this card — matching stays pending until one is picked; the
  * client then re-asks by rawId (see the preview route) without re-uploading.
  */
 export async function buildStatementPreview(text: string, bankId: number | null, existingRawId?: string): Promise<StatementPreview | null> {
@@ -197,7 +274,7 @@ export async function buildStatementPreview(text: string, bankId: number | null,
   if (!statement) return null;
 
   const accounts = await listAccounts();
-  const remembered = await rememberedBankId(statement.cardDigits);
+  const remembered = await rememberedBankId(statement.cardDigits, REMEMBER_KEY_PREFIX);
   const creditCards = accounts.filter((a) => a.cardType === "creditcard");
   const suggestedBankId = remembered ?? (creditCards.length === 1 ? creditCards[0].id : null);
 
@@ -207,6 +284,7 @@ export async function buildStatementPreview(text: string, bankId: number | null,
     cardStatement: true,
     rawId,
     cardDigits: statement.cardDigits,
+    accountNumber: null,
     accounts,
     suggestedBankId,
     matching: "pending",
@@ -214,6 +292,7 @@ export async function buildStatementPreview(text: string, bankId: number | null,
     to: statement.to,
     rows: [],
     otherRecorded: [],
+    warnings: [],
     total: statement.rows.length,
     newCount: statement.rows.length,
     matchedCount: 0,
@@ -227,18 +306,65 @@ export async function buildStatementPreview(text: string, bankId: number | null,
   return fillMatching(base, await classifyStatement(statement, bankId));
 }
 
+/**
+ * Build the review-screen payload for a parsed savings statement. The parsed statement
+ * is cached as JSON under its rawId (server-side only) so picking an account and
+ * confirming re-run the classification without trusting anything from the client.
+ */
+export async function buildSavingsStatementPreview(
+  statement: SavingsStatement,
+  bankId: number | null,
+  existingRawId?: string,
+): Promise<StatementPreview> {
+  const accounts = await listAccounts();
+  const suggestedBankId = await suggestedSavingsBankId(statement.accountNumber, accounts);
+  const rawId = existingRawId ?? cacheRawImport(serializeSavingsStatement(statement), "savingsStatement");
+
+  const base: StatementPreview = {
+    savingsStatement: true,
+    rawId,
+    cardDigits: null,
+    accountNumber: statement.accountNumber,
+    accounts,
+    suggestedBankId,
+    matching: "pending",
+    from: statement.from,
+    to: statement.to,
+    rows: [],
+    otherRecorded: [],
+    warnings: statement.warnings,
+    total: statement.rows.length,
+    newCount: statement.rows.length,
+    matchedCount: 0,
+  };
+  if (bankId == null) {
+    const kinds = await savingsRowKinds(statement, statement.accountNumber);
+    base.rows = statement.rows.map((row, index) =>
+      previewRow(row, index, { matchedId: null, matchedDate: null, status: "new", kind: kinds[index] }),
+    );
+    return base;
+  }
+  return fillMatching(base, await classifyStatement(statement, bankId));
+}
+
 function previewRow(
   row: StatementRow,
   index: number,
-  extra: { matchedId: number | null; matchedDate: string | null; status: "matched" | "new" },
+  extra: {
+    matchedId: number | null;
+    matchedDate: string | null;
+    status: "matched" | "new";
+    kind?: StatementRowKind;
+  },
 ): StatementPreviewRow {
   return {
     index,
     date: row.date,
     name: row.name,
     amount: row.amount,
-    kind: row.kind,
+    kind: extra.kind ?? row.kind,
     notes: row.notes,
+    balance: row.balance ?? null,
     status: extra.status,
     matchedId: extra.matchedId,
     matchedDate: extra.matchedDate,
@@ -258,6 +384,7 @@ async function fillMatching(base: StatementPreview, classification: StatementCla
       matchedId,
       matchedDate: matchedId != null ? dateById.get(matchedId) ?? null : null,
       status,
+      kind: classification.rowsMeta[index].kind,
     });
   });
 
@@ -282,7 +409,15 @@ async function fillMatching(base: StatementPreview, classification: StatementCla
 
 /** The preview refreshed after the user picked an account (rawId still cached). */
 export async function buildStatementPreviewForRawId(rawId: string, bankId: number): Promise<StatementPreview | null> {
-  const text = peekRawStatement(rawId);
-  if (!text) return null;
-  return buildStatementPreview(text, bankId, rawId);
+  const entry = peekRawStatementEntry(rawId);
+  if (!entry) return null;
+  if (entry.kind === "cardStatement") {
+    return buildStatementPreview(entry.text, bankId, rawId);
+  }
+  if (entry.kind === "savingsStatement") {
+    const statement = deserializeSavingsStatement(entry.text);
+    if (!statement) return null;
+    return buildSavingsStatementPreview(statement, bankId, rawId);
+  }
+  return null;
 }

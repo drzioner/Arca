@@ -257,6 +257,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         return t("every_30_days", { amount });
       case "weekly":
         return t("weekly", { amount });
+      case "semiannual":
+        return t("semiannual", { amount });
       case "quarterly":
         return t("quarterly", { amount });
       case "yearly":

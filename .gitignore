@@ -45,6 +45,8 @@ next-env.d.ts
 *.db-shm
 *.db-wal
 *.xlsx
+# Invented XLSX fixtures for the import tests are safe to commit
+!tests/fixtures/*.xlsx
 dev*.log
 
 # uploaded user content & brand logos (personal / third-party — never commit)

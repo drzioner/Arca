@@ -8,8 +8,8 @@ import crypto from "crypto";
 // extracted PDF text is only ever read by the statement confirm, a CSV only by the
 // CSV ones.
 const TTL_MS = 15 * 60 * 1000;
-/** What the cached text is: a CSV's raw text or a card statement PDF's extracted text. */
-export type RawImportKind = "csv" | "cardStatement";
+/** What the cached text is: a CSV, a card statement PDF's extracted text, or a parsed savings XLSX statement. */
+export type RawImportKind = "csv" | "cardStatement" | "savingsStatement";
 const cache = new Map<string, { text: string; kind: RawImportKind; expiresAt: number }>();
 
 function evictExpired() {
@@ -41,6 +41,13 @@ export function peekRawImport(rawId: string): string | null {
 export function peekRawStatement(rawId: string): string | null {
   const entry = peekRaw(rawId);
   return entry?.kind === "cardStatement" ? entry.text : null;
+}
+
+/** Any cached statement entry (card PDF text or parsed savings statement JSON). */
+export function peekRawStatementEntry(rawId: string): { kind: "cardStatement" | "savingsStatement"; text: string } | null {
+  const entry = peekRaw(rawId);
+  if (!entry) return null;
+  return entry.kind === "cardStatement" || entry.kind === "savingsStatement" ? { kind: entry.kind, text: entry.text } : null;
 }
 
 function peekRaw(rawId: string): { text: string; kind: RawImportKind } | null {

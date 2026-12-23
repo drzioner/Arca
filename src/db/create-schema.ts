@@ -625,6 +625,8 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
   } catch { /* column already exists */ }
   sqlite.exec(CARD_COSTS_TABLE_SQL);
+  // 1.14.0: payroll statements ("Mi nómina"), see PAYSLIP_TABLES_SQL below.
+  sqlite.exec(PAYSLIP_TABLES_SQL);
 }
 
 /**
@@ -791,8 +793,7 @@ export const CARD_COSTS_TABLE_SQL = `
 
 // Bank connection (Enable Banking): one row per bank consent, one per account it gave
 // access to. Shared with the runtime auto-migrate in src/db/index.ts.
-export const BANK_CONNECTION_TABLES_SQL = `
-  CREATE TABLE IF NOT EXISTS bank_connections (
+export const BANK_CONNECTION_TABLES_SQL = `  CREATE TABLE IF NOT EXISTS bank_connections (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     aspsp_name     TEXT    NOT NULL,
     aspsp_country  TEXT    NOT NULL,
@@ -817,4 +818,44 @@ export const BANK_CONNECTION_TABLES_SQL = `
     last_synced_date TEXT,
     UNIQUE(connection_id, account_uid)
   );
+`;
+
+// 1.14.0: payroll statements ("Mi nómina"): a desprendible de nómina uploaded as a PDF
+// (src/lib/payslip-parser.ts) or typed by hand, shown on the /payslips page
+// (src/lib/payslip-store.ts). Record-keeping only — it never creates transactions or
+// touches income, budget or reports. One payslip per user per printed period (the
+// unique index; a second save for the same period replaces the first, after
+// confirmation), with its concept lines as printed. `shared` is false by default: the
+// household doesn't see a payslip until its owner turns sharing on. No employee ID
+// number and no account number are stored — only the employer's name, the period and
+// the money concepts. Shared with the runtime auto-migrate in src/db/index.ts.
+export const PAYSLIP_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS payslips (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_from     TEXT,
+    period_to       TEXT,
+    employer        TEXT,
+    total_earned    REAL,
+    total_deducted  REAL,
+    net_paid        REAL,
+    source          TEXT    NOT NULL DEFAULT 'pdf',
+    file_name       TEXT,
+    shared          INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_unique ON payslips(user_id, period_from, period_to);
+  CREATE INDEX IF NOT EXISTS idx_payslips_user ON payslips(user_id);
+  CREATE TABLE IF NOT EXISTS payslip_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    payslip_id  INTEGER NOT NULL REFERENCES payslips(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL DEFAULT 0,
+    name        TEXT    NOT NULL,
+    quantity    REAL,
+    unit_value  REAL,
+    earned      REAL,
+    deducted    REAL
+  );
+  CREATE INDEX IF NOT EXISTS idx_payslip_lines_payslip ON payslip_lines(payslip_id);
 `;

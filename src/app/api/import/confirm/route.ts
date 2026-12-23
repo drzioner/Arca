@@ -5,7 +5,9 @@ import { recordImport } from "@/lib/activity-log";
 import { runNotificationChecks } from "@/lib/notifications";
 import { mappingRequest, resolveImport } from "@/lib/import-preview";
 import { importCardStatement } from "@/lib/card-statement-import";
-import { peekRawImport, peekRawStatement } from "@/lib/import-raw-cache";
+import { importSavingsStatement } from "@/lib/savings-statement-import";
+import { deserializeSavingsStatement } from "@/lib/savings-statement";
+import { peekRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
 import { requireAuth } from "@/lib/auth";
 
 /**
@@ -24,17 +26,23 @@ export async function POST(req: NextRequest) {
     | { rawId?: unknown; statement?: { bankId?: unknown } }
     | null;
 
-  // ── Card statement confirm ──────────────────────────────────────────────────
+  // ── Statement confirm (card PDF or savings XLSX) ────────────────────────────
   const bankId = Number(body?.statement?.bankId);
   if (body?.statement) {
-    const text = typeof body?.rawId === "string" ? peekRawStatement(body.rawId) : null;
-    if (!text) {
+    const entry = typeof body?.rawId === "string" ? peekRawStatementEntry(body.rawId) : null;
+    if (!entry) {
       return NextResponse.json({ error: "expired" }, { status: 410 });
     }
     if (!Number.isInteger(bankId) || bankId <= 0) {
       return NextResponse.json({ error: "noAccount" }, { status: 400 });
     }
-    const result = await importCardStatement(text, bankId);
+    const savedStatement = entry.kind === "savingsStatement" ? deserializeSavingsStatement(entry.text) : null;
+    if (entry.kind === "savingsStatement" && !savedStatement) {
+      return NextResponse.json({ error: "expired" }, { status: 410 });
+    }
+    const result = entry.kind === "cardStatement"
+      ? await importCardStatement(entry.text, bankId)
+      : await importSavingsStatement(savedStatement!, bankId);
     if (!result) {
       return NextResponse.json({ error: "parseFailed" }, { status: 422 });
     }

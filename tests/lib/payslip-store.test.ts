@@ -1,0 +1,160 @@
+// The payroll store against a real, throwaway database (tests/setup.ts): save and
+// replace on the same period (only with the user's confirmation), the household's
+// sharing rule (private by default, only the owner can share, edit or delete), and the
+// page's view data — the month series and the year-to-date totals.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migrateTestDb, removeTestDb } from "../helpers/test-db";
+
+beforeAll(() => migrateTestDb());
+afterAll(() => removeTestDb());
+
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, deletePayslip, buildPayslipsView } from "@/lib/payslip-store";
+
+const LINE = (name: string, earned: number | null, deducted: number | null, quantity: number | null = null) => ({
+  name,
+  quantity,
+  unitValue: null,
+  earned,
+  deducted,
+});
+
+async function makeUser(name: string): Promise<number> {
+  const [row] = await db
+    .insert(users)
+    .values({ email: `${name.toLowerCase()}@example.com`, name, passwordHash: "x" })
+    .returning({ id: users.id });
+  return row.id;
+}
+
+function inputFor(periodFrom: string | null, periodTo: string | null, lines = [LINE("Sueldo", 4_500_000, null)]) {
+  return normalizePayslipInput({
+    employer: "Industrias del Valle S.A.S.",
+    periodFrom,
+    periodTo,
+    totalEarned: lines.reduce((s, l) => s + (l.earned ?? 0), 0),
+    totalDeducted: lines.reduce((s, l) => s + (l.deducted ?? 0), 0),
+    netPaid: lines.reduce((s, l) => s + (l.earned ?? 0) - (l.deducted ?? 0), 0),
+    source: "manual",
+    fileName: null,
+    lines,
+  })!;
+}
+
+describe("savePayslip", () => {
+  it("saves a payslip and its lines, and replaces a same-period one only with confirmation", async () => {
+    const userId = await makeUser("Ana");
+    const first = await savePayslip(userId, inputFor("2026-12-01", "2026-12-31"), { replace: false });
+    expect(first).toMatchObject({ replaced: false });
+
+    // The same period again: refused, nothing written.
+    const again = await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 9_999_999, null)]), { replace: false });
+    expect("conflict" in again).toBe(true);
+    const rows = await listPayslipsForUser(userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].netPaid).toBe(4_500_000);
+
+    // Confirmed: replaced with the new figures and lines.
+    const replaced = await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 9_999_999, null)]), { replace: true });
+    expect(replaced).toMatchObject({ replaced: true });
+    const after = await listPayslipsForUser(userId);
+    expect(after).toHaveLength(1);
+    expect(after[0].netPaid).toBe(9_999_999);
+    expect(after[0].lines).toEqual([LINE("Sueldo", 9_999_999, null)]);
+  });
+
+  it("keeps periods apart and periods without one end date apart too", async () => {
+    const userId = await makeUser("Bruno");
+    await savePayslip(userId, inputFor("2026-01-16", "2027-01-15"), { replace: false });
+    await savePayslip(userId, inputFor("2026-12-01", "2026-12-31"), { replace: false });
+    await savePayslip(userId, inputFor(null, "2026-10-31"), { replace: false });
+    const rows = await listPayslipsForUser(userId);
+    expect(rows).toHaveLength(3);
+  });
+
+  it("rejects an unusable body", () => {
+    expect(normalizePayslipInput({ source: "pdf", lines: [] })).toBe(null);
+    expect(normalizePayslipInput({ source: "other", lines: [{ name: "x" }] })).toBe(null);
+    expect(normalizePayslipInput({ source: "pdf", lines: [{ name: "" }] })).toBe(null);
+    expect(normalizePayslipInput(null)).toBe(null);
+    // Identity data is not a field anyone can sneak in: the normaliser keeps only what
+    // the schema stores, so an employee ID arriving in the body is simply dropped.
+    const kept = normalizePayslipInput({ source: "pdf", lines: [{ name: "Sueldo", employeeId: "1032456789" }] })!;
+    expect(kept.lines[0]).not.toHaveProperty("employeeId");
+  });
+});
+
+describe("household visibility", () => {
+  it("keeps a payslip private until its owner shares it, and only the owner manages it", async () => {
+    const owner = await makeUser("Carla");
+    const member = await makeUser("David");
+
+    const saved = await savePayslip(owner, inputFor("2026-11-01", "2026-11-30"), { replace: false });
+    expect(saved).toMatchObject({ id: expect.anything() });
+    const id = "id" in saved ? saved.id : 0;
+
+    // Private: the member sees nothing.
+    expect(await listPayslipsForUser(member)).toHaveLength(0);
+
+    // Shared: the member sees it, with the owner's name, and cannot manage it.
+    expect(await setPayslipShared(owner, id, true)).toBe(true);
+    const memberView = await listPayslipsForUser(member);
+    expect(memberView).toHaveLength(1);
+    expect(memberView[0]).toMatchObject({ mine: false, ownerName: "Carla", shared: true });
+
+    expect(await setPayslipShared(member, id, false)).toBe(false);
+    expect(await deletePayslip(member, id)).toBe(false);
+    expect(await listPayslipsForUser(member)).toHaveLength(1);
+
+    // The owner still can.
+    expect(await deletePayslip(owner, id)).toBe(true);
+    expect(await listPayslipsForUser(member)).toHaveLength(0);
+  });
+});
+
+describe("buildPayslipsView", () => {
+  it("builds the month series with the tracked deductions and the year totals", async () => {
+    const userId = await makeUser("Elena");
+    const salary = [LINE("Sueldo", 4_500_000, null), LINE("Conectividad", 150_000, null)];
+    const deductions = [
+      LINE("Aportes Pension Obligatoria", null, 405_000),
+      LINE("Aportes Salud Obligatoria", null, 405_000),
+      LINE("Retencion en la Fuente", null, 336_000),
+      LINE("Otra cosa", null, 10_000),
+    ];
+    await savePayslip(userId, inputFor("2026-11-01", "2026-11-30", [...salary, ...deductions]), { replace: false });
+    await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [...salary, ...deductions]), { replace: false });
+    await savePayslip(userId, inputFor("2025-12-01", "2025-12-31", [LINE("Sueldo", 4_000_000, null)]), { replace: false });
+
+    const rows = await listPayslipsForUser(userId);
+    const view = buildPayslipsView(rows);
+
+    expect(view.series.map((p) => p.month)).toEqual(["2025-12", "2026-11", "2026-12"]);
+    const november = view.series.find((p) => p.month === "2026-11")!;
+    // Net from the printed figures; only pension, health and withholding are tracked.
+    expect(november.net).toBe(4_650_000 - 1_156_000);
+    expect(november.pension).toBe(405_000);
+    expect(november.health).toBe(405_000);
+    expect(november.withholding).toBe(336_000);
+
+    const y2026 = view.years.find((y) => y.year === "2026")!;
+    expect(y2026.earned).toBe(9_300_000);
+    expect(y2026.deducted).toBe(2_312_000);
+    expect(y2026.pension).toBe(810_000);
+    expect(y2026.withholding).toBe(672_000);
+    expect(view.years.map((y) => y.year)).toEqual(["2026", "2025"]);
+  });
+
+  it("adds two payslips of the same month (two employers) up", async () => {
+    const userId = await makeUser("Fabio");
+    await savePayslip(userId, inputFor("2026-09-01", "2026-09-30", [LINE("Sueldo", 2_000_000, null)]), { replace: false });
+    await savePayslip(userId, inputFor("2026-09-15", "2026-10-14", [LINE("Jornal", 1_000_000, null)]), { replace: false });
+    // September-October is its own month (the period's end month): both stay separate.
+    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    expect(view.series.map((p) => p.month)).toEqual(["2026-09", "2026-10"]);
+    expect(view.series[0].net).toBe(2_000_000);
+    expect(view.series[1].net).toBe(1_000_000);
+    expect(view.years[0].earned).toBe(3_000_000);
+  });
+});

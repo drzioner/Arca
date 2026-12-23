@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildImportPreview, mappingRequest, resolveImport } from "@/lib/import-preview";
 import { findMatchingProfile } from "@/lib/import-profiles";
-import { buildStatementPreviewForRawId, buildStatementPreview } from "@/lib/statement-preview";
-import { peekRawStatement } from "@/lib/import-raw-cache";
+import { buildStatementPreviewForRawId, buildStatementPreview, buildSavingsStatementPreview } from "@/lib/statement-preview";
 import { extractPdfText } from "@/lib/pdf-text";
 import { isCardStatementText } from "@/lib/card-statement";
+import { parseSavingsStatementFromXlsx } from "@/lib/savings-statement";
+import { MAX_XLSX_BYTES, XlsxError } from "@/lib/xlsx";
 import { requireAuth } from "@/lib/auth";
 
 /**
@@ -13,6 +14,9 @@ import { requireAuth } from "@/lib/auth";
  * rawId), a card statement preview for a card statement PDF (then POST ./confirm with
  * its rawId and the account, re-askable here with rawId + bankId after picking one), a
  * column-mapping request for a file nothing recognises, or `{ error: code }`.
+ *
+ * A savings statement XLSX is read directly (ZIP + XML, guarded by size limits) and
+ * reviewed with the same statement preview as a card PDF.
  *
  * `map=1` skips recognition and always asks for a mapping ("Map columns" for a bank
  * that is recognised wrongly or not at all), prefilled with a saved profile's mapping
@@ -29,8 +33,6 @@ export async function POST(req: NextRequest) {
   const rawId = typeof formData.get("rawId") === "string" ? (formData.get("rawId") as string) : null;
   const bankId = Number(formData.get("bankId"));
   if (rawId && Number.isInteger(bankId) && bankId > 0) {
-    const text = peekRawStatement(rawId);
-    if (!text) return NextResponse.json({ error: "expired" }, { status: 410 });
     const preview = await buildStatementPreviewForRawId(rawId, bankId);
     if (!preview) return NextResponse.json({ error: "expired" }, { status: 410 });
     return NextResponse.json(preview);
@@ -55,6 +57,27 @@ export async function POST(req: NextRequest) {
     const preview = await buildStatementPreview(text, null);
     if (!preview) return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
     return NextResponse.json(preview);
+  }
+
+  // A savings statement XLSX: read the workbook and review it — nothing here writes.
+  if (
+    file.name.toLowerCase().endsWith(".xlsx") ||
+    file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  ) {
+    if (file.size > MAX_XLSX_BYTES) {
+      return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
+    }
+    let statement;
+    try {
+      statement = parseSavingsStatementFromXlsx(new Uint8Array(await file.arrayBuffer()));
+    } catch (err) {
+      if (err instanceof XlsxError && err.code === "tooLarge") {
+        return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
+      }
+      return NextResponse.json({ error: "xlsxUnrecognised" }, { status: 422 });
+    }
+    if (!statement) return NextResponse.json({ error: "xlsxUnrecognised" }, { status: 422 });
+    return NextResponse.json(await buildSavingsStatementPreview(statement, null));
   }
 
   const text = await file.text();

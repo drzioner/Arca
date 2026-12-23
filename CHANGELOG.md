@@ -4,6 +4,26 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.14.0 — 2026-12-22
+Mi nómina: your payslips, month by month
+
+Arca 1.14.0 adds "Mi nómina", a record of every desprendible de nómina. Upload the PDF the employer hands you, check what it read, and save it: each payslip stays with its month, with every earning and deduction it printed.
+
+### 🧾 Uploading and reading
+- Open **Payslips** from the sidebar (or search) and upload a payslip PDF. Arca reads the period, the employer, every concept line with its quantity, unit value, earned and deducted amounts, and the printed totals and net pay.
+- The review screen shows all of it before anything is saved. When the printed totals or net do not add up to the concept lines, it says so; you can still save it, or fix it by hand in the entry form.
+- Saving the same period twice replaces the first payslip, only after you confirm. There is also a form to type a payslip in by hand, for a PDF that refuses to be read.
+
+### 📈 What it shows
+- Month by month: every payslip with all of its earning and deduction lines.
+- Evolution: pension, health, income tax withholding and net pay, month by month, in one chart.
+- Year to date: totals per year, the figures your income tax return asks about.
+
+### 🔒 Yours alone, and no more tables in your accounts
+- A payslip belongs to the person who uploads it. The rest of the household sees it only when its owner turns sharing on; private by default.
+- No employee ID number and no account number are stored, only the employer's name, the period and the money.
+- Payroll records never create transactions and never change income, budget or reports: the salary's bank deposit is already counted there. Two new tables are added on the first start; nothing you already have changes.
+
 ## 1.13.0 — 2026-12-22
 What a credit card really costs, for Colombian pesos
 

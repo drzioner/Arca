@@ -53,7 +53,7 @@ type Phase =
   | { step: "error"; message: string };
 
 /** Error codes the preview/confirm routes answer with (see app/api/import). */
-const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "noAccount"] as const;
+const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "xlsxUnrecognised", "fileTooLarge", "noAccount"] as const;
 
 export function useCsvImport() {
   const t = useTranslations("importPage.errors");
@@ -115,9 +115,9 @@ export function useCsvImport() {
           setMapping(data as NeedsMappingResponse);
           return;
         }
-        // A card statement PDF: the Check step is its own review screen, and when the
-        // statement's card is already known the matching starts on its own.
-        if (data.cardStatement) {
+        // A card PDF or savings XLSX statement: the Check step is its own review
+        // screen, and when the account is already known the matching starts on its own.
+        if (data.cardStatement || data.savingsStatement) {
           const preview = data as StatementPreview;
           setPhase({ step: "checkStatement", preview, fileName: file.name, importing: false, matching: false });
           if (preview.suggestedBankId != null) void matchStatement(preview.rawId, preview.suggestedBankId);
@@ -225,7 +225,13 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
 
   return (
     <div className="flex flex-col gap-5">
-      <input ref={inputRef} type="file" accept=".csv,.txt,.pdf,text/csv,application/pdf" className="hidden" onChange={onFileChange} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv,.txt,.pdf,.xlsx,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        className="hidden"
+        onChange={onFileChange}
+      />
 
       <DropZone importer={importer} variant={variant} />
 

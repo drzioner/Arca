@@ -1,0 +1,20 @@
+                            Industrias del Valle S.A.S.
+                            Nit: 900123456-7
+                        Nómina # 001 Diciembre 2026 al periodo del
+                            01/12/2026 al 31/12/2026
+
+   Concepto Nómina                      Cantidad Unidad Valor Unitario         Devengado         Deducido
+
+   Industrias del Valle S.A.S.                                              Nit 900123456
+   Cargo: Analista de Sistemas                         Sueldo Básico           4.500.000
+  Sueldo                                               30       150.000        4.500.000
+  Conectividad y Movilidad                             1        150.000          150.000
+  Prima de Servicios                                   1        250.000          250.000
+  Aportes Pension Obligatoria    Colfondos S.A.                                     1             405.000
+  Aportes Salud Obligatoria      Sura EPS                                           1             405.000
+  Fondo de Solidaridad           Porvenir S.A.                                      1             180.000
+  Retencion en la Fuente                                                            1             336.000
+ Costos del Empleado                                          Total            4.900.000        1.326.000
+ N.I.T.                                                       Neto Pagado                       3.500.000
+
+                                        Bogotá, 5 de enero de 2027

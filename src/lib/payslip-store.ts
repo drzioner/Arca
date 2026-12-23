@@ -1,0 +1,337 @@
+// Storage and view data for "Mi nómina" (payslips, src/db/schema.ts payslips +
+// payslipLines, the /payslips page). Record-keeping only: nothing here writes
+// transactions or touches income, budget or reports — the salary's bank deposit is
+// already counted there.
+//
+// Every payslip belongs to the user who saved it; the household sees it only when its
+// owner turns sharing on (`shared`, false by default). Saving a payslip for a period
+// the user already has replaces the old one — but only through a save that explicitly
+// carries the user's confirmation (replace: true), which the review screen asks for.
+
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { payslipLines, payslips, users } from "@/db/schema";
+import { classifyConcept, type PayslipConceptKind } from "@/lib/payslip-parser";
+import { isValidISODate } from "@/lib/date-valid";
+
+export interface PayslipInputLine {
+  name: string;
+  quantity: number | null;
+  unitValue: number | null;
+  earned: number | null;
+  deducted: number | null;
+}
+
+export interface PayslipInput {
+  employer: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  totalEarned: number | null;
+  totalDeducted: number | null;
+  netPaid: number | null;
+  source: "pdf" | "manual";
+  fileName: string | null;
+  lines: PayslipInputLine[];
+}
+
+export interface PayslipRowView {
+  id: number;
+  /** true = the viewer saved it and controls sharing, editing and deleting. */
+  mine: boolean;
+  ownerName: string;
+  employer: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  /** The month the period ends in (YYYY-MM), else the start's month; null with no period. */
+  month: string | null;
+  totalEarned: number | null;
+  totalDeducted: number | null;
+  netPaid: number | null;
+  source: "pdf" | "manual";
+  fileName: string | null;
+  shared: boolean;
+  lines: PayslipInputLine[];
+}
+
+export interface EvolutionPoint {
+  month: string; // YYYY-MM
+  net: number | null;
+  pension: number | null;
+  health: number | null;
+  withholding: number | null;
+}
+
+export interface YearToDate {
+  year: string; // YYYY
+  earned: number;
+  deducted: number;
+  net: number;
+  pension: number;
+  health: number;
+  withholding: number;
+}
+
+export interface PayslipsViewData {
+  rows: PayslipRowView[];
+  series: EvolutionPoint[];
+  years: YearToDate[];
+}
+
+// ─── Input normalisation (the save route's only entry point) ────────────────
+
+const MAX_LINES = 80;
+const MAX_TEXT = 200;
+const MAX_AMOUNT = 1e12;
+
+/** Coerces and caps one saved JSON value; null outside any sane range. */
+function numberOrNull(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.abs(value) > MAX_AMOUNT ? null : Math.round(value * 100) / 100;
+}
+
+function textOrNull(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, MAX_TEXT) : null;
+}
+
+function dateOrNull(value: unknown): string | null {
+  return typeof value === "string" && isValidISODate(value) ? value : null;
+}
+
+/**
+ * Normalises a save request body into a PayslipInput. Returns null when the body is
+ * unusable: no lines, an unparsable line or a source that is neither pdf nor manual.
+ */
+export function normalizePayslipInput(body: unknown): PayslipInput | null {
+  if (typeof body !== "object" || body == null) return null;
+  const b = body as Record<string, unknown>;
+  const source = b.source === "manual" ? "manual" : b.source === "pdf" ? "pdf" : null;
+  if (!source) return null;
+
+  const rawLines = Array.isArray(b.lines) ? b.lines : [];
+  if (rawLines.length === 0 || rawLines.length > MAX_LINES) return null;
+  const lines: PayslipInputLine[] = [];
+  for (const raw of rawLines) {
+    if (typeof raw !== "object" || raw == null) return null;
+    const l = raw as Record<string, unknown>;
+    const name = textOrNull(l.name);
+    if (!name) return null;
+    lines.push({
+      name,
+      quantity: numberOrNull(l.quantity),
+      unitValue: numberOrNull(l.unitValue),
+      earned: numberOrNull(l.earned),
+      deducted: numberOrNull(l.deducted),
+    });
+  }
+
+  return {
+    employer: textOrNull(b.employer),
+    periodFrom: dateOrNull(b.periodFrom),
+    periodTo: dateOrNull(b.periodTo),
+    totalEarned: numberOrNull(b.totalEarned),
+    totalDeducted: numberOrNull(b.totalDeducted),
+    netPaid: numberOrNull(b.netPaid),
+    source,
+    fileName: textOrNull(b.fileName),
+    lines,
+  };
+}
+
+// ─── Save ────────────────────────────────────────────────────────────────────
+
+export type SaveResult = { id: number; replaced: boolean } | { conflict: { id: number; netPaid: number | null } };
+
+/** The user's own payslip for exactly this period, if one is already saved. */
+export async function findSamePeriod(userId: number, periodFrom: string | null, periodTo: string | null): Promise<{ id: number; netPaid: number | null } | null> {
+  const rows = await db
+    .select({ id: payslips.id, netPaid: payslips.netPaid })
+    .from(payslips)
+    // `IS` so a manual payslip without one of the dates still matches its own NULL.
+    .where(and(eq(payslips.userId, userId), sql`${payslips.periodFrom} IS ${periodFrom} AND ${payslips.periodTo} IS ${periodTo}`))
+    .limit(1);
+  const row = rows[0];
+  return row ? { id: row.id, netPaid: row.netPaid } : null;
+}
+
+/**
+ * Saves a payslip for the user. With `id` it replaces that row (edit); otherwise a
+ * same-period row is replaced only when `replace` carries the user's confirmation —
+ * without it a conflict is returned instead of writing anything.
+ */
+export async function savePayslip(userId: number, input: PayslipInput, opts: { replace: boolean; id?: number }): Promise<SaveResult> {
+  if (opts.id != null) {
+    const owned = await db.select({ id: payslips.id }).from(payslips).where(and(eq(payslips.id, opts.id), eq(payslips.userId, userId))).limit(1);
+    if (owned.length === 0) return { conflict: { id: opts.id, netPaid: null } };
+    const id = await writePayslip(userId, input, owned[0].id);
+    return { id, replaced: true };
+  }
+
+  const existing = await findSamePeriod(userId, input.periodFrom, input.periodTo);
+  if (existing && !opts.replace) return { conflict: existing };
+  const id = await writePayslip(userId, input, existing?.id);
+  return { id, replaced: existing != null };
+}
+
+async function writePayslip(userId: number, input: PayslipInput, id: number | undefined): Promise<number> {
+  const values = {
+    userId,
+    employer: input.employer,
+    periodFrom: input.periodFrom,
+    periodTo: input.periodTo,
+    totalEarned: input.totalEarned,
+    totalDeducted: input.totalDeducted,
+    netPaid: input.netPaid,
+    source: input.source,
+    fileName: input.fileName,
+    updatedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+  };
+
+  return db.transaction((tx) => {
+    let payslipId = id;
+    if (payslipId != null) {
+      tx.update(payslips).set(values).where(eq(payslips.id, payslipId)).run();
+      tx.delete(payslipLines).where(eq(payslipLines.payslipId, payslipId)).run();
+    } else {
+      payslipId = Number(tx.insert(payslips).values(values).run().lastInsertRowid);
+    }
+    tx.insert(payslipLines).values(
+      input.lines.map((line, position) => ({ payslipId: payslipId!, position, name: line.name, quantity: line.quantity, unitValue: line.unitValue, earned: line.earned, deducted: line.deducted })),
+    ).run();
+    return payslipId;
+  });
+}
+
+// ─── Sharing and deletion (owner only) ──────────────────────────────────────
+
+export async function setPayslipShared(userId: number, id: number, shared: boolean): Promise<boolean> {
+  const result = await db.update(payslips).set({ shared, updatedAt: new Date().toISOString().slice(0, 19).replace("T", " ") }).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).run();
+  return result.changes > 0;
+}
+
+export async function deletePayslip(userId: number, id: number): Promise<boolean> {
+  const result = await db.delete(payslips).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).run();
+  return result.changes > 0;
+}
+
+// ─── Reading ────────────────────────────────────────────────────────────────
+
+/** The viewer's own payslips plus the ones their household members chose to share. */
+export async function listPayslipsForUser(userId: number): Promise<PayslipRowView[]> {
+  const rows = await db
+    .select({
+      id: payslips.id,
+      userId: payslips.userId,
+      ownerName: users.name,
+      employer: payslips.employer,
+      periodFrom: payslips.periodFrom,
+      periodTo: payslips.periodTo,
+      totalEarned: payslips.totalEarned,
+      totalDeducted: payslips.totalDeducted,
+      netPaid: payslips.netPaid,
+      source: payslips.source,
+      fileName: payslips.fileName,
+      shared: payslips.shared,
+    })
+    .from(payslips)
+    .innerJoin(users, eq(users.id, payslips.userId))
+    .where(or(eq(payslips.userId, userId), eq(payslips.shared, true)))
+    .orderBy(asc(payslips.id));
+
+  const ids = rows.map((r) => r.id);
+  const lines = ids.length > 0
+    ? await db.select().from(payslipLines).where(inArray(payslipLines.payslipId, ids)).orderBy(asc(payslipLines.payslipId), asc(payslipLines.position))
+    : [];
+
+  return rows
+    .map((row) => ({
+      id: row.id,
+      mine: row.userId === userId,
+      ownerName: row.ownerName,
+      employer: row.employer,
+      periodFrom: row.periodFrom,
+      periodTo: row.periodTo,
+      month: row.periodTo?.slice(0, 7) ?? row.periodFrom?.slice(0, 7) ?? null,
+      totalEarned: row.totalEarned,
+      totalDeducted: row.totalDeducted,
+      netPaid: row.netPaid,
+      source: row.source === "manual" ? ("manual" as const) : ("pdf" as const),
+      fileName: row.fileName,
+      shared: row.shared,
+      lines: lines
+        .filter((l) => l.payslipId === row.id)
+        .map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted })),
+    }))
+    .sort(byPeriod);
+}
+
+/** Newest period first; a payslip without a period sorts last. */
+function byPeriod(a: PayslipRowView, b: PayslipRowView): number {
+  const key = (r: PayslipRowView) => r.periodTo ?? r.periodFrom ?? "";
+  return key(b).localeCompare(key(a));
+}
+
+// ─── The page's view data (pure, unit-tested) ───────────────────────────────
+
+/**
+ * The evolution series and the year-to-date totals, month by month: net paid and the
+ * three tracked deductions (pension, health, withholding) that the income tax return
+ * asks about. Two payslips for one month (two employers) add up.
+ */
+export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
+  const byMonth = new Map<string, { net: number; pension: number; health: number; withholding: number }>();
+  const byYear = new Map<string, { earned: number; deducted: number; net: number; pension: number; health: number; withholding: number }>();
+
+  for (const row of rows) {
+    const month = row.month;
+    const year = (row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null;
+    const net = row.netPaid ?? (row.totalEarned != null && row.totalDeducted != null ? roundToCents(row.totalEarned - row.totalDeducted) : null);
+
+    if (month != null) {
+      const point = byMonth.get(month) ?? { net: 0, pension: 0, health: 0, withholding: 0 };
+      if (net != null) point.net = roundToCents(point.net + net);
+      for (const line of row.lines) {
+        const kind = classifyConcept(line.name);
+        if (kind === "pension") point.pension = roundToCents(point.pension + (line.deducted ?? 0));
+        if (kind === "health") point.health = roundToCents(point.health + (line.deducted ?? 0));
+        if (kind === "withholding") point.withholding = roundToCents(point.withholding + (line.deducted ?? 0));
+      }
+      byMonth.set(month, point);
+    }
+
+    if (year != null) {
+      const totals = byYear.get(year) ?? { earned: 0, deducted: 0, net: 0, pension: 0, health: 0, withholding: 0 };
+      totals.earned = roundToCents(totals.earned + (row.totalEarned ?? sumLines(row.lines, "earned")));
+      totals.deducted = roundToCents(totals.deducted + (row.totalDeducted ?? sumLines(row.lines, "deducted")));
+      if (net != null) totals.net = roundToCents(totals.net + net);
+      for (const line of row.lines) {
+        const kind = classifyConcept(line.name);
+        if (kind === "pension") totals.pension = roundToCents(totals.pension + (line.deducted ?? 0));
+        if (kind === "health") totals.health = roundToCents(totals.health + (line.deducted ?? 0));
+        if (kind === "withholding") totals.withholding = roundToCents(totals.withholding + (line.deducted ?? 0));
+      }
+      byYear.set(year, totals);
+    }
+  }
+
+  const series: EvolutionPoint[] = [...byMonth.entries()]
+    .map(([month, point]) => ({ month, ...point, net: point.net || null }))
+    .sort((a, b) => a.month.localeCompare(b.month));
+
+  const years: YearToDate[] = [...byYear.entries()]
+    .map(([year, totals]) => ({ year, ...totals }))
+    .sort((a, b) => b.year.localeCompare(a.year));
+
+  return { rows, series, years };
+}
+
+function sumLines(lines: PayslipInputLine[], field: "earned" | "deducted"): number {
+  return roundToCents(lines.reduce((sum, line) => sum + (line[field] ?? 0), 0));
+}
+
+function roundToCents(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export type { PayslipConceptKind };

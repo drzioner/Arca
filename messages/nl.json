@@ -1950,7 +1950,8 @@
       "addTransaction": "Transactie toevoegen",
       "importCsv": "CSV importeren",
       "budget": "Naar Budget",
-      "insights": "Naar Inzichten"
+      "insights": "Naar Inzichten",
+      "payroll": "Salarisstroken openen"
     },
     "actionHints": {
       "budget": "Plan",
@@ -1991,9 +1992,9 @@
       "completed": "(klaar)"
     },
     "drop": {
-      "title": "Sleep een CSV of kaartafschrift hierheen of kies een bestand",
+      "title": "Sleep een CSV, kaartafschrift of spaarafschrift (XLSX) hierheen of kies een bestand",
       "titleAnother": "Sleep nog een CSV of afschrift hierheen of kies een bestand",
-      "hint": "De CSV- of TXT-export van de website of app van je bank, of het PDF-bestand van je kaartafschrift · er wordt niets geïmporteerd voordat je het controleert",
+      "hint": "De CSV- of TXT-export van de website of app van je bank, het PDF-bestand van je kaartafschrift of het XLSX-bestand van je spaarafschrift · er wordt niets geïmporteerd voordat je het controleert",
       "choose": "Bestand kiezen",
       "reading": "Je bestand wordt gelezen…",
       "release": "Laat los om dit bestand te controleren"
@@ -2052,6 +2053,26 @@
       "matchedBody": "Gekoppeld op bedrag en datum; hun categorieën blijven onveranderd",
       "newBody": "Je regels bepalen de categorie, zoals bij elke import",
       "otherBody": "Deze blijven staan — van een eerder afschrift of met de hand ingetypt",
+      "savings": {
+        "label": "Controleer je spaarafschrift",
+        "recognised": "Spaarafschrift",
+        "account": "rekening ••{digits}",
+        "accountLabel": "Bij welke rekening hoort dit afschrift?"
+      },
+      "warnings": {
+        "title": "Het afschrift klopt niet",
+        "creditsMismatch": "De bijschrijvingen tellen op tot {actual}, maar TOTAL ABONOS zegt {expected}.",
+        "debitsMismatch": "De afschrijvingen tellen op tot {actual}, maar TOTAL CARGOS zegt {expected}.",
+        "closingMismatch": "Beginsaldo + bijschrijvingen − afschrijvingen geeft {expected}, maar SALDO ACTUAL zegt {actual}.",
+        "runningBalanceMismatch": "Het saldo op {date} klopt niet: de doorlopende som geeft {expected} en het afschrift zegt {actual}.",
+        "summaryMissing": "Ontbreekt in het overzicht: {fields}."
+      },
+      "summaryFields": {
+        "openingBalance": "SALDO ANTERIOR",
+        "totalCredits": "TOTAL ABONOS",
+        "totalDebits": "TOTAL CARGOS",
+        "closingBalance": "SALDO ACTUAL"
+      },
       "columns": {
         "date": "Datum",
         "description": "Omschrijving",
@@ -2091,7 +2112,9 @@
       "parseFailed": "Dit bestand kon niet worden gelezen als bankexport.",
       "expired": "De upload is verlopen. Kies het bestand opnieuw.",
       "pdfUnrecognised": "Deze PDF is geen kaartafschrift dat Arca kan lezen.",
-      "noAccount": "Kies de rekening waar deze kaart bij hoort.",
+      "xlsxUnrecognised": "Dit XLSX-bestand is geen spaarafschrift dat Arca kan lezen.",
+      "fileTooLarge": "Dit bestand is te groot (maximaal 10 MB).",
+      "noAccount": "Kies de rekening waar deze kaart of dit afschrift bij hoort.",
       "generic": "Er ging iets mis. Probeer het opnieuw."
     },
     "profiles": {
@@ -2117,7 +2140,7 @@
     },
     "tabs": {
       "label": "Hoe importeren",
-      "csv": "CSV-bestand",
+      "csv": "CSV of afschrift",
       "bank": "Bankkoppeling"
     },
     "syncLog": {
@@ -3003,6 +3026,7 @@
       "weekly": "Wekelijks",
       "monthly": "Maandelijks",
       "quarterly": "Per kwartaal",
+      "semiannual": "Halfjaarlijks",
       "yearly": "Jaarlijks",
       "four_weekly": "Elke 4 weken",
       "every_30_days": "Elke 30 dagen"
@@ -3061,7 +3085,8 @@
     "rangeReversed": "Het minimum kan niet hoger zijn dan het maximum.",
     "variableHint": "Een betaling binnen dit bereik wordt herkend. Zolang hij niet betaald is, wordt het bedrag geschat op de laatste betaling of, vóór de eerste, op het midden van het bereik.",
     "matchAmountHint": "Optioneel: match alleen transacties met dit bedrag.",
-    "advanced": "Geavanceerd"
+    "advanced": "Geavanceerd",
+    "nextDatesIncome": "Volgende inkomsten"
   },
   "sharedCost": {
     "row": "Gedeelde kosten",
@@ -3147,7 +3172,8 @@
       "branch": "Bèta · {ref} {sha}"
     },
     "notifications": "Meldingen",
-    "notificationsBadge": "{count, plural, one {# ongelezen melding} other {# ongelezen meldingen}}"
+    "notificationsBadge": "{count, plural, one {# ongelezen melding} other {# ongelezen meldingen}}",
+    "payroll": "Salarisstroken"
   },
   "insights": {
     "title": "Inzichten",
@@ -3850,6 +3876,7 @@
           "monthlyOn": "Maandelijks op de {day}e",
           "weekly": "{amount} per week",
           "quarterly": "{amount} per kwartaal",
+          "semiannual": "{amount} per half jaar",
           "yearly": "{amount} per jaar",
           "daily": "{amount} per dag",
           "once": "Eenmalig · {date}",
@@ -4409,6 +4436,7 @@
       "weekly": "wekelijks",
       "monthly": "maandelijks",
       "quarterly": "per kwartaal",
+      "semiannual": "halfjaarlijks",
       "yearly": "jaarlijks",
       "once": "eenmalig",
       "four_weekly": "elke vier weken",
@@ -4577,6 +4605,7 @@
           "four_weekly": "elke vier weken",
           "every_30_days": "elke 30 dagen",
           "quarterly": "per kwartaal",
+          "semiannual": "halfjaarlijks",
           "yearly": "jaarlijks"
         },
         "estimated": "geschat"
@@ -5552,6 +5581,7 @@
       "monthly": "elke maand",
       "monthlyOn": "elke maand rond de {day}e",
       "quarterly": "elk kwartaal",
+      "semiannual": "elk half jaar",
       "yearly": "elk jaar"
     },
     "confidence": {
@@ -5808,5 +5838,87 @@
       "body": "Push werkt op dit apparaat."
     },
     "estimated": "{amount} (geschat)"
+  },
+  "payroll": {
+    "title": "Salarisstroken",
+    "subtitle": "{count, plural, one {# salarisstrook bewaard} other {# salarisstroken bewaard}}",
+    "upload": "Salarisstrook uploaden",
+    "uploading": "De PDF wordt gelezen…",
+    "manual": "Handmatig",
+    "saving": "Opslaan…",
+    "cancel": "Annuleren",
+    "close": "Sluiten",
+    "emptyTitle": "Bewaar je eerste salarisstrook",
+    "emptyBody": "Upload de PDF van je salarisstrook of vul hem handmatig in. Hier blijft maand na maand staan wat je verdiende, wat er ingehouden werd (pensioen, zorg en loonbelasting) en je netto. Het raakt je transacties niet: het salaris staat al op je rekening.",
+    "evolutionTitle": "Ontwikkeling",
+    "evolutionSubtitle": "Pensioen, zorg, loonbelasting en netto, maand na maand",
+    "evolutionEmpty": "De grafiek begint met twee stroken uit verschillende maanden.",
+    "ytdTitle": "Dit jaar",
+    "monthsTitle": "Maand na maand",
+    "monthsSubtitle": "Elke strook met al zijn regels",
+    "noPeriod": "Geen periode",
+    "noEmployer": "Geen werkgever",
+    "unknownNet": "niet gelezen",
+    "noLines": "Deze strook heeft geen leesbare regels.",
+    "net": "Netto",
+    "earned": "Vergoed",
+    "deducted": "Ingehouden",
+    "pension": "Pensioen",
+    "health": "Zorg",
+    "withholding": "Loonbelasting",
+    "totalEarned": "Totaal vergoed",
+    "totalDeducted": "Totaal ingehouden",
+    "private": "Privé",
+    "sharedBy": "Gedeeld door {name}",
+    "shareLabel": "Delen met het huishouden",
+    "sourceManual": "Handmatig",
+    "sourcePdf": "Uit de PDF",
+    "edit": "Bewerken",
+    "editTitle": "Salarisstrook bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "Deze salarisstrook verwijderen?",
+    "deleteBody": "Zijn regels gaan mee. Je transacties blijven staan.",
+    "concept": "Concept",
+    "quantity": "Aantal",
+    "unitValue": "Stuksprijs",
+    "chartDescription": "Maandelijkse ontwikkeling van pensioen, zorg, loonbelasting en netto uitbetaald",
+    "replaceTitle": "Je bewaart al een strook voor deze periode",
+    "replaceBody": "De strook met {net} netto, met al zijn regels, wordt vervangen.",
+    "replaceConfirm": "Vervangen",
+    "review": {
+      "title": "Salarisstrook controleren",
+      "save": "Opslaan",
+      "discard": "Weggooien",
+      "fixManually": "Handmatig corrigeren"
+    },
+    "form": {
+      "title": "Salarisstrook handmatig",
+      "subtitle": "Typ wat de PDF zegt, regel voor regel.",
+      "save": "Opslaan",
+      "employer": "Werkgever",
+      "from": "Van",
+      "to": "Tot",
+      "lineName": "Concept",
+      "addLine": "Regel toevoegen",
+      "removeLine": "Regel verwijderen",
+      "editSubtitle": "Pas aan wat nodig is en sla op: de strook wordt vervangen.",
+      "totalsNote": "Totalen en netto komen uit wat je typt. Opslaan raakt je transacties nooit."
+    },
+    "warnings": {
+      "periodMissing": "De periode was niet leesbaar in de PDF; vul die aan bij het opslaan.",
+      "totalsMissing": "De PDF heeft geen totalen of netto: controleer de cijfers voor het opslaan.",
+      "earnedMismatch": "Het gedrukte totaal vergoed ({expected}) telt niet op tot de regels ({actual}).",
+      "deductedMismatch": "Het gedrukte totaal ingehouden ({expected}) telt niet op tot de regels ({actual}).",
+      "netMismatch": "Het gedrukte netto ({expected}) klopt niet met vergoed minus ingehouden ({actual})."
+    },
+    "errors": {
+      "noFile": "Er kwam geen bestand binnen.",
+      "tooLarge": "De PDF is te groot.",
+      "notPdf": "Dat bestand is geen PDF.",
+      "pdfUnreadable": "De PDF kon niet gelezen worden.",
+      "notPayslip": "De PDF lijkt geen salarisstrook.",
+      "invalid": "Er ontbreken gegevens om de strook op te slaan.",
+      "unknown": "Er ging iets mis. Probeer het opnieuw."
+    }
   }
 }
