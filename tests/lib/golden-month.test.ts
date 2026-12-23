@@ -129,7 +129,7 @@ beforeAll(async () => {
     if (pattern) await db.insert(s.categoryRules).values({ categoryId: row.id, namePattern: pattern });
     return row.id;
   };
-  await category("Salario", null, "NOMINA", { group: "income", configKey: "Salary" });
+  await category("Salario", null, null, { group: "income", configKey: "Salary" });
   await category("Arriendo", "nodig", "ARRIENDO");
   await category("Mercado", "nodig", "SUPERMERCADO");
   await category("Restaurantes", "willen", "RESTAURANTE");

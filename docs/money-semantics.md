@@ -19,6 +19,7 @@ a new file imports the report conditions to do so.
 |---|---|
 | Salary, or any money in filed in an income category | income |
 | Money in matched to a recurring income, with or without a category | income |
+| Money in the bank calls a payroll or a pension (filed under Salary when it arrives) | income |
 | Money in with no category | **unresolved**: shown apart, never income |
 | Purchase, bill, fee, tax | spent (needs or wants, by its category) |
 | Money out with no category | spent (wants) until somebody files it |

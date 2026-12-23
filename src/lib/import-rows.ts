@@ -5,7 +5,7 @@ import { detectRecurringSuggestions } from "@/lib/recurring-suggestions";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { isHandKeptTransferTarget, isOwnAccountTransfer, normalizeAccountNumber, pairNewTransfers } from "@/lib/internal-transfers";
 import { loadHousehold, ownMoneyPatch } from "@/lib/household";
-import { isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
+import { isSalaryText, isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
 import { claimRecorded } from "@/lib/recorded-alerts";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { BANK_CARD_FOR_HAND_KEPT } from "@/lib/account-names";
@@ -88,6 +88,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   // Only a real category of the row's own direction can be guessed from its name.
   const guessable = cats.filter((c) => !c.isGroup);
 
+  // Where a payroll goes when no rule says so: the Salary default, renamed or not.
+  const salaryId = cats.find((c) => c.configKey === "Salary" && !c.isGroup)?.id ?? null;
+
   // Look up the "Tikkies Inkomst" category ID for auto-assigning reimbursements
   const tikkiesInkomstId = catMap.get("tikkies inkomst") ?? null;
 
@@ -107,7 +110,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       if (combined.includes(cat.name.toLowerCase())) return cat.id;
     }
 
-    return null;
+    // Priority 4: what the bank calls a payroll
+    return isSalaryText({ direction, account, description: name, rawDescription }) ? salaryId : null;
   }
 
   let imported = 0;

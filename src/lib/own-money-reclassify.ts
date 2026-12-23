@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { ownMoneyReclassifiedEntry, type DbRow } from "@/lib/activity-log-entries";
 import { loadHousehold } from "@/lib/household";
-import { OWN_MONEY_TRANSFER_TYPE, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household, type OwnMoneyLeg } from "@/lib/own-money";
+import { OWN_MONEY_TRANSFER_TYPE, isSalaryText, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household, type OwnMoneyLeg } from "@/lib/own-money";
 import { pairTransfers, unpairTransfer } from "@/lib/transfer-pairs";
 
 // 1.17.0: rows stored before the app knew the bank's words for own money (own-money.ts)
@@ -11,7 +11,7 @@ import { pairTransfers, unpairTransfer } from "@/lib/transfer-pairs";
 // entry that can be undone. Raw sqlite, like the other boot migrations.
 
 const DONE_KEY = "own_money_reclassified_1_17";
-const COLUMNS = ["merchant_id", "is_manual_transfer", "transfer_type", "not_transfer", "transfer_pair_id"] as const;
+const COLUMNS = ["category_id", "merchant_id", "is_manual_transfer", "transfer_type", "not_transfer", "transfer_pair_id"] as const;
 
 /** Rows nobody decided about, still open to be read again. */
 const UNDECIDED = `t.source IN ('csv_import', 'bank') AND t.category_id IS NULL AND t.manually_categorized = 0
@@ -34,7 +34,9 @@ export function findOwnMoney(sqlite: Database.Database, household: Household = l
   // Taken for own money until now: the wallet's name was in the text, or "transfer" inside
   // "transferencia" paired it.
   const thirdPerson = rows.filter((r) => isThirdPersonTransfer(r, household) && (r.pairId != null || namesOtherAccount(r, household)));
-  return { own, thirdPerson };
+  // Money in without a category stopped counting as income, a payroll never should.
+  const salary = rows.filter((r) => isSalaryText(r));
+  return { own, thirdPerson, salary };
 }
 
 /** Reads the undecided rows again and logs what changed. Returns how many rows did. */
@@ -44,7 +46,7 @@ export function reclassifyOwnMoney(sqlite: Database.Database): number {
       new Map((sqlite.prepare(`SELECT id, ${COLUMNS.join(", ")} FROM transactions`).all() as (DbRow & { id: number })[]).map((r) => [r.id, r]));
     const before = snapshot();
 
-    const { own, thirdPerson } = findOwnMoney(sqlite);
+    const { own, thirdPerson, salary } = findOwnMoney(sqlite);
     const mark = sqlite.prepare(`UPDATE transactions SET is_manual_transfer = 1, transfer_type = ?, merchant_id = NULL WHERE id = ?`);
     for (const { id, kind } of own) mark.run(OWN_MONEY_TRANSFER_TYPE[kind], id);
     const notTransfer = sqlite.prepare(`UPDATE transactions SET not_transfer = 1 WHERE id = ?`);
@@ -52,6 +54,8 @@ export function reclassifyOwnMoney(sqlite: Database.Database): number {
       unpairTransfer(sqlite, id);
       notTransfer.run(id);
     }
+    const file = sqlite.prepare(`UPDATE transactions SET category_id = (SELECT id FROM categories WHERE config_key = 'Salary' AND is_group = 0) WHERE id = ?`);
+    for (const { id } of salary) file.run(id);
     pairTransfers(sqlite);
 
     const changes: { id: number; before: DbRow; after: DbRow }[] = [];

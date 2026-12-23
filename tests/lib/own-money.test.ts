@@ -1,7 +1,7 @@
 // The Colombian vocabulary of own money (src/lib/own-money.ts) and the pairing that uses
 // it. Every account, name and amount is made up.
 import { describe, expect, it } from "vitest";
-import { isThirdPersonTransfer, ownMoneyKind, type Household } from "@/lib/own-money";
+import { isSalaryText, isThirdPersonTransfer, ownMoneyKind, type Household } from "@/lib/own-money";
 import { findTransferPairs, type PairRow } from "@/lib/transfer-pairs";
 
 const SAVINGS = "00000000001";
@@ -75,6 +75,15 @@ describe("ownMoneyKind", () => {
     expect(kind(SAVINGS, "expense", "TRANSFERENCIA A NEQUI", home)).toBe("own_account");
     expect(kind(SAVINGS, "expense", "TRANSFERENCIA A PERSONA", home)).toBeNull();
     expect(kind(SAVINGS, "expense", "TRANSFERENCIA A PERSONA EJEMPLO", home)).toBeNull();
+  });
+
+  it("knows a payroll, not an advance on it or somebody passing it on", () => {
+    const salary = (description: string, direction = "income") => isSalaryText({ account: SAVINGS, direction, description });
+    expect(salary("PAGO DE NÓMINA EMPRESA EJEMPLO")).toBe(true);
+    expect(salary("ABONO MESADA PENSIONAL")).toBe(true);
+    expect(salary("PAGO NOMINA EMPLEADA EJEMPLO", "expense")).toBe(false);
+    expect(salary("AVANCE NOMINA")).toBe(false);
+    expect(salary("TRANSFERENCIA NOMINA PERSONA EJEMPLO")).toBe(false);
   });
 
   it("knows a transfer to somebody else from one that names nobody", () => {

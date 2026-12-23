@@ -42,6 +42,8 @@ beforeAll(async () => {
   add("typed", SAVINGS, "2026-06-17", "expense", 140000, "PAGO TARJETA VISA", { source: "manual" });
   add("person", SAVINGS, "2026-06-18", "expense", 150000, "TRANSFERENCIA A NEQUI PERSONA EJEMPLO");
   add("cheque", SAVINGS, "2026-06-19", "income", 700000, "ABONO EN CHEQUE");
+  raw.prepare(`INSERT INTO categories (name, "group", config_key) VALUES ('Sueldo', 'income', 'Salary')`).run();
+  add("salary", SAVINGS, "2026-06-01", "income", 4000000, "PAGO NOMINA EMPRESA EJEMPLO");
   // Paired by "transfer" inside "transferencia".
   add("wrongOut", SAVINGS, "2026-06-20", "expense", 160000, "TRANSFERENCIA A PERSONA UNO");
   add("wrongIn", WALLET, "2026-06-20", "income", 160000, "TRANSFERENCIA DE PERSONA DOS");
@@ -73,6 +75,12 @@ describe("stored rows read again at the first start of 1.17.0", () => {
     expect(stored("filed").category_id).not.toBeNull();
   });
 
+  it("files a payroll under Salary, so it still counts as income", async () => {
+    const { getMoneyTotals } = await import("@/lib/money-flow");
+    expect(stored("salary").category_id).not.toBeNull();
+    expect((await getMoneyTotals({ from: "2026-06-01", to: "2026-06-30" })).income).toBe(4000000);
+  });
+
   it("gives money to and from other people back to Needs review", async () => {
     for (const key of ["person", "wrongOut", "wrongIn"]) expect(stored(key), key).toMatchObject({ not_transfer: 1, transfer_pair_id: null });
     const { getNeedsReviewTransactions } = await import("@/lib/needs-review");
@@ -93,6 +101,7 @@ describe("stored rows read again at the first start of 1.17.0", () => {
     const { undoActivity } = await import("@/lib/activity-log");
     await undoActivity(Number(log()[0].id));
     expect(stored("paymentOut")).toMatchObject({ is_manual_transfer: 0, transfer_type: null, transfer_pair_id: null });
+    expect(stored("salary").category_id).toBeNull();
     expect(stored("wrongOut")).toMatchObject({ not_transfer: 0, transfer_pair_id: ids.wrongIn });
   });
 });

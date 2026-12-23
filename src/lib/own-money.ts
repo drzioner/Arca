@@ -167,3 +167,16 @@ export function isNeutralTransferText(leg: OwnMoneyLeg, household: Household): b
   const tokens = tokensOf(textOf(leg));
   return tokens.some((t) => TRANSFER_VERBS.has(t) || PAY_VERBS.has(t)) && foreignWords(tokens, household).length === 0;
 }
+
+/**
+ * Money in that the bank itself calls a payroll or a pension: a known salary. An advance
+ * on it, or somebody passing it on, isn't.
+ */
+export function isSalaryText(leg: OwnMoneyLeg): boolean {
+  const tokens = tokensOf(textOf(leg));
+  return (
+    leg.direction === "income" &&
+    tokens.some((t) => /^(NOMINA|SALARIO|PENSION|PENSIONAL)$/.test(t)) &&
+    !tokens.some((t) => TRANSFER_VERBS.has(t) || /^(AVANCE|ANTICIPO|ADELANTO|PRESTAMO|LIBRANZA|CHEQUE)$/.test(t))
+  );
+}

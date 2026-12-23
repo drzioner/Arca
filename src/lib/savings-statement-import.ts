@@ -164,7 +164,9 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
 }
 
 function findInterestIncomeCategory(rows: CategoryRow[]): number | null {
-  const match = rows.find((row) => !row.isGroup && row.group === "income" && /interes|interest|rendimiento/.test(fold(row.name)));
+  const match = rows.find((row) => !row.isGroup && row.group === "income" && /interes|interest|rendimiento/.test(fold(row.name)))
+    // Without one it still is income, and the bank says so.
+    ?? rows.find((row) => !row.isGroup && row.configKey === "Other Income");
   return match?.id ?? null;
 }
 
