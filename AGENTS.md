@@ -16,6 +16,14 @@ commit, and `pnpm build` before a release. A new dependency with an install scri
 entry in `allowBuilds` (`pnpm-workspace.yaml`). There is no formatter: keep the style of
 the file you are in.
 
+# Money
+
+What counts as income, spent, saved or commitments has one definition:
+`docs/money-semantics.md`. Read it before changing a total, an import, Needs review or the
+pairing of transfers. A screen that shows any of those figures loads them with
+`loadMovements` / `getMoneyTotals` (`src/lib/money-flow.ts`) and never filters transactions
+by direction itself. `tests/lib/golden-month.test.ts` and `money-invariants.test.ts` guard it.
+
 # Clear design system (the redesign target)
 
 The app is being redesigned to the "Clear" concept. The visual source of truth is the
