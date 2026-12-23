@@ -8,7 +8,7 @@ FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae14004
 
 WORKDIR /app
 
-# pnpm-workspace.yaml says which packages may run their install script (better-sqlite3).
+# pnpm-workspace.yaml says which packages may run their install script (none needs one).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # The same pnpm as "packageManager" in package.json.
