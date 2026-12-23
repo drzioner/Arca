@@ -4,11 +4,10 @@
 #   damianeickhoff/arca:1.6.0       — the same version tag, the plain form the Docker Hub
 #                                     tags have always had
 #   damianeickhoff/arca:v1.6.0      — the same version tag, as written
-#   damianeickhoff/arca:<branch>    — any branch except master (dev is the test image on
-#                                     Unraid), to try it before merging
+#   damianeickhoff/arca:dev         — the dev branch, the test image on Unraid
 #   damianeickhoff/arca:sha-abc1234 — every build
-# A release is one build: the vX.Y.Z tag. Pushes to master build nothing here (the docs
-# site has its own workflow, docs.yml), so the release commit is not built twice.
+# A release is one build: the vX.Y.Z tag. Pushes to any branch but dev build nothing here:
+# ci.yml checks them, and the docs site has its own workflow, docs.yml.
 # GHCR needs no secrets (GITHUB_TOKEN). Docker Hub needs the repository secrets
 # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (an access token with Read & Write); without
 # them the build still runs and publishes to GHCR only.
@@ -16,9 +15,7 @@ name: Publish image
 
 on:
   push:
-    # No build for Dependabot's branches: its PRs are reviewed on GitHub, and runs it
-    # triggers get no repository secrets, so the Docker Hub login would fail anyway.
-    branches: ["**", "!master", "!dependabot/**"]
+    branches: ["dev"]
     tags: ["v*"]
     paths-ignore: ["**.md", "unraid/**", "docs/**", "website/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
