@@ -11,6 +11,9 @@ export default defineConfig({
     // better-sqlite3 is a native module; separate processes keep each test file's
     // temporary database (and the lazy `db` singleton) fully isolated.
     pool: "forks",
+    // Password hashing is slow on purpose, so those tests take seconds. The default
+    // of 5 s fails them when the machine is busy with other work.
+    testTimeout: 30_000,
     setupFiles: ["tests/setup.ts"],
     // Every date helper in src/lib works in local time — pin it so the suite gives the
     // same answers on any machine.
