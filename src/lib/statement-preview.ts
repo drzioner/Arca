@@ -9,9 +9,9 @@
 // The parsing and matching itself is pure: src/lib/card-statement.ts and
 // src/lib/savings-statement.ts.
 
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, banks, transactions, vermogenAccounts } from "@/db/schema";
+import { appSettings, banks, billPayments, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
 import {
   buildStatementParsedRows,
   cardRowKind,
@@ -34,6 +34,8 @@ import { cacheRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
 import { deniesOwnMoney, ownMoneyKind } from "@/lib/own-money";
+import { BILL_DAYS, billAnswers, type RecordedBill } from "@/lib/recorded-alerts";
+import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
@@ -268,8 +270,73 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
     const existing = hashToId.get(meta.parsed.hash);
     if (existing != null) claimed.add(existing);
   });
+  const open = rowsMeta.flatMap((meta, index) => (matchMap.has(index) || hashToId.has(meta.parsed.hash) ? [] : [{ index, meta }]));
+  if (accountNumber && statement.from && statement.to && open.length > 0) {
+    const range = { from: shiftDays(statement.from, -BILL_DAYS), to: shiftDays(statement.to, BILL_DAYS) };
+    for (const { index, bill } of await matchRecordedBills(open, accountNumber, range, claimed)) {
+      matchMap.set(index, bill.id);
+      claimed.add(bill.id);
+      if (!candidates.some((c) => c.id === bill.id)) candidates.push({ id: bill.id, date: bill.date, direction: "expense", amount: bill.amount, description: bill.description });
+    }
+  }
 
   return { statement, accountNumber, rowsMeta, matchMap, hashToId, candidates, claimed };
+}
+
+/**
+ * The statement's rows that are a bill marked paid and recorded by hand, on this account or
+ * on none ("which account?" wasn't known). One to one, the rows that name their bill first.
+ */
+async function matchRecordedBills(open: { index: number; meta: StatementParsedRow }[], accountNumber: string, range: { from: string; to: string }, claimed: Set<number>) {
+  const found = await db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      description: transactions.description,
+      account: transactions.account,
+      itemId: billPayments.recurringItemId,
+      itemName: recurringItems.name,
+    })
+    .from(billPayments)
+    .innerJoin(transactions, eq(transactions.id, billPayments.transactionId))
+    .innerJoin(recurringItems, eq(recurringItems.id, billPayments.recurringItemId))
+    .where(
+      and(
+        eq(transactions.source, "manual"),
+        eq(transactions.direction, "expense"),
+        or(isNull(transactions.account), eq(transactions.account, accountNumber)),
+        gte(transactions.date, range.from),
+        lte(transactions.date, range.to),
+      ),
+    )
+    .orderBy(transactions.date, transactions.id);
+  const bills: (RecordedBill & (typeof found)[number])[] = found.filter((b) => !claimed.has(b.id));
+  if (bills.length === 0) return [];
+
+  const matchers = await loadRecurringMatchers();
+  const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
+  const rows = open
+    .filter(({ meta }) => meta.parsed.direction === "expense")
+    .map(({ index, meta: { parsed, kind } }) => ({
+      index,
+      amount: parsed.amount,
+      date: parsed.date,
+      account: accountNumber,
+      text: parsed.name,
+      recurringItemId: matchRecurringItem(parsed.name, parsed.amount, matchers)?.id ?? null,
+      ownMoney: kind === "transfer" || ownMoneyKind({ direction: parsed.direction, account: accountNumber, description: parsed.name }, household) != null,
+    }));
+  const matches = new Map<number, (typeof bills)[number]>();
+  for (const wanted of ["named", "near"] as const) {
+    for (const row of rows) {
+      if (matches.has(row.index)) continue;
+      const taken = new Set([...matches.values()].map((b) => b.id));
+      const bill = bills.find((b) => !taken.has(b.id) && Math.abs(b.amount - row.amount) <= 0.005 && billAnswers(b, row) === wanted);
+      if (bill) matches.set(row.index, bill);
+    }
+  }
+  return [...matches].map(([index, bill]) => ({ index, bill }));
 }
 
 function shiftDays(iso: string, days: number): string {

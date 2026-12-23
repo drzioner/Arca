@@ -627,6 +627,7 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN alert_fingerprint TEXT`);
   } catch { /* column already exists */ }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
   addDebtTermAndCardColumns(sqlite);
   // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
   try {

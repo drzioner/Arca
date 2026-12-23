@@ -174,7 +174,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     const merchantName = isInternalTransfer ? null : deriveMerchantName({ description: row.name, rawDescription: row.description });
     const merchantId = merchantName ? await getOrCreateMerchantId(merchantName) : null;
 
-    if (alert && (await claimRecorded(row, leg.account, recurringMatch?.id ?? null))) {
+    if (alert && (await claimRecorded(row, leg.account, { recurringItemId: recurringMatch?.id ?? null, ownMoney: isInternalTransfer }))) {
       skipped++;
       continue;
     }

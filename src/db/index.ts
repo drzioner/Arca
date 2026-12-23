@@ -689,6 +689,7 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   addColumnIfMissing("transactions", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL");
   addColumnIfMissing("transactions", "alert_fingerprint", "TEXT");
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
 
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
   addDebtTermAndCardColumns(sqlite);
