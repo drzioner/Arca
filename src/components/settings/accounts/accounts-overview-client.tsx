@@ -28,6 +28,7 @@ import type { Bank, VermogenAccount } from "@/db/schema";
 import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
+import type { ComparedBalance } from "@/lib/reported-balances";
 import { hasNoBalance, owesOnCard } from "@/lib/account-names";
 import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
@@ -72,6 +73,8 @@ interface Props {
   history: BalancePoint[];
   overdraftMode: OverdraftMode;
   suggestions: AccountSuggestion[];
+  /** The bank's latest figure beside Arca's, for the accounts that have one. */
+  compared: ComparedBalance[];
 }
 
 /**
@@ -82,7 +85,7 @@ interface Props {
  * accounts found in the transactions. The old /settings/accounts/{banks,vermogen}/add
  * routes redirect here with ?add=bank|asset, which opens the matching add dialog.
  */
-export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions }: Props) {
+export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions, compared }: Props) {
   const t = useTranslations("accountForms");
   const tSettings = useTranslations("settings");
   const locale = useLocale();
@@ -168,6 +171,15 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
     return t("panel.overdraftMeta", { amount: formatEur(limit) });
   }
 
+  /** "matches the bank on 30 Dec", or by how much the bank's figure differs. */
+  function bankMeta(b: BankBalance): string | null {
+    const found = compared.find((c) => c.bankId === b.id);
+    if (!found) return null;
+    const date = updatedFmt.format(new Date(`${found.date}T12:00:00`));
+    if (found.difference === 0) return t("panel.bankAgrees", { date });
+    return t("panel.bankDiffers", { amount: formatEur(found.difference, true), date });
+  }
+
   const tail = (number: string | null) => (number && !number.startsWith("CUSTOM-") ? `••${number.replace(/\s/g, "").slice(-4)}` : null);
 
   function renderRow(r: Row) {
@@ -187,6 +199,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
             owesOnCard(b) ? t("panel.owed", { amount: formatEur(-b.balance) }) : null,
             b.startingBalance == null ? t("panel.unconfirmed") : null,
             overdraftMeta(b),
+            bankMeta(b),
           ].filter(Boolean).join(" · ")}
           trailing={<RowTrailing value={b.balance} editLabel={t("panel.edit", { name })} />}
         />

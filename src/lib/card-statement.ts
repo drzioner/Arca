@@ -73,6 +73,8 @@ export interface CardStatement {
   /** First/last movement date across the rows (ISO), null with no rows. */
   from: string | null;
   to: string | null;
+  /** "Saldo total a pagar", what is owed at the cut-off; null when not printed. */
+  totalToPay: number | null;
 }
 
 // ─── Line shapes ─────────────────────────────────────────────────────────────
@@ -306,6 +308,15 @@ function parseCardDigits(lines: string[]): string | null {
   return null;
 }
 
+/** The first "Saldo total a pagar: 1.234,56" (the pesos one, printed on page 1). */
+function parseTotalToPay(lines: string[]): number | null {
+  for (const line of lines) {
+    const printed = line.match(/Saldo total a pagar:?\s*\$?\s*(-?\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    if (printed) return parseAmountToken(printed[1]);
+  }
+  return null;
+}
+
 /**
  * Parse an extracted statement's text. Returns null when it does not carry a
  * movements section — callers check isCardStatementText first for a clean error.
@@ -327,7 +338,7 @@ export function parseCardStatement(text: string): CardStatement | null {
   const all = [...rows, ...interest];
   const from = all.reduce((min, row) => (row.date < min ? row.date : min), all[0].date);
   const to = all.reduce((max, row) => (row.date > max ? row.date : max), all[0].date);
-  return { cardDigits: parseCardDigits(lines), rows: all, from, to };
+  return { cardDigits: parseCardDigits(lines), rows: all, from, to, totalToPay: parseTotalToPay(lines) };
 }
 
 // ─── Import rows ─────────────────────────────────────────────────────────────

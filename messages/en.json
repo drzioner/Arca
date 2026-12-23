@@ -2495,7 +2495,9 @@
       "creditLimitMeta": "Credit limit {amount}",
       "setBalances": "Set today's balances",
       "owed": "you owe {amount}",
-      "unconfirmed": "no balance set"
+      "unconfirmed": "no balance set",
+      "bankAgrees": "matches the bank on {date}",
+      "bankDiffers": "bank differs by {amount} on {date}"
     },
     "overdraftMode": {
       "title": "Count overdraft as spendable",

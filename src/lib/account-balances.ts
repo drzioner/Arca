@@ -67,6 +67,25 @@ export async function getBankBalance(bankId: number): Promise<number | null> {
   return row ? Number(row.balance) : null;
 }
 
+/**
+ * What an account with a set balance held at the end of `date`: the same rule, also run
+ * backwards over the movements the set balance already holds from later days. Null
+ * without a set balance.
+ */
+export async function getBalanceOn(bankId: number, date: string): Promise<number | null> {
+  const atDate = sql<number>`ROUND(${banks.startingBalance} + COALESCE(SUM(CASE
+    WHEN ${heldByStartingBalance} THEN CASE WHEN ${transactions.date} > ${date} THEN -(${movement}) ELSE 0 END
+    WHEN ${transactions.date} <= ${date} THEN ${movement}
+    ELSE 0 END), 0), 2)`;
+  const [row] = await db
+    .select({ balance: atDate })
+    .from(banks)
+    .leftJoin(transactions, eq(transactions.account, banks.accountNumber))
+    .where(eq(banks.id, bankId))
+    .groupBy(banks.id);
+  return row?.balance == null ? null : Number(row.balance);
+}
+
 /** Every linked bank account with its live transaction-derived balance. */
 export async function getBankBalances(): Promise<BankBalance[]> {
   return db

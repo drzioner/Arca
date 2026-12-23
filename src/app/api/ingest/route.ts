@@ -6,7 +6,8 @@ import { banks } from "@/db/schema";
 import { getDefaultCurrency } from "@/lib/app-settings";
 import { importParsedRows } from "@/lib/import-rows";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
-import { parseMatchNames } from "@/lib/account-names";
+import { ledgerBalance, parseMatchNames } from "@/lib/account-names";
+import { recordReportedBalance } from "@/lib/reported-balances";
 import { isValidISODate } from "@/lib/date-valid";
 import type { ParsedRow } from "@/lib/bank-parsers";
 
@@ -16,7 +17,9 @@ import type { ParsedRow } from "@/lib/bank-parsers";
  *   curl -X POST -H "Authorization: Bearer $INGEST_TOKEN" https://<centje>/api/ingest \
  *     -H "Content-Type: application/json" \
  *     -d '{"account":"…","occurredAt":"2026-12-21T14:30","amount":19900,"currency":"COP",
- *          "direction":"expense","merchant":"Éxito","fingerprint":"<64 hex>"}'
+ *          "direction":"expense","merchant":"Éxito","fingerprint":"<64 hex>","balance":850000}'
+ * `balance` is optional: what the bank says the account holds after the movement (for a
+ * credit card, what is owed). It is only compared with Arca's own figure.
  * Public in the proxy (no session cookie), like /api/bank/cron: it only works when the
  * INGEST_TOKEN environment variable is set (at least 32 characters) and the request
  * carries it. The row is written through importParsedRows (source "bank"), so
@@ -70,6 +73,7 @@ export async function POST(req: NextRequest) {
   if (typeof b.merchant !== "string" || !b.merchant.trim()) return rejected("invalid_merchant");
   if (typeof b.fingerprint !== "string" || !FINGERPRINT.test(b.fingerprint)) return rejected("invalid_fingerprint");
   if (typeof b.currency !== "string") return rejected("invalid_currency");
+  if (b.balance !== undefined && (typeof b.balance !== "number" || !Number.isFinite(b.balance))) return rejected("invalid_balance");
 
   // The app is single-currency: an alert in any other currency would distort every report.
   if (b.currency !== (await getDefaultCurrency())) return rejected("currency_mismatch");
@@ -107,6 +111,7 @@ export async function POST(req: NextRequest) {
     hash: (b.fingerprint as string).toLowerCase(),
   };
   const result = await importParsedRows([row], { source: "bank", alert: true });
+  if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType));
   if (result.imported > 0) {
     revalidatePath("/", "layout");
     return NextResponse.json({ status: "created" });

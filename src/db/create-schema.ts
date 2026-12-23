@@ -682,6 +682,14 @@ export function addBalanceColumns(sqlite: Database.Database): void {
     add("banks", "starting_after_id", "INTEGER");
     add("banks", "net_worth_excluded", "INTEGER NOT NULL DEFAULT 0");
     add("debts", "bank_id", "INTEGER REFERENCES banks(id) ON DELETE SET NULL");
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS bank_reported_balances (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      bank_id    INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+      date       TEXT    NOT NULL,
+      balance    REAL    NOT NULL,
+      created_at TEXT    DEFAULT (datetime('now')),
+      UNIQUE(bank_id, date)
+    )`);
   })();
 }
 

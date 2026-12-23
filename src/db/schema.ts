@@ -549,6 +549,19 @@ export const banks = sqliteTable("banks", {
 export type Bank = typeof banks.$inferSelect;
 export type NewBank = typeof banks.$inferInsert;
 
+// The balance the bank itself gave for an account at the end of a day: a statement's
+// closing balance, a card statement's total to pay (below zero, as owed), an alert's
+// figure. Only compared with Arca's own (lib/reported-balances.ts), never used as it.
+export const bankReportedBalances = sqliteTable("bank_reported_balances", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  balance: real("balance").notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex("bank_reported_balances_bank_date_unique").on(t.bankId, t.date),
+]);
+
 // What a credit card costs (Plan › Debts › What will it cost me?), one row per card, see
 // src/lib/card-cost.ts. Rates are E.A. percentages as the bank quotes them; null means not
 // known, 0 no interest. Only used to simulate: nothing here changes a balance.

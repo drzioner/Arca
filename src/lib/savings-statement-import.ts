@@ -19,6 +19,7 @@ import { explainMatchedRows } from "@/lib/statement-own-money";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND } from "@/lib/account-names";
 import { isValidISODate } from "@/lib/date-valid";
+import { recordReportedBalance } from "@/lib/reported-balances";
 import { parseSavingsStatementFromXlsx, type SavingsStatement } from "@/lib/savings-statement";
 
 export type SavingsImportResult = ImportResult;
@@ -44,6 +45,7 @@ export async function importSavingsStatement(statement: SavingsStatement, bankId
   const result = await importParsedRows(fresh.map((meta) => meta.parsed), { source: "csv_import" });
   await patchInsertedRows(fresh, result.insertedIds);
   await explainMatchedRows(classification);
+  if (statement.summary.closingBalance != null && statement.to) await recordReportedBalance(bankId, statement.to, statement.summary.closingBalance);
   await rememberSavingsAccount(statement.accountNumber, bankId);
   return { ...result, total: statement.rows.length, autoCategorised: await countCategorised(result.insertedIds) };
 }

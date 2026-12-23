@@ -2495,7 +2495,9 @@
       "creditLimitMeta": "Kredietlimiet {amount}",
       "setBalances": "Saldi van vandaag invullen",
       "owed": "je bent {amount} verschuldigd",
-      "unconfirmed": "geen saldo ingesteld"
+      "unconfirmed": "geen saldo ingesteld",
+      "bankAgrees": "klopt met de bank op {date}",
+      "bankDiffers": "bank wijkt {amount} af op {date}"
     },
     "overdraftMode": {
       "title": "Rood staan meetellen als besteedbaar",

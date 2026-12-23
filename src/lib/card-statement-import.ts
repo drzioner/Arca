@@ -16,6 +16,8 @@ import { ownMoneyPatch } from "@/lib/household";
 import { explainMatchedRows } from "@/lib/statement-own-money";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { isValidISODate } from "@/lib/date-valid";
+import { recordReportedBalance } from "@/lib/reported-balances";
+import { ledgerBalance } from "@/lib/account-names";
 
 // Full ImportResult (with insertedIds) so the confirm route can record the import in
 // the activity log; the route strips insertedIds before answering the client.
@@ -49,6 +51,7 @@ export async function importCardStatement(text: string, bankId: number): Promise
   );
   await patchInsertedRows(fresh, result.insertedIds);
   await explainMatchedRows(classification);
+  if (statement.totalToPay != null && statement.to) await recordReportedBalance(bankId, statement.to, ledgerBalance(statement.totalToPay, "creditcard"));
   // The flow repeats monthly: next statement of this card starts on this account.
   await rememberCardAccount(statement.cardDigits, bankId);
   // "Total" is what the CSV flow reports too — the rows in the file, not the ones written.

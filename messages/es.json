@@ -2495,7 +2495,9 @@
       "creditLimitMeta": "Cupo {amount}",
       "setBalances": "Poner los saldos de hoy",
       "owed": "debes {amount}",
-      "unconfirmed": "sin saldo puesto"
+      "unconfirmed": "sin saldo puesto",
+      "bankAgrees": "coincide con el banco al {date}",
+      "bankDiffers": "el banco difiere en {amount} al {date}"
     },
     "overdraftMode": {
       "title": "Contar el sobregiro como dinero disponible",

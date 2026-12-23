@@ -41,6 +41,7 @@ export async function clearFixtures() {
     "goals",
     "savings_goals",
     "vermogen_accounts",
+    "bank_reported_balances",
     "banks",
     "categories",
   ];

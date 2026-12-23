@@ -13,6 +13,7 @@ import { DataHealthClient } from "@/components/settings/data-health-client";
 import { ImportProfilesClient } from "@/components/settings/import-profiles-client";
 import { findBrokenDateTransactions } from "@/lib/data-health";
 import { getMoneyHealth } from "@/lib/money-health";
+import { getReportedBalances } from "@/lib/reported-balances";
 import { listImportProfiles } from "@/lib/import-profiles";
 import { listMerchants } from "@/lib/merchants";
 import { UsersClient } from "@/components/settings/users-client";
@@ -93,7 +94,7 @@ async function RecurringPanel() {
 }
 
 async function AccountsPanel() {
-  const [bankBalances, assets, history, overdraftMode, suggestions] = await Promise.all([
+  const [bankBalances, assets, history, overdraftMode, suggestions, compared] = await Promise.all([
     getBankBalances(),
     db
       .select()
@@ -103,6 +104,7 @@ async function AccountsPanel() {
     getAccountBalanceHistory(),
     getOverdraftMode(),
     listAccountSuggestions(),
+    getReportedBalances(),
   ]);
 
   return (
@@ -112,6 +114,7 @@ async function AccountsPanel() {
       history={history}
       overdraftMode={overdraftMode}
       suggestions={suggestions}
+      compared={compared}
     />
   );
 }
