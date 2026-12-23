@@ -12,6 +12,7 @@ import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
 import { bulkCategoryMoveEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
+import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
 // can never touch `id`, `importHash`, `reportedBalance` or `createdAt`.
@@ -46,10 +47,17 @@ const WRITABLE_FIELDS = [
   "debtId",
   "recurringItemId",
   "transferType",
+  // The month the money is available in (income only; lib/funding-month.ts), with the
+  // flag saying the owner picked it by hand.
+  "fundsMonth",
+  "fundsMonthManual",
 ] as const;
 
 type WritableField = (typeof WRITABLE_FIELDS)[number];
 type TransactionPatch = Partial<Pick<typeof transactions.$inferInsert, WritableField>>;
+
+/** Fields whose change recalculates an income row's automatic funds month. */
+const FUNDS_TRIGGERS = ["date", "categoryId", "recurringItemId", "direction", "fundsMonth", "fundsMonthManual"] as const;
 
 /** Keeps only the writable columns of a request body; `null` means "unknown body". */
 function pickWritable(body: unknown): TransactionPatch | null {
@@ -73,6 +81,13 @@ function pickWritable(body: unknown): TransactionPatch | null {
   if (data.budgetTypeOverride !== undefined) {
     data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
     if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
+  }
+  // "Disponible en" (income only): a whole month, or null to go back to automatic.
+  if (data.fundsMonth !== undefined && data.fundsMonth !== null && !isValidFundsMonth(data.fundsMonth)) {
+    throw new Error("Invalid funds month.");
+  }
+  if (data.fundsMonthManual !== undefined && typeof data.fundsMonthManual !== "boolean") {
+    throw new Error("fundsMonthManual must be true or false.");
   }
   return data as TransactionPatch;
 }
@@ -225,6 +240,8 @@ export async function PATCH(req: NextRequest) {
       .set({ ...data, ...clearAiPick(data.categoryId) })
       .where(inArray(transactions.id, ids))
       .returning({ id: transactions.id });
+    // A date, category or recurring link change recalculates the automatic funds months.
+    if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
     const activityId = await recordActivity(moveEntry);
     return NextResponse.json({ updated: result.length, activityId });
   }
@@ -252,6 +269,8 @@ export async function PATCH(req: NextRequest) {
       .set({ categoryId, manuallyCategorized: true, ...clearAiPick(categoryId) })
       .where(whereClause)
       .returning({ id: transactions.id });
+    // Filing by description is a category change: the automatic funds months follow.
+    if (result.length > 0) await recalculateFundsMonths(result.map((row) => row.id));
     return NextResponse.json({ updated: result.length });
   }
 
@@ -280,6 +299,9 @@ export async function PATCH(req: NextRequest) {
 
   const [row] = await db.update(transactions).set({ ...data, ...clearAiPick(data.categoryId) }).where(eq(transactions.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
+  // A date, category or recurring link change recalculates the automatic funds month;
+  // a manual "Disponible en" pick is stored as-is and never touched again.
+  if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);
   // "Not a transfer" breaks the pair it was in, so the other leg counts again too.
   if (data.notTransfer === true) breakTransferPair(id);
 
@@ -380,6 +402,18 @@ export async function POST(req: NextRequest) {
   if (data.merchantId === undefined) {
     data.merchantId = await resolveMerchantIdFor({ description: data.description, rawDescription: data.rawDescription });
   }
+  // The month the money is available in: the "Disponible en" pick when the form sent one,
+  // otherwise the automatic rule (a salary in the last days of the month funds the next).
+  const manual = data.fundsMonthManual === true ? { fundsMonth: data.fundsMonth ?? null } : null;
+  const funds = await resolveFundsMonthForWrite({
+    direction: data.direction,
+    date: data.date,
+    categoryId: data.categoryId ?? null,
+    recurringItemId: data.recurringItemId ?? null,
+    manual,
+  });
+  data.fundsMonth = funds.fundsMonth;
+  data.fundsMonthManual = funds.fundsMonthManual;
   const [row] = await db
     .insert(transactions)
     .values({ ...data, date: data.date, description: data.description, amount: data.amount, direction: data.direction, type: data.type })

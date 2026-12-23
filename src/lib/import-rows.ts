@@ -17,6 +17,7 @@ import { deriveMerchantName } from "@/lib/merchant-name";
 import { and, isNotNull, isNull, sql, eq, inArray } from "drizzle-orm";
 import type { ParsedRow } from "@/lib/bank-parsers";
 import { isValidISODate } from "@/lib/date-valid";
+import { recalculateFundsMonths } from "@/lib/funding-month";
 import { withImportLock } from "@/lib/import-lock";
 
 export interface ImportResult {
@@ -281,6 +282,10 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   // (stored as suggestions for the user to accept). A CSV import and a bank sync both
   // come through here; Settings › Data health runs the full pass.
   await applyAllRules();
+  // Every filing pass above has settled: the new rows' automatic funds months (a salary
+  // in the last days of the month funds the next) are computed once, from the final
+  // category and recurring link.
+  await recalculateFundsMonths(insertedIds);
   await detectRecurringSuggestions(insertedIds);
 
   // Counted only over the rows this import inserted (duplicates never count) and only

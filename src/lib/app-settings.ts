@@ -39,6 +39,26 @@ export async function getStartDay(): Promise<number> {
   return config.defaultStartDay;
 }
 
+/** How the last days of a month's salary fund the next month (lib/funding-month.ts). */
+export interface IncomeFundingConfig {
+  /** 0 disables the rule; otherwise the last N calendar days of the month, 1..10. */
+  days: number;
+  /** A window that begins on a Saturday/Sunday starts the Friday before. */
+  weekendRollback: boolean;
+}
+
+export async function getIncomeFundingConfig(): Promise<IncomeFundingConfig> {
+  const [daysRow, rollbackRow] = await Promise.all([
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_days")).limit(1),
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_weekend_rollback")).limit(1),
+  ]);
+  const parsed = Number.parseInt(daysRow[0]?.value ?? "", 10);
+  const days = Number.isNaN(parsed) ? 5 : Math.min(10, Math.max(0, parsed));
+  // Default on, like the financial month's rollback.
+  const weekendRollback = rollbackRow[0]?.value == null ? true : rollbackRow[0].value !== "0";
+  return { days, weekendRollback };
+}
+
 export async function getBudgetStrategy(): Promise<BudgetStrategy> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "budget_strategy")).limit(1);
   return parseBudgetStrategy(row[0]?.value) ?? DEFAULT_BUDGET_STRATEGY;

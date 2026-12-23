@@ -13,6 +13,8 @@ import { computeDebtBillEndDate } from "@/app/debts/debt-shared";
 import { firstPaymentDate } from "@/lib/debt-terms";
 import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
+import { FUNDING_MODES, recalculateFundsMonths } from "@/lib/funding-month";
+import { transactions } from "@/db/schema";
 
 // When a bill linked to a debt has its start date changed, mirror it back onto the debt
 // (start date + month), then re-project the debt's last-payment date onto every one of
@@ -78,6 +80,23 @@ function withStoredBudgetType<T extends Record<string, unknown>>(data: T): T | n
 const unknownBudgetType = () => NextResponse.json({ error: "Unknown budget type" }, { status: 400 });
 const invalidRange = () => NextResponse.json({ error: "A variable amount needs a minimum and a maximum" }, { status: 400 });
 
+/** When the automatic funds month a body asks for doesn't exist, or null/undefined (automatic). */
+function storedFundingMode<T extends Record<string, unknown>>(data: T): T | null {
+  if (!("fundingMode" in data) || typeof data.fundingMode !== "string") return data;
+  return FUNDING_MODES.includes(data.fundingMode as never) ? data : null;
+}
+
+/**
+ * The item's choice and category re-flow to its movements: their automatic funds months
+ * follow (lib/funding-month.ts). `previousLinkedIds` are rows linked before the change,
+ * so a row the item just stopped matching is recalculated too.
+ */
+async function recalcItemFundsMonths(itemId: number, previousLinkedIds: number[] = []) {
+  const linked = await db.select({ id: transactions.id }).from(transactions).where(eq(transactions.recurringItemId, itemId));
+  const ids = [...new Set([...linked.map((r) => r.id), ...previousLinkedIds])];
+  if (ids.length > 0) await recalculateFundsMonths(ids);
+}
+
 export async function GET() {
   const denied = await requireAuth();
   if (denied) return denied;
@@ -115,6 +134,7 @@ export async function GET() {
       sharedReimbursedAmount: recurringItems.sharedReimbursedAmount,
       sharedWithCount: recurringItems.sharedWithCount,
       isReimbursement: recurringItems.isReimbursement,
+      fundingMode: recurringItems.fundingMode,
       planTotal: recurringItems.planTotal,
       planParts: recurringItems.planParts,
     })
@@ -139,7 +159,9 @@ export async function POST(req: NextRequest) {
 
   const parsed = withStoredBudgetType(await req.json());
   if (!parsed) return unknownBudgetType();
-  const body = withConsistentAmount(parsed);
+  const validated = storedFundingMode(parsed);
+  if (!validated) return NextResponse.json({ error: "Unknown funding mode" }, { status: 400 });
+  const body = withConsistentAmount(validated);
   if (!body) return invalidRange();
   const existing = await findRecurringItemByName(body.name ?? "");
   if (existing) {
@@ -151,6 +173,7 @@ export async function POST(req: NextRequest) {
   const [row] = await db.insert(recurringItems).values(withStoredPatterns(body)).returning();
   // Backfill existing transactions so the new item's category/link/friendly name apply.
   await applyAllRules();
+  await recalcItemFundsMonths(row.id);
   return NextResponse.json(row, { status: 201 });
 }
 
@@ -163,10 +186,14 @@ export async function PATCH(req: NextRequest) {
   const { id, ...raw } = await req.json();
   const parsed = withStoredBudgetType(raw);
   if (!parsed) return unknownBudgetType();
+  const validated = storedFundingMode(parsed);
+  if (!validated) return NextResponse.json({ error: "Unknown funding mode" }, { status: 400 });
   const [current] = await db.select().from(recurringItems).where(eq(recurringItems.id, id));
   if (!current) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });
-  const body = withConsistentAmount(parsed, current);
+  const body = withConsistentAmount(validated, current);
   if (!body) return invalidRange();
+  // Rows linked now, so the ones the change unlinks are recalculated too.
+  const previousLinked = await db.select({ id: transactions.id }).from(transactions).where(eq(transactions.recurringItemId, id));
   const data = withStoredPatterns(body);
   // Switching Active by hand pauses or resumes the item, which the date lifecycle then
   // respects. Only a real change counts: the editor always sends `active`, and an item
@@ -180,6 +207,7 @@ export async function PATCH(req: NextRequest) {
   if (data.startDate !== undefined) await syncDebtFromBill(id, row.startDate);
   // Re-apply so pattern/amount/category edits re-flow to matching transactions.
   await applyAllRules();
+  await recalcItemFundsMonths(id, previousLinked.map((r) => r.id));
   return NextResponse.json(row);
 }
 
@@ -195,6 +223,7 @@ export async function DELETE(req: NextRequest) {
     .from(recurringItems)
     .where(eq(recurringItems.id, id));
   if (!existing) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });
+  const wasLinked = await db.select({ id: transactions.id }).from(transactions).where(eq(transactions.recurringItemId, id));
 
   if (existing.source === "auto") {
     // Soft-dismiss: keep the row (with its signature) so the detector never recreates it, but
@@ -208,5 +237,6 @@ export async function DELETE(req: NextRequest) {
   }
   // Unlink transactions from the now-gone/inactive item (and re-flow rules).
   await applyAllRules();
+  await recalcItemFundsMonths(id, wasLinked.map((r) => r.id));
   return NextResponse.json({ ok: true });
 }
