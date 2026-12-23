@@ -1271,7 +1271,7 @@
     },
     "accountsAdd": {
       "title": "Agrega tus cuentas",
-      "body": "Agregar cuenta pregunta si Arca la importa (dale el IBAN para que las filas importadas caigan allí, y un saldo inicial) o si la llevas a mano: ahorros o inversiones en otro lado, una cuenta conjunta, algo que tienes. Las cuentas llevadas a mano también se reconocen en tus movimientos."
+      "body": "Agregar cuenta pregunta si Arca la importa (dale el número de cuenta para que las filas importadas caigan allí, y un saldo inicial) o si la llevas a mano: ahorros o inversiones en otro lado, una cuenta conjunta, algo que tienes. Las cuentas llevadas a mano también se reconocen en tus movimientos."
     },
     "addTransactionAnother": {
       "title": "Agregar varios seguidos",
@@ -2148,7 +2148,7 @@
     "syncLog": {
       "title": "Registro de sincronización",
       "empty": "Aún no hay sincronizaciones. Conecta un banco y la primera aparecerá aquí.",
-      "entry": "{imported, plural, =0 {nada nuevo} one {# nuevo} other {# nuevo}}{skipped, plural, =0 {} one { · # ya estaba} other { · # ya estaban}}",
+      "entry": "{imported, plural, =0 {nada nuevo} one {# nuevo} other {# nuevos}}{skipped, plural, =0 {} one { · # ya estaba} other { · # ya estaban}}",
       "allBanks": "Todos los bancos",
       "failed": "Fallida"
     }
@@ -2406,8 +2406,8 @@
       "addSubtitle": "Los saldos vienen de tus importaciones; pon un punto de partida para que los totales coincidan con tu banco.",
       "editSubtitle": "Su saldo viene de tus importaciones más el saldo inicial.",
       "name": "Nombre de la cuenta",
-      "namePlaceholder": "p. ej. ING Corriente",
-      "iban": "IBAN",
+      "namePlaceholder": "p. ej. Cuenta corriente",
+      "iban": "Número de cuenta",
       "ibanHint": "Sirve para emparejar las filas importadas con esta cuenta",
       "ibanReadOnly": "{iban} · sirve para emparejar las filas importadas",
       "type": "Tipo de cuenta",
@@ -2448,7 +2448,7 @@
       "subtitle": "Una cuenta que Arca no importa, o algo que posees. Tú mantienes su valor al día.",
       "type": "¿De qué tipo?",
       "name": "Nombre",
-      "namePlaceholder": "p. ej. Cuenta de ahorros Oranje",
+      "namePlaceholder": "p. ej. Cuenta de ahorros",
       "value": "Valor actual",
       "valueAsOf": "Valor a la fecha",
       "notes": "Notas",
@@ -2467,7 +2467,7 @@
       "recogniseTransfer": "El dinero hacia y desde ella es una transferencia, nunca ingreso ni gasto.",
       "recogniseJoint": "El dinero que pones cuenta como gasto: clasifícalo en una categoría del hogar. El dinero que te devuelve no es ingreso.",
       "accountNumber": "Número de cuenta",
-      "accountNumberHint": "El IBAN, o el número que tu banco muestra en las descripciones, como M58896551.",
+      "accountNumberHint": "El número de cuenta que tu banco muestra en las descripciones, como M58896551.",
       "namesHint": "Otros nombres bajo los que aparece, como Cuenta de inversión."
     },
     "panel": {
@@ -5629,7 +5629,7 @@
     "mapNew": "Cuenta nueva con esta",
     "mapSkip": "No sincronizar",
     "mapNoAccounts": "El banco no compartió ninguna cuenta. Vuelve a conectar y selecciona las cuentas en el banco.",
-    "mapHint": "Las cuentas cuyo IBAN Arca ya conoce se vinculan por ti.",
+    "mapHint": "Las cuentas cuyo número de cuenta Arca ya conoce se vinculan por ti.",
     "mapSaveOnly": "Guardar",
     "mapSaveSync": "Guardar y sincronizar",
     "importFrom": "Importar desde",

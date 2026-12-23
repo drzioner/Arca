@@ -49,6 +49,11 @@ async function getTransactions(
   if (direction) conditions.push(eq(transactions.direction, direction as "income" | "expense"));
   if (search) conditions.push(or(
     like(transactions.description, `%${search}%`),
+    // What the row shows and what the bank sent: the custom name, the raw bank text,
+    // the user's notes, the amount and the category all count as a hit.
+    like(transactions.rawDescription, `%${search}%`),
+    like(transactions.customName, `%${search}%`),
+    like(transactions.notes, `%${search}%`),
     like(sql`CAST(${transactions.amount} AS TEXT)`, `%${search}%`),
     like(categories.name, `%${search}%`),
   )!);

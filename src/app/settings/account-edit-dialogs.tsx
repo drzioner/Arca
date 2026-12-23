@@ -224,7 +224,7 @@ function MatchNamesField({ names, onChange, label, hint }: { names: string[]; on
           {t("names.add")}
         </button>
       </span>
-      {names.some((n) => n.trim() && n.replace(/s+/g, "").length < MIN_MATCH_NAME_LENGTH) && (
+      {names.some((n) => n.trim() && n.replace(/\s+/g, "").length < MIN_MATCH_NAME_LENGTH) && (
         <span className="text-[13px] text-clear-ember-text">{t("names.tooShort", { count: MIN_MATCH_NAME_LENGTH })}</span>
       )}
     </div>
