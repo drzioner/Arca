@@ -10,6 +10,7 @@ import { ClearButton } from "@/components/clear/button";
 import { IconTile } from "@/components/clear/icon-tile";
 import { DatePicker } from "@/components/date-picker";
 import { cn } from "@/lib/utils";
+import { getCurrentCurrency } from "@/lib/format";
 import { StepFooter, StepHeading, StepNotice } from "../onboarding-ui";
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -20,6 +21,8 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
   const t = useTranslations("onboarding.welcome");
   const tApp = useTranslations("onboarding");
   const app = tApp("appName");
+  // In Colombia the built-in bank readers don't apply; the welcome card says what does.
+  const colombia = getCurrentCurrency() === "COP";
 
   return (
     <>
@@ -43,8 +46,8 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
           <IconTile className="bg-clear-card text-clear-mint-ink">
             <IconUpload stroke={1.9} />
           </IconTile>
-          <span className="mt-auto text-lg leading-tight font-extrabold tracking-[-0.02em]">{t("importTitle")}</span>
-          <span className="text-[13px] leading-[1.45] text-clear-ink-2">{t("importBody")}</span>
+          <span className="mt-auto text-lg leading-tight font-extrabold tracking-[-0.02em]">{colombia ? t("importTitleCop") : t("importTitle")}</span>
+          <span className="text-[13px] leading-[1.45] text-clear-ink-2">{colombia ? t("importBodyCop") : t("importBody")}</span>
         </li>
         <li className="flex min-h-[160px] flex-col md:min-h-[214px] gap-3 rounded-clear-card bg-clear-peach p-[22px]">
           <IconTile className="bg-clear-card text-clear-peach-ink">

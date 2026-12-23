@@ -28,6 +28,7 @@ import { MoneyInput } from "@/components/clear/money-input";
 import { parseMoneyInput } from "@/lib/money-input";
 import { NewAccountsPrompt } from "@/components/new-accounts-prompt";
 import { ImportColumnMapping, type NeedsMappingResponse } from "@/components/import-column-mapping";
+import { getCurrentCurrency } from "@/lib/format";
 import type { Bank } from "@/db/schema";
 import { cn } from "@/lib/utils";
 import { StepFooter, StepHeading, StepNotice } from "../onboarding-ui";
@@ -342,6 +343,10 @@ export function ImportStep({
 }) {
   const t = useTranslations("onboarding.import");
   const tApp = useTranslations("onboarding");
+  // In Colombia the banks behind the built-in readers don't apply: the movements come
+  // from the card statement PDF, the savings statement XLSX and the automatic e-mail
+  // capture, which live in Settings › Import — say that instead of the bank list.
+  const colombia = getCurrentCurrency() === "COP";
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [fileName, setFileName] = useState("");
@@ -380,7 +385,7 @@ export function ImportStep({
 
   return (
     <>
-      <StepHeading title={t("title")} subtitle={t("subtitle")} />
+      <StepHeading title={t("title")} subtitle={colombia ? t("subtitleCop") : t("subtitle")} />
 
       {files.map((f, i) => (
         <div key={`${f.name}-${i}`} role="status" className="flex items-center gap-3.5 rounded-clear-tile bg-clear-mint px-4 py-3.5">
@@ -440,7 +445,7 @@ export function ImportStep({
             </IconTile>
             <span className="flex flex-col gap-1">
               <span className="text-[15px] font-bold">{t("choose")}</span>
-              <span className="text-[13px] leading-[1.45] text-clear-muted">{t("chooseHint")}</span>
+              <span className="text-[13px] leading-[1.45] text-clear-muted">{colombia ? t("chooseHintCop") : t("chooseHint")}</span>
             </span>
           </>
         ) : (
