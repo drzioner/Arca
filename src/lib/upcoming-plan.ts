@@ -1,5 +1,6 @@
 import { shiftDate } from "@/lib/date-range";
 import { billsTotal, byDueDate } from "@/lib/bill-groups";
+import { scaledAmount } from "@/lib/money-scale";
 
 // The sums behind Activity › Upcoming, kept pure so the page and the tests share them:
 // the grouped bills list, what still leaves the account before payday, the running
@@ -147,9 +148,9 @@ export function runningBalance({
 }
 
 /** The dot a bill gets on the running balance: bigger for bigger amounts. */
-export function dotSize(amount: number | null) {
+export function dotSize(amount: number | null, currency: string) {
   const a = amount ?? 0;
-  return a >= 500 ? 9 : a >= 50 ? 7 : 5;
+  return a >= scaledAmount(500, currency) ? 9 : a >= scaledAmount(50, currency) ? 7 : 5;
 }
 
 export interface PreviewItem {

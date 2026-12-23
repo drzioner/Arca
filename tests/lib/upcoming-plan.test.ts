@@ -104,7 +104,7 @@ describe("runningBalance", () => {
 
 describe("dotSize", () => {
   it("sizes dots by amount", () => {
-    expect([dotSize(20), dotSize(142), dotSize(1045)]).toEqual([5, 7, 9]);
+    expect([dotSize(20, "EUR"), dotSize(142, "EUR"), dotSize(1045, "EUR")]).toEqual([5, 7, 9]);
   });
 });
 

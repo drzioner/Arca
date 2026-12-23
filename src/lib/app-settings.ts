@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { scaledAmount } from "@/lib/money-scale";
 import { appSettings, financialMonthOverrides } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import { isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
@@ -73,12 +74,10 @@ export async function getSharedCostMode(): Promise<SharedCostMode> {
 // Cash-flow forecast "getting low" line. The forecast is Warning once the projected
 // low point dips under this (and Critical once it goes negative) — see
 // src/lib/cash-flow-forecast.ts.
-export const DEFAULT_CASH_FLOW_WARNING_THRESHOLD = 500;
-
 export async function getCashFlowWarningThreshold(): Promise<number> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "cash_flow_warning_threshold")).limit(1);
-  const parsed = Number(row[0]?.value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_CASH_FLOW_WARNING_THRESHOLD;
+  const parsed = Number(row[0]?.value ?? NaN);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : scaledAmount(500, await getDefaultCurrency());
 }
 
 // What an account's overdraft (banks.overdraftLimit) means for the money you have:
