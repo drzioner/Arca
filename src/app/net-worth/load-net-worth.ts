@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { banks, goals, savingsGoals, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
 import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
-import { getBankBalances } from "@/lib/account-balances";
+import { getBankBalances, signedFlow } from "@/lib/account-balances";
 import { getBillStatuses } from "@/lib/bill-status";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getNetWorthForecast } from "@/lib/net-worth-forecast";
@@ -125,19 +125,13 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   ]);
   const netWorthBanks = bankRows.filter((b) => b.includeInNetWorth);
 
-  // Synced accounts: what moved per day after the earliest date (the starting-balance
-  // rule of lib/account-balances: rows on or before the starting date are in it already).
-  const signedFlow = sql<number>`SUM(CASE
-    WHEN ${banks.startingDate} IS NOT NULL AND ${transactions.date} <= ${banks.startingDate} THEN 0
-    WHEN ${transactions.direction} = 'income' THEN ${transactions.amount}
-    ELSE -${transactions.amount}
-  END)`;
+  // Synced accounts: what moved per day after the earliest date (lib/account-balances).
   const bankIds = netWorthBanks.map((b) => b.id);
   const bankNumbers = netWorthBanks.map((b) => b.accountNumber).filter((n): n is string => !!n);
   const [flowRows, valueRows, contributionRows, lastImport] = await Promise.all([
     bankIds.length
       ? db
-          .select({ bankId: banks.id, date: transactions.date, amount: signedFlow })
+          .select({ bankId: banks.id, date: transactions.date, amount: sql<number>`SUM(${signedFlow})` })
           .from(transactions)
           .innerJoin(banks, eq(transactions.account, banks.accountNumber))
           .where(and(inArray(banks.id, bankIds), gt(transactions.date, earliest)))

@@ -16,7 +16,7 @@ import { pairTransfers } from "@/lib/transfer-pairs";
 import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addDebtTermAndCardColumns, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addBalanceColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
 // full schema for fresh databases — run on first start and by `npm run db:init`). Any
@@ -693,6 +693,7 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
 
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
   addDebtTermAndCardColumns(sqlite);
+  addBalanceColumns(sqlite);
 
   // Stored rows are read again for own money in the bank's own words (one time). Before the
   // pairing pass, so its log entry holds the pairs it makes and undoing it breaks them.

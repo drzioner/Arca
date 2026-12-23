@@ -1,3 +1,4 @@
+import { signedFlow } from "@/lib/account-balances";
 import { db } from "@/db";
 import { categories, appSettings, banks, transactions } from "@/db/schema";
 import { eq, asc, isNotNull, sql } from "drizzle-orm";
@@ -23,9 +24,8 @@ export default async function AddTransactionPage({
   // query below runs — otherwise it could still be excluded by isNotNull() this one time.
   await backfillBankAccountNumbers();
 
-  // Same running-balance definition the global-search overview uses: manually-set
-  // opening balance plus the signed transaction sum. Display only.
-  const signedAmount = sql<number>`COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(CASE WHEN ${transactions.direction} = 'income' THEN ${transactions.amount} ELSE -${transactions.amount} END), 0)`;
+  // The account's balance, by the one rule in lib/account-balances. Display only.
+  const signedAmount = sql<number>`ROUND(COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(${signedFlow}), 0), 2)`;
 
   const financialMonth = await getFinancialMonthConfig();
   const [cats, calcRow, accounts, context, receiptScan] = await Promise.all([

@@ -499,7 +499,8 @@ function BankFormBody({
 
   const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(liveBalance) : "");
   const enteredBalance = balanceExpr != null ? parseMoneyInput(balanceExpr) : null;
-  const balanceChanged = enteredBalance != null && liveBalance != null && Math.abs(enteredBalance - liveBalance) >= 0.005;
+  // With no balance set yet, typing one states it, even when it equals the movements' sum.
+  const balanceChanged = enteredBalance != null && liveBalance != null && (bank?.startingBalance == null || Math.abs(enteredBalance - liveBalance) >= 0.005);
 
   // A real IBAN (not the CUSTOM-<id> placeholder a manual account gets) is shown on edit.
   const iban = bank?.accountNumber && !bank.accountNumber.startsWith("CUSTOM-") ? bank.accountNumber : null;
@@ -517,11 +518,11 @@ function BankFormBody({
         }))
       )
         return;
-      // startingBalance + (existing transaction sum) must equal the confirmed balance.
+      // startingBalance + (existing transaction sum) must equal the confirmed balance. With
+      // none set yet there is nothing to correct: what was typed is today's balance.
       let nextStartingBalance = bank.startingBalance ?? null;
       if (balanceChanged && enteredBalance != null && liveBalance != null) {
-        const txnSum = liveBalance - (bank.startingBalance ?? 0);
-        nextStartingBalance = roundToCents(enteredBalance - txnSum);
+        nextStartingBalance = bank.startingBalance == null ? enteredBalance : roundToCents(enteredBalance - (liveBalance - bank.startingBalance));
       }
       setBusy(true);
       const res = await fetch("/api/banks", {

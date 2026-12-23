@@ -629,6 +629,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
   addDebtTermAndCardColumns(sqlite);
+  addBalanceColumns(sqlite);
   // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
   try {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
@@ -663,6 +664,22 @@ export function addDebtTermAndCardColumns(sqlite: Database.Database): void {
     if (add("banks", "credit_limit", "REAL")) {
       sqlite.exec(`UPDATE banks SET credit_limit = overdraft_limit WHERE card_type = 'creditcard' AND overdraft_limit > 0`);
     }
+  })();
+}
+
+/**
+ * What knowing real balances needs. Additive only: every new column starts at what keeps
+ * the old behaviour. Also run on boot by src/db/index.ts.
+ */
+export function addBalanceColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  const add = (table: string, column: string, definition: string) => {
+    const existing = columns(table);
+    if (existing.length > 0 && !existing.includes(column)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  sqlite.transaction(() => {
+    add("banks", "starting_includes_day", "INTEGER");
+    add("banks", "starting_after_id", "INTEGER");
   })();
 }
 

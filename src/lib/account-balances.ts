@@ -20,15 +20,34 @@ export interface BalancePoint {
   balance: number;
 }
 
-// Signed transaction flow: income adds, everything else subtracts. Transactions on
-// or before banks.startingDate are the ones the starting balance was recorded from
-// (e.g. the first CSV import), so they're excluded to avoid double-counting them on
-// top of startingBalance.
-const signedFlow = sql<number>`CASE
-  WHEN ${banks.startingDate} IS NOT NULL AND ${transactions.date} <= ${banks.startingDate} THEN 0
-  WHEN ${transactions.direction} = 'income' THEN ${transactions.amount}
-  ELSE -${transactions.amount}
-END`;
+// What a movement is worth to its account: the corrected amount when there is one, money
+// in adding and everything else subtracting.
+const movement = sql<number>`CASE WHEN ${transactions.direction} = 'income'
+  THEN COALESCE(${transactions.correctedAmount}, ${transactions.amount})
+  ELSE -COALESCE(${transactions.correctedAmount}, ${transactions.amount}) END`;
+
+// Whether the balance the owner set already holds a movement: everything before its day,
+// and that day's too unless it was read before them. One recorded after it was set, on
+// the same day, is new money, except a statement's, which tells of movements the bank had
+// already counted. Without a set balance nothing is held, whatever date is stored.
+const heldByStartingBalance = sql`(
+  ${banks.startingBalance} IS NOT NULL AND ${banks.startingDate} IS NOT NULL AND (
+    ${transactions.date} < ${banks.startingDate}
+    OR (${transactions.date} = ${banks.startingDate}
+      AND COALESCE(${banks.startingIncludesDay}, 1) = 1
+      AND (${banks.startingAfterId} IS NULL OR ${transactions.id} <= ${banks.startingAfterId} OR ${transactions.source} = 'csv_import'))
+  )
+)`;
+
+/** A movement's change to the balance on top of the starting one. The one rule: every
+ *  query that adds up an account's balance joins banks and sums this. */
+export const signedFlow = sql<number>`CASE WHEN ${heldByStartingBalance} THEN 0 ELSE ${movement} END`;
+
+/** The columns that record when a balance was set (see heldByStartingBalance). */
+export async function balanceAnchor(date: string, includesDay = true) {
+  const [{ last }] = await db.select({ last: sql<number>`COALESCE(MAX(${transactions.id}), 0)` }).from(transactions);
+  return { startingDate: date, startingIncludesDay: includesDay, startingAfterId: Number(last) };
+}
 
 // Amounts are REAL, so SUM() over a few hundred of them accumulates binary-float error:
 // a balance that should read 610.06 comes back as 610.0599999999996. Rounding to cents

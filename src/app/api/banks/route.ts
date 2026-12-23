@@ -6,6 +6,8 @@ import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { eq, asc, sql } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { serializeMatchNames } from "@/lib/account-names";
+import { balanceAnchor } from "@/lib/account-balances";
+import { todayStr } from "@/lib/date-range";
 
 // Stored as a positive amount however it was typed ("-500" and "500" both mean the account
 // may reach −500); nothing, zero or junk means no overdraft.
@@ -48,7 +50,7 @@ export async function POST(req: NextRequest) {
       cardType: body.cardType || null,
       expirationDate: body.expirationDate || null,
       startingBalance: body.startingBalance != null ? Number(body.startingBalance) : null,
-      startingDate: body.startingDate || null,
+      ...(body.startingDate ? await balanceAnchor(body.startingDate, body.startingIncludesDay ?? true) : {}),
       transferKind: body.transferKind || null,
       includeInNetWorth: body.includeInNetWorth ?? false,
       overdraftLimit: parseOverdraftLimit(body.overdraftLimit),
@@ -86,6 +88,10 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json();
   const { id, ...data } = body;
+  const [before] = await db.select().from(banks).where(eq(banks.id, id));
+  // A balance stated for the first time without a date was read today.
+  const date = data.startingDate !== undefined ? data.startingDate : data.startingBalance != null && before?.startingBalance == null ? todayStr() : undefined;
+  const anchor = date === undefined ? {} : date ? await balanceAnchor(date, data.startingIncludesDay ?? true) : { startingDate: null, startingIncludesDay: null, startingAfterId: null };
   const [row] = await db
     .update(banks)
     .set({
@@ -96,7 +102,7 @@ export async function PATCH(req: NextRequest) {
       cardType: data.cardType ?? undefined,
       expirationDate: data.expirationDate ?? undefined,
       startingBalance: data.startingBalance !== undefined ? (data.startingBalance != null ? Number(data.startingBalance) : null) : undefined,
-      startingDate: data.startingDate !== undefined ? data.startingDate : undefined,
+      ...anchor,
       transferKind: data.transferKind !== undefined ? (data.transferKind || null) : undefined,
       includeInNetWorth: data.includeInNetWorth !== undefined ? !!data.includeInNetWorth : undefined,
       overdraftLimit:

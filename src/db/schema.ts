@@ -512,6 +512,11 @@ export const banks = sqliteTable("banks", {
   // budgets, or any spending calculation — those stay transaction-only.
   startingBalance: real("starting_balance"),
   startingDate: text("starting_date"), // ISO date YYYY-MM-DD
+  // Whether that balance already holds the movements of startingDate (null: it does, as
+  // before this column), and the last movement there was when it was set: one of that day
+  // recorded later, other than by a statement import, came after the balance was read.
+  startingIncludesDay: integer("starting_includes_day", { mode: "boolean" }),
+  startingAfterId: integer("starting_after_id"),
   // Tags this account's "kind" for auto-detecting internal-transfer sub-types: when a
   // transfer's opposite account has this set, the transfer inherits it (see
   // transactions.transferType / src/lib/internal-transfers.ts effectiveTransferTypeExpr).
