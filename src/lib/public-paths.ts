@@ -17,6 +17,8 @@ export const PUBLIC_PATHS = [
   "/api/onboarding",
   "/api/bank/cron",
   "/api/ingest",
+  // Read-only summary; it checks its own ARCA_REVIEW_TOKEN.
+  "/api/review",
   "/uploads",
   "/offline",
   "/sw.js",
