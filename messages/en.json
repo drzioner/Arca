@@ -2408,6 +2408,8 @@
       "expiry": "Card expiry (plastic)",
       "transferKind": "Transfer type",
       "transferKindHint": "Transfers to and from this account get this type in your transaction lists.",
+      "setAside": "Money in here is set aside",
+      "setAsideHint": "Transfers to it count as saved. Leave it off for the account you pay from every day.",
       "netWorthHint": "Adds this account's balance to your net worth",
       "add": "Add account",
       "confirmDelete": "Delete this bank account?",

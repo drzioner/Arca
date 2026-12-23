@@ -247,8 +247,8 @@ export const effectiveTransferTypeExpr = sql<string | null>`COALESCE(
 )`;
 
 /**
- * A transfer that puts money aside or takes it back: to or from a savings or investment
- * account, or filed in a savings-kind category. Out of income and spending like every
+ * A transfer that puts money aside or takes it back: to or from an account marked for
+ * savings or investments (or one of that kind kept by hand), or filed in a savings-kind category. Out of income and spending like every
  * transfer; on Home and in Trends money going out this way counts as saved and money
  * coming back as taken from savings (Saved is net). Only the leg on the everyday
  * account counts, so a pair with an imported savings account isn't counted twice.

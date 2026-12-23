@@ -21,16 +21,24 @@ export const HAND_KEPT_TRANSFER_KIND: Record<HandKeptType, string | null> = {
   gezamenlijk: null,
 };
 
-/** What a transfer to an imported account of this card type counts as, unless the account sets its own. */
+/**
+ * What a transfer to an imported account of this card type counts as, unless the account
+ * sets its own. Not type savings: the Colombian everyday account is a savings account, so
+ * its owner marks the one money is set aside in (isSetAside).
+ */
 export const BANK_CARD_TRANSFER_KIND: Record<string, string> = {
-  savings: "savings",
   creditcard: "credit_card_payment",
   cash: "cash_withdrawal",
 };
 
+/** An imported account its owner marked for savings or investments: money into it is saved. */
+export function isSetAside(bank: { transferKind: string | null }) {
+  return bank.transferKind === "savings" || bank.transferKind === "investments";
+}
+
 /** What a hand-kept account becomes once it is imported (src/lib/import-rows.ts). */
 export const BANK_CARD_FOR_HAND_KEPT: Record<string, { cardType: string; transferKind: string | null }> = {
-  spaarrekening: { cardType: "savings", transferKind: null },
+  spaarrekening: { cardType: "savings", transferKind: "savings" },
   beleggingen: { cardType: "savings", transferKind: "investments" },
   betaalrekening: { cardType: "debitcard", transferKind: null },
   gezamenlijk: { cardType: "debitcard", transferKind: "shared_account" },

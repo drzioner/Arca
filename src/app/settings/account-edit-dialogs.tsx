@@ -253,13 +253,17 @@ function MonthDayField({ id, label, hint, value, onChange }: { id: string; label
 }
 
 /** The "Include in net worth" tile. */
-function NetWorthSwitch({ checked, onChange, hint }: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
+function NetWorthSwitch(props: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   const t = useTranslations("accountForms");
+  return <SwitchTile label={t("includeInNetWorth")} {...props} />;
+}
+
+function SwitchTile({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4 rounded-clear-tile bg-clear-tile px-4 py-3.5">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span id={`${id}-label`} className="text-[15px] font-bold">{t("includeInNetWorth")}</span>
+        <span id={`${id}-label`} className="text-[15px] font-bold">{label}</span>
         <span id={`${id}-hint`} className="text-[13px] text-clear-muted">{hint}</span>
       </div>
       <ClearSwitch checked={checked} onCheckedChange={onChange} labelledBy={`${id}-label`} />
@@ -465,11 +469,14 @@ function BankFormBody({
     ? { creditLimit: parseMoneyInput(creditLimitExpr), statementDay: statementDay || null, paymentDueDay: paymentDueDay || null }
     : { overdraftLimit: parseMoneyInput(overdraftExpr) };
   const [matchNames, setMatchNames] = useState(() => parseMatchNames(bank?.matchNames));
+  // Edited here for a savings account only (asksSetAside); the whole list when adding.
+  const [transferKind, setTransferKind] = useState(bank?.transferKind ?? "");
+  // A savings account may be the everyday one: only its owner knows if money is set aside in it.
+  const asksSetAside = cardType === "savings" && (transferKind === "" || transferKind === "savings");
   // Adding only.
   const [accountNumber, setAccountNumber] = useState("");
   const [startingExpr, setStartingExpr] = useState("");
   const [startingDate, setStartingDate] = useState(todayISO());
-  const [transferKind, setTransferKind] = useState("");
 
   // Editing only: the live balance (transactions + starting balance). The field shows
   // it until the user types; a changed amount is a balance correction (see save()).
@@ -528,6 +535,7 @@ function BankFormBody({
           cardType,
           expirationDate: expiration || null,
           startingBalance: nextStartingBalance,
+          ...(asksSetAside ? { transferKind: transferKind || null } : {}),
           includeInNetWorth,
           ...limits,
           matchNames,
@@ -650,6 +658,10 @@ function BankFormBody({
           })}
         />
       </div>
+
+      {asksSetAside && (
+        <SwitchTile label={t("bank.setAside")} hint={t("bank.setAsideHint")} checked={transferKind === "savings"} onChange={(on) => setTransferKind(on ? "savings" : "")} />
+      )}
 
       {isEdit ? (
         <div className="grid gap-3 sm:grid-cols-2">

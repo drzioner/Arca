@@ -140,7 +140,7 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
 
 /**
  * Money reachable in an emergency: manually-tracked savings/current asset accounts
- * plus any linked bank account flagged as a savings account. Returns null when the
+ * plus any linked bank account marked for savings (an everyday account of type savings isn't). Returns null when the
  * user has no such account at all — an unmeasurable metric, not a zero balance, so
  * the emergency-fund category drops out of the score instead of scoring nothing.
  */
@@ -153,7 +153,7 @@ async function getLiquidSavings(): Promise<number | null> {
     getBankBalances(),
   ]);
 
-  const savingsBanks = bankAccounts.filter((b) => b.cardType === "savings" || b.transferKind === "savings");
+  const savingsBanks = bankAccounts.filter((b) => b.transferKind === "savings");
   if (assetAccounts.length === 0 && savingsBanks.length === 0) return null;
 
   const assetTotal = assetAccounts.reduce((s, a) => s + a.value, 0);

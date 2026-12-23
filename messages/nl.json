@@ -2408,6 +2408,8 @@
       "expiry": "Vervaldatum van de pas (plastic)",
       "transferKind": "Soort overboeking",
       "transferKindHint": "Overboekingen van en naar deze rekening krijgen dit soort in je transactielijsten.",
+      "setAside": "Geld hier is opzijgezet",
+      "setAsideHint": "Overboekingen hierheen tellen als gespaard. Laat dit uit voor de rekening waarmee je dagelijks betaalt.",
       "netWorthHint": "Telt het saldo van deze rekening mee in je vermogen",
       "add": "Rekening toevoegen",
       "confirmDelete": "Deze bankrekening verwijderen?",

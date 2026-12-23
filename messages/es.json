@@ -2408,6 +2408,8 @@
       "expiry": "Vencimiento de la tarjeta (plástico)",
       "transferKind": "Tipo de transferencia",
       "transferKindHint": "Las transferencias hacia y desde esta cuenta reciben este tipo en tus listas de movimientos.",
+      "setAside": "Aquí aparto dinero",
+      "setAsideHint": "Las transferencias a esta cuenta cuentan como ahorro. Déjalo apagado en la cuenta con la que pagas a diario.",
       "netWorthHint": "Suma el saldo de esta cuenta a tu patrimonio neto",
       "add": "Agregar cuenta",
       "confirmDelete": "¿Eliminar esta cuenta bancaria?",

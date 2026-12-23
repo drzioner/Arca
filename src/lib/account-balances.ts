@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { transactions, banks, vermogenAccounts } from "@/db/schema";
 import type { Bank } from "@/db/schema";
 import { and, eq, getTableColumns, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { isSetAside } from "@/lib/account-names";
 import { roundToCents } from "@/lib/transaction-splits";
 
 // Live account balances + a best-effort balance-over-time series for the Accounts
@@ -122,10 +123,10 @@ function tomorrowIso(from: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The everyday accounts: debit cards and accounts without a type (not savings,
- *  credit cards or cash, and none tagged as a savings or investment account). */
+/** The everyday accounts: debit cards, savings accounts and accounts without a type (not
+ *  credit cards or cash, and none marked for savings or investments). */
 function isCheckingAccount(b: Bank) {
-  return (b.cardType == null || b.cardType === "debitcard") && b.transferKind !== "savings" && b.transferKind !== "investments";
+  return b.cardType !== "creditcard" && b.cardType !== "cash" && !isSetAside(b);
 }
 
 export interface CheckingBalance {

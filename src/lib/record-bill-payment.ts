@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, billPayments, debtRecurring, debts, transactions } from "@/db/schema";
+import { isSetAside } from "@/lib/account-names";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
@@ -19,14 +20,14 @@ export interface UnrecordedBill {
 
 /** The account the item's last movement was on, else the household's only one that isn't a card. */
 async function payingAccount(recurringItemId: number): Promise<UnrecordedBill["account"]> {
-  const accounts = await db.select({ number: banks.accountNumber, name: banks.displayName, cardType: banks.cardType }).from(banks).where(isNotNull(banks.accountNumber));
+  const accounts = await db.select({ number: banks.accountNumber, name: banks.displayName, cardType: banks.cardType, transferKind: banks.transferKind }).from(banks).where(isNotNull(banks.accountNumber));
   const [last] = await db
     .select({ account: transactions.account })
     .from(transactions)
     .where(and(eq(transactions.recurringItemId, recurringItemId), isNotNull(transactions.account)))
     .orderBy(desc(transactions.date), desc(transactions.id))
     .limit(1);
-  const everyday = accounts.filter((a) => a.cardType !== "creditcard" && a.cardType !== "savings");
+  const everyday = accounts.filter((a) => a.cardType !== "creditcard" && !isSetAside(a));
   const found = accounts.find((a) => a.number === last?.account) ?? (everyday.length === 1 ? everyday[0] : undefined);
   return found?.number ? { number: found.number, label: found.name ?? found.number } : null;
 }
