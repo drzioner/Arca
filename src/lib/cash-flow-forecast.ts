@@ -69,7 +69,6 @@ export async function getCashFlowForecast(
         date: transactions.date,
         direction: transactions.direction,
         amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
         description: transactions.description,
         customName: transactions.customName,
         brandIcon: transactions.brandIcon,
@@ -121,7 +120,6 @@ export async function getCashFlowForecast(
   const bookedRecurringMonths = new Set<string>();
   for (const row of futureTx) {
     if (row.isInternalTransfer) continue;
-    const amount = row.correctedAmount ?? row.amount;
     const name = row.customName ?? row.description;
     const resolved = resolveTransactionIcon(row);
     if (row.recurringItemId != null) bookedRecurringMonths.add(`${row.recurringItemId}|${row.date.slice(0, 7)}`);
@@ -129,7 +127,7 @@ export async function getCashFlowForecast(
       key: `tx-${row.id}`,
       date: row.date,
       name,
-      amount: row.direction === "income" ? amount : -amount,
+      amount: row.direction === "income" ? row.amount : -row.amount,
       kind: "transaction",
       transactionId: row.id,
       recurringItemId: row.recurringItemId,

@@ -4287,7 +4287,7 @@
         "same": "Gelijk aan het bedrag van de bank",
         "less": "{amount} minder dan het bedrag van de bank",
         "more": "{amount} meer dan het bedrag van de bank",
-        "help": "Laat leeg om de correctie te verwijderen. Rapporten, budgetten en het rekeningsaldo in Arca gebruiken het gecorrigeerde bedrag.",
+        "help": "Laat leeg om de correctie te verwijderen. Rapporten en budgetten gebruiken het gecorrigeerde bedrag; je banksaldo verandert niet.",
         "previewTitle": "{category} deze periode",
         "previewOver": "{over} over het budget van {budget}",
         "previewLeft": "Nog {left} over van het budget van {budget}",

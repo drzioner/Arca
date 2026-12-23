@@ -1,5 +1,5 @@
 // What an account holds: the balance its owner set, plus what moved since. A movement
-// counts with its corrected amount, and the day the balance was set is not dropped.
+// counts with what the bank moved, and the day the balance was set is not dropped.
 // Every account and amount is made up.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
@@ -39,10 +39,18 @@ beforeEach(async () => {
 });
 
 describe("an account's balance", () => {
-  it("uses the corrected amount of a movement", async () => {
+  // "Your share" is what reports count; the bank still moved the whole amount.
+  it("takes the whole amount of a movement, whatever the owner's share of it is", async () => {
     await setBalance({ startingBalance: 1_000_000, startingDate: "2026-12-30" });
     await move(DAY, 90_000, { correctedAmount: 60_000 });
-    expect(await balance()).toBe(940_000);
+    expect(await balance()).toBe(910_000);
+  });
+
+  it("adds somebody's share back once, when it arrives", async () => {
+    await setBalance({ startingBalance: 1_000_000, startingDate: "2026-12-30" });
+    await move(DAY, 100_000, { correctedAmount: 40_000 });
+    await move(DAY, 60_000, { direction: "income" });
+    expect(await balance()).toBe(960_000);
   });
 
   it("holds the day's movements seen so far, and counts the ones that come after", async () => {

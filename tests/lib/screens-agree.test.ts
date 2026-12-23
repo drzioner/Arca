@@ -14,9 +14,9 @@ const FM = { defaultStartDay: 1, overrides: {}, weekendRollback: false };
 const SAVINGS = "00000000001";
 const CARD = "TC0000004242";
 const WALLET = "3000000001";
-// 8.000.000 in savings, 200.000 less a 20.000 purchase in the wallet, and 1.500.000 plus
-// a 50.000 purchase owed on the card.
-const EXPECTED = { net: 8_000_000 + 180_000 - 1_550_000, cash: 8_180_000, owed: 1_550_000 };
+// 8.000.000 in savings, 200.000 less a 30.000 purchase in the wallet (of which the
+// household's share is 20.000), and 1.500.000 plus a 50.000 purchase owed on the card.
+const EXPECTED = { net: 8_000_000 + 170_000 - 1_550_000, cash: 8_170_000, owed: 1_550_000 };
 
 let serial = 0;
 async function alert(account: string, amount: number, merchant: string) {

@@ -4287,7 +4287,7 @@
         "same": "Igual al monto del banco",
         "less": "{amount} menos que el monto del banco",
         "more": "{amount} más que el monto del banco",
-        "help": "Déjalo vacío para quitar la corrección. Los informes, los presupuestos y el saldo de la cuenta en Arca usan el monto corregido.",
+        "help": "Déjalo vacío para quitar la corrección. Los informes y presupuestos usan el monto corregido; el saldo de tu banco no cambia.",
         "previewTitle": "{category} este período",
         "previewOver": "{over} por encima del presupuesto de {budget}",
         "previewLeft": "{left} disponibles del presupuesto de {budget}",

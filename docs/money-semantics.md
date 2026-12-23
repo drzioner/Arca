@@ -132,9 +132,12 @@ keeps it set aside (`budgetBills`). The app offers to record the movement
 ## What an account holds
 
 `src/lib/account-balances.ts` is the one rule (`signedFlow`): the balance the owner set,
-plus every movement since, with its corrected amount; money in adds, everything else
-subtracts. `tests/lib/screens-agree.test.ts` holds net worth, the accounts page, Home,
-the forecast and Upcoming to the same figures.
+plus every movement since, with the amount the bank moved; money in adds, everything else
+subtracts. A corrected amount ("Your share") counts in reports and budgets only: what was
+paid left the account, and a share paid back arrives as its own movement.
+`tests/lib/screens-agree.test.ts` holds net worth, the accounts page, Home, the forecast
+and Upcoming to the same figures.
+
 
 | Question | Answer |
 |---|---|
@@ -157,7 +160,8 @@ five days of a due date, only when one movement and one date fit (`bill-match.ts
 
 - An alert that arrives late, for a purchase made before a balance was read that same day,
   counts twice; the difference with the bank shows it.
-- A correction typed to mean "my share" changes the account's balance too.
+- The amount of a movement typed by hand can't be edited on screen: a typing mistake is
+  fixed by deleting it and adding it again.
 - A recurring bill that pays a card without being a debt's (Plan › Debts) is still projected
   on top of a starting point that already owes the card.
 

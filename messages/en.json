@@ -4287,7 +4287,7 @@
         "same": "Same as the bank amount",
         "less": "{amount} less than the bank amount",
         "more": "{amount} more than the bank amount",
-        "help": "Leave empty to remove the correction. Reports, budgets and the account balance in Arca use the corrected amount.",
+        "help": "Leave empty to remove the correction. Reports and budgets use the corrected amount; your bank balance doesn't change.",
         "previewTitle": "{category} this period",
         "previewOver": "{over} over the {budget} budget",
         "previewLeft": "{left} left of the {budget} budget",

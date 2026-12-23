@@ -20,11 +20,10 @@ export interface BalancePoint {
   balance: number;
 }
 
-// What a movement is worth to its account: the corrected amount when there is one, money
-// in adding and everything else subtracting.
+// What a movement is worth to its account: what the bank moved, money in adding and
+// everything else subtracting. A corrected amount ("Your share") is for reports and budgets.
 const movement = sql<number>`CASE WHEN ${transactions.direction} = 'income'
-  THEN COALESCE(${transactions.correctedAmount}, ${transactions.amount})
-  ELSE -COALESCE(${transactions.correctedAmount}, ${transactions.amount}) END`;
+  THEN ${transactions.amount} ELSE -${transactions.amount} END`;
 
 // Whether the balance the owner set already holds a movement: everything before its day,
 // and that day's too unless it was read before them. One recorded after it was set, on
