@@ -194,9 +194,6 @@ importers:
       '@thesvg/icons':
         specifier: ^4.1.8
         version: 4.1.8
-      '@types/bcryptjs':
-        specifier: ^2.4.6
-        version: 2.4.6
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -1581,9 +1578,6 @@ packages:
 
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
-
-  '@types/bcryptjs@2.4.6':
-    resolution: {integrity: sha512-9xlo6R2qDs5uixm0bcIqCeMCE6HiQsIyel9KQySStiyqNl2tnj2mP3DX1Nf56MD6KMenNNlBBsy3LJ7gUEQPXQ==}
 
   '@types/better-sqlite3@9.6.0':
     resolution: {integrity: sha512-ZEEwBSgMu7GYJOynoagg5X9JbxfL6dTJDsgViJIqh67jV44kyOr9RXfmFjLK5rzC4MWssP06t9hu/JwGDnUbCg==}
@@ -4473,8 +4467,6 @@ snapshots:
       minimatch: 11.0.21
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
-
-  '@types/bcryptjs@2.4.6': {}
 
   '@types/better-sqlite3@9.6.0':
     dependencies:
