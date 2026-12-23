@@ -1,27 +1,66 @@
-// Which recurring income a bank row is, when the item has no pattern to say so: the only
-// one whose amount and date it fits, on a due date nothing else arrived for. A salary is
-// often set up like that, and unlinked it would be expected a second time.
+// Which recurring income a bank row is, when the item has no pattern to say so: a salary is
+// often set up like that, and unlinked it would be expected a second time. Run once a whole
+// import is in, so two movements that could be the same salary are both seen: one is linked
+// only when it fits one due date and no other movement fits that date.
 
-import { and, between, eq } from "drizzle-orm";
+import { and, between, eq, gte, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { recurringItems, transactions } from "@/db/schema";
+import { debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
 import { ARRIVAL_DAYS, looksLikeArrival } from "@/lib/bill-match";
 import { shiftDate } from "@/lib/date-range";
+import { notInternalTransferCondition } from "@/lib/internal-transfers";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
 
-export async function arrivedIncome(row: { date: string; amount: number; direction: string }) {
-  const items = await db.select().from(recurringItems).where(and(eq(recurringItems.active, true), eq(recurringItems.type, "income")));
-  const due = items.flatMap((item) =>
-    looksLikeArrival({ ...row, recurringItemId: null }, item)
-      ? occurrencesBetween(item, shiftDate(row.date, -ARRIVAL_DAYS), shiftDate(row.date, ARRIVAL_DAYS)).map((date) => ({ item, date }))
-      : [],
-  );
-  if (due.length !== 1) return null;
-  const [{ item, date }] = due;
-  const [taken] = await db
-    .select({ id: transactions.id })
+/** Links the incomes among the rows from `firstId` on (the ones an import just inserted). */
+export async function linkArrivedIncome(firstId: number): Promise<void> {
+  const [{ from, to }] = await db
+    .select({ from: sql<string | null>`MIN(${transactions.date})`, to: sql<string | null>`MAX(${transactions.date})` })
     .from(transactions)
-    .where(and(eq(transactions.recurringItemId, item.id), between(transactions.date, shiftDate(date, -ARRIVAL_DAYS), shiftDate(date, ARRIVAL_DAYS))))
-    .limit(1);
-  return taken ? null : item;
+    .where(gte(transactions.id, firstId));
+  if (!from || !to) return;
+  const [items, owed] = await Promise.all([
+    db.select().from(recurringItems).where(and(eq(recurringItems.active, true), eq(recurringItems.type, "income"))),
+    db.select({ itemId: debtRecurring.recurringItemId }).from(debtRecurring).innerJoin(debts, eq(debtRecurring.debtId, debts.id)).where(eq(debts.direction, "owed")),
+  ]);
+  // Somebody paying the household back is no income to link. It still competes below, so a
+  // movement that could be either stays unlinked.
+  const paybacks = new Set([...owed.map((o) => o.itemId), ...items.filter((i) => i.isReimbursement).map((i) => i.id)]);
+  // Every movement that could claim the same due date as a new one.
+  const open = await db
+    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount, direction: transactions.direction })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.direction, "income"),
+        isNull(transactions.recurringItemId),
+        eq(transactions.isReimbursement, false),
+        eq(transactions.excludeFromReports, false),
+        notInternalTransferCondition,
+        between(transactions.date, shiftDate(from, -2 * ARRIVAL_DAYS), shiftDate(to, 2 * ARRIVAL_DAYS)),
+      ),
+    );
+  const fits = (row: (typeof open)[number], item: (typeof items)[number]) => looksLikeArrival({ ...row, recurringItemId: null }, item);
+
+  for (const row of open) {
+    if (row.id < firstId) continue;
+    const due = items.flatMap((item) =>
+      fits(row, item)
+        ? occurrencesBetween(item, shiftDate(row.date, -ARRIVAL_DAYS), shiftDate(row.date, ARRIVAL_DAYS)).map((date) => ({ item, date }))
+        : [],
+    );
+    if (due.length !== 1 || paybacks.has(due[0].item.id)) continue;
+    const [{ item, date }] = due;
+    const [first, last] = [shiftDate(date, -ARRIVAL_DAYS), shiftDate(date, ARRIVAL_DAYS)];
+    if (open.filter((o) => o.date >= first && o.date <= last && fits(o, item)).length !== 1) continue;
+    const [taken] = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(and(eq(transactions.recurringItemId, item.id), between(transactions.date, first, last)))
+      .limit(1);
+    if (taken) continue;
+    await db
+      .update(transactions)
+      .set({ recurringItemId: item.id, ...(item.categoryId != null ? { categoryId: item.categoryId } : {}) })
+      .where(eq(transactions.id, row.id));
+  }
 }

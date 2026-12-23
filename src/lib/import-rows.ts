@@ -9,7 +9,7 @@ import { deniesOwnMoney, isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-m
 import { knownIncomeCategoryId } from "@/lib/known-income";
 import { claimRecorded } from "@/lib/recorded-alerts";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { arrivedIncome } from "@/lib/arrived-income";
+import { linkArrivedIncome } from "@/lib/arrived-income";
 import { BANK_CARD_FOR_HAND_KEPT } from "@/lib/account-names";
 import type Database from "better-sqlite3";
 import { assignMissingMerchants, getOrCreateMerchantId } from "@/lib/merchants";
@@ -161,10 +161,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     const isInternalTransfer = ownMoney != null || (namesOwnAccount && !salary && !deniesOwnMoney(leg, household));
     const notTransfer = namesOwnAccount && !isInternalTransfer && (salary || isThirdPersonTransfer(leg, household));
 
-    // A salary set up without a pattern is still recognised, when there is no doubt.
-    const arrived = !recurringMatch && !isInternalTransfer && !isReimbursement && row.direction === "income" ? await arrivedIncome(row) : null;
     let categoryId = recurringMatch?.categoryId
-      ?? arrived?.categoryId
       ?? guessCategory(row.name, row.description, row.amount, row.direction, normalizeAccountNumber(row.account));
     if (isInternalTransfer) categoryId = null;
     // Force "Tikkies Inkomst" for auto-detected reimbursements if available — but not when
@@ -191,7 +188,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
         rawDescription: row.description,
         categoryId,
         merchantId,
-        recurringItemId: isInternalTransfer ? null : (recurringMatch?.id ?? arrived?.id ?? null),
+        recurringItemId: isInternalTransfer ? null : (recurringMatch?.id ?? null),
         isReimbursement,
         source,
         importHash: row.hash,
@@ -276,6 +273,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   pairNewTransfers();
   // Money back from a joint account kept by hand is not income.
   markJointPaybacks((db as unknown as { $client: Database.Database }).$client, insertedIds);
+  // A salary set up without a pattern is still recognised, when there is no doubt.
+  if (insertedIds.length > 0) await linkArrivedIncome(insertedIds[0]);
 
   // Now that the new rows are in, link every transaction to its matching recurring item,
   // then look for new regular payments among the counterparties this import touched

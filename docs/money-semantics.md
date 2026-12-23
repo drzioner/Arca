@@ -163,7 +163,8 @@ written in euros to the household's currency.
 
 A recurring income without a match pattern takes money in of about its amount (5 %) within
 five days of a due date, only when one movement and one date fit (`bill-match.ts`,
-`arrived-income.ts`).
+`arrived-income.ts`). An import links it once all its rows are in, and never to an expected
+payback or to a debt somebody owes the household.
 
 ## Known limits
 

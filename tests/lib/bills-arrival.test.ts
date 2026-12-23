@@ -86,6 +86,30 @@ describe("an arrived salary", () => {
     expect(await paid()).toBeNull();
   });
 
+  it("is not linked when two movements of the same import could be it", async () => {
+    const { importParsedRows } = await import("@/lib/import-rows");
+    const row = (date: string) => ({ date, name: "CONSIGNACION EJEMPLO", account: ACCOUNT, counterAccount: "", code: "", direction: "income" as const, amount: SALARY, type: "", description: "CONSIGNACION EJEMPLO", hash: `salary-${++serial}` });
+    await importParsedRows([row("2026-12-27"), row("2026-12-28")], { source: "bank" });
+    const { db } = await import("@/db");
+    const { transactions } = await import("@/db/schema");
+    expect((await db.select().from(transactions)).map((t) => t.recurringItemId)).toEqual([null, null]);
+  });
+
+  it("is not linked to a payback the household expects", async () => {
+    const { db } = await import("@/db");
+    const { recurringItems } = await import("@/db/schema");
+    await db.update(recurringItems).set({ isReimbursement: true });
+    expect(await arrive(SALARY)).toBeNull();
+  });
+
+  it("is not linked to what somebody owes the household", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [debt] = await db.insert(s.debts).values({ name: "Préstamo a un tercero", direction: "owed", startingBalance: 20_000_000, minimumPayment: SALARY, startMonth: "2026-12" }).returning();
+    await db.insert(s.debtRecurring).values({ debtId: debt.id, recurringItemId: salaryId });
+    expect(await arrive(SALARY)).toBeNull();
+  });
+
   it("is not projected again when its pattern matched it, early for next month too", async () => {
     await seed("SUELDO");
     await record(SALARY, "2026-12-27", { recurringItemId: salaryId });
