@@ -26,6 +26,7 @@ import crypto from "crypto";
 import { roundToCents } from "@/lib/transaction-splits";
 import { isValidISODate } from "@/lib/date-valid";
 import { parseLocaleAmount, type ParsedRow } from "@/lib/bank-parsers/types";
+import { ownMoneyKind, type Household } from "@/lib/own-money";
 
 export type StatementRowKind =
   | "purchase"
@@ -124,15 +125,33 @@ function buildRowNotes(instalment: StatementRow["instalment"], rateStrings: stri
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function classifyRow(name: string): StatementRowKind {
+/** The card of a statement nobody chose an account for yet. */
+const STATEMENT_CARD = "STATEMENT";
+
+/**
+ * What a row of a card statement is, by the same words as everywhere (own-money.ts):
+ * a payment is money into the card through the bank's own channels ("ABONO SUCURSAL
+ * VIRTUAL"), so a shop called "PAGO*…" and its refund stay purchases, visible in reports.
+ * `household` knows the banks a payment can come from; without it only the bank's
+ * vocabulary counts.
+ */
+export function cardRowKind(name: string, amount: number, account = STATEMENT_CARD, household: Household = { accounts: [] }): StatementRowKind {
   const upper = name.toUpperCase();
-  // The bank's own payment channels ("ABONO SUCURSAL VIRTUAL", "PAGO …"): money in,
-  // and a transfer rather than income. A merchant refund also prints negative, but it
-  // is money back for a purchase — it stays a normal movement, visible in reports.
-  if (/^ABONO\b/.test(upper) || /^PAGO\b/.test(upper)) return "payment";
   if (/^COMISION\b/.test(upper) || /^CUOTA DE MANEJO\b/.test(upper)) return "fee";
-  if (/^AVANCE\b/.test(upper)) return "advance";
-  return "purchase";
+  // The statement is a card's, whatever type its account has here.
+  const known = household.accounts.find((a) => a.accountNumber === account);
+  const card = { displayName: null, ...known, accountNumber: account, cardType: "creditcard" };
+  const accounts = [card, ...household.accounts.filter((a) => a !== known)];
+  switch (ownMoneyKind({ account, direction: amount < 0 ? "expense" : "income", description: name }, { ...household, accounts })) {
+    case "credit_card_payment":
+      return "payment";
+    case "cash_advance":
+      return "advance";
+    case "loan_received":
+      return "transfer";
+    default:
+      return "purchase";
+  }
 }
 
 /**
@@ -220,7 +239,7 @@ function parseRowLine(line: string): StatementRow | null {
     monthlyRate,
     annualRate,
     pendingBalance,
-    kind: classifyRow(name),
+    kind: cardRowKind(name, -amount),
     notes: buildRowNotes(instalment, rates),
   };
 }

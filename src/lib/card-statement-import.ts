@@ -58,8 +58,8 @@ export async function importCardStatement(text: string, bankId: number): Promise
 /**
  * What only the statement knows, onto the rows this import just inserted (found back
  * by their import hash; a matched row has no hash here, so it is never touched):
- *  - payment (ABONO): an internal transfer — the money moved between the owner's own
- *    accounts, it is never spending or income;
+ *  - payment (ABONO, money in): an internal transfer — the money moved between the
+ *    owner's own accounts, it is never spending or income;
  *  - advance (AVANCE): the principal is borrowed money, neither spending here nor income
  *    where it lands; its fee and its interest are rows of their own;
  *  - interest / fee: no merchant; a category only fills a gap left open after the user's
@@ -92,6 +92,10 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
         break;
       case "advance":
         Object.assign(patch, ownMoneyPatch("cash_advance"));
+        break;
+      case "transfer":
+        // Another lender paid it off, or a balance was moved here.
+        Object.assign(patch, ownMoneyPatch("loan_received"));
         break;
       case "interest":
       case "fee":

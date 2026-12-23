@@ -14,6 +14,7 @@ import { db } from "@/db";
 import { appSettings, banks, transactions, vermogenAccounts } from "@/db/schema";
 import {
   buildStatementParsedRows,
+  cardRowKind,
   matchStatementRows,
   parseCardStatement,
   type CardStatement,
@@ -211,6 +212,12 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
     const kinds = await savingsRowKinds(statement, accountNumber ?? null);
     rowsMeta = rowsMeta.map((meta, index) =>
       kinds[index] !== meta.kind ? { ...meta, kind: kinds[index] } : meta,
+    );
+  } else {
+    // Now that the account is known, a payment can name the household's own bank.
+    const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
+    rowsMeta = rowsMeta.map((meta, index) =>
+      meta.kind === "interest" ? meta : { ...meta, kind: cardRowKind(meta.parsed.name, statement.rows[index].amount, accountNumber ?? undefined, household) },
     );
   }
 
