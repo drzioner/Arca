@@ -115,6 +115,22 @@ addColumnIfMissing("transactions", "funds_month_manual", "INTEGER NOT NULL DEFAU
 // Per recurring income item: automatic / same_month / next_month (NULL = automatic).
 addColumnIfMissing("recurring_items", "funding_mode", "TEXT");
 
+// Auto-migrate: income_funding_since (lib/funding-month.ts). Stored once, the first time
+// the funds-month columns are in place: the first day of the current month. The automatic
+// rule never applies to rows dated before it, so history keeps counting by its real date
+// however often rules, imports or recurring items are edited afterwards.
+{
+  const cols = sqlite.prepare("PRAGMA table_info(transactions)").all() as Array<{ name: string }>;
+  if (cols.some((c) => c.name === "funds_month")) {
+    const stored = sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'income_funding_since'`).get();
+    if (!stored) {
+      const now = new Date();
+      const since = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('income_funding_since', ?)`).run(since);
+    }
+  }
+}
+
 // Auto-migrate: change categories.name UNIQUE → UNIQUE(name, "group")
 {
   const row = sqlite.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='categories'`).get() as { sql: string } | undefined;

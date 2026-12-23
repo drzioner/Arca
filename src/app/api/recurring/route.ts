@@ -80,10 +80,15 @@ function withStoredBudgetType<T extends Record<string, unknown>>(data: T): T | n
 const unknownBudgetType = () => NextResponse.json({ error: "Unknown budget type" }, { status: 400 });
 const invalidRange = () => NextResponse.json({ error: "A variable amount needs a minimum and a maximum" }, { status: 400 });
 
-/** When the automatic funds month a body asks for doesn't exist, or null/undefined (automatic). */
+/** The body with its funding mode in the stored form, or null when it isn't one: a
+ * recurring item's choice is "automatic"/"same_month"/"next_month" or null (automatic);
+ * anything else (a number, a boolean, an unknown word) is rejected with a 400. */
 function storedFundingMode<T extends Record<string, unknown>>(data: T): T | null {
-  if (!("fundingMode" in data) || typeof data.fundingMode !== "string") return data;
-  return FUNDING_MODES.includes(data.fundingMode as never) ? data : null;
+  if (!("fundingMode" in data)) return data;
+  const value = data.fundingMode;
+  if (value === null || value === undefined) return { ...data, fundingMode: null };
+  if (typeof value === "string" && FUNDING_MODES.includes(value as never)) return data;
+  return null;
 }
 
 /**

@@ -45,18 +45,28 @@ export interface IncomeFundingConfig {
   days: number;
   /** A window that begins on a Saturday/Sunday starts the Friday before. */
   weekendRollback: boolean;
+  /**
+   * The day the funds-month feature moved in (YYYY-MM-DD), stored once when the
+   * migration first ran. The automatic rule never applies to rows dated before it, so
+   * history keeps counting by its real date. Null when the setting isn't stored: then
+   * the rule applies to every row (fresh test fixtures, and a database older than the
+   * setting's write).
+   */
+  since: string | null;
 }
 
 export async function getIncomeFundingConfig(): Promise<IncomeFundingConfig> {
-  const [daysRow, rollbackRow] = await Promise.all([
+  const [daysRow, rollbackRow, sinceRow] = await Promise.all([
     db.select().from(appSettings).where(eq(appSettings.key, "income_funding_days")).limit(1),
     db.select().from(appSettings).where(eq(appSettings.key, "income_funding_weekend_rollback")).limit(1),
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_since")).limit(1),
   ]);
   const parsed = Number.parseInt(daysRow[0]?.value ?? "", 10);
   const days = Number.isNaN(parsed) ? 5 : Math.min(10, Math.max(0, parsed));
   // Default on, like the financial month's rollback.
   const weekendRollback = rollbackRow[0]?.value == null ? true : rollbackRow[0].value !== "0";
-  return { days, weekendRollback };
+  const since = sinceRow[0]?.value ?? null;
+  return { days, weekendRollback, since: since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null };
 }
 
 export async function getBudgetStrategy(): Promise<BudgetStrategy> {

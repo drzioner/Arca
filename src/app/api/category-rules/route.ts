@@ -8,6 +8,7 @@ import { findRuleInOtherCategory, type RuleConditions } from "@/lib/rule-identit
 import { filedByRule, findRuleMatches } from "@/lib/rule-matches";
 import { recordActivity, selectRowsByIds, snapshotDelete } from "@/lib/activity-log";
 import { ruleCreatedEntry, ruleDeletedEntry } from "@/lib/activity-log-entries";
+import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
 
 async function categoryName(id: unknown): Promise<string | null> {
   if (typeof id !== "number") return null;
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest) {
   });
   const [stored] = selectRowsByIds("category_rules", [row.id]);
   if (stored) await recordActivity(ruleCreatedEntry(stored, await categoryName(row.categoryId)));
+  // A new rule can re-file income: the automatic funds months follow (lib/funding-month.ts).
+  await recalculateAllIncomeFundsMonths();
   return NextResponse.json(row, { status: 201 });
 }
 
@@ -88,6 +91,9 @@ export async function PATCH(req: NextRequest) {
     if (clash) tx.delete(categoryRules).where(eq(categoryRules.id, clash.existing.id)).run();
     return tx.update(categoryRules).set(data).where(eq(categoryRules.id, id)).returning().get();
   });
+  // The changed rule re-files on the next pass; the funds months of rows it moved before
+  // stay put until then, and this keeps them in step with a rule the pass would undo.
+  await recalculateAllIncomeFundsMonths();
   return NextResponse.json(row);
 }
 
@@ -112,5 +118,7 @@ export async function DELETE(req: NextRequest) {
     if (revertIds.length > 0) tx.update(transactions).set({ categoryId: null }).where(inArray(transactions.id, revertIds)).run();
   });
   await recordActivity(ruleDeletedEntry(snapshot, await categoryName(rule.categoryId)));
+  // Reverted rows lost the rule's category: their income counts by its date again.
+  if (revertIds.length > 0) await recalculateAllIncomeFundsMonths();
   return NextResponse.json({ ok: true, reverted: revertIds.length });
 }

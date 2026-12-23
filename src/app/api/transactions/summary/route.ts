@@ -31,12 +31,14 @@ export async function GET(req: NextRequest) {
   const byCategory = [...categoryMap.values()].sort((left, right) => right.total - left.total);
 
   // Monthly aggregates for the current year. Income counts in the month its money is
-  // available in (lib/funding-month.ts); spending in the month of its real date.
+  // available in (lib/funding-month.ts); spending in the month of its real date. Only
+  // this year's months come back: a December salary that funds January belongs to the
+  // next year's chart, not to a "2027-01" row in this one.
   const currentYear = month ? month.slice(0, 4) : new Date().getFullYear().toString();
   const monthlyMap = new Map<string, { month: string; direction: string; total: number }>();
   for (const row of counted) {
     const day = row.periodDate;
-    if (day < `${currentYear}-01-01`) continue;
+    if (day < `${currentYear}-01-01` || day > `${currentYear}-12-31`) continue;
     const key = `${day.slice(0, 7)}:${row.direction}`;
     const entry = monthlyMap.get(key) ?? { month: day.slice(0, 7), direction: row.direction, total: 0 };
     entry.total = roundToCents(entry.total + row.amount);

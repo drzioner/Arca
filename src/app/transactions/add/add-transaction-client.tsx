@@ -111,8 +111,9 @@ export function AddTransactionClient({
   calculatorEnabled: boolean;
   accounts: AccountOption[];
   financialMonth: FinancialMonthConfig;
-  /** The income-funding window (lib/funding-month.ts): the last N days of the month. */
-  funding: { days: number; weekendRollback: boolean };
+  /** The income-funding window (lib/funding-month.ts): the last N days of the month,
+   * and the day the rule moved in — it never applies to rows dated before it. */
+  funding: { days: number; weekendRollback: boolean; since: string | null };
   budgets: ActivityContext["budgets"];
   budgetPeriod?: ActivityContext["budgetPeriod"];
   /** The local AI server has a vision model (Settings › AI); without one there is no scan button. */
@@ -224,7 +225,7 @@ export function AddTransactionClient({
   const fundsLongMonth = (m: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${m}-01T12:00:00`));
   const salaryCategory = mode === "income" && !!selectedCategory?.configKey && SALARY_CONFIG_KEYS.includes(selectedCategory.configKey);
   const computedFundsMonth = mode === "income"
-    ? computeFundsMonth({ date, salaryLike: salaryCategory, days: funding.days, weekendRollback: funding.weekendRollback })
+    ? computeFundsMonth({ date, salaryLike: salaryCategory, days: funding.days, weekendRollback: funding.weekendRollback, since: funding.since })
     : null;
   // null = its own month.
   const fundsMonth = fundsOverride ?? computedFundsMonth ?? date.slice(0, 7);

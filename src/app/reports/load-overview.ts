@@ -105,8 +105,10 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   const dailyIncome = new Map<string, number>();
   for (const r of relevant) {
     const map = isSpendingKind(r.kind) ? dailyExpense : dailyIncome;
-    // Income counts on the 1st of its funding month; spending on its real date.
-    map.set(r.periodDate, (map.get(r.periodDate) ?? 0) + r.amount);
+    // The day-by-day curves are cash (docs/money-semantics.md): every movement lands on
+    // the day it really happened, income included, even when its money counts in another
+    // month. The period totals above keep the funding month.
+    map.set(r.date, (map.get(r.date) ?? 0) + r.amount);
   }
   const prevDailyExpense = new Map<string, number>();
   for (const r of prevRelevant) if (r.direction === "expense") prevDailyExpense.set(r.date, (prevDailyExpense.get(r.date) ?? 0) + r.amount);

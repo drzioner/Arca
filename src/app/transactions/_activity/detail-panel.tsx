@@ -909,11 +909,12 @@ export function TransactionDetailPanel({
               </FieldRow>
               {row.direction === "income" && !row.isInternalTransfer && !row.isReimbursement && (
                 <FieldRow label={t("fields.fundsMonth")} onClick={() => setFundsOpen(true)}>
-                  {fundsMonthManual && fundsMonth ? (
-                    <span className="truncate">{monthName(fundsMonth, locale)}</span>
-                  ) : (
-                    <span className={mutedValue}>{t("fundsAutomatic")}</span>
-                  )}
+                  {/* Always the month the money counts in: the stored one, or the row's own
+                      month while nothing is stored (automatic). The mode says so too. */}
+                  <span className="truncate">
+                    {monthName(fundsMonth ?? row.date.slice(0, 7), locale)}
+                    {!(fundsMonthManual && fundsMonth) && <span className={mutedValue}> · {t("fundsAutomaticInline")}</span>}
+                  </span>
                 </FieldRow>
               )}
               <FieldRow label={t("fields.receipt")} onClick={receiptUrl ? () => setViewingReceipt(true) : () => fileRef.current?.click()}>

@@ -5,6 +5,7 @@ import { getCurrentUser, requireAuth } from "@/lib/auth";
 import { onboardingInvitee } from "@/lib/onboarding-access";
 import { isCompleteStrategy, parseBudgetStrategy } from "@/lib/budget-parts";
 import { isSupportedCurrency } from "@/lib/format";
+import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
 
 const householdOnly = () => NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
 
@@ -58,5 +59,11 @@ export async function POST(req: Request) {
     target: appSettings.key,
     set: { value: stored },
   });
+  // The funding rule's shape changed: every automatic funds month follows it, and
+  // turning the rule off brings the automatic rows back to their date's month
+  // (lib/funding-month.ts).
+  if (key === "income_funding_days" || key === "income_funding_weekend_rollback") {
+    await recalculateAllIncomeFundsMonths();
+  }
   return NextResponse.json({ ok: true });
 }

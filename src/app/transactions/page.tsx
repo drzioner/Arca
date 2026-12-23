@@ -3,11 +3,12 @@ import { transactions, categories, banks, goals, merchants, recurringItems } fro
 import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray, or } from "drizzle-orm";
 import { transactionSearchFilter } from "@/lib/activity-search";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
-import { currentFinancialMonth, financialMonthRange, shiftDate } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRange, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { getActivityContext } from "@/lib/activity-context";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { fundsMonthCandidates, rowCountsInPeriod } from "@/lib/funding-month";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { billsDueTotal } from "@/lib/bill-amounts";
 import { normalizeBudgetType } from "@/lib/format";
@@ -30,8 +31,8 @@ type SortField = "date" | "description" | "amount" | "category" | "bank";
 type SortDir = "asc" | "desc";
 
 async function getTransactions(
-  from?: string,
-  to?: string,
+  from: string | undefined,
+  to: string | undefined,
   direction?: string,
   search?: string,
   accounts?: string[],
@@ -41,27 +42,31 @@ async function getTransactions(
   recurring?: boolean,
   min?: number,
   max?: number,
+  financialMonth?: FinancialMonthConfig,
 ) {
   const conditions = [];
   // While searching we deliberately look across every date so results aren't hidden
   // by the active month/date filter.
-  if (from && !ignoreDateFilter) {
+  if (from && to && !ignoreDateFilter) {
     // A salary paid in the last days of a month funds the next one (lib/funding-month.ts):
-    // the rows funding this period come in too, even though they are dated outside it.
+    // rows funding this period come in too, even though they are dated outside it. A
+    // funds month's period reaches one calendar month either side of the range's months,
+    // so the SQL takes that superset and the exact period date decides below. Over a
+    // range of years the superset is every stored month anyway: then the plain
+    // "income with a funds month" fetch is cheaper and the filter below still narrows.
+    const candidates = fundsMonthCandidates(from, to);
+    const fundsMatch = candidates.length && candidates.length <= 24
+      ? inArray(transactions.fundsMonth, candidates)
+      : isNotNull(transactions.fundsMonth);
     conditions.push(
       or(
-        gte(transactions.date, from),
-        and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, from.slice(0, 7))),
+        and(gte(transactions.date, from), lte(transactions.date, to)),
+        and(eq(transactions.direction, "income" as const), fundsMatch),
       ),
     );
-  }
-  if (to && !ignoreDateFilter) {
-    conditions.push(
-      or(
-        lte(transactions.date, to),
-        and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth), lte(transactions.fundsMonth, to.slice(0, 7))),
-      ),
-    );
+  } else {
+    if (from && !ignoreDateFilter) conditions.push(gte(transactions.date, from));
+    if (to && !ignoreDateFilter) conditions.push(lte(transactions.date, to));
   }
   if (direction) conditions.push(eq(transactions.direction, direction as "income" | "expense"));
   const searchCondition = search ? transactionSearchFilter(search) : undefined;
@@ -85,7 +90,7 @@ async function getTransactions(
     bank: banks.displayName,
   }[sortField] ?? transactions.date;
 
-  return db
+  const rowsRaw = await db
     .select({
       id: transactions.id,
       date: transactions.date,
@@ -134,6 +139,14 @@ async function getTransactions(
     .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(orderFn(sortExpr), desc(transactions.id));
+
+  // Exactly the rows the period shows: their real date in [from, to], or their money
+  // counting in it (an income row whose effective period date is in the range).
+  const rows =
+    from && to && !ignoreDateFilter && financialMonth
+      ? rowsRaw.filter((row) => rowCountsInPeriod(row, from, to, financialMonth))
+      : rowsRaw;
+  return rows;
 }
 
 async function getCategories() {
@@ -175,7 +188,7 @@ export default async function TransactionsPage({
   const upcomingMonth = currentFinancialMonth(financialMonth);
 
   const [rows, cats, allBanks, savingsGoalOptions, billStatuses, needsReview] = await Promise.all([
-    getTransactions(from, to, direction, search, accountList, sort, dir, searchAll, recurring, min, max),
+    getTransactions(from, to, direction, search, accountList, sort, dir, searchAll, recurring, min, max, financialMonth),
     getCategories(),
     db.select().from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
     db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))).orderBy(asc(goals.name)),

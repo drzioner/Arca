@@ -2282,7 +2282,8 @@
         "recurringDetected": "Found {count, plural, one {a recurring payment: {name}} other {# recurring payments}}",
         "unknown": "A change",
         "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}",
-        "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count"
+        "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count",
+        "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month"
       },
       "someBank": "a bank"
     },
@@ -3111,6 +3112,7 @@
       "four_weekly": "Every 4 weeks",
       "every_30_days": "Every 30 days"
     },
+    "fundingMode": "When the money is available",
     "fundingModes": {
       "automatic": "Automatic",
       "same_month": "Same month",
@@ -4450,7 +4452,8 @@
       "incomeUp": "Income went up {amount} in {month}",
       "incomeDown": "Income went down {amount} in {month}",
       "receivedInYear": "{amount} received in {year}",
-      "chooseDebt": "Which debt does it belong to?"
+      "chooseDebt": "Which debt does it belong to?",
+      "fundsAutomaticInline": "automatic"
     },
     "rule": {
       "titleCreate": "Create a rule",

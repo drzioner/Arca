@@ -19,7 +19,10 @@ export type ActivityKind =
   // entries already in users' change logs still render and undo.
   | "recurringDetected"
   | "recurringMigrated"
-  | "ownMoneyReclassified";
+  | "ownMoneyReclassified"
+  // A "Disponible en" month set or cleared by hand in the detail panel
+  // (fundsMonthChangedEntry).
+  | "fundsMonthChanged";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -33,6 +36,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "recurringDetected",
   "recurringMigrated",
   "ownMoneyReclassified",
+  "fundsMonthChanged",
 ];
 
 export type DbValue = string | number | null;
@@ -367,6 +371,22 @@ export function merchantDeletedEntry(merchant: { id: number; name: string }, unl
     affectedCount: unlinkedTransactionIds.length,
     refs: { merchants: [merchant.id], ...(unlinkedTransactionIds.length ? { transactions: unlinkedTransactionIds } : {}) },
     undoData: { ops },
+  };
+}
+
+/**
+ * A "Disponible en" month set or cleared by hand (the detail panel): the month and its
+ * manual flag the row had, so the undo puts the previous choice back. The undo leaves
+ * the recalculation alone afterwards — a restored manual month is never recalculated.
+ */
+export function fundsMonthChangedEntry(rows: { id: number; before: DbRow; after: DbRow }[]): ActivityEntryInput | null {
+  if (rows.length === 0) return null;
+  return {
+    kind: "fundsMonthChanged",
+    params: { count: rows.length },
+    affectedCount: rows.length,
+    refs: { transactions: rows.map((r) => r.id) },
+    undoData: { ops: [{ op: "update", table: "transactions", rows }] },
   };
 }
 

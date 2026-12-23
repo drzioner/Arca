@@ -10,6 +10,7 @@ import {
   IconBoltOff,
   IconBuildingBank,
   IconBuildingStore,
+  IconCalendarMonth,
   IconFileImport,
   IconFolderX,
   IconHistory,
@@ -42,6 +43,7 @@ const KIND_LOOK: Record<ActivityKind, { icon: React.ComponentType<{ stroke?: num
   recurringDetected: { icon: IconRepeat, tone: "mint" },
   recurringMigrated: { icon: IconRepeat, tone: "butter" },
   ownMoneyReclassified: { icon: IconTransfer, tone: "sky" },
+  fundsMonthChanged: { icon: IconCalendarMonth, tone: "butter" },
 };
 
 /** Entries shown before "Show all". */

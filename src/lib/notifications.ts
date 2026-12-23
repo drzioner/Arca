@@ -5,7 +5,8 @@ import { getBudgetRecurringMode, getDefaultCurrency, getFinancialMonthConfig } f
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { getCashFlowForecast } from "@/lib/cash-flow-forecast";
-import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { rowCountsInPeriod } from "@/lib/funding-month";
 import { listBankConnections } from "@/lib/bank-sync";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
@@ -70,18 +71,32 @@ function billInputs(statuses: BillStatus[]): BillInput[] {
 }
 
 /** The main income of the month: the largest income item, and the day it came in. */
-async function paydayInput(month: string, financialMonth: FinancialMonthConfig, statuses: BillStatus[], today: string): Promise<RuleInputs["payday"]> {
+export async function paydayInput(month: string, financialMonth: FinancialMonthConfig, statuses: BillStatus[], today: string): Promise<RuleInputs["payday"]> {
   const income = statuses.filter((s) => s.item.type === "income").sort((a, z) => (z.amount ?? 0) - (a.amount ?? 0))[0];
   if (!income) return null;
   let landedOn: string | null = null;
   if (income.paid === true) {
     const { from, to } = financialMonthRangeByMonth(month, financialMonth);
-    const [linked] = await db
-      .select({ date: sql<string>`min(${transactions.date})` })
+    // The month's salary may have been paid at the very end of the month before and
+    // funds this one (lib/funding-month.ts): rows whose money counts in this period
+    // count, whatever day they carry. A little over a month back reaches any row whose
+    // period date can still fall inside the range.
+    const candidates = await db
+      .select({ date: transactions.date, fundsMonth: transactions.fundsMonth })
       .from(transactions)
-      .where(and(eq(transactions.recurringItemId, income.item.id), eq(transactions.direction, "income"), sql`${transactions.date} BETWEEN ${from} AND ${to}`));
+      .where(
+        and(
+          eq(transactions.recurringItemId, income.item.id),
+          eq(transactions.direction, "income"),
+          sql`${transactions.date} BETWEEN ${shiftDate(from, -40)} AND ${to}`,
+        ),
+      );
+    const landed = candidates
+      .filter((r) => rowCountsInPeriod({ date: r.date, direction: "income", fundsMonth: r.fundsMonth ?? null }, from, to, financialMonth))
+      .map((r) => r.date)
+      .sort()[0];
     // Matched by its pattern without a link (or marked paid by hand): it landed by now.
-    landedOn = linked?.date ?? today;
+    landedOn = landed ?? today;
   }
   if (!landedOn) return { month, landedOn: null, safeToSpend: null };
 

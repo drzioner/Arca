@@ -2282,7 +2282,8 @@
         "recurringDetected": "{count, plural, one {Vaste betaling gevonden: {name}} other {# vaste betalingen gevonden}}",
         "unknown": "Een wijziging",
         "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}",
-        "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee"
+        "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee",
+        "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand"
       },
       "someBank": "een bank"
     },
@@ -3111,6 +3112,7 @@
       "four_weekly": "Elke 4 weken",
       "every_30_days": "Elke 30 dagen"
     },
+    "fundingMode": "Wanneer het geld beschikbaar is",
     "fundingModes": {
       "automatic": "Automatisch",
       "same_month": "Zelfde maand",
@@ -4450,7 +4452,8 @@
       "incomeUp": "Inkomen ging {amount} omhoog in {month}",
       "incomeDown": "Inkomen ging {amount} omlaag in {month}",
       "receivedInYear": "{amount} ontvangen in {year}",
-      "chooseDebt": "Bij welke schuld hoort het?"
+      "chooseDebt": "Bij welke schuld hoort het?",
+      "fundsAutomaticInline": "automatisch"
     },
     "rule": {
       "titleCreate": "Regel maken",

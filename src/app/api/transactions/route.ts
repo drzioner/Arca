@@ -9,7 +9,7 @@ import { toBudgetPart } from "@/lib/budget-parts";
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { resolveMerchantIdFor } from "@/lib/merchants";
 import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
-import { bulkCategoryMoveEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
+import { bulkCategoryMoveEntry, fundsMonthChangedEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
@@ -88,6 +88,13 @@ function pickWritable(body: unknown): TransactionPatch | null {
   }
   if (data.fundsMonthManual !== undefined && typeof data.fundsMonthManual !== "boolean") {
     throw new Error("fundsMonthManual must be true or false.");
+  }
+  // The pair goes together: a month is a hand-picked one, and a hand-pick names a month.
+  if (data.fundsMonth != null && data.fundsMonthManual !== true) {
+    throw new Error("A funds month needs fundsMonthManual true.");
+  }
+  if (data.fundsMonthManual === true && data.fundsMonth == null) {
+    throw new Error("fundsMonthManual true needs a funds month.");
   }
   return data as TransactionPatch;
 }
@@ -292,16 +299,43 @@ export async function PATCH(req: NextRequest) {
       amount: transactions.amount,
       correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
+      fundsMonth: transactions.fundsMonth,
+      fundsMonthManual: transactions.fundsMonthManual,
     })
     .from(transactions)
     .where(eq(transactions.id, id))
     .limit(1);
+
+  // "Disponible en" belongs to income only: on an expense row (or one that is becoming
+  // one) the fields are rejected — the server clears them when the direction changes.
+  const effectiveDirection = data.direction ?? existing?.direction;
+  if (effectiveDirection !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  }
+  if (data.direction !== undefined && data.direction !== "income") {
+    data.fundsMonth = null;
+    data.fundsMonthManual = false;
+  }
+  // A change to the stored funds month goes in the change log, so the undo can put the
+  // previous month (and its manual flag) back (lib/activity-log.ts).
+  let fundsEntry: ActivityEntryInput | null = null;
+  if (existing && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    const after = {
+      funds_month: data.fundsMonth !== undefined ? data.fundsMonth : existing.fundsMonth,
+      funds_month_manual: data.fundsMonthManual !== undefined ? (data.fundsMonthManual ? 1 : 0) : existing.fundsMonthManual ? 1 : 0,
+    };
+    const before = { funds_month: existing.fundsMonth, funds_month_manual: existing.fundsMonthManual ? 1 : 0 };
+    if (after.funds_month !== before.funds_month || after.funds_month_manual !== before.funds_month_manual) {
+      fundsEntry = fundsMonthChangedEntry([{ id, before, after }]);
+    }
+  }
 
   const [row] = await db.update(transactions).set({ ...data, ...clearAiPick(data.categoryId) }).where(eq(transactions.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
   // A date, category or recurring link change recalculates the automatic funds month;
   // a manual "Disponible en" pick is stored as-is and never touched again.
   if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);
+  if (fundsEntry) await recordActivity(fundsEntry);
   // "Not a transfer" breaks the pair it was in, so the other leg counts again too.
   if (data.notTransfer === true) breakTransferPair(id);
 
@@ -312,7 +346,10 @@ export async function PATCH(req: NextRequest) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }
 
-  return NextResponse.json(row);
+  // The stored, recalculated row: a date or category change may have moved the funds
+  // month after the update above, and the client shows what the server keeps.
+  const [stored] = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+  return NextResponse.json(stored ?? row);
 }
 
 export async function GET(req: NextRequest) {
@@ -397,6 +434,10 @@ export async function POST(req: NextRequest) {
   }
   if (typeof data.type !== "string" || !data.type) {
     return NextResponse.json({ error: "type is required." }, { status: 400 });
+  }
+  // "Disponible en" belongs to income only: an expense can never carry one.
+  if (data.direction !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
   }
   // Derive the merchant unless the caller already picked one explicitly.
   if (data.merchantId === undefined) {

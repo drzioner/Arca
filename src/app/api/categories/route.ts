@@ -7,6 +7,7 @@ import { toBudgetPart } from "@/lib/budget-parts";
 import { findNameConflict, type NameConflict, type NameConflictResponse } from "@/lib/category-name-conflict";
 import { recordActivity, snapshotDelete, type ReferencingEdge } from "@/lib/activity-log";
 import { categoryDeletedEntry } from "@/lib/activity-log-entries";
+import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
 
 // What DELETE removes or clears by hand (older databases may lack the cascading keys),
 // so the change log's snapshot matches it whatever the database's foreign keys say.
@@ -198,6 +199,9 @@ export async function DELETE(req: NextRequest) {
     return taken;
   });
   await recordActivity(categoryDeletedEntry(snapshot));
+  // Income rows that lost the category count by their real date again
+  // (lib/funding-month.ts): the one recalculation runs after the delete.
+  await recalculateAllIncomeFundsMonths();
 
   return NextResponse.json({ ok: true });
 }

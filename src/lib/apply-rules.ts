@@ -245,6 +245,12 @@ export async function applyRulePass(changes: RulePassChange[]): Promise<number> 
     const set = c.patch.categoryId != null ? { ...c.patch, aiSuggestedCategoryId: null } : c.patch;
     await db.update(transactions).set(set).where(eq(transactions.id, c.id));
   }
+  if (changes.length > 0) {
+    // A category or recurring link the pass just set changes where income counts
+    // (lib/funding-month.ts): the one recalculation runs after every pass.
+    const { recalculateAllIncomeFundsMonths } = await import("@/lib/funding-month");
+    await recalculateAllIncomeFundsMonths();
+  }
   return changes.length;
 }
 

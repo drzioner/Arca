@@ -175,31 +175,62 @@ month. The screens say so, and the totals put it there.
   movement counts by its real `date`, and so do balances, cash-flow, forecast and
   reconciliation. The rule lives in `src/lib/funding-month.ts` (pure part in
   `funding-month-rule.ts`); the reading in `money-flow.ts` is the one shared source.
-- A NULL funds month reads as the month of `date`: rows stored before 1.18 are never
-  backfilled, so historical totals do not move. Income that funds its own month stays
-  NULL too, so changing the financial-month start day never rewrites stored values.
+- A NULL funds month reads as the month of `date`. Income that funds its own month
+  stays NULL too, so changing the financial-month start day never rewrites stored
+  values. Rows dated before `income_funding_since` also stay NULL: the setting is
+  stored once, the first time the funds-month migration runs (the first day of that
+  month), and the AUTOMATIC rule never applies to a row dated before it — history never
+  moves, however often rules, imports or recurring items are edited. A manual value
+  still works on any row, old ones included.
 - Automatic rule, only for a salary or benefit (category configKey Salary or Benefits,
   own or the linked recurring item's): when the date falls in the last
   `income_funding_days` calendar days of the month (Settings › Financial month, default
   5, 0 off, range 0..10) the money funds the next month. A window that begins on a
   Saturday or Sunday starts the Friday before (`income_funding_weekend_rollback`).
-  Other income funds its own month.
+  Other income funds its own month. Saving either setting recalculates everything, so
+  turning the rule off brings the automatic rows back to their date's month.
 - Per recurring income item: automatic / same month / next month (the item's
   `funding_mode`), because two people can be paid on different schedules. An explicit
   choice wins over the window and applies to the movements linked to the item.
 - Per movement: "Disponible en" in the detail panel (and the add form) shows the month
-  and can override it; a manual value (`funds_month_manual`) is never recalculated,
-  "back to automatic" recalculates. Automatic ones are recalculated when date, category
-  or the recurring link changes — the add/edit API, imports and the e-mail ingest
-  (`recalculateFundsMonths`).
+  it counts in — automatic ones too, with an "automatic" note — and can override it; a
+  manual value (`funds_month_manual`) is never recalculated, "back to automatic"
+  recalculates. A hand-picked month goes in the change log, so the undo puts the
+  previous month back.
+- One recalculation (`recalculateAllIncomeFundsMonths`) covers every automatic row, is
+  idempotent, and runs after every write that can change a category, a recurring link,
+  a direction or the rule: the rule passes, the category rules (create, delete, revert),
+  a merchant's default category, accepting recurring suggestions, the recurring bank
+  patterns, deleting a category, the undo of the change log, the imports and the e-mail
+  ingest, the transaction and recurring writes, and the two funding settings. A row
+  that stops being income clears both fields.
 - Reading: an income row counts in the period that contains the 1st of its funds month,
-  consistent with how Budget labels periods (`financialMonthForDate`). So a stored
-  funds month maps into a financial period and is never rewritten when the start-day
-  setting changes. Rows received in a period but funding another one stay visible with
-  an "In January" label (Activity's list loads them on purpose; totals leave them out).
+  consistent with how Budget labels periods (`financialMonthForDate`). The day it
+  counts on for period selection (`fundsPeriodDate`) is the row's real date when that
+  date already lies inside that period — an own-month pick keeps its day — and the
+  funding month's 1st otherwise. So a stored funds month maps into a financial period
+  and is never rewritten when the start-day setting changes. Rows received in a period
+  but funding another one stay visible with an "In January" label (Activity's list
+  loads them on purpose; totals leave them out).
+- The activity list shows exactly the rows whose real date is in the range, plus the
+  income rows whose effective period date is in it (`rowCountsInPeriod`; the SQL fetch
+  takes the funds months one calendar month either side and the exact date narrows
+  them). With a start day other than 1 a row of the previous period never leaks in.
+- Period totals (income per month) keep the funding month. The day-by-day charts are
+  cash: Home's money flow curve and Insights' daily income place income on the day it
+  really arrived, even when its money counts in another month — a salary that funds
+  January shows in no January day when January starts on the 1st. Home's month bars,
+  the trends, health and the category details keep the funding month. The category
+  detail's cumulative curve puts an income row on its real date when that day is inside
+  the period, else on its funding month's 1st, so the curve still adds up to the total.
+- The API takes the funds month only for income, as a pair: a non-null
+  `funds_month` needs `funds_month_manual` true and the other way round, or it answers
+  400. A PATCH answers with the stored, recalculated row.
 - An expected salary that has not arrived (an unpaid occurrence of an income recurring
   item) is pending, not yet available, and is never added to any total; the Budget
   page's next-income tile says so. Reuse the existing bill matching for what arrived.
+  The payday notification finds the linked salary by its funds month and reports the
+  day it really arrived.
 
 ## Known limits
 
@@ -233,4 +264,6 @@ month. The screens say so, and the totals put it there.
 3. Settings › Data health (`money-health.ts`) shows what the rule can't settle in real data.
 4. The funds month has its own tests (`tests/lib/funding-month.test.ts`): the window's
    boundaries, the manual override, the exactly-once invariant and what every screen counts.
-   Change the rule there and in `funding-month-rule.ts` together.
+   Change the rule there and in `funding-month-rule.ts` together. The API's side
+   (`tests/lib/transactions-funds-api.test.ts`), the year's monthly aggregates and the
+   payday check-in have their own files.

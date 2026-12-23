@@ -3,6 +3,8 @@
 // forms compute the same value the server will store; src/lib/funding-month.ts applies
 // it and recalculates stored rows.
 
+import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
+
 /** How the automatic window rule treats a linked recurring income item. */
 export type FundingMode = "automatic" | "same_month" | "next_month";
 export const FUNDING_MODES: readonly FundingMode[] = ["automatic", "same_month", "next_month"];
@@ -59,14 +61,23 @@ export interface FundsMonthInput {
   days: number;
   /** Setting income_funding_weekend_rollback. */
   weekendRollback: boolean;
+  /**
+   * Setting income_funding_since (YYYY-MM-DD): the day the funds-month feature moved in.
+   * The automatic rule never applies to a row dated before it — history keeps counting
+   * by its real date, and editing a rule or a recurring item never moves it. Null when
+   * the setting isn't stored (then the rule applies to every row).
+   */
+  since?: string | null;
 }
 
 /**
  * The month the money is available in, or null when it funds its own month (stored as
  * NULL and read as the month of the date). The linked item's explicit choice wins; the
- * automatic rule otherwise applies only to a salary or benefit inside the window.
+ * automatic rule otherwise applies only to a salary or benefit inside the window, and
+ * never to a row dated before `since`.
  */
-export function computeFundsMonth({ date, salaryLike, fundingMode, days, weekendRollback }: FundsMonthInput): string | null {
+export function computeFundsMonth({ date, salaryLike, fundingMode, days, weekendRollback, since }: FundsMonthInput): string | null {
+  if (since != null && date < since) return null;
   const own = date.slice(0, 7);
   const mode = normalizeFundingMode(fundingMode);
   if (mode === "same_month") return null;
@@ -78,8 +89,51 @@ export function computeFundsMonth({ date, salaryLike, fundingMode, days, weekend
   return day >= start ? offsetMonth(own, 1) : null;
 }
 
-/** The day an income row counts on for period selection (money-flow.ts): the 1st of its
- * funding month when one is stored, else its real date. */
-export function fundsPeriodDate(date: string, fundsMonth: string | null): string {
-  return fundsMonth != null ? `${fundsMonth}-01` : date;
+/**
+ * The day an income row counts on for period selection (money-flow.ts): its real date
+ * when that date already lies inside the financial period that contains the 1st of the
+ * funding month (a "same month" pick keeps its day: a 5 December income chosen as
+ * December's counts on the 5th), else the 1st of the funding month. Either day sits in
+ * the period that contains the funding month's 1st, so a stored month never changes
+ * period when the start-day setting does.
+ */
+export function fundsPeriodDate(date: string, fundsMonth: string | null, financialMonth: FinancialMonthConfig): string {
+  if (fundsMonth == null) return date;
+  const first = `${fundsMonth}-01`;
+  const period = financialMonthRangeByMonth(financialMonthForDate(first, financialMonth), financialMonth);
+  return date >= period.from && date <= period.to ? date : first;
+}
+
+/**
+ * The funds months whose period date can fall inside [from, to]: every month one
+ * financial period either side of the range's own calendar months. A period is one
+ * calendar month long at most (start days 1..28, the weekend rollback at most two
+ * days back), so this superset is all the SQL needs before the exact filter
+ * (rowCountsInPeriod) narrows it again.
+ */
+export function fundsMonthCandidates(from: string | null, to: string | null): string[] {
+  const months: string[] = [];
+  const firstMonth = (from ?? to ?? "").slice(0, 7);
+  const lastMonth = (to ?? from ?? "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(firstMonth) || !/^\d{4}-\d{2}$/.test(lastMonth)) return [];
+  for (let m = offsetMonth(firstMonth, -1); m <= offsetMonth(lastMonth, 1); m = offsetMonth(m, 1)) {
+    months.push(m);
+  }
+  return months;
+}
+
+/** Whether one row counts in [from, to]: the activity list shows exactly the rows whose
+ * real date is in the range, plus income rows whose effective period date is. The SQL
+ * fetch is a superset; this narrows it back. */
+export function rowCountsInPeriod(
+  row: { date: string; direction: string; fundsMonth: string | null },
+  from: string | null,
+  to: string | null,
+  financialMonth: FinancialMonthConfig,
+): boolean {
+  const datedIn = (from == null || row.date >= from) && (to == null || row.date <= to);
+  if (datedIn) return true;
+  if (row.direction !== "income" || row.fundsMonth == null) return false;
+  const day = fundsPeriodDate(row.date, row.fundsMonth, financialMonth);
+  return (from == null || day >= from) && (to == null || day <= to);
 }

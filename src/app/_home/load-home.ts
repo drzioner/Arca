@@ -78,19 +78,20 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
   const byMonth = new Map<string, { income: number; expense: number }>();
   // Every expense, for the hero's pace line (lib/safe-to-spend decides what counts).
   const expenses: SpendEntry[] = spending.map((m) => ({ date: m.date, amount: m.amount, categoryId: m.categoryId, recurring: m.recurring }));
-  // Money in and out per day of the period, for the Money flow chart. Income lands on
-  // the 1st of its funding month, so the December salary shows in January's flow.
+  // Money in and out per day of the period, for the Money flow chart. The curve is cash:
+  // income lands on the day it arrived (docs/money-semantics.md), even when its money
+  // counts in another month; the month bars below keep the funding month.
   const flow = new Map<string, { in: number; out: number }>();
 
   for (const m of movements) {
     const incoming = m.kind === "income";
     if (!incoming && !isSpendingKind(m.kind)) continue;
-    const day = incoming ? m.periodDate : m.date;
-    if (day >= from && day <= to) {
-      const flowDay = flow.get(day) ?? { in: 0, out: 0 };
+    if (m.date >= from && m.date <= to) {
+      const flowDay = flow.get(m.date) ?? { in: 0, out: 0 };
       flowDay[incoming ? "in" : "out"] += m.amount;
-      flow.set(day, flowDay);
+      flow.set(m.date, flowDay);
     }
+    const day = incoming ? m.periodDate : m.date;
     if (day >= chartFrom && day <= chartTo) {
       const month = financialMonthForDate(day, financialMonth);
       const bar = byMonth.get(month) ?? { income: 0, expense: 0 };

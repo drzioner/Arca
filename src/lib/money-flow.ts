@@ -1,8 +1,8 @@
-import { and, asc, eq, gte, isNotNull, like, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, merchants, recurringItems, transactions } from "@/db/schema";
-import { getSharedCostMode } from "@/lib/app-settings";
-import { fundsPeriodDate } from "@/lib/funding-month";
+import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
+import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
 import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
 import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
@@ -46,9 +46,10 @@ export interface Movement {
   /** true = the owner picked that month by hand; never recalculated. */
   fundsMonthManual: boolean;
   /**
-   * The day this movement counts on for the period it was loaded for: the 1st of its
-   * funding month when one is stored, else its real date. Balances and forecasts use
-   * the real date; period totals, lists and charts use this.
+   * The day this movement counts on for the period it was loaded for: its real date
+   * when that lies inside the funding month's financial period, else that period's
+   * 1st (lib/funding-month-rule.ts). Balances and forecasts use the real date; period
+   * totals, lists and period charts use this.
    */
   periodDate: string;
   /** Whether it counts in the period that was loaded (see MovementFilter). */
@@ -76,22 +77,40 @@ export interface MovementFilter {
   includeFundingElsewhere?: boolean;
 }
 
-/** Whether one movement counts in [from, to]: income with a funds month on the 1st of
- * that month, everything else on its real date. */
-function countsInPeriod(m: { kind: MoneyKind; date: string; fundsMonth: string | null }, from?: string, to?: string): boolean {
-  const day = fundsPeriodDate(m.date, m.kind === "income" ? m.fundsMonth : null);
+/** Whether one movement counts in [from, to]: income with a funds month on the day its
+ * money counts (its real date when that lies in the funding month's period, else that
+ * period's 1st), everything else on its real date. */
+function countsInPeriod(m: { kind: MoneyKind; date: string; fundsMonth: string | null }, from?: string, to?: string, financialMonth?: Awaited<ReturnType<typeof getFinancialMonthConfig>>): boolean {
+  const day = fundsPeriodDate(m.date, m.kind === "income" ? m.fundsMonth : null, financialMonth ?? { defaultStartDay: 1 });
   return (from == null || day >= from) && (to == null || day <= to);
 }
 
 /** Every movement in the period, split parts apart, in the shared-cost mode that is set. */
 export async function loadMovements({ from, to, categoryIds, accounts, merchant, text, includeFundingElsewhere }: MovementFilter) {
-  const netReimbursements = (await getSharedCostMode()) === "net";
+  const [netReimbursements, financialMonth] = await Promise.all([getSharedCostMode(), getFinancialMonthConfig()]);
   // Income with a stored funds month can count in the period while dated outside it
   // (the December salary that is January's money), so the window fetches both: rows
-  // dated in the period and rows funding it. Rows funding another period are dropped
-  // below unless includeFundingElsewhere keeps them for a labelled list.
-  const fundsFrom = from?.slice(0, 7);
-  const fundsTo = to?.slice(0, 7);
+  // dated in the period and rows funding it. The funds month's own period reaches one
+  // calendar month either side of the range's months, so the SQL takes that superset
+  // and the exact period date (the rule above) decides below. Rows funding another
+  // period are dropped unless includeFundingElsewhere keeps them for a labelled list.
+  const fundsIncome = and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth));
+  const dateCondition =
+    from != null && to != null
+      ? and(gte(transactions.date, from), lte(transactions.date, to))
+      : from != null
+        ? gte(transactions.date, from)
+        : to != null
+          ? lte(transactions.date, to)
+          : undefined;
+  const fundsCondition =
+    from != null && to != null
+      ? and(fundsIncome, inArray(transactions.fundsMonth, fundsMonthCandidates(from, to)))
+      : from != null
+        ? and(fundsIncome, gte(transactions.fundsMonth, offsetMonth(from.slice(0, 7), -1)))
+        : to != null
+          ? and(fundsIncome, lte(transactions.fundsMonth, offsetMonth(to.slice(0, 7), 1)))
+          : undefined;
   let rows = await db
     .select({
       id: transactions.id,
@@ -127,13 +146,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
     .where(
       and(
-        from != null && to != null
-          ? or(and(gte(transactions.date, from), lte(transactions.date, to)), and(isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, fundsFrom!), lte(transactions.fundsMonth, fundsTo!)))
-          : from != null
-            ? or(gte(transactions.date, from), and(isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, fundsFrom!)))
-            : to != null
-              ? or(lte(transactions.date, to), and(isNotNull(transactions.fundsMonth), lte(transactions.fundsMonth, fundsTo!)))
-              : undefined,
+        dateCondition != null && fundsCondition != null ? or(dateCondition, fundsCondition) : (dateCondition ?? fundsCondition),
         merchant === "any" ? isNotNull(transactions.merchantId) : merchant != null ? eq(transactions.merchantId, merchant) : undefined,
         text != null ? like(transactions.description, `%${text}%`) : undefined,
       ),
@@ -149,7 +162,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
   const budgetTypeOf = new Map(categoryRows.map((c) => [c.id, c.budgetType]));
   const rowById = new Map(rows.map((r) => [r.id, r]));
 
-  let movements = buildSplitAllocations(rows, splitMap, { netReimbursements }).map((a): Movement => {
+  let movements = buildSplitAllocations(rows, splitMap, { netReimbursements: netReimbursements === "net" }).map((a): Movement => {
     const row = rowById.get(a.transactionId)!;
     // A split's parts take their own categories' budget types; the override is the whole row's.
     const override = splitMap.has(a.transactionId) ? null : row.budgetTypeOverride;
@@ -164,7 +177,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       knownIncome: !!row.knownIncome,
     });
     const fundsMonth = kind === "income" ? (row.fundsMonth ?? null) : null;
-    const periodDate = fundsPeriodDate(a.date, fundsMonth);
+    const periodDate = fundsPeriodDate(a.date, fundsMonth, financialMonth);
     return {
       transactionId: a.transactionId,
       date: a.date,
@@ -181,7 +194,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       fundsMonth,
       fundsMonthManual: row.fundsMonthManual,
       periodDate,
-      inPeriod: countsInPeriod({ kind, date: a.date, fundsMonth: row.fundsMonth ?? null }, from, to),
+      inPeriod: countsInPeriod({ kind, date: a.date, fundsMonth: row.fundsMonth ?? null }, from, to, financialMonth),
     };
   });
   if (categoryIds?.length) {

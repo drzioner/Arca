@@ -14,14 +14,19 @@ new version; nothing about stored movements changes by itself.
 
 ### 💰 When the money counts
 - A salary or benefit received in the last five days of the month counts in the next month — a payroll that lands on the last weekend starts counting from the Friday before. Home, Activity, Budget, every Insights tab and the totals agree on it.
+- The rule has a beginning: the first start with this version marks the day it moves in, and it never rewrites the money received before it. Editing a rule, a recurring item or a category can no longer move historical income.
 - Two people can be paid on different schedules: every recurring income item can choose automatic, same month or next month, and the movements it matches follow.
-- Any income movement can be moved by hand ("Disponible en" in the detail panel, and the add form shows where it will count). What you set by hand never moves again; what was automatic follows date, category and the recurring link. Old movements can be moved too, and a stored month is never rewritten when the financial-month setting changes.
-- The activity list keeps showing a salary received in the month even when its money counts in the next one, with an "In January" label; a month also shows salary money received the month before.
+- Any income movement can be moved by hand ("Disponible en" in the detail panel, and the add form shows where it will count). The detail panel now says so in automatic mode too ("January · automatic"), and a hand-pick can be undone from Settings › Data health › Recent changes. What you set by hand never moves again; what was automatic follows date, category and the recurring link.
+- An own-month pick keeps its day: a 5 December income moved to December still counts on the 5th, and with a financial month that starts late the day falls where the money really arrived.
+- The activity list shows exactly the movements of the period, whatever day the financial month starts on; a salary of the previous period no longer leaks into the list.
+- The activity list keeps showing a salary received in the month even when its money counts in the next one, with an "In January" label; a month also shows salary money received the month before. And it shows exactly the movements of the period, whatever day the financial month starts on: a salary of the previous period no longer leaks into the list.
 - An expected salary that has not arrived says so ("pending, not yet available") and is never counted.
-- Settings › Financial month has a new panel for how many days count as "the last days of the month" (0 to 10) and the weekend rollback. Everything else — balances, cash flow, forecast, savings — keeps counting by the real date.
+- The day-by-day charts are cash: Home's money flow and Insights' daily income place income on the day it arrived, while the month totals keep the month its money is available in.
+- Settings › Financial month has a new panel for how many days count as "the last days of the month" (0 to 10) and the weekend rollback. Turning the rule off brings the automatic movements back to their own month. Everything else — balances, cash flow, forecast, savings — keeps counting by the real date.
+- The payday check-in finds a salary paid at the end of the month before and reports the day it really arrived.
 
 ### ⚙️ Under the hood
-- A new column `funds_month` on transactions (income only) and a per-item choice on recurring items, added on first start like every column; nothing is backfilled.
+- A new column `funds_month` on transactions (income only) and a per-item choice on recurring items, added on first start like every column; nothing is backfilled. The API validates the funds month (income only, with its "set by hand" flag) and answers with the recalculated row.
 
 ## 1.17.0 — 2026-12-23
 Your own money, borrowed money and money that is really yours to spend

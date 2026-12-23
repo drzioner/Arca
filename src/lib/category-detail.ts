@@ -176,7 +176,13 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
   const lastActualDate = todayStr < from ? null : (todayStr > to ? to : todayStr);
 
   const byDate = new Map<string, number>();
-  for (const a of allocations) byDate.set(a.periodDate, (byDate.get(a.periodDate) ?? 0) + a.amount);
+  for (const a of allocations) {
+    // The cumulative curve is the money as it happened: an income row sits on the day it
+    // arrived when that day is inside the period, else on the day its funding month
+    // counts (its period date), so the curve still adds up to the total.
+    const day = a.date >= from && a.date <= to ? a.date : a.periodDate;
+    byDate.set(day, (byDate.get(day) ?? 0) + a.amount);
+  }
 
   let running = 0;
   const cumulativeByDate = new Map<string, number>();

@@ -2282,7 +2282,8 @@
         "recurringDetected": "Encontró {count, plural, one {un pago recurrente: {name}} other {# pagos recurrentes}}",
         "unknown": "Un cambio",
         "recurringMigrated": "Se revisaron los recibos detectados automáticamente: {review, plural, =0 {todos siguen regulares} one {# parece gasto común} other {# parecen gastos comunes}}",
-        "ownMoneyReclassified": "{count, plural, one {Se releyó # movimiento guardado} other {Se releyeron # movimientos guardados}}: el dinero entre tus cuentas, los pagos de tarjeta y los avances ya no cuentan"
+        "ownMoneyReclassified": "{count, plural, one {Se releyó # movimiento guardado} other {Se releyeron # movimientos guardados}}: el dinero entre tus cuentas, los pagos de tarjeta y los avances ya no cuentan",
+        "fundsMonthChanged": "El dinero de {count, plural, one {# movimiento} other {# movimientos}} pasó a otro mes"
       },
       "someBank": "un banco"
     },
@@ -3111,6 +3112,7 @@
       "four_weekly": "Cada 4 semanas",
       "every_30_days": "Cada 30 días"
     },
+    "fundingMode": "Cuándo está disponible el dinero",
     "fundingModes": {
       "automatic": "Automático",
       "same_month": "Mismo mes",
@@ -4450,7 +4452,8 @@
       "incomeUp": "El ingreso subió {amount} en {month}",
       "incomeDown": "El ingreso bajó {amount} en {month}",
       "receivedInYear": "Se recibieron {amount} en {year}",
-      "chooseDebt": "¿A qué deuda pertenece?"
+      "chooseDebt": "¿A qué deuda pertenece?",
+      "fundsAutomaticInline": "automático"
     },
     "rule": {
       "titleCreate": "Crear una regla",

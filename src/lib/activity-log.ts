@@ -382,5 +382,13 @@ export async function undoActivity(id: number): Promise<UndoResult> {
     const { applyAllRules } = await import("@/lib/apply-rules");
     await applyAllRules();
   }
+  if (result.ok) {
+    // The undo restored categories, recurring links, funds months or whole rows: the
+    // one recalculation runs over everything it put back (lib/funding-month.ts). A
+    // restored manual month is never recalculated, so the undo of a "Disponible en"
+    // change holds.
+    const { recalculateAllIncomeFundsMonths } = await import("@/lib/funding-month");
+    await recalculateAllIncomeFundsMonths();
+  }
   return result;
 }
