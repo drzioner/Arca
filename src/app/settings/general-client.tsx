@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { IconCalendarEvent, IconCalendarWeek, IconInfoCircle, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
@@ -242,6 +242,99 @@ export function FinancialMonthForm({
       <AnchoredTip id="financialMonthDays" anchor="financialMonthDays" />
       {/* The exceptions used to be a Settings page of their own ("Month overrides"). */}
       <AnchoredTip id="financialMonthExceptions" anchor="financialMonthExceptions" />
+    </div>
+  );
+}
+
+// ── When the salary is available ────────────────────────────────────────────
+
+/**
+ * How the salary paid in the last days of the month becomes the next month's money
+ * (lib/funding-month.ts): the window length in days (0 turns the rule off) and whether
+ * a window that begins on a weekend starts the Friday before. Reads its two settings
+ * itself, so the panel is self-contained wherever it is mounted.
+ */
+export function IncomeFundingForm() {
+  const t = useTranslations("settings.incomeFunding");
+  const router = useRouter();
+  const titleId = useId();
+  const [days, setDays] = useState<number | null>(null);
+  const [weekendRollback, setWeekendRollback] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((all: Record<string, string> | null) => {
+        if (cancelled || !all) return;
+        const parsed = parseInt(all.income_funding_days ?? "", 10);
+        setDays(Number.isNaN(parsed) ? 5 : Math.min(10, Math.max(0, parsed)));
+        const rollback = all.income_funding_weekend_rollback;
+        setWeekendRollback(rollback == null ? true : rollback !== "0");
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  async function choose(n: number) {
+    if (n === days || saving) return;
+    setDays(n);
+    setSaving(true);
+    const ok = await saveSetting("income_funding_days", n);
+    setSaving(false);
+    if (!ok) setDays(days);
+    else router.refresh();
+  }
+
+  async function toggleRollback(checked: boolean) {
+    setWeekendRollback(checked);
+    setSaving(true);
+    const ok = await saveSetting("income_funding_weekend_rollback", checked ? "1" : "0");
+    setSaving(false);
+    if (!ok) setWeekendRollback(!checked);
+    else router.refresh();
+  }
+
+  if (days == null) return null;
+  return (
+    <div className="flex flex-col gap-4 px-4 pt-2 font-clear text-clear-ink">
+      <section aria-labelledby={titleId} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h3 id={titleId} className="m-0 text-lg font-bold">{t("title")}</h3>
+          <span className="text-sm text-clear-muted">{t("subtitle")}</span>
+        </div>
+
+        <div role="radiogroup" aria-labelledby={titleId} className="flex flex-wrap gap-1.5">
+          {Array.from({ length: 11 }, (_, i) => i).map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={n === days}
+              aria-label={n === 0 ? t("off") : t("dayLabel", { day: n })}
+              onClick={() => choose(n)}
+              disabled={saving}
+              className={cn(
+                "h-10 min-w-10 cursor-pointer rounded-full px-2.5 text-[15px] tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-clear-ember/50",
+                n === days ? "bg-clear-ember font-extrabold text-clear-ember-ink" : "bg-clear-tile font-semibold text-clear-ink hover:bg-clear-line",
+              )}
+            >
+              {n === 0 ? t("offShort") : n}
+            </button>
+          ))}
+        </div>
+        <span className="text-[13px] text-clear-muted">{days === 0 ? t("hintOff") : t("hintDays", { day: days })}</span>
+
+        <SettingsSwitchRow
+          icon={<IconCalendarWeek stroke={1.9} />}
+          label={t("weekendLabel")}
+          hint={t("weekendHint")}
+          checked={weekendRollback}
+          onCheckedChange={toggleRollback}
+          disabled={saving}
+        />
+      </section>
     </div>
   );
 }

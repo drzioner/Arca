@@ -38,6 +38,7 @@ import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
 import { isOperator, formatAmount, pressKey } from "@/lib/amount-expression";
 import { OUTBOX_CHANGED_EVENT, outboxSummary, postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
 import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
+import { computeFundsMonth, offsetMonth, SALARY_CONFIG_KEYS } from "@/lib/funding-month-rule";
 import { currencySymbol, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/db/schema";
@@ -100,6 +101,7 @@ export function AddTransactionClient({
   calculatorEnabled: initialCalculatorEnabled,
   accounts,
   financialMonth,
+  funding,
   budgets,
   budgetPeriod,
   receiptScan,
@@ -109,6 +111,8 @@ export function AddTransactionClient({
   calculatorEnabled: boolean;
   accounts: AccountOption[];
   financialMonth: FinancialMonthConfig;
+  /** The income-funding window (lib/funding-month.ts): the last N days of the month. */
+  funding: { days: number; weekendRollback: boolean };
   budgets: ActivityContext["budgets"];
   budgetPeriod?: ActivityContext["budgetPeriod"];
   /** The local AI server has a vision model (Settings › AI); without one there is no scan button. */
@@ -157,6 +161,9 @@ export function AddTransactionClient({
     return () => window.removeEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
   }, [queuedSaved]);
   const [scanOpen, setScanOpen] = useState(openScanner);
+  // "Disponible en" override: the month picked by hand, or null for the automatic rule.
+  const [fundsOverride, setFundsOverride] = useState<string | null>(null);
+  const [fundsOpen, setFundsOpen] = useState(false);
 
   // The phone page is full screen: hide the tab bar while it is open.
   useEffect(() => {
@@ -211,6 +218,21 @@ export function AddTransactionClient({
     to: fmt(monthRange.to, { day: "numeric", month: "short" }),
   });
 
+  // ── When the money is available (income only): the salary paid in the last days of
+  //    the month is the next month's money (lib/funding-month.ts). The picker overrides
+  //    it; the server stores the same value for an income row.
+  const fundsLongMonth = (m: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${m}-01T12:00:00`));
+  const salaryCategory = mode === "income" && !!selectedCategory?.configKey && SALARY_CONFIG_KEYS.includes(selectedCategory.configKey);
+  const computedFundsMonth = mode === "income"
+    ? computeFundsMonth({ date, salaryLike: salaryCategory, days: funding.days, weekendRollback: funding.weekendRollback })
+    : null;
+  // null = its own month.
+  const fundsMonth = fundsOverride ?? computedFundsMonth ?? date.slice(0, 7);
+  // For income the header says when the money counts (the same month the totals put it
+  // in), never a second, contradictory selector.
+  const headerSubtitle = mode === "income" ? t("fundsIn", { month: fundsLongMonth(fundsMonth) }) : countsTowards;
+  const fundingChoices = [offsetMonth(date.slice(0, 7), -1), date.slice(0, 7), offsetMonth(date.slice(0, 7), 1)];
+
   // "Today" / "Yesterday" / "Tomorrow", else "16 Jul" (with the year outside this one).
   function relativeDay(iso: string): string | null {
     const diff = Math.round((new Date(`${iso}T12:00:00`).getTime() - new Date(`${todayISO()}T12:00:00`).getTime()) / 86_400_000);
@@ -243,6 +265,7 @@ export function AddTransactionClient({
     if (next === mode) return;
     setMode(next);
     setCategoryId("");
+    setFundsOverride(null);
   }
 
   async function toggleCalculator() {
@@ -301,6 +324,9 @@ export function AddTransactionClient({
         notes: notes.trim() || null,
         account: accountNumber,
         source: "manual",
+        // An explicit "Disponible en" pick is stored as-is; without one the server
+        // applies the automatic rule.
+        ...(direction === "income" && fundsOverride != null ? { fundsMonth: fundsOverride, fundsMonthManual: true } : {}),
       });
       failed = outcome.outcome === "failed";
       queued = outcome.outcome === "queued";
@@ -422,6 +448,57 @@ export function AddTransactionClient({
         </DialogContent>
       </Dialog>
 
+      {/* "Disponible en": the automatic rule or a month picked by hand. One selector for
+          the money's month — the counts-towards line is replaced by it for income. */}
+      <Dialog open={fundsOpen} onOpenChange={(o) => !o && setFundsOpen(false)}>
+        <DialogContent hideHeaderRow title={t("fundsTitle")} className="gap-4 pt-7">
+          <ClearDialogHeader title={t("fundsTitle")} subtitle={t("fundsSubtitle")} onClose={() => setFundsOpen(false)} closeLabel={t("close")} />
+          <div role="listbox" aria-label={t("fundsTitle")} className="flex flex-col gap-1">
+            <button
+              type="button"
+              role="option"
+              aria-selected={fundsOverride == null}
+              onClick={() => {
+                setFundsOverride(null);
+                setFundsOpen(false);
+              }}
+              className={cn(
+                "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-clear-row px-3 text-left text-[15px] transition-colors",
+                fundsOverride == null ? "bg-clear-tile ring-2 ring-clear-ink ring-inset font-bold" : "hover:bg-clear-tile",
+              )}
+            >
+              {t("fundsAutomatic")}
+            </button>
+            {fundingChoices.map((m) => {
+              const active = fundsOverride === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    setFundsOverride(m);
+                    setFundsOpen(false);
+                  }}
+                  className={cn(
+                    "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-clear-row px-3 text-left text-[15px] transition-colors",
+                    active ? "bg-clear-tile ring-2 ring-clear-ink ring-inset font-bold" : "hover:bg-clear-tile",
+                  )}
+                >
+                  {fundsLongMonth(m)}
+                  {active && (
+                    <span aria-hidden className="ml-auto inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink">
+                      <IconCheck className="size-4" stroke={2.6} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <ReceiptScanDialog open={scanOpen} onOpenChange={setScanOpen} onApply={applyScan} />
     </>
   );
@@ -462,7 +539,7 @@ export function AddTransactionClient({
             </ClearDialogFooter>
           }
         >
-          <ClearDialogHeader title={t("title")} subtitle={countsTowards} onClose={close} closeLabel={t("close")} />
+          <ClearDialogHeader title={t("title")} subtitle={headerSubtitle} onClose={close} closeLabel={t("close")} />
 
           <form
             id={`${ids}-form`}
@@ -574,6 +651,17 @@ export function AddTransactionClient({
                   triggerClassName="m-0 h-12 rounded-clear-row bg-clear-tile px-4 text-[15px] font-semibold text-clear-ink"
                 />
               </ClearField>
+              {mode === "income" && (
+                <ClearField label={t("fundsTitle")} htmlFor={`${ids}-funds`} className="col-span-2">
+                  <button id={`${ids}-funds`} type="button" onClick={() => setFundsOpen(true)} className={fieldButton}>
+                    <span className="min-w-0 flex-1 truncate">
+                      {fundsLongMonth(fundsMonth)}
+                      {fundsOverride == null && <span className="font-normal text-clear-muted"> · {t("fundsAutomatic")}</span>}
+                    </span>
+                    <IconChevronDown className="size-4 shrink-0 text-clear-muted" stroke={2.2} aria-hidden />
+                  </button>
+                </ClearField>
+              )}
               <ClearField label={t("note")} htmlFor={`${ids}-note`} className="col-span-2">
                 <ClearInput id={`${ids}-note`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notePlaceholder")} />
               </ClearField>
@@ -655,6 +743,11 @@ export function AddTransactionClient({
             {budgetHint.warn && <IconAlertTriangle className="size-4 shrink-0" stroke={2} aria-hidden />}
             <MoneyText>{budgetHint.text}</MoneyText>
           </span>
+        )}
+        {mode === "income" && (
+          <button type="button" onClick={() => setFundsOpen(true)} className="text-[13px] font-semibold text-clear-ink-2 underline-offset-2 hover:underline">
+            {t("fundsIn", { month: fundsLongMonth(fundsMonth) })}
+          </button>
         )}
       </div>
 

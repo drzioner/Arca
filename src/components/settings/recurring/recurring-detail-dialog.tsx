@@ -22,6 +22,7 @@ import { isValidISODate } from "@/lib/date-valid";
 import { planPartNumber, type PlanProgress } from "@/lib/payment-plan";
 import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
 import { UNCATEGORIZED_ICON, UNCATEGORIZED_COLOR } from "@/lib/auto-brand";
+import { normalizeFundingMode } from "@/lib/funding-month-rule";
 import type { RecurringItem, Category } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
 import { approx, isVariableAmount } from "@/lib/amount-mode";
@@ -207,6 +208,7 @@ function DetailBody({
         ]
       : []),
     ...(item.isReimbursement ? [{ label: tShared("row"), value: tShared("rowPayback") }] : []),
+    ...(isIncome ? [{ label: t("fundingMode"), value: tForm(`fundingModes.${normalizeFundingMode(item.fundingMode)}`) }] : []),
     ...(variable && item.matchAmountMin != null && item.matchAmountMax != null
       ? [{ label: t("range"), value: t("rangeValue", { min: formatEur(item.matchAmountMin), max: formatEur(item.matchAmountMax) }) }]
       : []),

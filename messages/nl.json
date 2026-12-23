@@ -461,6 +461,17 @@
       "weekendLabel": "Verschuif de start naar vrijdag als die in het weekend valt",
       "weekendHint": "Voor een salaris dat vóór het weekend binnenkomt."
     },
+    "incomeFunding": {
+      "title": "Wanneer een salaris beschikbaar is",
+      "subtitle": "Aan het eind van de maand betaald, geteld in de volgende",
+      "off": "Nooit",
+      "dayLabel": "{day, plural, one {# dag} other {# dagen}}",
+      "offShort": "Niet",
+      "hintOff": "Alles telt in de maand waarin het binnenkomt",
+      "hintDays": "Inkomen van de laatste {day, plural, one {dag} other {# dagen}} van de maand telt in de volgende",
+      "weekendLabel": "Terug naar de vrijdag",
+      "weekendHint": "Een venster dat op zaterdag of zondag begint, begint op de vrijdag ervoor"
+    },
     "monthOverrides": {
       "title": "Uitzonderingen",
       "intro": "Verschuift je betaaldag (feestdagen, weekenden)? Pas dan alleen die maand aan.",
@@ -833,6 +844,10 @@
       "title": "Transactie toevoegen",
       "phoneTitle": "Nieuwe transactie",
       "countsTowards": "Telt mee voor {month} ({from} – {to})",
+      "fundsIn": "Beschikbaar in {month}",
+      "fundsTitle": "Beschikbaar in",
+      "fundsSubtitle": "Het salaris aan het eind van de maand is het geld van de volgende maand",
+      "fundsAutomatic": "Automatisch (de regel)",
       "type": "Soort transactie",
       "expense": "Uitgave",
       "income": "Inkomsten",
@@ -3041,6 +3056,7 @@
     "planLeft": "Nog {left} van {total}",
     "planNextPart": "Termijn {part} van {parts} op {date}",
     "range": "Bereik",
+    "fundingMode": "Beschikbaar in",
     "rangeValue": "{min} tot {max}",
     "estimateNote": "Geschat: het laatst betaalde bedrag of, vóór de eerste betaling, het midden van het bereik."
   },
@@ -3094,6 +3110,11 @@
       "yearly": "Jaarlijks",
       "four_weekly": "Elke 4 weken",
       "every_30_days": "Elke 30 dagen"
+    },
+    "fundingModes": {
+      "automatic": "Automatisch",
+      "same_month": "Zelfde maand",
+      "next_month": "Volgende maand"
     },
     "nextDates": "Volgende afschrijvingen",
     "nextDatesNote": "In {month} wordt het bedrag op de {day} afgeschreven.",
@@ -4234,7 +4255,8 @@
       "paidBack": "Terugbetaald",
       "split": "Gesplitst",
       "recurring": "Vast",
-      "notInReports": "Niet in rapporten"
+      "notInReports": "Niet in rapporten",
+      "fundsMonth": "In {month}"
     },
     "bulk": {
       "deselect": "Deselecteren"
@@ -4273,6 +4295,7 @@
       "unknown": "Onbekend, kies er een",
       "notLinked": "Niet gekoppeld",
       "addNote": "Notitie toevoegen",
+      "fundsAutomatic": "Automatisch",
       "chooseGoal": "Kies een spaardoel",
       "budgetTypeDefault": "Standaard ({type})",
       "transferAuto": "Automatisch (van rekening)",
@@ -4329,6 +4352,7 @@
         "transferType": "Soort overboeking",
         "savingsGoal": "Spaardoel",
         "note": "Notitie",
+        "fundsMonth": "Beschikbaar in",
         "receipt": "Bon",
         "debt": "Schuld"
       },
@@ -4673,6 +4697,7 @@
         "nextIncomeLabel": "Volgend inkomen",
         "nextIncomeValue": "{name} · {date} · {amount}",
         "nextIncomeNoAmount": "{name} · {date}",
+        "nextIncomePending": "in afwachting, nog niet beschikbaar",
         "frequency": {
           "daily": "dagelijks",
           "weekly": "wekelijks",

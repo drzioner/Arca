@@ -116,6 +116,23 @@ function isoToday() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** "January" in the app's language. */
+function monthName(month: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${month}-01T12:00:00`));
+}
+
+/** The months a "Disponible en" picker offers: one before and one after the row's own
+ * month — enough to move a salary between the month it arrived in and the next. */
+function fundingChoices(date: string): string[] {
+  const own = date.slice(0, 7);
+  const [year, month] = own.split("-").map(Number);
+  const shifted = (n: number) => {
+    const d = new Date(year, month - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
+  return [shifted(-1), own, shifted(1)];
+}
+
 function daysUntil(date: string) {
   const a = new Date(`${isoToday()}T12:00:00`).getTime();
   const b = new Date(`${date}T12:00:00`).getTime();
@@ -176,6 +193,11 @@ export function TransactionDetailPanel({
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
+  // "Disponible en": the month the money is available in (income only; lib/funding-
+  // month.ts). Automatic until the owner picks one; a pick is never recalculated.
+  const [fundsMonth, setFundsMonth] = useState<string | null>(row.fundsMonth ?? null);
+  const [fundsMonthManual, setFundsMonthManual] = useState(!!row.fundsMonthManual);
+  const [fundsOpen, setFundsOpen] = useState(false);
   // Just filed without a rule: the teach strip offers to file the merchant this way always.
   const [teach, setTeach] = useState<TeachMoment | null>(null);
 
@@ -378,6 +400,15 @@ export function TransactionDetailPanel({
     setTransferOpen(false);
     setTransferType(value);
     await patchTransaction({ id: row.id, transferType: value });
+    router.refresh();
+  }
+
+  // null = back to automatic: the server recalculates, a pick is never touched again.
+  async function saveFundsMonth(value: string | null) {
+    setFundsOpen(false);
+    setFundsMonth(value);
+    setFundsMonthManual(value != null);
+    await patchTransaction({ id: row.id, fundsMonth: value, fundsMonthManual: value != null });
     router.refresh();
   }
 
@@ -876,6 +907,15 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.note")} onClick={() => setNoteOpen(true)}>
                 {notes ? <span className="truncate">{notes}</span> : <span className={mutedValue}>{t("addNote")}</span>}
               </FieldRow>
+              {row.direction === "income" && !row.isInternalTransfer && !row.isReimbursement && (
+                <FieldRow label={t("fields.fundsMonth")} onClick={() => setFundsOpen(true)}>
+                  {fundsMonthManual && fundsMonth ? (
+                    <span className="truncate">{monthName(fundsMonth, locale)}</span>
+                  ) : (
+                    <span className={mutedValue}>{t("fundsAutomatic")}</span>
+                  )}
+                </FieldRow>
+              )}
               <FieldRow label={t("fields.receipt")} onClick={receiptUrl ? () => setViewingReceipt(true) : () => fileRef.current?.click()}>
                 {receiptUrl ? (
                   <span className="inline-flex min-w-0 items-center gap-1.5 text-clear-ember-text">
@@ -1089,6 +1129,17 @@ export function TransactionDetailPanel({
         {TRANSFER_TYPES.map((x) => (
           <ChoiceRow key={x.value} active={transferType === x.value} onClick={() => saveTransferType(x.value)}>
             {tTypes(x.value)}
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
+      <ChoiceDialog open={fundsOpen} onOpenChange={setFundsOpen} title={t("fields.fundsMonth")} subtitle={txSubtitle}>
+        <ChoiceRow active={!fundsMonthManual} onClick={() => saveFundsMonth(null)}>
+          {t("fundsAutomatic")}
+        </ChoiceRow>
+        {fundingChoices(row.date).map((month) => (
+          <ChoiceRow key={month} active={fundsMonthManual && fundsMonth === month} onClick={() => saveFundsMonth(month)}>
+            {monthName(month, locale)}
           </ChoiceRow>
         ))}
       </ChoiceDialog>

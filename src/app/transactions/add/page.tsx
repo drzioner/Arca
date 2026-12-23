@@ -4,7 +4,7 @@ import { categories, appSettings, banks, transactions } from "@/db/schema";
 import { eq, asc, isNotNull, sql } from "drizzle-orm";
 import { AddTransactionClient } from "./add-transaction-client";
 import { backfillBankAccountNumbers } from "@/lib/bank-account-numbers";
-import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getFinancialMonthConfig, getIncomeFundingConfig } from "@/lib/app-settings";
 import { getActivityContext } from "@/lib/activity-context";
 import { isReceiptScanReady } from "@/lib/ai-provider";
 
@@ -28,7 +28,7 @@ export default async function AddTransactionPage({
   const signedAmount = sql<number>`ROUND(COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(${signedFlow}), 0), 2)`;
 
   const financialMonth = await getFinancialMonthConfig();
-  const [cats, calcRow, accounts, context, receiptScan] = await Promise.all([
+  const [cats, calcRow, accounts, context, receiptScan, funding] = await Promise.all([
     db.select().from(categories).orderBy(categories.group, categories.name),
     db.select().from(appSettings).where(eq(appSettings.key, CALCULATOR_SETTING_KEY)).limit(1),
     db
@@ -47,6 +47,7 @@ export default async function AddTransactionPage({
     // amount that says what the new expense does to its budget.
     getActivityContext(financialMonth, []),
     isReceiptScanReady(),
+    getIncomeFundingConfig(),
   ]);
 
   // Default off — the plain 3-column keypad — until the user turns the calculator on.
@@ -56,6 +57,7 @@ export default async function AddTransactionPage({
       categories={cats}
       calculatorEnabled={calculatorEnabled}
       financialMonth={financialMonth}
+      funding={funding}
       budgets={context.budgets}
       budgetPeriod={context.budgetPeriod}
       receiptScan={receiptScan}

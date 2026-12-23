@@ -461,6 +461,17 @@
       "weekendLabel": "Mover el inicio al viernes cuando caiga en fin de semana",
       "weekendHint": "Para un sueldo que llega antes del fin de semana."
     },
+    "incomeFunding": {
+      "title": "Cuándo está disponible el sueldo",
+      "subtitle": "Cobrado en los últimos días del mes, cuenta en el siguiente",
+      "off": "Nunca",
+      "dayLabel": "{day, plural, one {# día} other {# días}}",
+      "offShort": "No",
+      "hintOff": "Todos los ingresos cuentan en el mes en que llegan",
+      "hintDays": "Los ingresos de los últimos {day, plural, one {día} other {# días}} del mes cuentan en el siguiente",
+      "weekendLabel": "Retroceder al viernes",
+      "weekendHint": "Una ventana que empieza en sábado o domingo empieza el viernes anterior"
+    },
     "monthOverrides": {
       "title": "Excepciones",
       "intro": "Cuando el día de pago se mueve (festivos, fines de semana), cambia solo ese mes.",
@@ -833,6 +844,10 @@
       "title": "Agregar movimiento",
       "phoneTitle": "Movimiento nuevo",
       "countsTowards": "Cuenta en {month} ({from} – {to})",
+      "fundsIn": "Disponible en {month}",
+      "fundsTitle": "Disponible en",
+      "fundsSubtitle": "El sueldo cobrado en los últimos días del mes es el dinero del mes siguiente",
+      "fundsAutomatic": "Automático (la regla)",
       "type": "Tipo de movimiento",
       "expense": "Gasto",
       "income": "Ingreso",
@@ -3041,6 +3056,7 @@
     "planLeft": "quedan {left} de {total}",
     "planNextPart": "Parte {part} de {parts} el {date}",
     "range": "Rango",
+    "fundingMode": "Disponible en",
     "rangeValue": "{min} a {max}",
     "estimateNote": "Estimado: el último valor pagado o, antes del primer pago, la mitad del rango."
   },
@@ -3094,6 +3110,11 @@
       "yearly": "Anual",
       "four_weekly": "Cada 4 semanas",
       "every_30_days": "Cada 30 días"
+    },
+    "fundingModes": {
+      "automatic": "Automático",
+      "same_month": "Mismo mes",
+      "next_month": "Mes siguiente"
     },
     "nextDates": "Próximos cobros",
     "nextDatesNote": "En {month} se cobra el {day}.",
@@ -4234,7 +4255,8 @@
       "paidBack": "Devuelto",
       "split": "Dividido",
       "recurring": "Recurrente",
-      "notInReports": "Fuera de los informes"
+      "notInReports": "Fuera de los informes",
+      "fundsMonth": "En {month}"
     },
     "bulk": {
       "deselect": "Desmarcar"
@@ -4273,6 +4295,7 @@
       "unknown": "Desconocida, elige una",
       "notLinked": "Sin vincular",
       "addNote": "Agregar una nota",
+      "fundsAutomatic": "Automático",
       "chooseGoal": "Elige una meta de ahorro",
       "budgetTypeDefault": "Por defecto ({type})",
       "transferAuto": "Auto (desde la cuenta)",
@@ -4329,6 +4352,7 @@
         "transferType": "Tipo de transferencia",
         "savingsGoal": "Meta de ahorro",
         "note": "Nota",
+        "fundsMonth": "Disponible en",
         "receipt": "Recibo",
         "debt": "Deuda"
       },
@@ -4673,6 +4697,7 @@
         "nextIncomeLabel": "Próximo ingreso",
         "nextIncomeValue": "{name} · {date} · {amount}",
         "nextIncomeNoAmount": "{name} · {date}",
+        "nextIncomePending": "pendiente, todavía no disponible",
         "frequency": {
           "daily": "diario",
           "weekly": "semanal",

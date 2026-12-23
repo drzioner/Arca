@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
 import { MoneyText } from "@/components/clear/money";
 import { MoneyClearInput, MoneyTextInput } from "@/components/clear/money-input";
+import { FUNDING_MODES } from "@/lib/funding-month-rule";
 
 /** Starting values for a new recurrence, for callers that already know some of them —
  *  "make this transaction recurring" fills in the name, amount, category and so on.
@@ -278,6 +279,8 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     sharedReimbursedAmount: item?.sharedReimbursedAmount?.toString() ?? "",
     sharedWithCount: item?.sharedWithCount?.toString() ?? "",
     isReimbursement: item?.isReimbursement ?? false,
+    // Income only: when the money is available (lib/funding-month.ts).
+    fundingMode: (item?.fundingMode ?? "automatic") as "automatic" | "same_month" | "next_month",
     planParts: item?.planParts?.toString() ?? "3",
     amountMode: initialAmountMode(item, prefill),
   });
@@ -407,6 +410,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       sharedReimbursedAmount: isSharedCost && form.sharedReimbursedAmount ? matchNumber(form.sharedReimbursedAmount) : null,
       sharedWithCount: isSharedCost && form.sharedWithCount ? parseInt(form.sharedWithCount) : null,
       isReimbursement: isIncome && form.isReimbursement,
+      fundingMode: isIncome ? form.fundingMode : null,
       ...(isEdit ? { id: item!.id } : {}),
     };
     const res = await fetch("/api/recurring", {
@@ -868,6 +872,19 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
 
       {/* The last 12 charges — of what the rule as typed would match, live while you edit. */}
       {charges && <RecurringCharges txs={charges} tipAnchor={ruleChanged ? "recurringMatchPreview" : "recurringCharges"} income={isIncome} frequency={form.frequency} />}
+
+      {/* When this income is available (lib/funding-month.ts): automatic follows the
+          window rule, a fixed choice moves every movement it matches — two people can
+          be paid on different schedules. */}
+      {isIncome && (
+        <Segmented
+          label={t("fundingMode")}
+          value={form.fundingMode}
+          onChange={(v) => set("fundingMode", v)}
+          items={FUNDING_MODES.map((m) => ({ value: m, label: t(`fundingModes.${m}`) }))}
+          className="[&>button]:flex-1"
+        />
+      )}
 
       <div className="flex flex-col gap-3 rounded-clear-tile border border-clear-line px-4 py-3">
         <div className="flex items-center justify-between gap-4">

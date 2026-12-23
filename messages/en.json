@@ -461,6 +461,17 @@
       "weekendLabel": "Move the start to Friday when it falls on a weekend",
       "weekendHint": "For a salary that arrives before the weekend."
     },
+    "incomeFunding": {
+      "title": "When a salary is available",
+      "subtitle": "Paid in the last days of the month, counted in the next one",
+      "off": "Off",
+      "dayLabel": "{day, plural, one {# day} other {# days}}",
+      "offShort": "Off",
+      "hintOff": "Every income counts in the month it arrives",
+      "hintDays": "Income of the last {day, plural, one {day} other {# days}} of the month counts in the next one",
+      "weekendLabel": "Start on Friday when the window hits a weekend",
+      "weekendHint": "A window that begins on a Saturday or Sunday starts the Friday before"
+    },
     "monthOverrides": {
       "title": "Exceptions",
       "intro": "When a payday moves (holidays, weekends), shift just that month.",
@@ -833,6 +844,10 @@
       "title": "Add transaction",
       "phoneTitle": "New transaction",
       "countsTowards": "Counts towards {month} ({from} – {to})",
+      "fundsIn": "Available in {month}",
+      "fundsTitle": "When is it available",
+      "fundsSubtitle": "The salary paid in the last days of the month is the next month's money",
+      "fundsAutomatic": "Automatic (the rule)",
       "type": "Transaction type",
       "expense": "Expense",
       "income": "Income",
@@ -3041,6 +3056,7 @@
     "planLeft": "{left} left of {total}",
     "planNextPart": "Part {part} of {parts} on {date}",
     "range": "Range",
+    "fundingMode": "Available in",
     "rangeValue": "{min} to {max}",
     "estimateNote": "Estimated: the last amount paid or, before the first payment, the middle of the range."
   },
@@ -3094,6 +3110,11 @@
       "yearly": "Yearly",
       "four_weekly": "Every 4 weeks",
       "every_30_days": "Every 30 days"
+    },
+    "fundingModes": {
+      "automatic": "Automatic",
+      "same_month": "Same month",
+      "next_month": "Next month"
     },
     "nextDates": "Next charge dates",
     "nextDatesNote": "In {month} it charges on the {day}.",
@@ -4234,7 +4255,8 @@
       "paidBack": "Paid back",
       "split": "Split",
       "recurring": "Recurring",
-      "notInReports": "Not in reports"
+      "notInReports": "Not in reports",
+      "fundsMonth": "In {month}"
     },
     "bulk": {
       "deselect": "Deselect"
@@ -4273,6 +4295,7 @@
       "unknown": "Unknown, set one",
       "notLinked": "Not linked",
       "addNote": "Add a note",
+      "fundsAutomatic": "Automatic",
       "chooseGoal": "Choose a savings goal",
       "budgetTypeDefault": "Default ({type})",
       "transferAuto": "Auto (from account)",
@@ -4329,6 +4352,7 @@
         "transferType": "Transfer type",
         "savingsGoal": "Savings goal",
         "note": "Note",
+        "fundsMonth": "Available in",
         "receipt": "Receipt",
         "debt": "Debt"
       },
@@ -4673,6 +4697,7 @@
         "nextIncomeLabel": "Next income",
         "nextIncomeValue": "{name} · {date} · {amount}",
         "nextIncomeNoAmount": "{name} · {date}",
+        "nextIncomePending": "pending, not yet available",
         "frequency": {
           "daily": "daily",
           "weekly": "weekly",

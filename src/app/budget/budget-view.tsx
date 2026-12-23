@@ -907,6 +907,9 @@ function BillsCard({ data }: { data: BudgetViewData }) {
               {nextIncome.amount != null
                 ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: approx(formatEurWhole(nextIncome.amount), nextIncome.estimated) })
                 : t("nextIncomeNoAmount", { name: nextIncome.name, date: short(nextIncome.date) })}
+              {" · "}
+              {/* Expected, not received: it counts in no total until it arrives. */}
+              {t("nextIncomePending")}
             </MoneyText>
           </span>
         </div>
