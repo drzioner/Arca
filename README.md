@@ -97,6 +97,8 @@ docker run -d \
   damianeickhoff/arca:latest
 ```
 
+The app runs as user 1000, which must own that folder: `sudo chown -R 1000:1000 /path/to/arca-data`. Do this once too when you update from an older image, which ran as root.
+
 Open `http://localhost:3000`. The first start creates the database and opens the onboarding.
 
 ### Docker Compose

@@ -69,11 +69,19 @@ COPY --from=builder /app/build/changes.json ./build/changes.json
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
 
+# The app runs as `node` (uid and gid 1000). It writes to two places only, so the rest can
+# be a read-only file system (docker run --read-only, with a tmpfs on /tmp and on
+# /app/.next/cache). /data gets its owner before VOLUME, so a new named volume copies it;
+# a bind mount keeps the owner it has on the host.
+RUN mkdir -p /data ./.next/cache && chown node:node /data ./.next/cache
+
 # Persist the SQLite database here. This is an ANONYMOUS volume by default:
 # you MUST bind-mount a host path to /data (e.g. -v /mnt/user/appdata/arca:/data)
 # in your docker run / Unraid template, or data will be lost when the
 # container is recreated.
 VOLUME ["/data"]
+
+USER node
 
 EXPOSE 3000
 

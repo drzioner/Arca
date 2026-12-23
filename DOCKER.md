@@ -18,11 +18,13 @@ is for building from source.
 ```bash
 git clone https://github.com/damianeickhoff/Arca.git
 cd Arca
+mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d --build
 ```
 
-This builds the image, creates a `./data` folder next to `docker-compose.yml` on the
-host, and starts the app on <http://localhost:3000>. On first boot (no `finance.db` yet)
+The app runs as user 1000, so the `./data` folder next to `docker-compose.yml` has to
+belong to it; Docker would create the folder as root, and Arca then stops with a message
+that says so. This builds the image and starts the app on <http://localhost:3000>. On first boot (no `finance.db` yet)
 Arca creates and seeds a fresh database and shows the onboarding flow.
 
 ## How the image is built
@@ -34,8 +36,11 @@ Arca creates and seeds a fresh database and shows the onboarding flow.
   own layer so an update reuses it when the dependencies did not change), `server.js`,
   the build output, `public/` and `CHANGELOG.md` (Settings › About reads it). No full
   `node_modules`, no `src/`, no build cache.
-- `docker-entrypoint.sh` sets `DB_PATH`, makes sure its folder exists and runs
-  `node server.js`. Schema creation, migrations and the pre-update backup happen inside
+- The app runs as the `node` user (uid and gid 1000) and writes only to `/data` and
+  `/app/.next/cache`. The rest can be read-only: `--read-only --tmpfs /tmp
+  --tmpfs /app/.next/cache:uid=1000,gid=1000`.
+- `docker-entrypoint.sh` sets `DB_PATH`, checks that its folder exists and can be written
+  to, and runs `node server.js`. Schema creation, migrations and the pre-update backup happen inside
   the app on start (`src/db/index.ts`, `src/instrumentation.ts`).
 
 ## Where your data lives
@@ -59,6 +64,9 @@ backup from Settings › Data health.
 git pull
 docker compose up -d --build
 ```
+
+Coming from an older image, which ran as root? Give the folder to the new user
+once, with the container stopped: `sudo chown -R 1000:1000 data`.
 
 The container recreates on the new image; `./data` is untouched. Arca backs the database
 up to `./data/backups/`, then applies any new tables and columns by itself.
