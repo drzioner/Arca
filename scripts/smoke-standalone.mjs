@@ -191,7 +191,11 @@ async function main() {
   await start(port);
   const backups = fs.readdirSync(path.join(data, "backups")).filter((name) => name.includes("-v0.0.1-update"));
   assert.equal(backups.length, 1, "no backup was made before the new version");
-  const Database = createRequire(path.join(app, "package.json"))("better-sqlite3");
+  // Where the server gets it from: Next links the external packages in .next/node_modules.
+  const modules = path.join(app, ".next/node_modules");
+  const sqlite = fs.readdirSync(modules).find((name) => name.startsWith("better-sqlite3"));
+  assert.ok(sqlite, "better-sqlite3 is not in .next/node_modules");
+  const Database = createRequire(import.meta.url)(path.join(modules, sqlite));
   const backup = new Database(path.join(data, "backups", backups[0]), { readonly: true });
   assert.equal(backup.prepare("select count(*) as n from users").get().n, 1, "the backup has no user in it");
   backup.close();
