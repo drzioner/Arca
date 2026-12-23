@@ -8,10 +8,12 @@ Two files hold the rule and nothing else may:
 - `src/lib/money-kind.ts` says what one movement counts as (pure, no database).
 - `src/lib/money-flow.ts` loads the movements of a period with that kind on each.
 
-Home, Activity, Budget, Goals, every Insights tab and `/api/transactions/summary` call
-`loadMovements` (or `getMoneyTotals`) and add up `kind`. A screen never filters
-transactions by direction to make a total. `tests/lib/money-invariants.test.ts` fails when
-a new file imports the report conditions to do so.
+Home, Activity, Budget, Goals, every Insights tab, the category and merchant details,
+Settings, `/api/transactions/summary` and `/api/merchant-stats` call `loadMovements` (or
+`getMoneyTotals`) and add up `kind`. A screen never filters transactions by direction to
+make a total. `tests/lib/money-invariants.test.ts` fails when a file imports the report
+conditions or adds up stored transactions itself; a file that adds up something else (a
+balance, a debt) is listed there with what it is.
 
 ## The table
 
@@ -19,7 +21,7 @@ a new file imports the report conditions to do so.
 |---|---|
 | Salary, or any money in filed in an income category | income |
 | Money in matched to a recurring income, with or without a category | income |
-| Money in the bank calls a payroll or a pension (filed under Salary when it arrives) | income |
+| Money in the bank calls a payroll or a pension (filed under Salary when it arrives), or savings interest | income |
 | Money in with no category | **unresolved**: shown apart, never income |
 | Purchase, bill, fee, tax | spent (needs or wants, by its category) |
 | Money out with no category | spent (wants) until somebody files it |
@@ -29,7 +31,7 @@ a new file imports the report conditions to do so.
 | Principal of a cash advance, on the card and where it lands | nothing: it is borrowed |
 | Fee and interest of an advance | spent |
 | A loan or balance transfer paid out | nothing: it is owed |
-| Into or out of savings (a savings category, or a savings or investment account) | **saved**, net |
+| Into or out of savings (a savings category, or an account marked as one money is set aside in) | **saved**, net |
 | Somebody returning their share (`is_reimbursement`) | paid back, never income |
 | Excluded from reports | nothing |
 
@@ -41,31 +43,60 @@ a new file imports the report conditions to do so.
 
 ## How own money is recognised
 
+**In doubt, never hide money.** A row is own money only on evidence that both ends are the
+household's; otherwise it counts, or waits in Needs review.
+
 `src/lib/own-money.ts` reads the bank's words. A text only speaks about own money when
-every word in it is bank vocabulary or names an own account. Any other word may be
-somebody else, so the movement stays in Needs review:
+every word in it is bank vocabulary or names an own account of the kind the move needs (a
+card for a card payment, any other account for a transfer), and every number in it is an
+own account's or card's, whole or by its last digits, however it is separated or masked.
+Anything else may be somebody else:
 
 | Text | Account | Read as |
 |---|---|---|
 | `PAGO TARJETA …`, `PAGO SUC VIRT TC …` | savings | card payment |
 | `ABONO …`, `PAGO …` | card, money in | card payment |
 | `AVANCE …` | card, money out | cash advance |
+| `ABONO COMPRA DE CARTERA` | card, money in | loan received: another lender paid it off |
 | `TRANSFERENCIA A NEQUI`, with an own Nequi account | savings | own accounts |
 | `RECARGA DESDE BANCOLOMBIA` | wallet, money in | own accounts |
 | `DESEMBOLSO CREDITO …` | savings, money in | loan received |
 | `TRANSFERENCIA A NEQUI <a name or a number>` | savings | somebody else |
-| `PAGO TARJETA <another issuer>` | savings | left for the owner |
+| `PAGO A NEQUI …`, `QR NEQUI <shop>`, `COMPRA …` | savings | spent: paying is not moving |
+| `PAGO TARJETA <another issuer, or other digits>` | savings | left for the owner |
+| `RECARGA`, or `RECARGA DESDE <another bank>` | wallet, money in | left for the owner |
+| `ABONO <a shop>`, `PAGO*<a shop>` | card, money in | a refund, left for the owner |
+| `PAGO*<a shop>`, `AVANCES <a shop>` | card, money out | spent |
 | `ABONO EN CHEQUE` | savings | left for the owner |
+
+The bank's own counter account outranks the text, in both directions. A stored row that
+only contains an own account's name (`isInternalTransferExpr`) asks the same file, through
+the SQLite function `denies_own_money` (`own-money-sql.ts`); texts of banks elsewhere keep
+the plain name match.
 
 One leg is enough: it is marked when it arrives (`importParsedRows`, used by alerts,
 statements, CSV files and bank syncs). `src/lib/transfer-pairs.ts` links the two legs once
 both are in, within two days. One leg must say it is own money; the other may be vague
-("ABONO SUCURSAL VIRTUAL") but never name somebody else.
+("ABONO SUCURSAL VIRTUAL") but never name somebody else. A leg already stored as own money
+is read by what it is stored as. Rows the owner decided about never pair
+(`undecided-rows.ts`): filed by hand, paid back, left out, split, a goal's, a debt's or a
+recurring income's.
 
-It needs the accounts to be right in Settings › Accounts: the card with type Credit card,
-and the wallet with its bank in the name (or in the other names). An everyday
-*cuenta de ahorros* must have type **Checking**: with type Savings, every transfer to or
-from it counts as saved or taken from savings.
+Rows stored before 1.17 are read again once at boot, before the pairing pass, and logged
+as one change. Undoing it holds: later starts and imports skip those rows. Only asking for it
+in Settings › Data health takes them up again.
+
+It needs the accounts to be right in Settings › Accounts: the card with type Credit card
+and its bank or last digits, and the wallet with its bank in the name (or in the other
+names).
+
+## What counts as setting money aside
+
+A savings category, an account kept by hand of type savings or investments, and an
+imported account marked for it (`banks.transfer_kind`, "Money in here is set aside" in the
+account's dialog). The type Savings by itself says nothing: the Colombian everyday account
+is a *cuenta de ahorros*, so an unmarked one works like a checking account in transfers,
+Upcoming, recorded bills and the emergency fund.
 
 ## What the owner decides
 
@@ -88,7 +119,9 @@ Log a payment on the debt, or link its bill, to bring the balance down.
   amount and date (two days).
 - The statement first, the alert later: `recorded-alerts.ts` lets the recorded row answer
   for one alert (`alert_fingerprint`).
-- A bill marked paid whose payment was recorded by hand: the alert is matched the same way.
+- A bill marked paid whose payment was recorded by hand: the alert or the statement's row
+  is matched by its bill or its name within five days, or by date alone within two
+  (`billAnswers`). When no account was known it can be on any, and the row gets it.
 
 ## Bills marked paid
 
@@ -102,6 +135,10 @@ keeps it set aside (`budgetBills`). The app offers to record the movement
   does with its Refunds category. Mark it as a reimbursement to take it off the expense.
 - A card payment to an issuer that has no account here is not own money: without the card's
   purchases it is the only trace of that spending.
+- A transfer to an imported account that is set aside counts as saved once its other leg
+  is in; until then it is only left out of spent.
+- A transfer with a reference number in its text is not taken as own: the number could be
+  somebody's account. Mark it in Needs review.
 - A cash advance taken at an ATM is borrowed cash; what the cash bought has to be typed in.
 
 ## When you change this

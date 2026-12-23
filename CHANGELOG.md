@@ -11,10 +11,12 @@ Arca 1.17.0 tells money that only changes places from money earned or spent. You
 
 ### 🔁 Money between your own accounts
 - Card payments, cash advances and wallet top-ups are recognised by what Colombian banks call them, from an e-mail alert or a statement, whichever side arrives first. They count as neither income nor spending.
-- A transfer that names somebody else is never taken for one of yours, not even through a bank you have an account at.
+- A transfer that names somebody else, or a phone or account number that isn't yours, is never taken for one of yours, not even through a bank you have an account at. Paying a shop or a person through your own wallet is spending. When in doubt, Arca counts the money or asks you.
+- A shop on your card statement whose name starts with PAGO is a purchase, not a card payment.
 - The money of a cash advance is borrowed: it is not income where it lands and not spending on the card. Its fee and its interest are spending.
-- Movements stored by earlier versions are read again once: only the ones without a category that nobody edited.
-- An alert about a movement your statement already brought no longer adds it twice.
+- Movements stored by earlier versions are read again once: only the ones without a category that nobody edited, and transfers to other people that were hidden. An undo stays undone.
+- An everyday account of type Savings works like a checking account. Turn on "Money in here is set aside" in the account you really save in.
+- An alert about a movement your statement already brought no longer adds it twice, nor does the bank's row for a bill you recorded by hand without an account.
 
 ### 📝 What happened to the money, and why
 - Needs a category also asks what a movement did when it was neither earned nor spent: between your own accounts, a card payment, a loan received or a debt repayment. Link the debt it belongs to and write what it was for.
@@ -22,6 +24,7 @@ Arca 1.17.0 tells money that only changes places from money earned or spent. You
 - Paying a debt back counts under commitments, not as day-to-day spending.
 
 ### 📊 The same figures everywhere
+- The category and merchant details, the lists in Settings and the category filter of Insights count the same movements too, each part of a split one under its own category.
 - Income, spent, saved and what pays debts are the same number on Home, Activity, Budget, Goals and every Insights tab, also when shared costs count only your part.
 - Money that comes in without a category no longer counts as income. Home shows it apart until you say what it was; a recurring salary still counts by itself.
 - **Saved** is what you put aside, net, on every screen. Insights › Overview used to show income minus spending under that name.
