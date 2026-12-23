@@ -9,6 +9,7 @@ node_modules
 unraid/.env
 .env*
 .claude
+.agentskills
 .github
 avatars
 docs
