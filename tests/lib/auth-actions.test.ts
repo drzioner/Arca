@@ -5,6 +5,7 @@ import fs from "node:fs";
 import bcrypt from "bcryptjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { eq } from "drizzle-orm";
 import { migrateTestDb, removeTestDb } from "../helpers/test-db";
 import { MAX_FAILURES_PER_EMAIL, resetLoginAttempts } from "@/lib/login-attempts";
 import { generateTotpSecret } from "@/lib/totp";
@@ -147,5 +148,18 @@ describe("messages follow the language", () => {
     vi.unstubAllEnvs();
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: es.onboarding.about.emailTaken });
+  });
+
+  it("when onboarding without a birthday: the account is created and stores no date", async () => {
+    vi.stubEnv("ALLOW_OPEN_SIGNUP", "true");
+    const { POST } = await import("@/app/api/onboarding/route");
+    const body = JSON.stringify({ email: "no-birthday@example.test", firstName: "Ada", lastName: "Example", password: PASSWORD });
+    const response = await POST(new NextRequest("http://arca.test/api/onboarding", { method: "POST", body }));
+    vi.unstubAllEnvs();
+    expect(response.status).toBe(200);
+    const { db } = await import("@/db");
+    const { users } = await import("@/db/schema");
+    const [row] = await db.select().from(users).where(eq(users.email, "no-birthday@example.test"));
+    expect(row.birthday).toBeNull();
   });
 });

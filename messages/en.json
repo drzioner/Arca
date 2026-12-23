@@ -2608,8 +2608,11 @@
       "emailHint": "Used to sign in to your account.",
       "emailInvalid": "Enter a valid email address.",
       "emailTaken": "This email address is already registered.",
+      "firstNameMissing": "Enter your first name.",
+      "lastNameMissing": "Enter your last name.",
       "birthday": "Birthday",
       "birthdayPlaceholder": "Pick your birthday",
+      "birthdayHint": "Optional",
       "checking": "Checking…"
     },
     "password": {

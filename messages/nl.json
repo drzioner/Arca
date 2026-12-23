@@ -2608,8 +2608,11 @@
       "emailHint": "Hiermee log je in op je account.",
       "emailInvalid": "Vul een geldig e-mailadres in.",
       "emailTaken": "Dit e-mailadres is al geregistreerd.",
+      "firstNameMissing": "Vul je voornaam in.",
+      "lastNameMissing": "Vul je achternaam in.",
       "birthday": "Geboortedatum",
       "birthdayPlaceholder": "Kies je geboortedatum",
+      "birthdayHint": "Optioneel",
       "checking": "Controleren…"
     },
     "password": {

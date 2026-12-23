@@ -84,8 +84,10 @@ export interface AboutYou {
   birthday: string;
 }
 
+// The birthday is optional (the API stores an empty one as null); only a name and a
+// reachable email address gate the step.
 export function aboutYouValid(v: AboutYou) {
-  return v.firstName.trim() !== "" && v.lastName.trim() !== "" && EMAIL_RE.test(v.email.trim()) && v.birthday !== "";
+  return v.firstName.trim() !== "" && v.lastName.trim() !== "" && EMAIL_RE.test(v.email.trim());
 }
 
 export function AboutYouStep({
@@ -106,8 +108,24 @@ export function AboutYouStep({
   const t = useTranslations("onboarding.about");
   const tApp = useTranslations("onboarding");
   const [emailTouched, setEmailTouched] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const set = (key: keyof AboutYou, v: string) => onChange({ ...value, [key]: v });
   const emailInvalid = emailTouched && value.email.trim() !== "" && !EMAIL_RE.test(value.email.trim());
+  // Shown once a Continue was pressed with something missing, so the button never fails
+  // silently: every field that is still empty gets its own error under it.
+  const showMissing = attempted && !aboutYouValid(value);
+  const firstNameMissing = showMissing && value.firstName.trim() === "";
+  const lastNameMissing = showMissing && value.lastName.trim() === "";
+  const emailMissing = showMissing && value.email.trim() === "";
+  const invalidEmail = showMissing && !emailMissing && !EMAIL_RE.test(value.email.trim());
+
+  function tryNext() {
+    if (!aboutYouValid(value)) {
+      setAttempted(true);
+      return;
+    }
+    onNext();
+  }
 
   return (
     <>
@@ -116,20 +134,20 @@ export function AboutYouStep({
         className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
-          onNext();
+          tryNext();
         }}
       >
-        <ClearField label={t("firstName")} htmlFor="ob-first">
+        <ClearField label={t("firstName")} htmlFor="ob-first" error={firstNameMissing ? t("firstNameMissing") : undefined}>
           <ClearInput id="ob-first" value={value.firstName} onChange={(e) => set("firstName", e.target.value)} autoFocus autoComplete="given-name" placeholder={t("firstNamePlaceholder")} />
         </ClearField>
-        <ClearField label={t("lastName")} htmlFor="ob-last">
+        <ClearField label={t("lastName")} htmlFor="ob-last" error={lastNameMissing ? t("lastNameMissing") : undefined}>
           <ClearInput id="ob-last" value={value.lastName} onChange={(e) => set("lastName", e.target.value)} autoComplete="family-name" placeholder={t("lastNamePlaceholder")} />
         </ClearField>
         <ClearField
           label={t("email")}
           htmlFor="ob-email"
           hint={t("emailHint")}
-          error={emailError ?? (emailInvalid ? t("emailInvalid") : undefined)}
+          error={emailError ?? (emailInvalid || invalidEmail || emailMissing ? t("emailInvalid") : undefined)}
           className="sm:col-span-2"
         >
           <ClearInput
@@ -146,6 +164,7 @@ export function AboutYouStep({
         <div role="group" aria-labelledby="ob-birthday" className="flex flex-col gap-1.5 sm:col-span-2">
           <span id="ob-birthday" className="text-[13px] font-bold text-clear-ink-2">{t("birthday")}</span>
           <DatePicker value={value.birthday} onChange={(v) => set("birthday", v)} placeholder={t("birthdayPlaceholder")} triggerClassName="font-normal" />
+          <span className="text-[13px] text-clear-muted">{t("birthdayHint")}</span>
         </div>
         {/* Enter in a field submits; the visible buttons live in the footer. */}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
@@ -153,8 +172,8 @@ export function AboutYouStep({
       <StepFooter
         onBack={onBack}
         primaryLabel={checking ? t("checking") : tApp("continue")}
-        onPrimary={onNext}
-        primaryDisabled={!aboutYouValid(value) || checking}
+        onPrimary={tryNext}
+        primaryDisabled={checking}
       />
     </>
   );
