@@ -9,12 +9,11 @@ import {
   goals as goalsTable,
   prognoseOverrides,
   recurringItems,
-  savingsGoals,
-  savingsMonthOverrides,
+  goalMonthOverrides,
   transactions,
   variablePrognoseOverrides,
 } from "@/db/schema";
-import type { Category, Goal, RecurringItem, SavingsGoal } from "@/db/schema";
+import type { Category, Goal, RecurringItem } from "@/db/schema";
 import { getBudgetRecurringMode, getBudgetStrategy, getFinancialMonthConfig } from "@/lib/app-settings";
 import { isBudgetPart, plannedByPart, type BudgetStrategy } from "@/lib/budget-parts";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
@@ -162,8 +161,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), gt(recurringItems.startDate, todayStr()))))
       .orderBy(recurringItems.type, recurringItems.name),
     db.select().from(prognoseOverrides).where(and(gte(prognoseOverrides.month, windowStart), lte(prognoseOverrides.month, windowEnd))),
-    db.select().from(savingsGoals).where(eq(savingsGoals.active, true)).orderBy(savingsGoals.name),
-    db.select().from(savingsMonthOverrides).where(and(gte(savingsMonthOverrides.month, windowStart), lte(savingsMonthOverrides.month, windowEnd))),
+    db.select().from(goalsTable).where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))).orderBy(goalsTable.name),
+    db.select().from(goalMonthOverrides).where(and(gte(goalMonthOverrides.month, windowStart), lte(goalMonthOverrides.month, windowEnd))),
     db.select().from(categories),
     db.select().from(budgetTargets).where(isNotNull(budgetTargets.categoryId)),
     db.select().from(variablePrognoseOverrides).where(and(gte(variablePrognoseOverrides.month, windowStart), lte(variablePrognoseOverrides.month, windowEnd))),
@@ -173,7 +172,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   ]);
   const itemsRaw = withEstimates(storedItems, estimates);
 
-  const [cashFlowTxRows, cashFlowSavingsGoals] = await Promise.all([
+  const [cashFlowTxRows] = await Promise.all([
     db
       .select({
         id: transactions.id,
@@ -207,7 +206,6 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .leftJoin(banks, eq(transactions.account, banks.accountNumber))
       .where(and(gt(transactions.date, cashFlow.from), lte(transactions.date, cashFlow.to))),
-    db.select().from(goalsTable).where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))),
   ]);
 
   // ── Month labels ────────────────────────────────────────────────────────────
@@ -315,7 +313,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   }
 
   // ── Savings goals ───────────────────────────────────────────────────────────
-  function goalMeta(goal: SavingsGoal) {
+  function goalMeta(goal: Goal) {
     const current = formatEurWhole(goal.currentAmount);
     const target = formatEurWhole(goal.targetAmount);
     return goal.endDate
@@ -457,7 +455,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     comingUp: {
       transactions: cashFlowTxRows as TransactionDetail[],
       categories: allCategories,
-      savingsGoals: cashFlowSavingsGoals,
+      savingsGoals: savings,
       recurringItems: itemsRaw,
     },
     month: baseMonth,

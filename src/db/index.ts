@@ -13,6 +13,7 @@ import { migrateBrandRulesToMerchants } from "@/lib/brand-rules-migration";
 import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
+import { moveSavingsGoals } from "@/lib/savings-goals-migration";
 import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
 import { markJointPaybacks } from "@/lib/joint-accounts";
@@ -694,6 +695,7 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
   addDebtTermAndCardColumns(sqlite);
   addBalanceColumns(sqlite);
+  moveSavingsGoals(sqlite);
 
   // Stored rows are read again for own money in the bank's own words (one time). Before the
   // pairing pass, so its log entry holds the pairs it makes and undoing it breaks them.

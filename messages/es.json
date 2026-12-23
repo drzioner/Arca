@@ -3568,7 +3568,7 @@
         "spark": "{name}: de {from} a {to}",
         "chipSynced": "{count} sincronizadas desde importaciones",
         "chipEntered": "{count} que ingresaste",
-        "chipLinked": "{count} de Plan y Deudas",
+        "chipLinked": "{count} de Deudas",
         "hint": "Toca una fila para abrirla",
         "cardTypes": {
           "bank": "Cuenta bancaria",
@@ -3589,8 +3589,6 @@
         },
         "metaEntered": "{kind} · la ingresaste el {date}",
         "metaEnteredNoDate": "{kind} · la ingresaste",
-        "metaGoal": "Meta de ahorro · de Plan",
-        "metaGoalMonthly": "Meta de ahorro · de Plan · {amount}/mes",
         "metaOwed": "Te lo deben · de Deudas",
         "perMonth": "{amount}/mes",
         "rate": "{rate}% al año",
@@ -3605,13 +3603,10 @@
         "subtitleDue": "{amount} hasta ahora · {name} de {income} vence el {date}",
         "none": "Nada se ha movido aún este mes.",
         "groups": {
-          "contributions": "Aportes",
           "debts": "Deuda pagada",
           "manual": "Mercado y manual",
           "cash": "Efectivo"
         },
-        "metaGoal": "De Plan",
-        "metaGoalDate": "De Plan · {date}",
         "metaPaidDown": "{amount} menos de saldo",
         "metaDebtUp": "El saldo subió",
         "metaPaidBack": "Te lo devolvieron",
@@ -4082,7 +4077,6 @@
       "chartDescription": "Línea de tu patrimonio neto en los últimos {months} meses, de {from} a {to}.",
       "rows": {
         "accounts": "Cuentas",
-        "goals": "Metas de ahorro",
         "debts": "Deudas"
       },
       "empty": "Agrega tus cuentas, ahorros y deudas para ver cuánto tienes.",

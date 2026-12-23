@@ -8,7 +8,6 @@ import { parseMoneyInput } from "@/lib/money-input";
 //   • synced bank accounts — today's balance minus every transaction after the date;
 //   • values you keep by hand — the last value entered on or before the date
 //     (vermogen_account_values, plus the account's own value and last_updated);
-//   • savings goals — today's amount minus the contributions linked after the date;
 //   • debts — the Debts page's own balance maths at that date (done by the loader).
 // Before the first known value an account reads as that first value, so adding an
 // account doesn't show up as a jump in net worth.
@@ -74,14 +73,6 @@ const cents = (v: number) => Math.round(v * 100) / 100;
  */
 export function balanceSeries(live: number, flows: { date: string; amount: number }[], dates: string[]): number[] {
   return dates.map((d) => cents(live - flows.reduce((s, f) => (f.date > d ? s + f.amount : s), 0)));
-}
-
-/**
- * A goal's amount on each date: today's amount minus the contributions linked to it
- * after that date (deposits +, withdrawals −).
- */
-export function contributionSeries(current: number, contributions: { date: string; amount: number }[], dates: string[]): number[] {
-  return balanceSeries(current, contributions, dates);
 }
 
 export interface ValuePoint {
@@ -198,7 +189,7 @@ export function stackSeries(accounts: SeriesAccount[], length: number): StackedS
 
 // ── What changed this month ─────────────────────────────────────────────────
 
-export const CHANGE_GROUPS = ["contributions", "debts", "manual", "cash"] as const;
+export const CHANGE_GROUPS = ["debts", "manual", "cash"] as const;
 export type ChangeGroup = (typeof CHANGE_GROUPS)[number];
 
 export interface ChangeInput {
@@ -217,8 +208,8 @@ export interface ChangeItem extends ChangeInput {
 }
 
 /**
- * The month's movement in net worth, per account, grouped (contributions, debt paid
- * down, values entered by hand, cash), largest change first. Accounts that didn't move
+ * The month's movement in net worth, per account, grouped (debt paid down, values
+ * entered by hand, cash), largest change first. Accounts that didn't move
  * are left out; the groups and their totals add up to `total`.
  */
 export function whatChanged(items: ChangeInput[]) {

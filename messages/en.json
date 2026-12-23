@@ -3568,7 +3568,7 @@
         "spark": "{name}: from {from} to {to}",
         "chipSynced": "{count} synced from imports",
         "chipEntered": "{count} you entered",
-        "chipLinked": "{count} from Plan and Debts",
+        "chipLinked": "{count} from Debts",
         "hint": "Tap a row to open it",
         "cardTypes": {
           "bank": "Bank account",
@@ -3589,8 +3589,6 @@
         },
         "metaEntered": "{kind} · you entered it on {date}",
         "metaEnteredNoDate": "{kind} · you entered it",
-        "metaGoal": "Savings goal · from Plan",
-        "metaGoalMonthly": "Savings goal · from Plan · {amount}/mo",
         "metaOwed": "Owed to you · from Debts",
         "perMonth": "{amount}/mo",
         "rate": "{rate}% a year",
@@ -3605,13 +3603,10 @@
         "subtitleDue": "{amount} so far · {name} of {income} due {date}",
         "none": "Nothing has moved yet this month.",
         "groups": {
-          "contributions": "Contributions",
           "debts": "Debt paid down",
           "manual": "Market and manual",
           "cash": "Cash"
         },
-        "metaGoal": "From Plan",
-        "metaGoalDate": "From Plan · {date}",
         "metaPaidDown": "{amount} off the balance",
         "metaDebtUp": "Balance went up",
         "metaPaidBack": "Paid back to you",
@@ -4082,7 +4077,6 @@
       "chartDescription": "Line of your net worth over the last {months} months, from {from} to {to}.",
       "rows": {
         "accounts": "Accounts",
-        "goals": "Savings goals",
         "debts": "Debts"
       },
       "empty": "Add your accounts, savings and debts to see what you're worth.",

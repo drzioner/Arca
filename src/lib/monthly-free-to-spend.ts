@@ -1,4 +1,4 @@
-import { asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   budgetTargets,
@@ -6,8 +6,8 @@ import {
   categories,
   prognoseOverrides,
   recurringItems,
-  savingsGoals,
-  savingsMonthOverrides,
+  goals as goalsTable,
+  goalMonthOverrides,
   variablePrognoseOverrides,
 } from "@/db/schema";
 import { getBudgetRecurringMode, type BudgetRecurringMode } from "@/lib/app-settings";
@@ -130,8 +130,11 @@ export async function getMonthlyFreeToSpend(financialMonth: FinancialMonthConfig
       .from(recurringItems)
       .where(eq(recurringItems.active, true)),
     db.select().from(prognoseOverrides).where(eq(prognoseOverrides.month, month)),
-    db.select({ id: savingsGoals.id, monthlyContribution: savingsGoals.monthlyContribution }).from(savingsGoals).where(eq(savingsGoals.active, true)),
-    db.select().from(savingsMonthOverrides).where(eq(savingsMonthOverrides.month, month)),
+    db
+      .select({ id: goalsTable.id, monthlyContribution: goalsTable.monthlyContribution })
+      .from(goalsTable)
+      .where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))),
+    db.select().from(goalMonthOverrides).where(eq(goalMonthOverrides.month, month)),
     getOverallMonthlyBudget(),
     db
       .select({ id: categories.id, budgetType: categories.budgetType, group: categories.group, parentCategoryId: categories.parentCategoryId })

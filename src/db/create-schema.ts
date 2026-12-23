@@ -690,6 +690,13 @@ export function addBalanceColumns(sqlite: Database.Database): void {
       created_at TEXT    DEFAULT (datetime('now')),
       UNIQUE(bank_id, date)
     )`);
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS goal_month_overrides (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id         INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      month           TEXT    NOT NULL,
+      override_amount REAL    NOT NULL,
+      UNIQUE(goal_id, month)
+    )`);
   })();
 }
 

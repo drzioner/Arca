@@ -47,7 +47,6 @@ const CARD_TYPES = new Set(["debitcard", "creditcard", "savings", "cash"]);
 function look(a: NetWorthAccount): { tone: ClearTone; ink: string } {
   if (a.type === "debt") return { tone: "peach", ink: "var(--clr-peach-ink)" };
   if (a.type === "owed") return { tone: "stone", ink: "var(--clr-placeholder)" };
-  if (a.type === "goal") return { tone: "mint", ink: "var(--clr-mint-ink)" };
   if (a.type === "bank") return { tone: "sky", ink: "var(--clr-sky-ink)" };
   return a.kind === "investments" ? { tone: "lilac", ink: "var(--clr-lilac-ink)" } : a.kind === "things" ? { tone: "butter", ink: "var(--clr-butter-ink)" } : { tone: "mint", ink: "var(--clr-mint-ink)" };
 }
@@ -235,8 +234,6 @@ function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string)
       const kind = a.manualType && MANUAL_TYPES.has(a.manualType) ? t(`accounts.types.${a.manualType}`) : t("accounts.types.other");
       return a.lastUpdated ? t("accounts.metaEntered", { kind, date: dayMonth(a.lastUpdated) }) : t("accounts.metaEnteredNoDate", { kind });
     }
-    case "goal":
-      return a.monthlyContribution ? t("accounts.metaGoalMonthly", { amount: formatEurWhole(a.monthlyContribution) }) : t("accounts.metaGoal");
     case "owed":
       return t("accounts.metaOwed");
     case "debt": {
@@ -292,7 +289,7 @@ function AccountsCard({
   const counts = {
     synced: data.accounts.filter((a) => a.source === "synced").length,
     entered: data.accounts.filter((a) => a.source === "entered").length,
-    linked: data.accounts.filter((a) => a.source === "plan" || a.source === "debts").length,
+    linked: data.accounts.filter((a) => a.source === "debts").length,
   };
 
   const row = (a: NetWorthAccount) => {
@@ -383,7 +380,7 @@ function AccountsCard({
   );
 }
 
-const GROUP_LABEL: Record<ChangeGroup, string> = { contributions: "contributions", debts: "debts", manual: "manual", cash: "cash" };
+const GROUP_LABEL: Record<ChangeGroup, string> = { debts: "debts", manual: "manual", cash: "cash" };
 
 function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; Month: string; dayMonth: (d: string) => string }) {
   const byKey = new Map(data.accounts.map((a) => [a.key, a]));
@@ -393,8 +390,6 @@ function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; M
     const a = byKey.get(key);
     if (!a) return "";
     switch (a.type) {
-      case "goal":
-        return a.lastContribution ? t("changes.metaGoalDate", { date: dayMonth(a.lastContribution) }) : t("changes.metaGoal");
       case "debt":
         return delta > 0 ? t("changes.metaPaidDown", { amount: formatEurWhole(delta) }) : t("changes.metaDebtUp");
       case "owed":

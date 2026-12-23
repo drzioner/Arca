@@ -120,7 +120,7 @@ async function seed() {
   // February's car payment was marked paid by hand; March's auto-matches "Autolening".
   await db.insert(s.billPayments).values({ recurringItemId: rec.carloan, month: "2026-02", amount: 150 });
 
-  await db.insert(s.savingsGoals).values({ name: "Holiday", targetAmount: 2000, monthlyContribution: 100 });
+  await db.insert(s.goals).values({ goalType: "savings", name: "Holiday", targetAmount: 2000, monthlyContribution: 100 });
 }
 
 async function setSetting(key: string, value: string | null) {

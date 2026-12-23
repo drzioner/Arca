@@ -3568,7 +3568,7 @@
         "spark": "{name}: van {from} naar {to}",
         "chipSynced": "{count} uit imports",
         "chipEntered": "{count} door jou ingevuld",
-        "chipLinked": "{count} uit Plan en Schulden",
+        "chipLinked": "{count} uit Schulden",
         "hint": "Tik op een rij om hem te openen",
         "cardTypes": {
           "bank": "Bankrekening",
@@ -3589,8 +3589,6 @@
         },
         "metaEntered": "{kind} · door jou ingevuld op {date}",
         "metaEnteredNoDate": "{kind} · door jou ingevuld",
-        "metaGoal": "Spaardoel · uit Plan",
-        "metaGoalMonthly": "Spaardoel · uit Plan · {amount}/mnd",
         "metaOwed": "Krijg je nog · uit Schulden",
         "perMonth": "{amount}/mnd",
         "rate": "{rate}% per jaar",
@@ -3605,13 +3603,10 @@
         "subtitleDue": "{amount} tot nu · {name} van {income} verwacht {date}",
         "none": "Deze maand is er nog niets veranderd.",
         "groups": {
-          "contributions": "Inleg",
           "debts": "Schuld afgelost",
           "manual": "Markt en handmatig",
           "cash": "Geld"
         },
-        "metaGoal": "Uit Plan",
-        "metaGoalDate": "Uit Plan · {date}",
         "metaPaidDown": "{amount} van het saldo af",
         "metaDebtUp": "Saldo is gestegen",
         "metaPaidBack": "Aan je terugbetaald",
@@ -4082,7 +4077,6 @@
       "chartDescription": "Lijn van je vermogen over de laatste {months} maanden, van {from} naar {to}.",
       "rows": {
         "accounts": "Rekeningen",
-        "goals": "Spaardoelen",
         "debts": "Schulden"
       },
       "empty": "Voeg je rekeningen, spaargeld en schulden toe om je vermogen te zien.",

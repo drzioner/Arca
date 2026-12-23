@@ -38,6 +38,7 @@ export async function clearFixtures() {
     "budgets",
     "recurring_suggestions",
     "recurring_items",
+    "goal_month_overrides",
     "goals",
     "savings_goals",
     "vermogen_accounts",

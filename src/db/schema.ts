@@ -315,25 +315,12 @@ export const recurringSuggestions = sqliteTable("recurring_suggestions", {
   updatedAt: text("updated_at").default(sql`(datetime('now'))`),
 });
 
-// ─── Savings goals ─────────────────────────────────────────────────────────
-export const savingsGoals = sqliteTable("savings_goals", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  targetAmount: real("target_amount").notNull(),
-  currentAmount: real("current_amount").notNull().default(0),
-  monthlyContribution: real("monthly_contribution"),
-  startDate: text("start_date"),
-  endDate: text("end_date"),
-  color: text("color"),
-  icon: text("icon"),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-});
-
 // ─── Goals ───────────────────────────────────────────────────────────────────
-// Combined budgeting + savings goals surfaced on /goals. `goalType` distinguishes
-// an expense goal (a spending cap to stay under) from a savings goal (a target to
-// build up to). Kept separate from savingsGoals so the existing savings page is
-// untouched while the new unified page owns its own data.
+// Combined budgeting + savings goals surfaced on /goals. The savings ones are the only
+// goals the plan and the forecast read (savings_goals, from before this table, was moved
+// here once: lib/savings-goals-migration.ts).
+// `goalType` distinguishes an expense goal (a spending cap to stay under) from a
+// savings goal (a target to build up to).
 export const goals = sqliteTable("goals", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   goalType: text("goal_type").notNull(), // expense | savings
@@ -472,14 +459,16 @@ export const financialMonthOverrides = sqliteTable("financial_month_overrides", 
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
-// ─── Savings month overrides ──────────────────────────────────────────────────
+// ─── Goal month overrides ─────────────────────────────────────────────────────
 // Per-goal, per-month contribution override. Does not touch monthlyContribution.
-export const savingsMonthOverrides = sqliteTable("savings_month_overrides", {
+export const goalMonthOverrides = sqliteTable("goal_month_overrides", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  goalId: integer("goal_id").notNull().references(() => savingsGoals.id, { onDelete: "cascade" }),
+  goalId: integer("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
   month: text("month").notNull(), // YYYY-MM
   overrideAmount: real("override_amount").notNull(),
-});
+}, (t) => [
+  uniqueIndex("goal_month_overrides_goal_month_unique").on(t.goalId, t.month),
+]);
 
 // ─── Prognose overrides ───────────────────────────────────────────────────────
 export const prognoseOverrides = sqliteTable("prognose_overrides", {
@@ -870,8 +859,6 @@ export type NewTransactionSplit = typeof transactionSplits.$inferInsert;
 export type RecurringItem = typeof recurringItems.$inferSelect;
 export type NewRecurringItem = typeof recurringItems.$inferInsert;
 export type RecurringSuggestion = typeof recurringSuggestions.$inferSelect;
-export type SavingsGoal = typeof savingsGoals.$inferSelect;
-export type NewSavingsGoal = typeof savingsGoals.$inferInsert;
 export type Goal = typeof goals.$inferSelect;
 export type NewGoal = typeof goals.$inferInsert;
 export type CategoryRule = typeof categoryRules.$inferSelect;
@@ -882,7 +869,6 @@ export type DebtRecurring = typeof debtRecurring.$inferSelect;
 export type DebtPayment = typeof debtPayments.$inferSelect;
 export type FinancialMonthOverride = typeof financialMonthOverrides.$inferSelect;
 export type PrognoseOverride = typeof prognoseOverrides.$inferSelect;
-export type SavingsMonthOverride = typeof savingsMonthOverrides.$inferSelect;
 export type VariablePrognoseOverride = typeof variablePrognoseOverrides.$inferSelect;
 
 // ─── Notifications ──────────────────────────────────────────────────────────
