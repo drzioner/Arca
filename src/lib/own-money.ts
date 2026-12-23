@@ -269,3 +269,12 @@ export function isSalaryText(leg: OwnMoneyLeg): boolean {
     !tokens.some((t) => TRANSFER_VERBS.has(t) || /^(AVANCE|ANTICIPO|ADELANTO|DESEMBOLSO|PRESTAMO|CREDITO|CREDIAGIL|LIBRANZA|CHEQUE)$/.test(t))
   );
 }
+
+/** Money in that the bank calls interest on the account itself ("ABONO INTERESES AHORROS"). */
+export function isSavingsInterestText(leg: OwnMoneyLeg, household: Household): boolean {
+  const self = household.accounts.find((a) => isSelf(a, leg));
+  if (leg.direction !== "income" || isCard(self)) return false;
+  const text = readText(leg);
+  const earned = (t: string) => /^(INTERES|INTERESES|RENDIMIENTO|RENDIMIENTOS)$/.test(t);
+  return text.tokens.some(earned) && !hasForeign({ ...text, tokens: text.tokens.filter((t) => !earned(t) && !/^(GANADOS|FINANCIEROS)$/.test(t)) }, self ? [self] : []);
+}

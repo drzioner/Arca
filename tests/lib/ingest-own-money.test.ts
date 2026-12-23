@@ -134,6 +134,22 @@ describe("own money through /api/ingest", () => {
   });
 });
 
+describe("savings interest by e-mail", () => {
+  it.each([
+    ["the household's interest income", "Rendimientos", null],
+    ["Other Income when there is none", "Otros ingresos", "Other Income"],
+  ])("is filed under %s", async (_name, name, configKey) => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [category] = await db.insert(s.categories).values({ name, group: "income", configKey }).returning();
+    await alert(SAVINGS, "2026-06-30", "income", 1200, "ABONO INTERESES AHORROS");
+    await alert(SAVINGS, "2026-06-30", "income", 1300, "INTERESES PERSONA EJEMPLO");
+    await alert(SAVINGS, "2026-06-30", "expense", 1400, "INTERESES");
+    await alert(CARD, "2026-06-30", "income", 1500, "ABONO INTERESES");
+    expect((await rows()).map((r) => r.categoryId)).toEqual([category.id, null, null, null]);
+  });
+});
+
 describe("a text that names an own account but pays somebody else", () => {
   const PAID = ["PAGO A NEQUI PERSONA EJEMPLO", "PAGO A NEQUI", "QR NEQUI TIENDA EJEMPLO", "COMPRA QR NEQUI", "NEQUI PERSONA EJEMPLO", "TRANSFERENCIA A NEQUI 300 999 9999", "TRANSFERENCIA NEQUI PERSONA EJEMPLO"];
 

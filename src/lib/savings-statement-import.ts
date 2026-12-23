@@ -14,6 +14,7 @@ import { banks, categories, transactions, vermogenAccounts } from "@/db/schema";
 import type { StatementParsedRow } from "@/lib/card-statement";
 import { classifyStatement, rememberSavingsAccount } from "@/lib/statement-preview";
 import { importParsedRows, type ImportResult } from "@/lib/import-rows";
+import { interestIncomeCategoryId } from "@/lib/known-income";
 import { explainMatchedRows } from "@/lib/statement-own-money";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND } from "@/lib/account-names";
@@ -141,7 +142,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
         if (row.categoryId == null) {
           const categoryId =
             meta.parsed.direction === "income"
-              ? findInterestIncomeCategory(categoriesRows)
+              ? interestIncomeCategoryId(categoriesRows)
               : findInterestExpenseCategory(categoriesRows);
           if (categoryId != null) patch.categoryId = categoryId;
         }
@@ -161,13 +162,6 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
       await db.update(transactions).set({ ...patch }).where(eq(transactions.id, row.id));
     }
   }
-}
-
-function findInterestIncomeCategory(rows: CategoryRow[]): number | null {
-  const match = rows.find((row) => !row.isGroup && row.group === "income" && /interes|interest|rendimiento/.test(fold(row.name)))
-    // Without one it still is income, and the bank says so.
-    ?? rows.find((row) => !row.isGroup && row.configKey === "Other Income");
-  return match?.id ?? null;
 }
 
 function findInterestExpenseCategory(rows: CategoryRow[]): number | null {

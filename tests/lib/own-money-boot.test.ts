@@ -117,6 +117,18 @@ describe("the first start of 1.17", () => {
   });
 });
 
+describe("money in the bank explains", () => {
+  it("a sueldo and savings interest stored without a category are income", async () => {
+    const sqlite = await before117((add) => {
+      add("salary", SAVINGS, 1, "income", 4000, "PAGO SUELDO EMPRESA EJEMPLO");
+      add("interest", SAVINGS, 30, "income", 30, "ABONO INTERESES AHORROS");
+      add("loan", SAVINGS, 15, "income", 900, "DESEMBOLSO CREDITO NOMINA");
+    }).start();
+    expect(await june()).toMatchObject({ income: 4030, unresolved: 0 });
+    expect(row(sqlite, "loan")).toMatchObject({ transfer_type: "loan_received", category_id: null });
+  });
+});
+
 describe("pairing leaves the owner's decisions alone", () => {
   // The other leg says it is own money and fits by amount and date.
   const topUp = (add: Add) => add("topUp", WALLET, 10, "income", 5000, "RECARGA DESDE BANCOLOMBIA");

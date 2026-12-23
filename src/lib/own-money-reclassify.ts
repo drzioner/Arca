@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { ownMoneyReclassifiedEntry, type DbRow } from "@/lib/activity-log-entries";
 import { loadHousehold } from "@/lib/household";
-import { OWN_MONEY_TRANSFER_TYPE, isSalaryText, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household, type OwnMoneyLeg } from "@/lib/own-money";
+import { knownIncomeCategoryId, type IncomeCategory } from "@/lib/known-income";
+import { OWN_MONEY_TRANSFER_TYPE, isThirdPersonTransfer, namesOtherAccount, ownMoneyKind, type Household, type OwnMoneyLeg } from "@/lib/own-money";
 import { pairTransfers, unpairTransfer } from "@/lib/transfer-pairs";
 import { UNDECIDED } from "@/lib/undecided-rows";
 
@@ -31,9 +32,14 @@ export function findOwnMoney(sqlite: Database.Database, household: Household = l
   // "transferencia" paired it. Filed or not: a category never showed, it was hidden.
   const imported = load(`t.source IN ('csv_import', 'bank') AND t.is_manual_transfer = 0 AND t.not_transfer = 0`);
   const thirdPerson = imported.filter((r) => isThirdPersonTransfer(r, household) && (r.pairId != null || namesOtherAccount(r, household)));
-  // Money in without a category stopped counting as income, a payroll never should.
-  const salary = rows.filter((r) => isSalaryText(r));
-  return { own, thirdPerson, salary };
+  // Money in without a category stopped counting as income; what the bank calls a payroll or
+  // savings interest never should.
+  const categories = sqlite.prepare(`SELECT id, name, "group", is_group AS isGroup, config_key AS configKey FROM categories`).all() as IncomeCategory[];
+  const income = rows.flatMap((r) => {
+    const categoryId = knownIncomeCategoryId(r, household, categories);
+    return categoryId != null ? [{ id: r.id, categoryId }] : [];
+  });
+  return { own, thirdPerson, income };
 }
 
 /** Reads the undecided rows again and logs what changed. Returns how many rows did. */
@@ -43,7 +49,7 @@ export function reclassifyOwnMoney(sqlite: Database.Database): number {
       new Map((sqlite.prepare(`SELECT id, ${COLUMNS.join(", ")} FROM transactions`).all() as (DbRow & { id: number })[]).map((r) => [r.id, r]));
     const before = snapshot();
 
-    const { own, thirdPerson, salary } = findOwnMoney(sqlite);
+    const { own, thirdPerson, income } = findOwnMoney(sqlite);
     const mark = sqlite.prepare(`UPDATE transactions SET is_manual_transfer = 1, transfer_type = ?, merchant_id = NULL WHERE id = ?`);
     for (const { id, kind } of own) mark.run(OWN_MONEY_TRANSFER_TYPE[kind], id);
     const notTransfer = sqlite.prepare(`UPDATE transactions SET not_transfer = 1 WHERE id = ?`);
@@ -51,8 +57,8 @@ export function reclassifyOwnMoney(sqlite: Database.Database): number {
       unpairTransfer(sqlite, id);
       notTransfer.run(id);
     }
-    const file = sqlite.prepare(`UPDATE transactions SET category_id = (SELECT id FROM categories WHERE config_key = 'Salary' AND is_group = 0) WHERE id = ?`);
-    for (const { id } of salary) file.run(id);
+    const file = sqlite.prepare(`UPDATE transactions SET category_id = ? WHERE id = ?`);
+    for (const { id, categoryId } of income) file.run(categoryId, id);
     // Asked for on purpose, so also what an earlier undo gave back.
     pairTransfers(sqlite, { undone: true });
 
