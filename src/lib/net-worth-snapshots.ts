@@ -30,7 +30,7 @@ export async function computeNetWorth() {
   // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
   const counted = bankBalances.filter((b) => !b.netWorthExcluded);
   const debtRows = debtSummary?.debts ?? [];
-  const once = cardDebtsOnce(counted, debtRows.map((d) => d.debt));
+  const once = cardDebtsOnce(counted, debtRows.map((d) => ({ ...d.debt, currentBalance: d.currentBalance })));
   const onBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
   const cardDebt = onBanks.filter(owesOnCard).reduce((s, b) => s - b.balance, 0);
   const totalAccounts = accounts.reduce((s, a) => s + a.value, 0)

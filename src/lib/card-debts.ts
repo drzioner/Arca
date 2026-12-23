@@ -7,30 +7,35 @@ type CardAccount = {
   accountNumber: string | null;
   displayName: string | null;
   startingBalance: number | null;
+  /** What the account adds up to; below zero is owed. */
+  balance?: number;
 };
-type TypedDebt = { id: number; name: string; direction: string; bankId: number | null };
+type TypedDebt = { id: number; name: string; direction: string; bankId: number | null; currentBalance?: number };
 
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** Words that say "a card" without saying which one. */
-const CARD_WORDS = /\b(tarjeta|de|credito|credit|card|creditcard|kaart)\b/g;
+const CARD_WORDS = /\b(tarjeta|de|credito|credit|card|creditcard|kaart|tc)\b/g;
 const whichCard = (name: string) => normalize(name).replace(CARD_WORDS, " ").replace(/\s+/g, " ").trim();
-const LOOKS_LIKE_CARD = /\b(tarjeta|card|creditcard|visa|mastercard|amex)\b/;
+/** Words that say a debt is a card's. "Crédito" alone doesn't: it is also a loan. */
+const LOOKS_LIKE_CARD = /\b(tarjeta|card|creditcard|kaart|visa|mastercard|amex|diners|tc)\b/;
 
 /**
  * The card a debt is the debt of: the one the debt says (debts.bankId), else the only card
- * whose last four digits the debt's name carries, or whose name it is, give or take the
- * words for "card" ("Tarjeta Visa" is the account "Visa"). Null for anything else: a name
- * that only resembles one could be another debt, and hiding it would be worse.
+ * whose last four digits the debt's name carries, or, for a debt whose name says it is a
+ * card's, whose name it is, give or take the words for "card" ("Tarjeta Visa" is the
+ * account "Visa"). Null for anything else ("Crédito Bancolombia" is a loan, not the card
+ * "Tarjeta Bancolombia"): it could be another debt, and hiding it would be worse.
  */
 export function cardOfDebt(debt: TypedDebt, accounts: readonly CardAccount[]): CardAccount | null {
   if (debt.direction === "owed") return null;
   const cards = accounts.filter((a) => a.cardType === "creditcard");
   if (debt.bankId != null) return cards.find((c) => c.id === debt.bankId) ?? null;
   const name = ` ${normalize(debt.name)} `;
+  const namesACard = LOOKS_LIKE_CARD.test(name);
   const named = cards.filter((card) => {
     const number = card.accountNumber && !card.accountNumber.startsWith("CUSTOM-") ? card.accountNumber.replace(/\D/g, "") : "";
     const display = whichCard(card.displayName ?? "");
-    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (display !== "" && whichCard(debt.name) === display);
+    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (namesACard && display !== "" && whichCard(debt.name) === display);
   });
   return named.length === 1 ? named[0] : null;
 }
@@ -45,7 +50,9 @@ export function untiedCardDebts<T extends TypedDebt>(accounts: readonly CardAcco
 /**
  * Which side of each card and its debt to leave out of a total. The account wins while its
  * balance is known, since it moves with every purchase and payment; until then what was
- * typed in Plan is the only real figure. Pass the accounts the total counts.
+ * typed in Plan is the only real figure. A debt paid off doesn't hide what the card's
+ * movements owe since, though what they only add up in its favour is no money anybody has.
+ * Pass the accounts the total counts.
  */
 export function cardDebtsOnce(accounts: readonly CardAccount[], debts: readonly TypedDebt[]) {
   const skipAccounts = new Set<number>();
@@ -54,7 +61,10 @@ export function cardDebtsOnce(accounts: readonly CardAccount[], debts: readonly 
     const card = cardOfDebt(debt, accounts);
     if (!card) continue;
     if (card.startingBalance != null) skipDebts.add(debt.id);
-    else skipAccounts.add(card.id);
+    else {
+      const paidOffButOwing = debt.currentBalance !== undefined && debt.currentBalance < 0.005 && (card.balance ?? 0) < 0;
+      if (!paidOffButOwing) skipAccounts.add(card.id);
+    }
   }
   return { skipAccounts, skipDebts };
 }

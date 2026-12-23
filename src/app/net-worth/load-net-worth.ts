@@ -124,7 +124,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   ]);
   // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
   const counted = bankRows.filter((b) => !b.netWorthExcluded);
-  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => c.debt));
+  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => ({ ...c.debt, currentBalance: c.currentBalance })));
   const netWorthBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
 
   // Synced accounts: what moved per day after the earliest date (lib/account-balances).

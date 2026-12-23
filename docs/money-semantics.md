@@ -147,7 +147,8 @@ once, on that day.
 | Set as read before that day's movements | All of that day's count |
 | Never set | The movements added up, marked as such. The forecast judges nothing (no warning, no shortfall date) while any bank account is like that |
 | A credit card | What is owed is typed and shown as a positive number and stored below zero. Net worth shows it as a debt |
-| A card's debt also in Plan › Debts | Counted once (`card-debts.ts`): from the card account while its balance is set, else from the debt. Tied by the debt's card field, its last four digits or its name |
+| A card's debt also in Plan › Debts | Counted once (`card-debts.ts`): from the card account while its balance is set, else from the debt. Tied by the debt's card field or the card's last four digits, or by name when the debt says it is a card ("Tarjeta …", "TC …", "Visa …"): "Crédito <bank>" is a loan of its own |
+| A paid-off debt on a card with no set balance | What the card's movements owe still counts |
 | A goal | Its money is in an account: net worth adds nothing for it |
 | The bank's own figure | A statement's closing balance or total to pay, or an alert's `balance`, is compared (`reported-balances.ts`), never used as the balance |
 

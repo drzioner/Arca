@@ -92,3 +92,48 @@ describe("the forecast, with the card's debt in its starting point", () => {
     expect(forecast.events).toEqual([]);
   });
 });
+
+describe("which debts are a card's", () => {
+  const card = (displayName: string) => [{ id: 1, cardType: "creditcard", accountNumber: "TC0000004242", displayName, startingBalance: -1 }];
+  const tied = async (name: string, displayName = "Tarjeta Ejemplobank") => {
+    const { cardOfDebt } = await import("@/lib/card-debts");
+    return cardOfDebt({ id: 1, name, direction: "owe", bankId: null }, card(displayName)) != null;
+  };
+
+  it("never takes a loan at the same bank for the card", async () => {
+    expect(await tied("Crédito Ejemplobank")).toBe(false);
+    expect(await tied("Ejemplobank")).toBe(false);
+    expect(await tied("Préstamo Ejemplobank")).toBe(false);
+  });
+
+  it("takes a debt that names a card, or carries its last digits", async () => {
+    expect(await tied("Tarjeta Ejemplobank")).toBe(true);
+    expect(await tied("TC Ejemplobank")).toBe(true);
+    expect(await tied("Tarjeta de crédito Ejemplobank")).toBe(true);
+    expect(await tied("Visa", "Visa")).toBe(true);
+    expect(await tied("Crédito 4242")).toBe(true);
+  });
+});
+
+describe("a paid-off debt on a card whose balance nobody set", () => {
+  async function onCard(direction: "income" | "expense", amount: number) {
+    const debt = await seed(null);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.debts).set({ startingBalance: 0 }).where(eq(s.debts.id, debt.id));
+    await db.insert(s.transactions).values({ date: "2026-12-10", direction, type: "variabel", amount, description: "MOVIMIENTO EJEMPLO", account: "TC0000004242", source: "bank" });
+    return netWorth();
+  }
+
+  it("does not hide what the card's movements owe", async () => {
+    const page = await onCard("expense", 50_000);
+    expect({ assets: page.assets, debts: page.debts }).toEqual({ assets: 8_200_000, debts: 50_000 });
+  });
+
+  // Payments imported without the purchases they paid: that is no money the household has.
+  it("makes no money out of payments", async () => {
+    const page = await onCard("income", 200_000);
+    expect({ assets: page.assets, debts: page.debts }).toEqual({ assets: 8_200_000, debts: 0 });
+  });
+});
