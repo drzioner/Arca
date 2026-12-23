@@ -7,6 +7,7 @@ import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
 import { getBillStatuses } from "@/lib/bill-status";
 import { isVariableAmount } from "@/lib/amount-mode";
+import { roundToCents } from "@/lib/transaction-splits";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { getCashFlowWarningThreshold, getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
@@ -31,11 +32,12 @@ export * from "@/lib/cash-flow-forecast-shared";
 // bills/subscriptions/debts/income that haven't happened yet, and any transactions
 // already booked with a future date.
 //
-// The one thing this must never do is invent a starting balance. Bank balances here
-// are transaction-derived (see account-balances.ts), which is only a real balance
-// once at least one account has a manually-set startingBalance. Without that the
-// projection starts at zero and everything downstream is *cumulative cash flow*, not
-// a balance — `hasStartingBalance` is what every UI surface keys its wording off.
+// The one thing this must never do is invent a starting balance. Bank balances here are
+// transaction-derived (see account-balances.ts), which is only a real balance once the
+// account has a set startingBalance. While any account lacks one the projection starts at
+// zero and everything downstream is *cumulative cash flow*, not a balance —
+// `hasStartingBalance` is what every UI surface keys its wording off, and no alert is
+// raised from it.
 
 // ── Forecast ─────────────────────────────────────────────────────────────────
 
@@ -88,10 +90,10 @@ export async function getCashFlowForecast(
   ]);
   const items = withEstimates(storedItems, estimates);
 
-  // A real starting balance only exists once the user has told Arca what an account
-  // actually held at some point — otherwise the "balance" is just summed history.
-  const hasStartingBalance = bankBalances.some((b) => b.startingBalance != null);
-  const current = hasStartingBalance ? bankBalances.reduce((sum, b) => sum + b.balance, 0) : 0;
+  // Real only when every account's balance was set: one left as summed movements can be
+  // off by anything, in either direction.
+  const hasStartingBalance = bankBalances.length > 0 && bankBalances.every((b) => b.startingBalance != null);
+  const current = hasStartingBalance ? roundToCents(bankBalances.reduce((sum, b) => sum + b.balance, 0)) : 0;
   // The projection is one combined line, so the room below zero is every account's
   // overdraft together. Without a real balance there is nothing for a limit to apply to.
   const overdraftLimit = hasStartingBalance ? bankBalances.reduce((sum, b) => sum + (b.overdraftLimit ?? 0), 0) : 0;
@@ -202,7 +204,7 @@ export async function getCashFlowForecast(
   // every fresh install that it drops below the threshold "today".
   const hasAnything = hasStartingBalance || events.length > 0;
 
-  const status: ForecastStatus = hasAnything ? judgeForecast(lowest.amount, threshold, floor).status : "empty";
+  const status: ForecastStatus = !hasAnything ? "empty" : !hasStartingBalance ? "unknown" : judgeForecast(lowest.amount, threshold, floor).status;
 
   return {
     from: today,
@@ -213,8 +215,8 @@ export async function getCashFlowForecast(
     events,
     // A "lowest point" on a flat line nobody has data for is noise — the detail page
     // renders an em dash for it instead.
-    lowest: hasAnything ? lowest : null,
-    firstShortDate: firstShortPoint(points, overdraftLimit)?.date ?? null,
+    lowest: hasStartingBalance ? lowest : null,
+    firstShortDate: hasStartingBalance ? (firstShortPoint(points, overdraftLimit)?.date ?? null) : null,
     nextIncome,
     totalIncome,
     totalExpenses,

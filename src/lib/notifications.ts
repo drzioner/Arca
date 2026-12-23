@@ -155,7 +155,7 @@ async function gatherInputs(): Promise<RuleInputs> {
     bills: billInputs([...current, ...next]),
     cards: cards.map((c) => ({ id: c.id, name: c.displayName ?? c.accountNumber ?? "", dueDay: c.dueDay! })),
     forecast:
-      forecast && forecast.status !== "empty"
+      forecast && forecast.status !== "empty" && forecast.status !== "unknown"
         ? { month, dipped: forecast.status !== "healthy", lowest: forecast.lowest, threshold: forecast.warningThreshold }
         : null,
     forecastState: state,

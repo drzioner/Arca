@@ -10,9 +10,10 @@ export const FORECAST_HORIZON_DAYS = 90;
  * "empty" is not a verdict — it means there is nothing to forecast from (no starting
  * balance and no future transactions or recurring items). Without it a fresh install
  * would score its flat zero line as "warning", because zero is below any positive
- * low-balance threshold.
+ * low-balance threshold. "unknown" is none either: an account has no balance set, so
+ * where the line starts isn't known and nothing may be said about it running short.
  */
-export type ForecastStatus = "healthy" | "warning" | "critical" | "empty";
+export type ForecastStatus = "healthy" | "warning" | "critical" | "empty" | "unknown";
 
 /**
  * Why the forecast got its status, so the copy can say what actually happens:
@@ -60,9 +61,9 @@ export interface ForecastFloor {
 export interface CashFlowForecast extends ForecastFloor {
   from: string;
   to: string;
-  /** false = no account has a starting balance, so amounts are cumulative cash flow. */
+  /** false = some account has no balance set, so amounts are cumulative cash flow. */
   hasStartingBalance: boolean;
-  /** Today's figure: the account balance, or 0 when there is none. */
+  /** Today's figure: the accounts' balance, or 0 while it isn't known. */
   current: number;
   points: ForecastPoint[];
   events: ForecastEvent[];
@@ -97,7 +98,7 @@ export function judgeForecast(
   lowest: number,
   threshold: number,
   floor: ForecastFloor,
-): { status: Exclude<ForecastStatus, "empty">; reason: ForecastReason } {
+): { status: Exclude<ForecastStatus, "empty" | "unknown">; reason: ForecastReason } {
   const limit = Math.max(0, floor.overdraftLimit);
   if (lowest < -limit) return { status: "critical", reason: limit > 0 ? "pastLimit" : "short" };
   if (floor.overdraftMode === "buffer" && lowest < 0) return { status: "warning", reason: "inOverdraft" };

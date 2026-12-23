@@ -34,7 +34,7 @@ beforeEach(async () => {
   const s = await import("@/db/schema");
   await db.insert(s.banks).values([
     { accountNumber: EVERYDAY, displayName: "Ahorros Bancolombia", cardType: "savings", startingBalance: 1000 },
-    { accountNumber: WALLET, displayName: "Nequi", cardType: "debitcard" },
+    { accountNumber: WALLET, displayName: "Nequi", cardType: "debitcard", startingBalance: 0 },
     { accountNumber: POT, displayName: "Bolsillo Davivienda", cardType: "savings", transferKind: "savings", startingBalance: 7000 },
   ]);
 });

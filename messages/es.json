@@ -3812,14 +3812,17 @@
         "emptyTitle": "Aún no hay nada que proyectar",
         "emptyBody": "Configura un saldo inicial en una cuenta o agrega tus recibos e ingresos, y Arca proyecta a dónde va tu dinero.",
         "emptyAction": "Agregar recurrente",
-        "cumulative": "No hay saldo de cuenta configurado, así que estas cifras suman el flujo de caja desde hoy.",
         "pastLimitTitle": "Te pasas de tu sobregiro el {date}",
         "pastLimitBody": "La proyección baja a <b>{amount}</b> el {date}, {diff} por encima de tu límite de sobregiro de {limit}. Mueve un pago o planea ingresos extra antes de esa fecha.",
         "inOverdraftTitle": "Entras en sobregiro",
         "inOverdraftBody": "El {date} bajas a <b>{amount}</b>. Eso es {used} de tu sobregiro de {limit}, con {left} aún disponibles.",
         "nearLimitTitle": "Te acercas a tu límite de sobregiro",
         "nearLimitBody": "El {date} bajas a <b>{amount}</b>, solo {left} por encima de tu límite de sobregiro de {limit}.",
-        "healthyOverdraftBody": "En el punto más bajo, el {date}, estás en <b>{amount}</b>, todavía {left} por encima de tu límite de sobregiro de {limit}."
+        "healthyOverdraftBody": "En el punto más bajo, el {date}, estás en <b>{amount}</b>, todavía {left} por encima de tu límite de sobregiro de {limit}.",
+        "unknown": "Faltan saldos",
+        "unknownTitle": "Primero pon tus saldos reales",
+        "unknownBody": "Alguna cuenta no tiene saldo, así que Arca no puede saber si el dinero alcanza. Ingresa una vez el saldo de hoy de cada cuenta.",
+        "unknownAction": "Poner los saldos de hoy"
       },
       "plan": {
         "title": "Plan de {month}",

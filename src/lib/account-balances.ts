@@ -157,8 +157,8 @@ export interface CheckingBalance {
   /** The account's name when there is exactly one; null for several (or none). */
   name: string | null;
   count: number;
-  /** Their live balance together; null until one of them has a starting balance, since
-   *  until then the "balance" is only summed history. */
+  /** Their live balance together; null until each has a starting balance, since until
+   *  then the "balance" is partly summed history. */
   balance: number | null;
   /** Net money moved per day (income in, the rest out) from `from` through `through`. */
   flows: Map<string, number>;
@@ -168,7 +168,7 @@ export interface CheckingBalance {
  *  now and how it moved day by day this month. */
 export async function getCheckingBalance(from: string, through: string): Promise<CheckingBalance> {
   const accounts = (await getBankBalances()).filter(isCheckingAccount);
-  const known = accounts.some((b) => b.startingBalance != null);
+  const known = accounts.length > 0 && accounts.every((b) => b.startingBalance != null);
   const ids = accounts.map((b) => b.id);
   const daily = ids.length === 0 || from > through
     ? []

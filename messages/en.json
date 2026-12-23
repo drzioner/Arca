@@ -3812,14 +3812,17 @@
         "emptyTitle": "Nothing to forecast yet",
         "emptyBody": "Set a starting balance on an account or add your bills and income, and Arca projects where your money goes.",
         "emptyAction": "Add recurring item",
-        "cumulative": "No account balance is set, so these figures add up cash flow from today.",
         "pastLimitTitle": "You go past your overdraft on {date}",
         "pastLimitBody": "The forecast drops to <b>{amount}</b> on {date}, {diff} past your {limit} overdraft limit. Move a payment or plan extra income before then.",
         "inOverdraftTitle": "You dip into your overdraft",
         "inOverdraftBody": "On {date} you're down to <b>{amount}</b>. That's {used} of your {limit} overdraft, with {left} still to spare.",
         "nearLimitTitle": "You get close to your overdraft limit",
         "nearLimitBody": "On {date} you're down to <b>{amount}</b>, only {left} above your {limit} overdraft limit.",
-        "healthyOverdraftBody": "At the lowest point, on {date}, you're at <b>{amount}</b>, still {left} above your {limit} overdraft limit."
+        "healthyOverdraftBody": "At the lowest point, on {date}, you're at <b>{amount}</b>, still {left} above your {limit} overdraft limit.",
+        "unknown": "Balances missing",
+        "unknownTitle": "Set your real balances first",
+        "unknownBody": "Some account has no balance, so Arca can't tell whether the money lasts. Enter today's balance of every account once.",
+        "unknownAction": "Set today's balances"
       },
       "plan": {
         "title": "{month} plan",

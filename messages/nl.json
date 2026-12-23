@@ -3812,14 +3812,17 @@
         "emptyTitle": "Nog niets om te voorspellen",
         "emptyBody": "Stel een beginsaldo in voor een rekening of voeg je rekeningen en inkomen toe, dan laat Arca zien waar je geld naartoe gaat.",
         "emptyAction": "Vaste post toevoegen",
-        "cumulative": "Er is geen rekeningsaldo ingesteld, dus deze cijfers tellen de kasstroom vanaf vandaag op.",
         "pastLimitTitle": "Je gaat over je roodlimiet op {date}",
         "pastLimitBody": "De prognose zakt tot <b>{amount}</b> op {date}, {diff} over je roodlimiet van {limit}. Verschuif een betaling of plan extra inkomen voor die tijd.",
         "inOverdraftTitle": "Je komt rood te staan",
         "inOverdraftBody": "Op {date} sta je op <b>{amount}</b>. Dat is {used} van je {limit} rood staan, er blijft {left} over.",
         "nearLimitTitle": "Je komt dicht bij je roodlimiet",
         "nearLimitBody": "Op {date} sta je op <b>{amount}</b>, nog maar {left} boven je roodlimiet van {limit}.",
-        "healthyOverdraftBody": "Op het laagste punt, op {date}, sta je op <b>{amount}</b>, nog {left} boven je roodlimiet van {limit}."
+        "healthyOverdraftBody": "Op het laagste punt, op {date}, sta je op <b>{amount}</b>, nog {left} boven je roodlimiet van {limit}.",
+        "unknown": "Saldi ontbreken",
+        "unknownTitle": "Stel eerst je echte saldi in",
+        "unknownBody": "Een rekening heeft nog geen saldo, dus Arca weet niet of het geld genoeg is. Voer eenmalig het saldo van vandaag van elke rekening in.",
+        "unknownAction": "Saldi van vandaag invullen"
       },
       "plan": {
         "title": "Plan voor {month}",
