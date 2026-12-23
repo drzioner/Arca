@@ -5,6 +5,7 @@ import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, get
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
+import { totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { billsDueTotal } from "@/lib/bill-amounts";
@@ -131,7 +132,7 @@ export default async function HomePage({
     balance: Number(b.balance) || 0,
     overdraftLimit: b.overdraftLimit ?? 0,
   }));
-  const accountsTotal = accounts.reduce((s, a) => s + a.balance, 0);
+  const accountsTotal = totalOfAccounts(accounts);
 
   const hasTransactions = data.recent.length > 0;
   // Payday is the next expected salary: an income item in the Salary category still to

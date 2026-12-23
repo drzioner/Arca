@@ -129,7 +129,37 @@ A mark without a movement is *unrecorded*: the money is not in spent, so Safe to
 keeps it set aside (`budgetBills`). The app offers to record the movement
 (`record-bill-payment.ts`); then it counts as spent and the reservation ends.
 
+## What an account holds
+
+`src/lib/account-balances.ts` is the one rule (`signedFlow`): the balance the owner set,
+plus every movement since, with its corrected amount; money in adds, everything else
+subtracts. `tests/lib/screens-agree.test.ts` holds net worth, the accounts page, Home,
+the forecast and Upcoming to the same figures.
+
+| Question | Answer |
+|---|---|
+| Set on a day that already had movements | They are in the balance ("includes that day", the default). One recorded afterwards for the same day is new money, except a statement's |
+| Set as read before that day's movements | All of that day's count |
+| Never set | The movements added up, marked as such. The forecast judges nothing (no warning, no shortfall date) while any bank account is like that |
+| A credit card | What is owed is typed and shown as a positive number and stored below zero. Net worth shows it as a debt |
+| A card's debt also in Plan › Debts | Counted once (`card-debts.ts`): from the card account while its balance is set, else from the debt. Tied by the debt's card field, its last four digits or its name |
+| A goal | Its money is in an account: net worth adds nothing for it |
+| The bank's own figure | A statement's closing balance or total to pay, or an alert's `balance`, is compared (`reported-balances.ts`), never used as the balance |
+
+A screen takes a money threshold from `src/lib/money-scale.ts`, which scales an amount
+written in euros to the household's currency.
+
+A recurring income without a match pattern takes money in of about its amount (5 %) within
+five days of a due date, only when one movement and one date fit (`bill-match.ts`,
+`arrived-income.ts`).
+
 ## Known limits
+
+- An alert that arrives late, for a purchase made before a balance was read that same day,
+  counts twice; the difference with the bank shows it.
+- A correction typed to mean "my share" changes the account's balance too.
+- A recurring bill that pays a card without being a debt's (Plan › Debts) is still projected
+  on top of a starting point that already owes the card.
 
 - Money back from a shop filed in a spending category still counts as income, as upstream
   does with its Refunds category. Mark it as a reimbursement to take it off the expense.

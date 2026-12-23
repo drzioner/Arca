@@ -23,6 +23,8 @@ What counts as income, spent, saved or commitments has one definition:
 pairing of transfers. A screen that shows any of those figures loads them with
 `loadMovements` / `getMoneyTotals` (`src/lib/money-flow.ts`) and never filters transactions
 by direction itself. `tests/lib/golden-month.test.ts` and `money-invariants.test.ts` guard it.
+Account balances likewise have one rule (`signedFlow` in `src/lib/account-balances.ts`, the
+same document); `tests/lib/screens-agree.test.ts` guards it.
 
 # Clear design system (the redesign target)
 

@@ -90,6 +90,13 @@ export function ledgerBalance(amount: number, cardType: string | null) {
   return cardType === "creditcard" && amount !== 0 ? -amount : amount;
 }
 
+/** What bank accounts and accounts kept by hand hold together, to the cent. A card's debt
+ *  is below zero, so it comes off. */
+export function totalOfAccounts(banks: readonly { balance: number }[], handKept: readonly { value: number }[] = []) {
+  const total = banks.reduce((s, b) => s + b.balance, 0) + handKept.reduce((s, a) => s + a.value, 0);
+  return Math.round(total * 100) / 100;
+}
+
 /** A card with something left to pay: net worth shows it as a debt, not as negative cash. */
 export function owesOnCard(account: { cardType: string | null; balance: number }) {
   return account.cardType === "creditcard" && account.balance < 0;

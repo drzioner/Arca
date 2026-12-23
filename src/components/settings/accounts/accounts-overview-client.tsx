@@ -29,7 +29,7 @@ import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
 import type { ComparedBalance } from "@/lib/reported-balances";
-import { hasNoBalance, owesOnCard } from "@/lib/account-names";
+import { hasNoBalance, owesOnCard, totalOfAccounts } from "@/lib/account-names";
 import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
 import { OverdraftModeSwitch } from "@/components/settings/accounts/overdraft-mode-switch";
@@ -141,7 +141,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
     }
   }
 
-  const total = banks.reduce((s, b) => s + b.balance, 0) + assets.reduce((s, a) => s + a.value, 0);
+  const total = totalOfAccounts(banks, assets);
   const accountCount = banks.length + assets.length;
 
   const days = RANGES.find((r) => r.key === range)!.days;
