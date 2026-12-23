@@ -1,6 +1,6 @@
 # Running Arca in Docker
 
-The app ships with a `Dockerfile` (`node:22-slim`, two stages) and a `docker-compose.yml`
+The app ships with a `Dockerfile` (`node:26-slim`, two stages) and a `docker-compose.yml`
 that wires up the one thing that has to survive container recreation: the `/data`
 folder, which holds the database, the uploads and the backups.
 

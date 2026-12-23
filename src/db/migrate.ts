@@ -1,6 +1,6 @@
 /**
  * Run this file once to initialise the database.
- * node --experimental-strip-types src/db/migrate.ts
+ * node src/db/migrate.ts
  * (or via the npm script: npm run db:init)
  *
  * The schema itself lives in src/db/create-schema.ts, which the app also runs on its

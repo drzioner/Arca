@@ -1,10 +1,11 @@
 # Git hooks. Install them once per clone: pnpm exec lefthook install
+# scripts/with-project-node.sh puts them on the Node version of the project.
 pre-commit:
   parallel: true
   jobs:
     - name: oxlint
       glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
-      run: pnpm exec oxlint --no-error-on-unmatched-pattern {staged_files}
+      run: sh scripts/with-project-node.sh pnpm exec oxlint --no-error-on-unmatched-pattern {staged_files}
 
     - name: gitleaks
       run: |
@@ -18,6 +19,6 @@ pre-commit:
 pre-push:
   jobs:
     - name: typecheck
-      run: pnpm typecheck
+      run: sh scripts/with-project-node.sh pnpm typecheck
     - name: tests
-      run: pnpm test
+      run: sh scripts/with-project-node.sh pnpm test

@@ -4,8 +4,8 @@
  * income, debts (with the recurring bills that pay them off), savings goals, an
  * overall budget with per-category targets, and manual asset accounts for net worth.
  *
- *   node --experimental-strip-types scripts/seed-demo-data.ts          # insert
- *   node --experimental-strip-types scripts/seed-demo-data.ts --reset  # remove again
+ *   node scripts/seed-demo-data.ts          # insert
+ *   node scripts/seed-demo-data.ts --reset  # remove again
  *
  * Everything it inserts is registered in a `demo_seed` bookkeeping table, so --reset
  * removes exactly the demo rows and nothing the user created by hand. Run --reset

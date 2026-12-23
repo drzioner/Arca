@@ -4,7 +4,7 @@
 # src/, no .next/cache. Layer order matters for updates: node_modules first (changes only
 # when pnpm-lock.yaml does), the app code last (changes every release), so an update
 # pulls the small code layers and reuses the big dependency layer.
-FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 
 WORKDIR /app
 
@@ -23,7 +23,7 @@ RUN mkdir -p build && { [ -f build/changes.json ] || echo '{"since":null,"commit
 RUN pnpm run build
 
 
-FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runner
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
 
 WORKDIR /app
 

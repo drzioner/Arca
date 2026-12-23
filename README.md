@@ -146,7 +146,7 @@ Then recreate the container, keeping `/data`. On the first start of a new versio
 
 ## 🛠️ Development
 
-Node 22 and pnpm (the version in `package.json`, `packageManager`):
+Node 26 (`.node-version`) and pnpm (the version in `package.json`, `packageManager`):
 
 ```bash
 pnpm install
@@ -156,7 +156,7 @@ pnpm check                   # type check, lint and tests
 pnpm build
 ```
 
-The commit hook needs [gitleaks](https://github.com/gitleaks/gitleaks#installing) on your PATH. The user guide in `website/` is a separate project with its own npm lockfile.
+The commit hook needs [gitleaks](https://github.com/gitleaks/gitleaks#installing) on your PATH. The hooks run on Node 26 also when your shell has another version, as long as [fnm](https://github.com/Schniz/fnm) has it installed. The user guide in `website/` is a separate project with its own npm lockfile.
 
 ## 🆘 Support
 

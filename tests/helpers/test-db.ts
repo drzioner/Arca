@@ -9,7 +9,7 @@ import path from "node:path";
  * top of it exactly as they do on a deployed install.
  */
 export function migrateTestDb() {
-  execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path.join("src", "db", "migrate.ts")], {
+  execFileSync(process.execPath, ["--no-warnings", path.join("src", "db", "migrate.ts")], {
     env: { ...process.env },
     stdio: "ignore",
   });

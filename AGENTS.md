@@ -6,6 +6,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Commands
 
+Node 26, the version in `.node-version`: `sh scripts/with-project-node.sh <command>` runs a
+command on it from a shell that has another one, and the git hooks do the same. The image
+in the `Dockerfile` has to stay on the same major.
+
 pnpm only (never npm; `website/` is a separate npm project). `pnpm check` runs
 `pnpm typecheck`, `pnpm lint` (oxlint, `.oxlintrc.json`) and `pnpm test`; run it before a
 commit, and `pnpm build` before a release. A new dependency with an install script needs an
