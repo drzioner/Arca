@@ -41,6 +41,10 @@ export interface MonthFigures {
   spent: number;
   /** The part of `spent` that went to recurring bills. */
   fixed: number;
+  /** The part of `spent` that paid debts. */
+  commitments: number;
+  /** Money in nobody explained: not in `income`. */
+  unresolved: number;
   saved: number;
   billsDue: number;
   /** `billsDue` counts an estimate (a variable bill). */
@@ -52,7 +56,7 @@ export interface MonthFigures {
 
 export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
   const t = await getTranslations("home.month");
-  const { income, incomeChange, spent, fixed, saved, billsDue, billsDueEstimated, billsDueCount, billsBy } = figures;
+  const { income, incomeChange, spent, fixed, commitments, unresolved, saved, billsDue, billsDueEstimated, billsDueCount, billsBy } = figures;
   // Saved is net: a month that took more out of savings than it put in says so instead.
   const tookFromSavings = saved < 0;
   const savedShare = income > 0 && !tookFromSavings ? Math.round((saved / income) * 100) : null;
@@ -65,7 +69,11 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
         icon={<IconCoins aria-hidden />}
         value={<Amount value={income} whole className="text-[26px] lg:text-[30px]" />}
         foot={
-          incomeChange != null && (
+          unresolved > 0 ? (
+            <Link href="/transactions/needs-review" aria-label={t("unresolvedLabel", { amount: formatEurWhole(unresolved) })} className="font-bold text-inherit underline underline-offset-2">
+              <MoneyText>{t("unresolved", { amount: formatEurWhole(unresolved) })}</MoneyText>
+            </Link>
+          ) : incomeChange != null && (
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-white/45 px-2 font-extrabold">
                 {incomeChange >= 0 ? "↑" : "↓"} {Math.abs(Math.round(incomeChange * 100))}%
@@ -79,7 +87,13 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
         label={t("spent")}
         icon={<IconShoppingBag aria-hidden />}
         value={<Amount value={spent} whole className="text-[26px] lg:text-[30px]" />}
-        foot={fixed > 0 ? <MoneyText>{t("fixed", { amount: formatEurWhole(fixed) })}</MoneyText> : null}
+        foot={
+          fixed > 0 || commitments > 0 ? (
+            <MoneyText>
+              {[fixed > 0 && t("fixed", { amount: formatEurWhole(fixed) }), commitments > 0 && t("commitments", { amount: formatEurWhole(commitments) })].filter(Boolean).join(" · ")}
+            </MoneyText>
+          ) : null
+        }
       />
       <StatTile
         label={tookFromSavings ? t("takenFromSavings") : t("saved")}

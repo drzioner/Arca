@@ -2300,6 +2300,35 @@
       "adminOnly": "Alleen een beheerder kan back-ups maken, downloaden of verwijderen.",
       "restoreHint": "Terugzetten: stop Arca, vervang finance.db in de datamap door de back-up en start Arca opnieuw. De handleiding loopt het met je door.",
       "error": "Dat lukte niet. Probeer het opnieuw."
+    },
+    "money": {
+      "title": "Geld om na te kijken",
+      "body": "Wat je cijfers nu niet zeker weten.",
+      "clear": "Elke transactie is verklaard, elke overboeking heeft beide kanten en elke betaalde rekening heeft een transactie.",
+      "unresolved": {
+        "title": "{count, plural, one {# transactie zonder uitleg} other {# transacties zonder uitleg}}",
+        "body": "Geld dat hier binnenkwam telt nog niet als inkomen.",
+        "action": "Zeggen wat het was"
+      },
+      "unpaired": {
+        "title": "{count, plural, one {# overboeking met één kant} other {# overboekingen met één kant}}",
+        "body": "Ze tellen niet als inkomen of uitgave, maar de andere rekening liet het geld nooit zien. Misschien ontbreekt een melding of afschrift."
+      },
+      "misfiled": {
+        "title": "{count, plural, one {# eigen overboeking telt als inkomen of uitgave} other {# eigen overboekingen tellen als inkomen of uitgave}}",
+        "body": "Hun tekst lijkt op een creditcardbetaling, geldopname op krediet of oplading. Opnieuw lezen verandert die zonder categorie; open de andere om te kiezen.",
+        "action": "Opnieuw lezen",
+        "done": "{count, plural, =0 {Niets veranderd: deze hebben een categorie, dus open ze om te kiezen.} one {# transactie veranderd. Bij Recente wijzigingen maak je het ongedaan.} other {# transacties veranderd. Bij Recente wijzigingen maak je het ongedaan.}}"
+      },
+      "bills": {
+        "title": "{count, plural, one {# rekening betaald zonder transactie} other {# rekeningen betaald zonder transactie}}",
+        "body": "Hun geld blijft gereserveerd en zit niet in wat je uitgaf.",
+        "action": "Vastleggen",
+        "actionLabel": "De betaling van {name} vastleggen"
+      },
+      "open": "{name} openen",
+      "more": "en nog {count}",
+      "error": "Dat lukte niet. Probeer het opnieuw."
     }
   },
   "importProfiles": {
@@ -4014,7 +4043,10 @@
       "fixed": "waarvan {amount} vaste lasten",
       "ofIncome": "van je inkomen",
       "billsBefore": "{count, plural, one {# rekening} other {# rekeningen}} vóór {date}",
-      "noBills": "Niets meer te betalen"
+      "noBills": "Niets meer te betalen",
+      "commitments": "{amount} voor schulden",
+      "unresolved": "{amount} kwam binnen zonder uitleg",
+      "unresolvedLabel": "Zeg wat het was: {amount} kwam binnen en telt nog niet als inkomen"
     },
     "chart": {
       "title": "Inkomsten en uitgaven",
@@ -4148,7 +4180,13 @@
     "exactIncomeTitle": "Hoeveel kwam er binnen?",
     "exactHint": "Begint met de schatting. Vul het precieze bedrag in.",
     "exactSave": "Markeer als betaald",
-    "exactSaveIncome": "Markeer als ontvangen"
+    "exactSaveIncome": "Markeer als ontvangen",
+    "record": {
+      "title": "De betaling van {name} ook vastleggen?",
+      "body": "Er is nog geen transactie van, dus {amount} blijft gereserveerd en telt niet als uitgegeven. Vastleggen voegt een transactie toe op {date}{account, select, none {} other { van {account}}}. Meldt je bank het later, dan komt het er niet dubbel bij.",
+      "confirm": "Vastleggen",
+      "cancel": "Niet nu"
+    }
   },
   "activity": {
     "title": "Activiteit",

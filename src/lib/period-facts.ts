@@ -257,6 +257,8 @@ export interface SummaryInput {
   ongoing: boolean;
   income: number;
   expense: number;
+  /** Put aside, net (lib/money-kind.ts): the figure every screen calls saved. */
+  saved: number;
   incomeChangePct: number | null;
   expenseChangePct: number | null;
   /** Days of the period up to today. */
@@ -283,7 +285,7 @@ export function buildSummaryFacts(input: SummaryInput): SummaryFacts {
     ongoing: input.ongoing,
     income: roundToCents(input.income),
     expense: roundToCents(input.expense),
-    saved: roundToCents(input.income - input.expense),
+    saved: roundToCents(input.saved),
     incomeChangePct: input.incomeChangePct,
     expenseChangePct: input.expenseChangePct,
     avgPerDay: averagePerDay(input.expense, input.daysElapsed),

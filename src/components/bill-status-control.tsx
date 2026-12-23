@@ -2,18 +2,24 @@
 
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { IconCheck, IconCircleCheck, IconClock, IconWand } from "@tabler/icons-react";
 import type { RecurringItem } from "@/db/schema";
 import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { useConfirm } from "@/components/clear/confirm-dialog";
 import { MoneyInput } from "@/components/clear/money-input";
 import { RecurringClient } from "@/components/settings/recurring/recurring-client";
 import type { BillControl } from "@/lib/bill-groups";
+import { formatEur } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
+import type { UnrecordedBill } from "@/lib/record-bill-payment";
 import { cn } from "@/lib/utils";
 
 const PILL = "h-7 px-3 text-xs";
+
+const send = (url: string, method: string, body: unknown) =>
+  fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 
 /**
  * The status on the right of a bill row, on Plan › Budget and Activity › Upcoming:
@@ -25,7 +31,8 @@ const PILL = "h-7 px-3 text-xs";
  * A bill with a variable amount (`estimate` given) asks what was really paid before it
  * is marked, starting from the estimate: a paid month counts the exact amount.
  *
- * A mark is stored per financial month (bill_payments), like the old tick button.
+ * A mark is stored per financial month (bill_payments), like the old tick button. A mark
+ * no movement backs offers to record the payment (lib/record-bill-payment.ts).
  * `onMark` stores it somewhere else instead (a debt with no linked bill marks its own
  * minimum, see app/debts/actions.ts); it resolves to whether the save worked.
  */
@@ -59,7 +66,9 @@ export function BillStatusControl({
   tipAnchor?: boolean;
 }) {
   const t = useTranslations("billStatus");
+  const locale = useLocale();
   const router = useRouter();
+  const confirm = useConfirm();
   // A mark in flight: shown (and the control disabled) until the refreshed page brings
   // a different state, so there is no flash back to the old one in between.
   const [optimistic, setOptimistic] = useState<{ from: BillControl; to: BillControl } | null>(null);
@@ -75,16 +84,25 @@ export function BillStatusControl({
 
   async function mark(paid: boolean, amount?: number) {
     setOptimistic({ from: state, to: paid ? "paid" : state });
-    const ok = onMark
-      ? await onMark(paid).catch(() => false)
-      : !!(
-          await fetch("/api/recurring/payments", {
-            method: paid ? "POST" : "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ recurringItemId, month, ...(paid && amount != null ? { amount } : {}) }),
-          }).catch(() => null)
-        )?.ok;
-    if (!ok) setOptimistic(null);
+    if (onMark) {
+      if (!(await onMark(paid).catch(() => false))) setOptimistic(null);
+      router.refresh();
+      return;
+    }
+    const res = await send("/api/recurring/payments", paid ? "POST" : "DELETE", { recurringItemId, month, ...(paid && amount != null ? { amount } : {}) });
+    if (!res?.ok) setOptimistic(null);
+    const missing: UnrecordedBill | null = paid && res?.ok ? ((await res.json().catch(() => null))?.unrecorded ?? null) : null;
+    // No movement shows this payment, so its money would be neither available nor spent:
+    // offer to record it. The dialog is the app's own, so it outlives this row.
+    if (missing) {
+      const record = await confirm({
+        title: t("record.title", { name: missing.name }),
+        body: t("record.body", { amount: formatEur(missing.amount), date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(new Date(`${missing.date}T12:00:00`)), account: missing.account?.label ?? "none" }),
+        confirmLabel: t("record.confirm"),
+        cancelLabel: t("record.cancel"),
+      });
+      if (record) await send("/api/recurring/payments/record", "POST", { recurringItemId, month });
+    }
     router.refresh();
   }
 

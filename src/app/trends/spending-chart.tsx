@@ -7,7 +7,7 @@ import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { MoneyText, SvgMoneyText } from "@/components/clear/money";
 import { compactTick, niceRange, stackSegments } from "@/lib/chart-scale";
 import { formatEurWhole } from "@/lib/format";
-import { SPENDING_KINDS, type SpendingKind } from "@/lib/trends";
+import { SPENDING_KINDS, type SpendingKind } from "@/lib/money-kind";
 import { cn } from "@/lib/utils";
 
 export interface SpendingFocus {

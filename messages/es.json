@@ -2300,6 +2300,35 @@
       "adminOnly": "Solo un administrador puede hacer, descargar o eliminar copias de seguridad.",
       "restoreHint": "Para restaurar una: detén Arca, reemplaza finance.db en la carpeta de datos por la copia y vuelve a iniciar Arca. La guía te acompaña paso a paso.",
       "error": "Eso no funcionó. Intenta de nuevo."
+    },
+    "money": {
+      "title": "Dinero por revisar",
+      "body": "Lo que tus cifras no pueden asegurar en este momento.",
+      "clear": "Todos los movimientos están explicados, cada transferencia tiene sus dos lados y cada recibo pagado tiene su movimiento.",
+      "unresolved": {
+        "title": "{count, plural, one {# movimiento sin explicar} other {# movimientos sin explicar}}",
+        "body": "El dinero que entró aquí aún no cuenta como ingreso.",
+        "action": "Decir qué fueron"
+      },
+      "unpaired": {
+        "title": "{count, plural, one {# transferencia con un solo lado} other {# transferencias con un solo lado}}",
+        "body": "No cuentan como ingreso ni gasto, pero la otra cuenta nunca mostró el dinero. Puede faltar un aviso o un extracto."
+      },
+      "misfiled": {
+        "title": "{count, plural, one {# movimiento propio cuenta como ingreso o gasto} other {# movimientos propios cuentan como ingreso o gasto}}",
+        "body": "Su texto parece un pago de tarjeta, un avance o una recarga. Releerlos cambia los que no tienen categoría; abre los demás para decidir.",
+        "action": "Releerlos",
+        "done": "{count, plural, =0 {Nada cambió: estos tienen categoría, así que ábrelos para decidir.} one {Cambió # movimiento. Puedes deshacerlo en Cambios recientes.} other {Cambiaron # movimientos. Puedes deshacerlo en Cambios recientes.}}"
+      },
+      "bills": {
+        "title": "{count, plural, one {# recibo pagado sin movimiento} other {# recibos pagados sin movimiento}}",
+        "body": "Su dinero sigue apartado y no está en lo que gastaste.",
+        "action": "Registrar",
+        "actionLabel": "Registrar el pago de {name}"
+      },
+      "open": "Abrir {name}",
+      "more": "y {count} más",
+      "error": "No funcionó. Intenta de nuevo."
     }
   },
   "importProfiles": {
@@ -4014,7 +4043,10 @@
       "fixed": "{amount} de eso son costos fijos",
       "ofIncome": "de ingresos",
       "billsBefore": "{count, plural, one {# factura} other {# facturas}} antes del {date}",
-      "noBills": "Nada pendiente por pagar"
+      "noBills": "Nada pendiente por pagar",
+      "commitments": "{amount} para pagar deudas",
+      "unresolved": "{amount} entraron sin explicar",
+      "unresolvedLabel": "Di qué fue: {amount} entraron y aún no cuentan como ingreso"
     },
     "chart": {
       "title": "Ingresos frente a gastos",
@@ -4148,7 +4180,13 @@
     "exactIncomeTitle": "¿Cuánto entró?",
     "exactHint": "Empieza con el estimado. Escribe el valor exacto.",
     "exactSave": "Marcar como pagado",
-    "exactSaveIncome": "Marcar como recibido"
+    "exactSaveIncome": "Marcar como recibido",
+    "record": {
+      "title": "¿Registrar también el pago de {name}?",
+      "body": "Ningún movimiento lo muestra todavía: sus {amount} siguen apartados y no cuentan como gastados. Registrarlo agrega un movimiento del {date}{account, select, none {} other { desde {account}}}. Si tu banco lo reporta después, no se duplica.",
+      "confirm": "Registrarlo",
+      "cancel": "Ahora no"
+    }
   },
   "activity": {
     "title": "Actividad",

@@ -13,7 +13,7 @@ import {
   type FinancialMonthConfig,
 } from "@/lib/date-range";
 import { isOverShare, type BudgetStrategy } from "@/lib/budget-parts";
-import { normalizeBudgetType } from "@/lib/format";
+import { SPENDING_KINDS, isSpendingKind, moneyTotals, type MoneyKind, type SpendingKind } from "@/lib/money-kind";
 
 // ── Period ──────────────────────────────────────────────────────────────────
 
@@ -78,30 +78,8 @@ export interface TrendsRow {
   direction: string;
   amount: number;
   categoryId: number | null;
-  /** categories.group: "income", "savings" or "" (spending). */
-  categoryGroup: string | null;
-  /** The transaction's own budget type override, else its category's. */
-  budgetType: string | null;
-  isReimbursement: boolean;
-  /** Left out of every total: an internal transfer or excluded from reports (outOfReportsExpr). */
-  outOfReports: boolean;
-  /** A transfer to or from a savings or investment account (savedTransferExpr): saved, net. */
-  savedTransfer?: boolean;
-}
-
-/** The parts of spending, in the order they are stacked and listed. */
-export const SPENDING_KINDS = ["needs", "commitments", "wants"] as const;
-export type SpendingKind = (typeof SPENDING_KINDS)[number];
-export type RowKind = "income" | SpendingKind | "saved";
-
-export function isSpendingKind(kind: RowKind | null): kind is SpendingKind {
-  return (SPENDING_KINDS as readonly unknown[]).includes(kind);
-}
-
-/** What spending with this budget type counts as; anything but a need or a commitment is a want. */
-export function spendingKind(budgetType: string | null | undefined): SpendingKind {
-  const part = normalizeBudgetType(budgetType);
-  return part === "nodig" ? "needs" : part === "schulden" ? "commitments" : "wants";
+  /** What the row counts as (lib/money-kind.ts). */
+  kind: MoneyKind;
 }
 
 /**
@@ -112,23 +90,6 @@ export function spendingKind(budgetType: string | null | undefined): SpendingKin
 export function spendingFilter(kinds: readonly SpendingKind[], picked: "all" | SpendingKind): { groups: SpendingKind[]; group: "all" | SpendingKind } {
   const groups = SPENDING_KINDS.filter((kind) => kinds.includes(kind));
   return { groups, group: groups.length > 1 && picked !== "all" && groups.includes(picked) ? picked : "all" };
-}
-
-/**
- * What a row counts as, with Home's rules: reimbursements, internal transfers and rows
- * excluded from reports left out, money moved into savings (a savings category, or a
- * savings or investment account) saved rather than spent. "saved" is net: money coming
- * back out of savings counts against it (monthFlows subtracts it). Spending is a need
- * or a commitment when its budget type says so; everything else (wants, nothing set)
- * counts as wants.
- */
-export function classifyRow(row: Pick<TrendsRow, "direction" | "categoryGroup" | "budgetType" | "isReimbursement" | "outOfReports" | "savedTransfer">): RowKind | null {
-  if (row.isReimbursement) return null;
-  if (row.savedTransfer) return "saved";
-  if (row.outOfReports) return null;
-  if (row.categoryGroup === "savings") return "saved";
-  if (row.direction === "income") return "income";
-  return spendingKind(row.budgetType);
 }
 
 export interface MonthFlow {
@@ -146,25 +107,11 @@ const cents = (v: number) => Math.round(v * 100) / 100;
 
 /** Money in and out per month, for every month asked for (zeros where nothing moved). */
 export function monthFlows(rows: TrendsRow[], months: string[]): MonthFlow[] {
-  const byMonth = new Map(months.map((m) => [m, { month: m, income: 0, needs: 0, commitments: 0, wants: 0, saved: 0, expense: 0 }]));
-  for (const row of rows) {
-    const flow = byMonth.get(row.month);
-    const kind = classifyRow(row);
-    if (!flow || !kind) continue;
-    // Money back out of savings is saving undone.
-    flow[kind] += kind === "saved" && row.direction === "income" ? -row.amount : row.amount;
-  }
-  return months.map((m) => {
-    const f = byMonth.get(m)!;
-    return {
-      month: m,
-      income: cents(f.income),
-      needs: cents(f.needs),
-      commitments: cents(f.commitments),
-      wants: cents(f.wants),
-      saved: cents(f.saved),
-      expense: cents(f.needs + f.commitments + f.wants),
-    };
+  const byMonth = new Map<string, TrendsRow[]>(months.map((m) => [m, []]));
+  for (const row of rows) byMonth.get(row.month)?.push(row);
+  return months.map((month) => {
+    const { income, needs, commitments, wants, saved, spent } = moneyTotals(byMonth.get(month)!);
+    return { month, income, needs, commitments, wants, saved, expense: spent };
   });
 }
 
@@ -188,8 +135,7 @@ export function categoryMonthly(rows: TrendsRow[], months: string[]): Map<number
   const out = new Map<number, Record<string, number>>();
   for (const row of rows) {
     if (row.categoryId == null || !wanted.has(row.month)) continue;
-    const kind = classifyRow(row);
-    if (!isSpendingKind(kind)) continue;
+    if (!isSpendingKind(row.kind)) continue;
     const monthly = out.get(row.categoryId) ?? {};
     monthly[row.month] = cents((monthly[row.month] ?? 0) + row.amount);
     out.set(row.categoryId, monthly);

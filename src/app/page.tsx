@@ -1,24 +1,18 @@
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { and, desc, eq, gte, lte } from "drizzle-orm";
-import { db } from "@/db";
-import { banks, categories, goals, merchants, recurringItems, transactions } from "@/db/schema";
-import { isInternalTransferExpr, effectiveTransferTypeExpr, outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getDateRange, financialMonthForDate, financialMonthRange, currentFinancialMonth, daysInclusive, shiftDate, todayStr } from "@/lib/date-range";
+import { getDateRange, financialMonthRange, currentFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
 import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
-import { budgetSpendByDay, safeToSpend, type SpendEntry } from "@/lib/safe-to-spend";
+import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { billsDueTotal } from "@/lib/bill-amounts";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, getDisplayedTransactionCategory, groupTransactionSplits } from "@/lib/transaction-splits";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
 import { getSettingsPanelContent } from "@/app/settings-panel-content";
 import { DashboardReadySignal } from "@/components/dashboard-ready-signal";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { getHomeData } from "@/app/_home/load-home";
 import { HomeHero } from "@/app/_home/home-hero";
 import {
   AccountsCard,
@@ -29,7 +23,6 @@ import {
   ThisMonthCard,
   type ComingUpBill,
   type FlowDay,
-  type MonthBar,
 } from "@/app/_home/home-sections";
 import { NetWorthCard } from "@/app/_home/home-net-worth";
 import { loadNetWorth } from "@/app/net-worth/load-net-worth";
@@ -44,173 +37,6 @@ import { getBuildInfo } from "@/lib/build-info";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { NotificationsBell } from "@/app/_home/notifications-bell";
 import { hasEstimate } from "@/lib/bill-groups";
-
-/** How many budget months the income-vs-spending chart shows. */
-const CHART_MONTHS = 6;
-
-/**
- * Money in and out for the Home figures, with the dashboard's spending rules: split
- * aware, internal transfers, rows excluded from reports and reimbursements left out, and
- * money moved into savings (a savings category, or a savings or investment account)
- * counted as saved rather than spent — net: money taken back out of savings lowers it.
- */
-async function getHomeData(from: string, to: string, financialMonth: Awaited<ReturnType<typeof getFinancialMonthConfig>>, netReimbursements: boolean) {
-  const chartFrom = financialMonthRange(financialMonth, -(CHART_MONTHS - 1)).from;
-  const chartTo = financialMonthRange(financialMonth, 0).to;
-  // One query covers both the chart's months and the selected period.
-  const rangeFrom = from < chartFrom ? from : chartFrom;
-  const rangeTo = to > chartTo ? to : chartTo;
-
-  const [rows, recentRows, allCategories, savingsGoals, recurringCount] = await Promise.all([
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        reimbursedAmount: reimbursedAmountExpr,
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        categoryGroup: categories.group,
-        isReimbursement: transactions.isReimbursement,
-        outOfReports: outOfReportsExpr,
-        savedTransfer: savedTransferExpr,
-        recurringItemId: transactions.recurringItemId,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(and(gte(transactions.date, rangeFrom), lte(transactions.date, rangeTo))),
-
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        description: transactions.description,
-        rawDescription: transactions.rawDescription,
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        categoryColor: categories.color,
-        categoryIcon: categories.icon,
-        categoryGroup: categories.group,
-        brandIcon: transactions.brandIcon,
-        brandIconColor: transactions.brandIconColor,
-        brandIconBgColor: transactions.brandIconBgColor,
-        bankName: banks.displayName,
-        notes: transactions.notes,
-        customName: transactions.customName,
-        receiptUrl: transactions.receiptUrl,
-        isReimbursement: transactions.isReimbursement,
-        isInternalTransfer: isInternalTransferExpr,
-        transferType: effectiveTransferTypeExpr,
-        goalId: transactions.goalId,
-        debtId: transactions.debtId,
-        recurringItemId: transactions.recurringItemId,
-        recurringName: recurringItems.name,
-        recurringFriendlyName: recurringItems.friendlyName,
-        merchantIcon: merchants.icon,
-        merchantColor: merchants.color,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .leftJoin(banks, eq(transactions.account, banks.accountNumber))
-      .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
-      .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
-      .orderBy(desc(transactions.date), desc(transactions.id))
-      .limit(7),
-
-    db.select().from(categories).orderBy(categories.name),
-    db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))),
-    db.$count(recurringItems, eq(recurringItems.active, true)),
-  ]);
-
-  const splitMap = groupTransactionSplits(
-    await getTransactionSplitRows(Array.from(new Set([...rows.map((r) => r.id), ...recentRows.map((r) => r.id)]))),
-  );
-  const allocations = buildSplitAllocations(rows, splitMap, { netReimbursements });
-
-  let income = 0;
-  let spent = 0;
-  let fixed = 0;
-  let saved = 0;
-  const recurringTx = new Set(rows.filter((r) => r.recurringItemId != null).map((r) => r.id));
-  const savedTransferTx = new Set(rows.filter((r) => r.savedTransfer).map((r) => r.id));
-  const byMonth = new Map<string, { income: number; expense: number }>();
-  // Every expense, for the hero's pace line (lib/safe-to-spend decides what counts).
-  const expenses: SpendEntry[] = [];
-  // Money in and out per day of the period, for the Money flow chart.
-  const flow = new Map<string, { in: number; out: number }>();
-
-  for (const a of allocations) {
-    if (a.isReimbursement) continue;
-    if (savedTransferTx.has(a.transactionId)) {
-      if (a.date >= from && a.date <= to) saved += a.direction === "expense" ? a.amount : -a.amount;
-      continue;
-    }
-    if (a.outOfReports) continue;
-    if (a.direction === "expense") {
-      expenses.push({ date: a.date, amount: a.amount, categoryId: a.categoryId, recurring: recurringTx.has(a.transactionId) });
-    }
-    const inPeriod = a.date >= from && a.date <= to;
-    if (a.categoryGroup === "savings") {
-      if (inPeriod) saved += a.direction === "expense" ? a.amount : -a.amount;
-      continue;
-    }
-    if (inPeriod) {
-      const day = flow.get(a.date) ?? { in: 0, out: 0 };
-      if (a.direction === "income") {
-        income += a.amount;
-        day.in += a.amount;
-      } else {
-        spent += a.amount;
-        day.out += a.amount;
-        if (recurringTx.has(a.transactionId)) fixed += a.amount;
-      }
-      flow.set(a.date, day);
-    }
-    if (a.date >= chartFrom && a.date <= chartTo) {
-      const month = financialMonthForDate(a.date, financialMonth);
-      const m = byMonth.get(month) ?? { income: 0, expense: 0 };
-      m[a.direction === "income" ? "income" : "expense"] += a.amount;
-      byMonth.set(month, m);
-    }
-  }
-
-  const months: MonthBar[] = Array.from({ length: CHART_MONTHS }, (_, i) => {
-    const range = financialMonthRange(financialMonth, -(CHART_MONTHS - 1) + i);
-    const month = range.from.slice(0, 7);
-    return { month, endsOn: range.to, income: byMonth.get(month)?.income ?? 0, expense: byMonth.get(month)?.expense ?? 0 };
-  });
-  // Drop leading months with no data, so a new household isn't shown five empty months.
-  const firstWithData = months.findIndex((m) => m.income !== 0 || m.expense !== 0);
-  const chartMonths = firstWithData === -1 ? [] : months.slice(firstWithData);
-  const previous = months[months.length - 2];
-
-  const recent = recentRows.map((row) => ({ ...row, ...getDisplayedTransactionCategory(row, splitMap.get(row.id) ?? []) }));
-
-  const flowDays: FlowDay[] = [];
-  for (let d = from; d <= to; d = shiftDate(d, 1)) {
-    flowDays.push({ date: d, in: flow.get(d)?.in ?? 0, out: flow.get(d)?.out ?? 0 });
-  }
-
-  return {
-    income,
-    previousIncome: previous?.income ?? 0,
-    spent,
-    fixed,
-    saved,
-    chartMonths,
-    expenses,
-    flowDays,
-    recent,
-    allCategories,
-    savingsGoals,
-    hasRecurring: recurringCount > 0,
-  };
-}
 
 export const dynamic = "force-dynamic";
 
@@ -237,7 +63,7 @@ export default async function HomePage({
 
   const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id)]);
   const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth] = await Promise.all([
-    getHomeData(from, to, financialMonth, sharedCostMode === "net"),
+    getHomeData(from, to, financialMonth),
     getBillStatuses(billMonth, financialMonth, UPCOMING_TYPES),
     getNeedsReviewTransactions(),
     getBudgetOverview(financialMonth),
@@ -288,11 +114,15 @@ export default async function HomePage({
 
   const hero = safeToSpend(
     budgetOverview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income", estimated: s.estimated })),
+    budgetBills(billStatuses),
     budgetRecurringMode,
     today,
   );
-  const spendByDay = hero ? budgetSpendByDay(data.expenses, budgetOverview, budgetRecurringMode, today) : [];
+  // Spending in a category that is no part of a budget counts like uncategorised spending,
+  // as in getBudgetOverview.
+  const budgetCategoryIds = new Set(budgetOverview.categories.map((c) => c.categoryId));
+  const budgetEntries = data.expenses.map((e) => (e.categoryId != null && !budgetCategoryIds.has(e.categoryId) ? { ...e, categoryId: null } : e));
+  const spendByDay = hero ? budgetSpendByDay(budgetEntries, budgetOverview, budgetRecurringMode, today) : [];
 
   const accounts = bankBalances.map((b) => ({
     key: `bank-${b.id}`,
@@ -382,6 +212,8 @@ export default async function HomePage({
                 incomeChange: data.previousIncome > 0 ? (data.income - data.previousIncome) / data.previousIncome : null,
                 spent: data.spent,
                 fixed: data.fixed,
+                commitments: data.commitments,
+                unresolved: data.unresolved,
                 saved: data.saved,
                 billsDue,
                 billsDueEstimated,

@@ -1,13 +1,10 @@
 import { db } from "@/db";
-import { transactions, categories, budgetTargets } from "@/db/schema";
-import { eq, and, gte, lte, asc, inArray } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getSharedCostMode } from "@/lib/app-settings";
-import { BUDGET_PARTS } from "@/lib/budget-parts";
+import { categories, budgetTargets } from "@/db/schema";
+import { eq, and, asc, inArray } from "drizzle-orm";
+import { loadMovements, type Movement } from "@/lib/money-flow";
+import { isSpendingKind, moneyTotals, moneyValue } from "@/lib/money-kind";
+import { BUDGET_PARTS, type BudgetPart } from "@/lib/budget-parts";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
 
 function toDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -52,62 +49,32 @@ export async function getBudgetData(
 ) {
   const { from: start, to: end } = financialMonthRangeByMonth(month, financialMonth);
 
-  const [periodRows, allVariableCats, allExpenseCats, sharedCostMode] = await Promise.all([
-    db.select({
-      id: transactions.id,
-      date: transactions.date,
-      direction: transactions.direction,
-      amount: transactions.amount,
-      correctedAmount: transactions.correctedAmount,
-      reimbursedAmount: reimbursedAmountExpr,
-      categoryId: transactions.categoryId,
-      categoryName: categories.name,
-      categoryColor: categories.color,
-      categoryIcon: categories.icon,
-      categoryGroup: categories.group,
-      budgetTypeOverride: transactions.budgetTypeOverride,
-      isReimbursement: transactions.isReimbursement,
-      outOfReports: outOfReportsExpr,
-    }).from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(and(gte(transactions.date, start), lte(transactions.date, end))),
+  const [{ movements }, allVariableCats, allExpenseCats] = await Promise.all([
+    loadMovements({ from: start, to: end }),
     db.select().from(categories)
       .where(inArray(categories.budgetType, BUDGET_PARTS))
       .orderBy(asc(categories.name)),
     db.select().from(categories)
       .where(inArray(categories.budgetType, BUDGET_PARTS)),
-    getSharedCostMode(),
   ]);
-
-  // Netting only touches expenses, so the income total below stays gross either way.
-  const netReimbursements = sharedCostMode === "net";
-
-  const splitRows = await getTransactionSplitRows(periodRows.map((row) => row.id));
-  const splitMap = groupTransactionSplits(splitRows);
-  const allocations = buildSplitAllocations(periodRows, splitMap, { netReimbursements });
 
   // A sub-category's spend counts towards its parent, so the parent's row shows the sum
   // of itself plus all its children and only top-level categories get their own row.
   const catById = new Map(allExpenseCats.map((c) => [c.id, c]));
   const rollupId = (id: number) => catById.get(id)?.parentCategoryId ?? id;
 
-  const income = allocations
-    .filter((row) => row.direction === "income" && !row.isReimbursement && !row.outOfReports)
-    .reduce((sum, row) => sum + row.amount, 0);
-
-  const allExpenseCatIds = new Set(allExpenseCats.map((c) => c.id));
-
   // Variable-only spending map — used for "Per category" table
   const variableCatIds = new Set(allVariableCats.map((c) => c.id));
-  const spendingMap = new Map(
-    allocations
-      .filter((row) => row.direction === "expense" && !row.outOfReports && row.categoryId != null && variableCatIds.has(row.categoryId))
-      .reduce((map, row) => {
-        const cid = rollupId(row.categoryId!);
-        map.set(cid, (map.get(cid) ?? 0) + row.amount);
-        return map;
-      }, new Map<number, number>()),
-  );
+  const actualByCategory = (list: Movement[]) => {
+    const map = new Map<number, number>();
+    for (const m of list) {
+      if (m.categoryId == null || !variableCatIds.has(m.categoryId) || !(isSpendingKind(m.kind) || m.kind === "saved")) continue;
+      const cid = rollupId(m.categoryId);
+      map.set(cid, (map.get(cid) ?? 0) + moneyValue(m));
+    }
+    return map;
+  };
+  const spendingMap = actualByCategory(movements);
 
   // Budget targets for this month + defaults (year=0, month=0)
   const [y, m] = month.split("-").map(Number);
@@ -130,39 +97,15 @@ export async function getBudgetData(
     const { from: prevStart, to: prevEnd } = financialMonthRangeByMonth(prevMonth, financialMonth);
     const [prevYear, prevMonthNum] = prevMonth.split("-").map(Number);
 
-    const [prevMonthTargetRows, prevPeriodRows] = await Promise.all([
+    const [prevMonthTargetRows, previous] = await Promise.all([
       db.select().from(budgetTargets).where(and(eq(budgetTargets.year, prevYear), eq(budgetTargets.month, prevMonthNum))),
-      db.select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        reimbursedAmount: reimbursedAmountExpr,
-        categoryId: transactions.categoryId,
-        categoryGroup: categories.group,
-        isReimbursement: transactions.isReimbursement,
-        outOfReports: outOfReportsExpr,
-      }).from(transactions)
-        .leftJoin(categories, eq(transactions.categoryId, categories.id))
-        .where(and(gte(transactions.date, prevStart), lte(transactions.date, prevEnd))),
+      loadMovements({ from: prevStart, to: prevEnd }),
     ]);
 
     const prevOverrideMap = new Map(prevMonthTargetRows.map((t) => [t.categoryId, t.targetAmount]));
     const prevTargetMap = new Map([...defaultMap, ...prevOverrideMap]);
 
-    const prevSplitRows = await getTransactionSplitRows(prevPeriodRows.map((row) => row.id));
-    const prevSplitMap = groupTransactionSplits(prevSplitRows);
-    const prevAllocations = buildSplitAllocations(prevPeriodRows, prevSplitMap, { netReimbursements });
-    const prevSpendingMap = new Map(
-      prevAllocations
-        .filter((row) => row.direction === "expense" && !row.outOfReports && row.categoryId != null && variableCatIds.has(row.categoryId))
-        .reduce((map, row) => {
-          const cid = rollupId(row.categoryId!);
-          map.set(cid, (map.get(cid) ?? 0) + row.amount);
-          return map;
-        }, new Map<number, number>()),
-    );
+    const prevSpendingMap = actualByCategory(previous.movements);
 
     for (const [categoryId, prevTarget] of prevTargetMap) {
       if (categoryId == null || prevTarget == null || prevTarget <= 0) continue;
@@ -192,24 +135,15 @@ export async function getBudgetData(
     };
   });
 
-  // Needs / commitments / wants / savings across ALL expense categories (bills, subscriptions, debts,
-  // savings, variable): a transaction's own override first, then money moved to a savings
-  // category as savings, else the category's budget type. Income categories are never
-  // spending.
-  const overrideById = new Map(periodRows.map((row) => [row.id, row.budgetTypeOverride]));
-  const byBudgetType: Record<string, number> = {};
-  for (const row of allocations) {
-    if (row.direction !== "expense" || row.outOfReports || row.categoryId == null || !allExpenseCatIds.has(row.categoryId)) continue;
-    const cat = catById.get(row.categoryId)!;
-    if (cat.group === "income") continue;
-    const kind = overrideById.get(row.transactionId) ?? (cat.group === "savings" ? "sparen" : cat.budgetType);
-    if (kind) byBudgetType[kind] = (byBudgetType[kind] ?? 0) + row.amount;
-  }
+  // Needs, commitments and wants add up to what every other screen calls spent, and
+  // savings to its saved: the same movements by the same rule (lib/money-kind.ts).
+  const totals = moneyTotals(movements);
+  const byBudgetType: Record<BudgetPart, number> = { nodig: totals.needs, schulden: totals.commitments, willen: totals.wants, sparen: totals.saved };
 
   const catBudgetTypeById = new Map(allExpenseCats.map((cat) => [cat.id, cat.budgetType]));
-  const dailySplit = getDailyBucketSplit(allocations, catBudgetTypeById, start, end);
+  const dailySplit = getDailyBucketSplit(movements.map((m) => ({ ...m, outOfReports: !isSpendingKind(m.kind) && m.kind !== "saved" })), catBudgetTypeById, start, end);
 
-  return { income, byBudgetType, targetRows: catRows, dailySplit, month };
+  return { income: totals.income, byBudgetType, targetRows: catRows, dailySplit, month };
 }
 
 // Convenience for callers that only need "left to spend this month" (e.g. the goals

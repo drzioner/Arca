@@ -8,7 +8,7 @@ import { getCashFlowForecast } from "@/lib/cash-flow-forecast";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { listBankConnections } from "@/lib/bank-sync";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
-import { safeToSpend } from "@/lib/safe-to-spend";
+import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { setCurrentCurrency } from "@/lib/format";
 import { NOTIFICATION_KINDS, notificationKeys, parseDisabledKinds, type NotificationKind, type NotificationView } from "@/lib/notification-kinds";
@@ -86,10 +86,9 @@ async function paydayInput(month: string, financialMonth: FinancialMonthConfig, 
   if (!landedOn) return { month, landedOn: null, safeToSpend: null };
 
   const [overview, recurringMode] = await Promise.all([getBudgetOverview(financialMonth), getBudgetRecurringMode()]);
-  const upcoming = statuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    budgetBills(statuses),
     recurringMode,
     today,
   );

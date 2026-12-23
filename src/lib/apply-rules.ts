@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { categories, categoryRules, merchants, transactions, transactionSplits, banks } from "@/db/schema";
-import { eq, gte } from "drizzle-orm";
+import { billPayments, categories, categoryRules, merchants, transactions, transactionSplits, banks } from "@/db/schema";
+import { eq, gte, isNotNull } from "drizzle-orm";
 import type { CategoryRule, Bank } from "@/db/schema";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 
@@ -158,12 +158,16 @@ export async function planRulePass(opts: { since?: string } = {}): Promise<RuleP
   const splitRows = await db.select({ transactionId: transactionSplits.transactionId }).from(transactionSplits);
   const splitTransactionIds = new Set(splitRows.map((row) => row.transactionId));
 
+  // The movement recorded for a bill marked paid belongs to that bill, also when the bill
+  // has no pattern its text could match.
+  const recorded = new Set((await db.select({ id: billPayments.transactionId }).from(billPayments).where(isNotNull(billPayments.transactionId))).map((r) => r.id));
+
   const changes: RulePassChange[] = [];
   for (const row of rows) {
     if (splitTransactionIds.has(row.id)) continue;
 
     const recurringMatch = matchRecurringItem(row.description, row.amount, recurring);
-    const newRecurringItemId = recurringMatch?.id ?? null;
+    const newRecurringItemId = recurringMatch?.id ?? (recorded.has(row.id) ? row.recurringItemId : null);
 
     const patch: RulePassChange["patch"] = {};
     if (newRecurringItemId !== row.recurringItemId) patch.recurringItemId = newRecurringItemId;

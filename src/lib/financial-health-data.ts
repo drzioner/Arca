@@ -1,15 +1,12 @@
 import { db } from "@/db";
-import { transactions, categories, recurringItems, budgets, vermogenAccounts, debtRecurring } from "@/db/schema";
-import { and, asc, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { recurringItems, budgets, vermogenAccounts, debtRecurring } from "@/db/schema";
+import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
 import { instalmentOn } from "@/lib/debt-terms";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
-import { BUDGET_PARTS } from "@/lib/budget-parts";
 import { toMonthly } from "@/lib/format";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import {
@@ -98,18 +95,11 @@ function coefficientOfVariation(values: number[]): number | null {
 /**
  * Split-aware income and expense totals per financial month over the window.
  *
- * Follows the same conventions as the rest of Arca's reporting so the numbers here
- * agree with the Overview and Trends tabs:
- *   • internal transfers between your own accounts are not income or spending;
- *   • reimbursements received (Tikkie) are not income, but reporting gross they come off
- *     that month's expenses (netting, the expenses already shrank by them), so a shared
- *     holiday costs your share in the savings rate;
- *   • transfers into savings categories are not spending — they're the savings the
- *     savings rate is trying to measure (same rule as getMonthComparison) — and money
- *     taken back out of savings is not income;
- *   • spending against the budget (variableSpend) is what the overall budget covers on
- *     Plan › Budget: the variable categories, bills and uncategorised spending included,
- *     savings and income categories never.
+ * Income and spending are the ones every screen shows (lib/money-flow.ts), with one
+ * difference on purpose: reimbursements received (Tikkie) come off that month's expenses
+ * when reporting gross (netting, the expenses already shrank by them), so a shared
+ * holiday costs your share in the savings rate. Spending against the budget
+ * (variableSpend) stays as the budget counts it.
  */
 export async function getMonthTotals(months: string[], financialMonth: FinancialMonthConfig): Promise<MonthTotals[]> {
   if (months.length === 0) return [];
@@ -118,57 +108,24 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
   const from = ranges[0].from;
   const to = ranges[ranges.length - 1].to;
 
-  const [rows, variableCats, sharedCostMode] = await Promise.all([
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        reimbursedAmount: reimbursedAmountExpr,
-        categoryId: transactions.categoryId,
-        categoryGroup: categories.group,
-        isReimbursement: transactions.isReimbursement,
-        outOfReports: outOfReportsExpr,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(and(gte(transactions.date, from), lte(transactions.date, to))),
-    db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(and(inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"]))),
-    getSharedCostMode(),
-  ]);
-
-  const variableIds = new Set(variableCats.map((c) => c.id));
-  const splitMap = groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id)));
-  // Netting expenses only — income stays gross, so the savings rate reflects the fact
-  // that a shared bill costs you your share, not the whole charge.
-  const allocations = buildSplitAllocations(rows, splitMap, { netReimbursements: sharedCostMode === "net" });
+  const [{ movements }, sharedCostMode] = await Promise.all([loadMovements({ from, to }), getSharedCostMode()]);
 
   const totals = new Map<string, MonthTotals>(
     ranges.map((r) => [r.month, { month: r.month, income: 0, expenses: 0, variableSpend: 0 }]),
   );
 
   const paidBack = new Map<string, number>();
-  for (const row of allocations) {
-    if (row.outOfReports) continue;
-    const range = ranges.find((r) => row.date >= r.from && row.date <= r.to);
+  for (const m of movements) {
+    const range = ranges.find((r) => m.date >= r.from && m.date <= r.to);
     if (!range) continue;
     const bucket = totals.get(range.month)!;
-    if (row.isReimbursement) {
-      if (sharedCostMode !== "net" && row.direction === "income") paidBack.set(range.month, (paidBack.get(range.month) ?? 0) + row.amount);
-      continue;
-    }
-
-    if (row.direction === "income") {
-      if (row.categoryGroup !== "savings") bucket.income += row.amount;
-    } else if (row.direction === "expense") {
-      // Money moved into a savings category is saving, not spending.
-      if (row.categoryGroup !== "savings") bucket.expenses += row.amount;
-      if (row.categoryId == null || variableIds.has(row.categoryId)) bucket.variableSpend += row.amount;
+    if (m.kind === "paidBack") {
+      if (sharedCostMode !== "net") paidBack.set(range.month, (paidBack.get(range.month) ?? 0) + m.amount);
+    } else if (m.kind === "income") {
+      bucket.income += m.amount;
+    } else if (isSpendingKind(m.kind)) {
+      bucket.expenses += m.amount;
+      bucket.variableSpend += m.amount;
     }
   }
 

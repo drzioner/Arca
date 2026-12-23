@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { transactions, categories } from "@/db/schema";
-import { eq, and, gte, lte } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
+import { roundToCents } from "@/lib/transaction-splits";
 import { requireAuth } from "@/lib/auth";
 
-/** GET /api/transactions/summary?month=YYYY-MM */
+/** GET /api/transactions/summary?month=YYYY-MM: the figures of lib/money-flow.ts. */
 export async function GET(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
@@ -15,80 +12,35 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const month = searchParams.get("month");
 
-  const conditions = [];
-  if (month) {
-    conditions.push(gte(transactions.date, `${month}-01`));
-    conditions.push(lte(transactions.date, `${month}-31`));
-  }
-
-  const rows = await db
-    .select({
-      id: transactions.id,
-      date: transactions.date,
-      direction: transactions.direction,
-      amount: transactions.amount,
-      correctedAmount: transactions.correctedAmount,
-      categoryId: transactions.categoryId,
-      categoryName: categories.name,
-      categoryColor: categories.color,
-      categoryGroup: categories.group,
-      isReimbursement: transactions.isReimbursement,
-      outOfReports: outOfReportsExpr,
-    })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(conditions.length ? and(...conditions) : undefined);
-
-  const splitRows = await getTransactionSplitRows(rows.map((row) => row.id));
-  const splitMap = groupTransactionSplits(splitRows);
-  const allocations = buildSplitAllocations(rows, splitMap);
-
-  const totals = Array.from(
-    allocations
-      .filter((row) => !row.outOfReports)
-      .reduce((map, row) => {
-        map.set(row.direction, (map.get(row.direction) ?? 0) + row.amount);
-        return map;
-      }, new Map<string, number>()),
-  ).map(([direction, total]) => ({ direction, total }));
+  const { movements } = await loadMovements({ from: month ? `${month}-01` : "0000-01-01", to: month ? `${month}-31` : "9999-12-31" });
+  const counted = movements.flatMap((m) => (m.kind === "income" || isSpendingKind(m.kind) ? [{ ...m, direction: m.kind === "income" ? "income" : "expense" }] : []));
+  const { income, spent, commitments, saved, unresolved } = moneyTotals(movements);
+  const totals = [
+    { direction: "income", total: income },
+    { direction: "expense", total: spent },
+  ];
 
   // By category
-  const byCategory = Array.from(
-    allocations
-      .filter((row) => !row.outOfReports)
-      .reduce((map, row) => {
-        const key = `${row.direction}:${row.categoryId ?? "null"}:${row.categoryName ?? ""}`;
-        const current = map.get(key) ?? {
-          categoryId: row.categoryId,
-          categoryName: row.categoryName,
-          categoryGroup: row.categoryGroup,
-          direction: row.direction,
-          total: 0,
-        };
-        current.total += row.amount;
-        map.set(key, current);
-        return map;
-      }, new Map<string, { categoryId: number | null; categoryName: string | null; categoryGroup: string | null; direction: string; total: number }>()),
-  )
-    .map(([, value]) => value)
-    .sort((left, right) => right.total - left.total);
+  const categoryMap = new Map<string, { categoryId: number | null; categoryName: string | null; categoryGroup: string | null; direction: string; total: number }>();
+  for (const row of counted) {
+    const key = `${row.direction}:${row.categoryId ?? "null"}`;
+    const entry = categoryMap.get(key) ?? { categoryId: row.categoryId, categoryName: row.categoryName, categoryGroup: row.categoryGroup, direction: row.direction, total: 0 };
+    entry.total = roundToCents(entry.total + row.amount);
+    categoryMap.set(key, entry);
+  }
+  const byCategory = [...categoryMap.values()].sort((left, right) => right.total - left.total);
 
   // Monthly aggregates for the current year
   const currentYear = month ? month.slice(0, 4) : new Date().getFullYear().toString();
-  const monthlyRows = rows.filter((row) => row.date >= `${currentYear}-01-01`);
-  const monthly = Array.from(
-    buildSplitAllocations(monthlyRows, splitMap)
-      .filter((row) => !row.outOfReports)
-      .reduce((map, row) => {
-        const key = `${row.date.slice(0, 7)}:${row.direction}`;
-        const current = map.get(key) ?? { month: row.date.slice(0, 7), direction: row.direction, total: 0 };
-        current.total += row.amount;
-        map.set(key, current);
-        return map;
-      }, new Map<string, { month: string; direction: string; total: number }>()),
-  )
-    .map(([, value]) => value)
-    .sort((left, right) => left.month.localeCompare(right.month));
+  const monthlyMap = new Map<string, { month: string; direction: string; total: number }>();
+  for (const row of counted) {
+    if (row.date < `${currentYear}-01-01`) continue;
+    const key = `${row.date.slice(0, 7)}:${row.direction}`;
+    const entry = monthlyMap.get(key) ?? { month: row.date.slice(0, 7), direction: row.direction, total: 0 };
+    entry.total = roundToCents(entry.total + row.amount);
+    monthlyMap.set(key, entry);
+  }
+  const monthly = [...monthlyMap.values()].sort((left, right) => left.month.localeCompare(right.month));
 
-  return NextResponse.json({ totals, byCategory, monthly });
+  return NextResponse.json({ totals, commitments, saved, unresolved, byCategory, monthly });
 }

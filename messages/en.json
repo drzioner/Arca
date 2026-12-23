@@ -2300,6 +2300,35 @@
       "adminOnly": "Only an admin can make, download or delete backups.",
       "restoreHint": "To restore one: stop Arca, replace finance.db in the data folder with the backup, start Arca again. The guide walks you through it.",
       "error": "That did not work. Try again."
+    },
+    "money": {
+      "title": "Money that needs a look",
+      "body": "What your figures can't be sure about right now.",
+      "clear": "Every movement is explained, every transfer has both sides and every paid bill has its movement.",
+      "unresolved": {
+        "title": "{count, plural, one {# movement without a meaning} other {# movements without a meaning}}",
+        "body": "Money that came in here isn't counted as income yet.",
+        "action": "Say what they were"
+      },
+      "unpaired": {
+        "title": "{count, plural, one {# transfer with one side} other {# transfers with one side}}",
+        "body": "They don't count as income or spending, but the other account never showed the money. An alert or a statement may be missing."
+      },
+      "misfiled": {
+        "title": "{count, plural, one {# movement of your own counted as income or spending} other {# movements of your own counted as income or spending}}",
+        "body": "Their text reads like a card payment, an advance or a top-up. Reading them again changes the ones without a category; open the others to decide.",
+        "action": "Read them again",
+        "done": "{count, plural, =0 {Nothing changed: these have a category, so open them to decide.} one {# movement changed. Recent changes can undo it.} other {# movements changed. Recent changes can undo it.}}"
+      },
+      "bills": {
+        "title": "{count, plural, one {# bill paid without a movement} other {# bills paid without a movement}}",
+        "body": "Their money stays set aside and isn't in what you spent.",
+        "action": "Record",
+        "actionLabel": "Record the payment of {name}"
+      },
+      "open": "Open {name}",
+      "more": "and {count} more",
+      "error": "That didn't work. Try again."
     }
   },
   "importProfiles": {
@@ -4014,7 +4043,10 @@
       "fixed": "{amount} of it fixed costs",
       "ofIncome": "of income",
       "billsBefore": "{count, plural, one {# bill} other {# bills}} before {date}",
-      "noBills": "Nothing left to pay"
+      "noBills": "Nothing left to pay",
+      "commitments": "{amount} to pay debts",
+      "unresolved": "{amount} came in unexplained",
+      "unresolvedLabel": "Say what it was: {amount} came in and doesn't count as income yet"
     },
     "chart": {
       "title": "Income vs spending",
@@ -4148,7 +4180,13 @@
     "exactIncomeTitle": "How much came in?",
     "exactHint": "It starts from the estimate. Enter the exact amount.",
     "exactSave": "Mark as paid",
-    "exactSaveIncome": "Mark as received"
+    "exactSaveIncome": "Mark as received",
+    "record": {
+      "title": "Record the payment of {name} too?",
+      "body": "No movement shows it yet, so its {amount} stay set aside and don't count as spent. Recording it adds a movement on {date}{account, select, none {} other { from {account}}}. If your bank reports it later, it isn't added twice.",
+      "confirm": "Record it",
+      "cancel": "Not now"
+    }
   },
   "activity": {
     "title": "Activity",

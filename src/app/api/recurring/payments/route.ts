@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/auth";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { offsetFinancialMonth, currentFinancialMonth } from "@/lib/date-range";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getUnrecordedBills } from "@/lib/record-bill-payment";
 
 // Payment history for one recurring item: last 12 financial months, each with the
 // manual mark (if any). Auto-match status for past months isn't recomputed here — the
@@ -67,7 +68,9 @@ export async function POST(req: NextRequest) {
     })
     .returning();
 
-  return NextResponse.json(row, { status: 201 });
+  // No movement shows this payment: the client offers to record it.
+  const unrecorded = (await getUnrecordedBills(month)).find((b) => b.recurringItemId === recurringItemId) ?? null;
+  return NextResponse.json({ ...row, unrecorded }, { status: 201 });
 }
 
 export async function DELETE(req: NextRequest) {

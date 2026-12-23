@@ -198,6 +198,7 @@ describe("buildSummaryFacts", () => {
     ongoing: true,
     income: 6481.99,
     expense: 6707.75,
+    saved: 150,
     incomeChangePct: 312,
     expenseChangePct: 241,
     daysElapsed: 27,
@@ -222,7 +223,8 @@ describe("buildSummaryFacts", () => {
     expect(f.avgPerDay).toBe(248.44);
     expect(f.prevAvgPerDay).toBe(71.77);
     expect(f.left).toEqual({ amount: 412.8, perDay: 58.97, daysLeft: 7 });
-    expect(f.saved).toBe(-225.76);
+    // What was put aside, as on Home; not what income minus spending leaves.
+    expect(f.saved).toBe(150);
   });
 
   it("picks the biggest group and the top merchant", () => {

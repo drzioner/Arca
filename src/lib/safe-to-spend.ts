@@ -1,4 +1,5 @@
 import type { BudgetRecurringMode } from "@/lib/app-settings";
+import type { BillStatus } from "@/lib/bill-status";
 import type { BudgetOverview } from "@/lib/budget-overview";
 import { daysInclusive, shiftDate } from "@/lib/date-range";
 
@@ -39,11 +40,32 @@ export interface UpcomingBill {
   isIncome: boolean;
   /** The amount is an estimate. */
   estimated?: boolean;
+  /** Marked paid without a movement: gone from the budget, whatever its due date. */
+  unrecorded?: boolean;
+}
+
+/**
+ * The bills Safe to spend sets money aside for: the ones still due, and the ones marked
+ * paid that no movement shows. Marking a bill never frees its money: once the movement
+ * comes in it counts as spent instead.
+ */
+export function budgetBills(statuses: readonly BillStatus[]): UpcomingBill[] {
+  return statuses
+    .filter((s) => s.unrecorded || (s.dueDate != null && s.paid !== true))
+    .map((s) => ({
+      categoryId: s.item.categoryId,
+      amount: s.amount ?? 0,
+      dueDate: s.dueDate ?? "",
+      isIncome: s.item.type === "income",
+      estimated: s.estimated,
+      unrecorded: s.unrecorded,
+    }));
 }
 
 /**
  * Safe to spend has one definition: the budget for this period, minus what is spent
- * against it, minus the bills still due that will count toward it once paid. A bill
+ * against it, minus the bills still due (or paid but not recorded, see budgetBills) that
+ * will count toward it once paid. A bill
  * counts when its category is a variable category inside the budget and the
  * budget-and-recurring mode lets recurring bills count there — the same rule
  * getBudgetOverview applies to spend — so paying it later moves the money from
@@ -63,7 +85,7 @@ export function safeToSpend(
   const billsSpent = (hasOverall ? overview.billsSpent : overview.budgetedBillsSpent) ?? 0;
 
   const counted = bills
-    .filter((b) => !b.isIncome && b.dueDate >= today && b.dueDate <= overview.to)
+    .filter((b) => !b.isIncome && (b.unrecorded || b.dueDate >= today) && b.dueDate <= overview.to)
     .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode));
   const reserved = counted.reduce((s, b) => s + b.amount, 0);
 

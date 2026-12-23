@@ -5,7 +5,7 @@ import { getBudgetOverview } from "@/lib/budget-overview";
 import { getBudgetData } from "@/lib/budget-data";
 import { strategyBase } from "@/lib/budget-strategy-base";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
-import { safeToSpend } from "@/lib/safe-to-spend";
+import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { summarizeNeedsReview } from "@/lib/needs-review-summary";
 import { byDueDate } from "@/lib/bill-groups";
@@ -47,10 +47,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   // ── The hero: Home's safe-to-spend figures (the overall budget when one is set, else
   //    the sum of the category budgets), so both pages show the same per-day amount.
-  const unpaid = billStatuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income", estimated: s.estimated })),
+    budgetBills(billStatuses),
     recurringMode,
     asOf,
   );

@@ -1,8 +1,10 @@
 import { db } from "@/db";
 import { transactions, categories, banks, goals, merchants, recurringItems } from "@/db/schema";
 import { eq, and, gte, lte, desc, like, or, sql, asc, isNotNull, inArray } from "drizzle-orm";
-import { isInternalTransferExpr, effectiveTransferTypeExpr, outOfReportsExpr } from "@/lib/internal-transfers";
+import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
 import { currentFinancialMonth, financialMonthRange, shiftDate } from "@/lib/date-range";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { getActivityContext } from "@/lib/activity-context";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
@@ -17,7 +19,6 @@ import { ActivityNavigationProvider } from "./_activity/filter-transition";
 import { ALL_FROM, todayStr } from "./periods";
 import { buildSpendChart } from "./_activity/spend-chart";
 import {
-  buildSplitAllocations,
   getDisplayedTransactionCategory,
   groupTransactionSplits,
 } from "@/lib/transaction-splits";
@@ -92,7 +93,6 @@ async function getTransactions(
       isReimbursement: transactions.isReimbursement,
       isManualTransfer: transactions.isManualTransfer,
       isInternalTransfer: isInternalTransferExpr,
-      outOfReports: outOfReportsExpr,
       transferType: effectiveTransferTypeExpr,
       categoryGroup: categories.group,
       bankName: banks.displayName,
@@ -224,20 +224,13 @@ export default async function TransactionsPage({
   // ── The hero: always the current financial month, whatever the list shows (period
   // and filters only narrow the list).
   const monthRange = financialMonthRange(financialMonth, 0);
-  const monthRows = await getTransactions(monthRange.from, monthRange.to);
-  const monthSplitMap = groupTransactionSplits(await getTransactionSplitRows(monthRows.map((row) => row.id)));
-  const allocationRows = buildSplitAllocations(monthRows, monthSplitMap);
-  const incomeRows = allocationRows.filter(
-    (row) => row.direction === "income" && !row.isReimbursement && !row.outOfReports && row.categoryGroup !== "savings",
-  );
-  const expenseRows = allocationRows.filter((row) => row.direction === "expense" && !row.outOfReports && row.categoryGroup !== "savings");
-  const income = incomeRows.reduce((sum, row) => sum + row.amount, 0);
-  const expense = expenseRows.reduce((sum, row) => sum + row.amount, 0);
+  const { movements: monthMovements } = await loadMovements(monthRange);
+  const { income, spent: expense } = moneyTotals(monthMovements);
+  const expenseRows = monthMovements.filter((m) => isSpendingKind(m.kind));
   // For the hero's In and Out explanations: how many payments came in, and how much of
   // the money out went to recurring bills.
-  const incomeCount = new Set(incomeRows.map((row) => row.transactionId)).size;
-  const recurringIds = new Set(monthRows.filter((row) => row.recurringItemId != null).map((row) => row.id));
-  const fixed = expenseRows.filter((row) => recurringIds.has(row.transactionId)).reduce((sum, row) => sum + row.amount, 0);
+  const incomeCount = new Set(monthMovements.filter((m) => m.kind === "income").map((m) => m.transactionId)).size;
+  const fixed = expenseRows.filter((m) => m.recurring).reduce((sum, m) => sum + m.amount, 0);
 
   // "Show more" link — bumps the row limit by 50 while keeping every other filter intact.
   const showMoreHref = (() => {

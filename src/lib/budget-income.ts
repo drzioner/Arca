@@ -1,10 +1,7 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { categories, debtRecurring, debts, recurringItems } from "@/db/schema";
+import { getMoneyTotals } from "@/lib/money-flow";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { recurringPeriodStatus } from "@/lib/recurring-status";
 import { toMonthly } from "@/lib/format";
@@ -67,25 +64,9 @@ export function salaryAndBenefits<T extends IncomeItem & { categoryKey: string |
   return regularMonthlyIncome(main, today) > 0 ? main : items;
 }
 
-/** Income received over [from,to]: incoming transactions, minus reimbursements and
- *  transfers between own accounts, splits honoured. */
+/** Income received over [from,to], as every screen counts it (lib/money-flow.ts). */
 export async function receivedIncome(from: string, to: string): Promise<number> {
-  const rows = await db.select({
-    id: transactions.id,
-    date: transactions.date,
-    direction: transactions.direction,
-    amount: transactions.amount,
-    correctedAmount: transactions.correctedAmount,
-    reimbursedAmount: reimbursedAmountExpr,
-    categoryId: transactions.categoryId,
-    isReimbursement: transactions.isReimbursement,
-    outOfReports: outOfReportsExpr,
-  }).from(transactions)
-    .where(and(gte(transactions.date, from), lte(transactions.date, to), eq(transactions.direction, "income")));
-  const splitRows = await getTransactionSplitRows(rows.map((r) => r.id));
-  return buildSplitAllocations(rows, groupTransactionSplits(splitRows))
-    .filter((row) => row.direction === "income" && !row.isReimbursement && !row.outOfReports)
-    .reduce((s, row) => s + row.amount, 0);
+  return (await getMoneyTotals({ from, to })).income;
 }
 
 /**

@@ -7,7 +7,6 @@ import {
   categoryMonthly,
   categoryTrend,
   changeTone,
-  classifyRow,
   dominantMerchant,
   fromFirstData,
   hasData,
@@ -21,22 +20,24 @@ import {
   trendsMonths,
   type TrendsRow,
 } from "@/lib/trends";
+import { moneyKind, type MoneyFacts } from "@/lib/money-kind";
 import { compactTick, niceRange, niceStep } from "@/lib/chart-scale";
 
 const FM = { defaultStartDay: 1 };
 
-function row(partial: Partial<TrendsRow>): TrendsRow {
-  return {
-    month: "2026-05",
-    direction: "expense",
-    amount: 10,
-    categoryId: 1,
-    categoryGroup: "",
-    budgetType: "nodig",
-    isReimbursement: false,
-    outOfReports: false,
-    ...partial,
-  };
+const facts = (partial: Partial<MoneyFacts>): MoneyFacts => ({
+  direction: "expense",
+  categoryId: 1,
+  categoryGroup: "",
+  budgetType: "nodig",
+  isReimbursement: false,
+  outOfReports: false,
+  ...partial,
+});
+
+function row({ month = "2026-05", amount = 10, ...partial }: Partial<MoneyFacts> & Partial<Pick<TrendsRow, "month" | "amount">>): TrendsRow {
+  const m = facts(partial);
+  return { month, amount, direction: m.direction, categoryId: m.categoryId, kind: moneyKind(m) };
 }
 
 describe("parseTrendsRange", () => {
@@ -86,19 +87,23 @@ describe("trendsMonths", () => {
   });
 });
 
-describe("classifyRow and monthFlows", () => {
+describe("moneyKind and monthFlows", () => {
   it("leaves transfers and reimbursements out and counts savings as saved", () => {
-    expect(classifyRow(row({ outOfReports: true }))).toBeNull();
-    expect(classifyRow(row({ direction: "income", isReimbursement: true }))).toBeNull();
-    expect(classifyRow(row({ categoryGroup: "savings" }))).toBe("saved");
+    expect(moneyKind(facts({ outOfReports: true }))).toBeNull();
+    expect(moneyKind(facts({ direction: "income", isReimbursement: true }))).toBe("paidBack");
+    expect(moneyKind(facts({ isReimbursement: true }))).toBeNull();
+    expect(moneyKind(facts({ categoryGroup: "savings" }))).toBe("saved");
     // Money back out of savings is "saved" too: monthFlows takes it off.
-    expect(classifyRow(row({ categoryGroup: "savings", direction: "income" }))).toBe("saved");
-    expect(classifyRow(row({ outOfReports: true, savedTransfer: true, direction: "income" }))).toBe("saved");
-    expect(classifyRow(row({ direction: "income", budgetType: null }))).toBe("income");
-    expect(classifyRow(row({ budgetType: "needs" }))).toBe("needs");
-    expect(classifyRow(row({ budgetType: "schulden" }))).toBe("commitments");
-    expect(classifyRow(row({ budgetType: "willen" }))).toBe("wants");
-    expect(classifyRow(row({ budgetType: null, categoryId: null }))).toBe("wants");
+    expect(moneyKind(facts({ categoryGroup: "savings", direction: "income" }))).toBe("saved");
+    expect(moneyKind(facts({ outOfReports: true, savedTransfer: true, direction: "income" }))).toBe("saved");
+    expect(moneyKind(facts({ direction: "income", budgetType: null }))).toBe("income");
+    // Money in without a category is nobody's income yet, unless it is a known salary.
+    expect(moneyKind(facts({ direction: "income", categoryId: null }))).toBe("unresolved");
+    expect(moneyKind(facts({ direction: "income", categoryId: null, knownIncome: true }))).toBe("income");
+    expect(moneyKind(facts({ budgetType: "needs" }))).toBe("needs");
+    expect(moneyKind(facts({ budgetType: "schulden" }))).toBe("commitments");
+    expect(moneyKind(facts({ budgetType: "willen" }))).toBe("wants");
+    expect(moneyKind(facts({ budgetType: null, categoryId: null }))).toBe("wants");
   });
 
   it("adds up per month, with zeros for empty months", () => {

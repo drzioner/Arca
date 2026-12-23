@@ -21,6 +21,13 @@ Arca 1.17.0 tells money that only changes places from money earned or spent. You
 - A debt shows what happened to its money: what came in and every payment, with your notes. A movement shows its debt and its note.
 - Paying a debt back counts under commitments, not as day-to-day spending.
 
+### 📊 The same figures everywhere
+- Income, spent, saved and what pays debts are the same number on Home, Activity, Budget, Goals and every Insights tab, also when shared costs count only your part.
+- Money that comes in without a category no longer counts as income. Home shows it apart until you say what it was; a recurring salary still counts by itself.
+- **Saved** is what you put aside, net, on every screen. Insights › Overview used to show income minus spending under that name.
+- Marking a bill as paid no longer frees its money when no movement shows the payment: it stays set aside, and Arca offers to record the movement.
+- Settings › Data health lists the money your figures can't be sure about: unexplained movements, transfers with one side, own money that still counts and paid bills without a movement.
+
 ## 1.16.0 — 2026-12-23
 Node 26 and current libraries
 

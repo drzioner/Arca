@@ -1,11 +1,9 @@
 import { db } from "@/db";
-import { transactions, categories, budgetTargets, budgets } from "@/db/schema";
-import { eq, and, gte, lte, asc, inArray, notInArray } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
-import { getBudgetStrategy, getBudgetRecurringMode, getSharedCostMode } from "@/lib/app-settings";
+import { categories, budgetTargets, budgets } from "@/db/schema";
+import { eq, and, asc, inArray, notInArray } from "drizzle-orm";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
+import { getBudgetStrategy, getBudgetRecurringMode } from "@/lib/app-settings";
 import { recurringCountsToward } from "@/lib/safe-to-spend";
 import { currentFinancialMonth, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { getBudgetIncome, type BudgetIncomeSource } from "@/lib/budget-income";
@@ -38,8 +36,7 @@ function weeklyPeriodRange(now = new Date()): { from: string; to: string } {
 }
 
 /** Per-category variable expense spend over [from,to], honoring splits and
- * internal-transfer exclusion. Spend is gross unless `netReimbursements` is set, in which
- * case the part others pay back is subtracted — see getSharedCostMode. Each category's spend is
+ * internal-transfer exclusion, in the shared-cost mode that is set. Each category's spend is
  * split into `nonRecurring` and `recurring` (transactions matched to a recurring
  * bill/subscription) so the caller can decide whether recurring bills count toward the
  * budget — see getBudgetRecurringMode / resolveSpend in getBudgetOverview. Spend is keyed
@@ -47,44 +44,21 @@ function weeklyPeriodRange(now = new Date()): { from: string; to: string } {
  * here; callers that want a top-level category to also cover its sub-categories' spend do
  * that rollup themselves (see getBudgetOverview), since only they know which sub-categories
  * have their own budget and should therefore be excluded from the rollup. Spending
- * without a category is kept apart (`uncategorised`): an overall budget covers it. */
+ * without a category, or in one that is no part of a budget, is kept apart
+ * (`uncategorised`): an overall budget covers it, so it adds up to what Home calls spent. */
 type CategorySpend = { nonRecurring: number; recurring: number };
 
-async function variableSpend(from: string, to: string, variableIds: Set<number>, netReimbursements = false) {
-  const periodRows = await db.select({
-    id: transactions.id,
-    date: transactions.date,
-    direction: transactions.direction,
-    amount: transactions.amount,
-    correctedAmount: transactions.correctedAmount,
-    reimbursedAmount: reimbursedAmountExpr,
-    categoryId: transactions.categoryId,
-    isReimbursement: transactions.isReimbursement,
-    outOfReports: outOfReportsExpr,
-    recurringItemId: transactions.recurringItemId,
-  }).from(transactions)
-    .where(and(gte(transactions.date, from), lte(transactions.date, to)));
-
-  const recurringTxIds = new Set(periodRows.filter((r) => r.recurringItemId != null).map((r) => r.id));
-
-  const splitRows = await getTransactionSplitRows(periodRows.map((r) => r.id));
-  const splitMap = groupTransactionSplits(splitRows);
-  const allocations = buildSplitAllocations(periodRows, splitMap, { netReimbursements });
-
+async function variableSpend(from: string, to: string, variableIds: Set<number>) {
   const byCategory = new Map<number, CategorySpend>();
   const uncategorised: CategorySpend = { nonRecurring: 0, recurring: 0 };
-  for (const row of allocations) {
-    if (row.direction !== "expense" || row.outOfReports) continue;
-    if (row.categoryId == null) {
-      if (recurringTxIds.has(row.transactionId)) uncategorised.recurring += row.amount;
-      else uncategorised.nonRecurring += row.amount;
-      continue;
+  for (const m of (await loadMovements({ from, to })).movements) {
+    if (!isSpendingKind(m.kind)) continue;
+    let entry = uncategorised;
+    if (m.categoryId != null && variableIds.has(m.categoryId)) {
+      entry = byCategory.get(m.categoryId) ?? { nonRecurring: 0, recurring: 0 };
+      byCategory.set(m.categoryId, entry);
     }
-    if (!variableIds.has(row.categoryId)) continue;
-    const entry = byCategory.get(row.categoryId) ?? { nonRecurring: 0, recurring: 0 };
-    if (recurringTxIds.has(row.transactionId)) entry.recurring += row.amount;
-    else entry.nonRecurring += row.amount;
-    byCategory.set(row.categoryId, entry);
+    entry[m.recurring ? "recurring" : "nonRecurring"] += m.amount;
   }
   return { byCategory, uncategorised };
 }
@@ -145,7 +119,7 @@ export async function getBudgetOverview(financialMonth: FinancialMonthConfig, op
   const last30From = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
   const last7From = toDateStr(new Date(now.getTime() - 6 * 86_400_000));
 
-  const [allExpenseCats, defaultTargetRows, strategy, recurringMode, sharedCostMode] = await Promise.all([
+  const [allExpenseCats, defaultTargetRows, strategy, recurringMode] = await Promise.all([
     // Money moved to savings or investments, and income categories, are never spending
     // against a budget, whatever budget type they carry.
     db
@@ -156,9 +130,7 @@ export async function getBudgetOverview(financialMonth: FinancialMonthConfig, op
     db.select().from(budgetTargets).where(and(eq(budgetTargets.year, 0), eq(budgetTargets.month, 0))),
     getBudgetStrategy(),
     getBudgetRecurringMode(),
-    getSharedCostMode(),
   ]);
-  const netReimbursements = sharedCostMode === "net";
 
   const variableIds = new Set(allExpenseCats.map((c) => c.id));
   const topLevel = allExpenseCats.filter((c) => c.parentCategoryId === null);
@@ -171,9 +143,9 @@ export async function getBudgetOverview(financialMonth: FinancialMonthConfig, op
   }
 
   const [periodSpend, last30Spend, last7Spend] = await Promise.all([
-    variableSpend(from, to, variableIds, netReimbursements),
-    variableSpend(last30From, todayStr, variableIds, netReimbursements),
-    variableSpend(last7From, todayStr, variableIds, netReimbursements),
+    variableSpend(from, to, variableIds),
+    variableSpend(last30From, todayStr, variableIds),
+    variableSpend(last7From, todayStr, variableIds),
   ]);
 
   // The income the strategy and the advised amount are planned on: the regular monthly

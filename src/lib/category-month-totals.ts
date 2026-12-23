@@ -2,9 +2,10 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetTargets, categories, transactions } from "@/db/schema";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
+import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
-import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { financialMonthRange } from "@/lib/date-range";
 
 /**
@@ -24,6 +25,7 @@ export async function getCategoryMonthTotals() {
       direction: transactions.direction,
       amount: transactions.amount,
       correctedAmount: transactions.correctedAmount,
+      reimbursedAmount: reimbursedAmountExpr,
       categoryId: transactions.categoryId,
       categoryGroup: categories.group,
       isReimbursement: transactions.isReimbursement,
@@ -32,7 +34,9 @@ export async function getCategoryMonthTotals() {
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .where(and(gte(transactions.date, from), lte(transactions.date, to), eq(transactions.excludeFromReports, false)));
-  const allocations = buildSplitAllocations(rows, groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id))));
+  const allocations = buildSplitAllocations(rows, groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id))), {
+    netReimbursements: (await getSharedCostMode()) === "net",
+  });
 
   const totals: Record<number, number> = {};
   for (const a of allocations) {

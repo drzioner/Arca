@@ -244,7 +244,8 @@ describe("budget-data: getBudgetData / getLeftThisMonth", () => {
     const { getBudgetData } = await import("@/lib/budget-data");
     const data = await getBudgetData("2026-03", config, true);
     expect(data.month).toBe("2026-03");
-    expect(data.income).toBe(2550);
+    // Piet's €50 has no category: it waits for its meaning and is no income.
+    expect(data.income).toBe(2500);
     const rows = new Map(data.targetRows.map((r) => [r.categoryId, r]));
     // Only top-level categories get a row; Snacks is rolled into Groceries.
     expect(rows.has(cat.snacks)).toBe(false);
@@ -254,7 +255,8 @@ describe("budget-data: getBudgetData / getLeftThisMonth", () => {
     // CURRENT BEHAVIOUR: unlike getBudgetOverview, recurring-matched spend always counts here.
     expect(rows.get(cat.fun)).toMatchObject({ actual: 135, target: 150, rollover: 100, effectiveTarget: 250, isOverridden: true });
     expect(rows.get(cat.storage)).toMatchObject({ actual: 103, target: null, effectiveTarget: null });
-    expect(data.byBudgetType).toEqual({ nodig: 120 + 30 + 20 + 103, willen: 135, sparen: 200 });
+    // The 150 car payment has no category: spent, so it is in here as on every screen.
+    expect(data.byBudgetType).toEqual({ nodig: 120 + 30 + 20 + 103, schulden: 0, willen: 135 + 150, sparen: 200 });
     expect(data.dailySplit.map((d) => d.date)).toEqual([
       "2026-03-14", "2026-03-15", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20",
     ]);
@@ -272,7 +274,7 @@ describe("budget-data: getBudgetData / getLeftThisMonth", () => {
       expect(rows.get(cat.fun)!.actual).toBeCloseTo(23.33 + 45 + 50, 2);
       expect(rows.get(cat.storage)!.actual).toBe(25.75);
       // Income stays gross.
-      expect(data.income).toBe(2550);
+      expect(data.income).toBe(2500);
     } finally {
       await setSetting("shared_cost_mode", null);
     }
