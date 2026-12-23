@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   LOGIN_WINDOW_MS,
-  MAX_FAILURES_OVERALL,
   MAX_FAILURES_PER_EMAIL,
+  MAX_TRACKED_EMAILS,
   clearLoginAttempts,
   resetLoginAttempts,
   takeLoginAttempt,
@@ -37,11 +37,31 @@ describe("login attempts", () => {
     expect(takeLoginAttempt("a@example.test", START)).toBe(false);
   });
 
-  it("stops everyone at the overall limit, which also bounds what it remembers", () => {
-    for (let i = 0; i < MAX_FAILURES_OVERALL; i++) expect(takeLoginAttempt(`${i}@example.test`, START)).toBe(true);
-    for (let i = 0; i < 1000; i++) expect(takeLoginAttempt(`more-${i}@example.test`, START)).toBe(false);
-    expect(trackedEmails()).toBe(MAX_FAILURES_OVERALL);
-    expect(takeLoginAttempt("late@example.test", START + LOGIN_WINDOW_MS)).toBe(true);
+  it("never refuses an email for the failures of others", () => {
+    for (let i = 0; i < MAX_TRACKED_EMAILS + 50; i++) expect(takeLoginAttempt(`${i}@example.test`, START)).toBe(true);
+    fail("home@example.test", MAX_FAILURES_PER_EMAIL);
+  });
+
+  it("remembers a bounded number of emails", () => {
+    for (let i = 0; i < MAX_TRACKED_EMAILS + 50; i++) takeLoginAttempt(`${i}@example.test`, START);
+    expect(trackedEmails()).toBe(MAX_TRACKED_EMAILS);
+    takeLoginAttempt("late@example.test", START + LOGIN_WINDOW_MS);
     expect(trackedEmails()).toBe(1);
+  });
+
+  it("does not forget a stopped email in a flood of new ones", () => {
+    fail("stopped@example.test", MAX_FAILURES_PER_EMAIL);
+    for (let i = 0; i < MAX_TRACKED_EMAILS * 2; i++) takeLoginAttempt(`${i}@example.test`, START);
+    expect(takeLoginAttempt("stopped@example.test", START)).toBe(false);
+  });
+
+  it("forgets the oldest when every email it remembers is stopped", () => {
+    for (let i = 0; i < MAX_TRACKED_EMAILS; i++) {
+      for (let n = 0; n < MAX_FAILURES_PER_EMAIL; n++) takeLoginAttempt(`${i}@example.test`, START);
+    }
+    fail("new@example.test", 1);
+    expect(trackedEmails()).toBe(MAX_TRACKED_EMAILS);
+    expect(takeLoginAttempt("1@example.test", START)).toBe(false);
+    expect(takeLoginAttempt("0@example.test", START)).toBe(true);
   });
 });

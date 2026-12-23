@@ -8,8 +8,9 @@ import crypto from "crypto";
  */
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const MAX_FAILURES_PER_EMAIL = 10;
-/** Over all emails together, against guessing across many. Also the most entries kept. */
-export const MAX_FAILURES_OVERALL = 100;
+/** The most emails remembered. There is no limit over all emails together: anyone could
+ *  reach it without an account and keep the whole household out. */
+export const MAX_TRACKED_EMAILS = 10_000;
 
 /** What an email without an account is checked against: same cost as a real hash, and the
  *  password behind it was random and thrown away. */
@@ -28,18 +29,36 @@ const failures = (state.__arcaLoginFailures ??= new Map());
 // Hashed: what a visitor types is not kept, and a very long "email" takes no more room.
 const keyOf = (email: string) => crypto.createHash("sha256").update(email).digest("base64");
 
+/** Makes room for one more: the oldest email that is not stopped goes first, so a flood of
+ *  new ones doesn't open a stopped one again. */
+function forgetOne(): void {
+  let oldest: string | undefined;
+  for (const [key, entry] of failures) {
+    oldest ??= key;
+    if (entry.count < MAX_FAILURES_PER_EMAIL) {
+      oldest = key;
+      break;
+    }
+  }
+  if (oldest !== undefined) failures.delete(oldest);
+}
+
 /** Counts an attempt for this email; false when it has had too many and must be refused. */
 export function takeLoginAttempt(email: string, now = Date.now()): boolean {
-  let overall = 0;
+  // Entries are added once and never moved, so the oldest come first.
   for (const [key, entry] of failures) {
-    if (now - entry.since >= LOGIN_WINDOW_MS) failures.delete(key);
-    else overall += entry.count;
+    if (now - entry.since < LOGIN_WINDOW_MS) break;
+    failures.delete(key);
   }
   const key = keyOf(email);
   const entry = failures.get(key);
-  if (overall >= MAX_FAILURES_OVERALL || (entry && entry.count >= MAX_FAILURES_PER_EMAIL)) return false;
-  if (entry) entry.count += 1;
-  else failures.set(key, { count: 1, since: now });
+  if (entry) {
+    if (entry.count >= MAX_FAILURES_PER_EMAIL) return false;
+    entry.count += 1;
+    return true;
+  }
+  if (failures.size >= MAX_TRACKED_EMAILS) forgetOne();
+  failures.set(key, { count: 1, since: now });
   return true;
 }
 
