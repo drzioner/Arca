@@ -47,12 +47,18 @@ export function signedAmount(row: Pick<TransactionRow, "direction" | "amount" | 
 type Tag = { key: string; label: string; tone: string; dot: string };
 
 /** The tags a row carries, as pills before the amount: Paid back, Split, Recurring, Not in reports. */
-function rowTags(row: TransactionRow, tr: T): Tag[] {
+function rowTags(row: TransactionRow, tr: T, locale: string): Tag[] {
   const tags: Tag[] = [];
   if (row.isReimbursement) tags.push({ key: "paidBack", label: tr("tags.paidBack"), tone: "bg-clear-mint text-clear-mint-ink", dot: "bg-clear-positive-fill" });
   if (row.isSplit) tags.push({ key: "split", label: tr("tags.split"), tone: "bg-clear-lilac text-clear-lilac-ink", dot: "bg-clear-lilac-ink" });
   if (row.recurringItemId != null) tags.push({ key: "recurring", label: tr("tags.recurring"), tone: "bg-clear-sky text-clear-sky-ink", dot: "bg-clear-info-fill" });
   if (row.excludeFromReports) tags.push({ key: "excluded", label: tr("tags.notInReports"), tone: "bg-clear-stone text-clear-stone-ink", dot: "bg-clear-muted" });
+  // The salary received in the last days of the month is the next month's money: the
+  // month it counts in, wherever the row itself shows up (lib/funding-month.ts).
+  if (row.direction === "income" && row.fundsMonth) {
+    const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${row.fundsMonth}-01T12:00:00`));
+    tags.push({ key: "fundsMonth", label: tr("tags.fundsMonth", { month }), tone: "bg-clear-butter text-clear-butter-ink", dot: "bg-clear-warning-fill" });
+  }
   return tags;
 }
 
@@ -112,10 +118,11 @@ function ActivityRow({
   /** The first row is the Activity tour's "a transaction" step. */
   tipAnchor?: boolean;
 }) {
+  const locale = useLocale();
   // Press and hold starts select mode (phones); on desktop Shift- or Ctrl/Cmd-click does.
   const { longPressProps, consumeClick } = useLongPress(onStartSelect, !selectMode);
   const value = signedValue(row);
-  const tags = rowTags(row, tr);
+  const tags = rowTags(row, tr, locale);
   const name = resolveDisplayName(row);
   // Under the name: the time of day when the bank gave one, else the account (and the
   // date first in a flat list).

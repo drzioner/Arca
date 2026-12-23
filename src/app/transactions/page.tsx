@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { transactions, categories, banks, goals, merchants, recurringItems } from "@/db/schema";
-import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray, or } from "drizzle-orm";
 import { transactionSearchFilter } from "@/lib/activity-search";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
 import { currentFinancialMonth, financialMonthRange, shiftDate } from "@/lib/date-range";
@@ -45,8 +45,24 @@ async function getTransactions(
   const conditions = [];
   // While searching we deliberately look across every date so results aren't hidden
   // by the active month/date filter.
-  if (from && !ignoreDateFilter) conditions.push(gte(transactions.date, from));
-  if (to && !ignoreDateFilter) conditions.push(lte(transactions.date, to));
+  if (from && !ignoreDateFilter) {
+    // A salary paid in the last days of a month funds the next one (lib/funding-month.ts):
+    // the rows funding this period come in too, even though they are dated outside it.
+    conditions.push(
+      or(
+        gte(transactions.date, from),
+        and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, from.slice(0, 7))),
+      ),
+    );
+  }
+  if (to && !ignoreDateFilter) {
+    conditions.push(
+      or(
+        lte(transactions.date, to),
+        and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth), lte(transactions.fundsMonth, to.slice(0, 7))),
+      ),
+    );
+  }
   if (direction) conditions.push(eq(transactions.direction, direction as "income" | "expense"));
   const searchCondition = search ? transactionSearchFilter(search) : undefined;
   if (searchCondition) conditions.push(searchCondition);
@@ -107,6 +123,9 @@ async function getTransactions(
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
       merchantName: merchants.name,
+      // The month the money is available in (income only), and whether it was set by hand.
+      fundsMonth: transactions.fundsMonth,
+      fundsMonthManual: transactions.fundsMonthManual,
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))

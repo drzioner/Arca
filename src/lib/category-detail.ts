@@ -98,7 +98,7 @@ async function categoryAllocations(from: string, to: string, categoryIds: number
   const { movements, rowById } = await loadMovements({ from, to, categoryIds });
   return movements
     .filter((m) => (direction === "income" ? m.kind === "income" : isSpendingKind(m.kind) || m.kind === "saved"))
-    .map((m) => ({ transactionId: m.transactionId, date: m.date, amount: moneyValue(m), account: m.account, name: resolveDisplayName(rowById.get(m.transactionId)!) }));
+    .map((m) => ({ transactionId: m.transactionId, date: m.date, periodDate: m.periodDate, amount: moneyValue(m), account: m.account, name: resolveDisplayName(rowById.get(m.transactionId)!) }));
 }
 
 /** Always exactly 6 buckets ending at `endDateRaw` (clamped to today, so no empty
@@ -132,7 +132,8 @@ async function getAvgChartBuckets(categoryIds: number[], unit: BucketUnit, endDa
 
   const allocations = await categoryAllocations(rangeStart, end, categoryIds, direction);
   const totals = new Map<string, number>();
-  for (const a of allocations) totals.set(keyOf(a.date), (totals.get(keyOf(a.date)) ?? 0) + a.amount);
+  // Income counts on the 1st of its funding month; spending on its real date.
+  for (const a of allocations) totals.set(keyOf(a.periodDate), (totals.get(keyOf(a.periodDate)) ?? 0) + a.amount);
 
   return bucketKeys.map((key) => ({ key, amount: totals.get(key) ?? 0 }));
 }
@@ -175,7 +176,7 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
   const lastActualDate = todayStr < from ? null : (todayStr > to ? to : todayStr);
 
   const byDate = new Map<string, number>();
-  for (const a of allocations) byDate.set(a.date, (byDate.get(a.date) ?? 0) + a.amount);
+  for (const a of allocations) byDate.set(a.periodDate, (byDate.get(a.periodDate) ?? 0) + a.amount);
 
   let running = 0;
   const cumulativeByDate = new Map<string, number>();

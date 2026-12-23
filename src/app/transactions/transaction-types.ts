@@ -48,6 +48,10 @@ export type TransactionRow = {
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  // The month the money is available in (income only; lib/funding-month.ts): the label
+  // "available in January" on a salary received in the last days of the month.
+  fundsMonth?: string | null;
+  fundsMonthManual?: boolean | number;
 };
 
 // Looser shape accepted by the detail dialog, so it can be reused from places that

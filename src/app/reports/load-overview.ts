@@ -105,7 +105,8 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   const dailyIncome = new Map<string, number>();
   for (const r of relevant) {
     const map = isSpendingKind(r.kind) ? dailyExpense : dailyIncome;
-    map.set(r.date, (map.get(r.date) ?? 0) + r.amount);
+    // Income counts on the 1st of its funding month; spending on its real date.
+    map.set(r.periodDate, (map.get(r.periodDate) ?? 0) + r.amount);
   }
   const prevDailyExpense = new Map<string, number>();
   for (const r of prevRelevant) if (r.direction === "expense") prevDailyExpense.set(r.date, (prevDailyExpense.get(r.date) ?? 0) + r.amount);
@@ -139,7 +140,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   // While the period runs, the changes compare with the previous period by the same day,
   // like the spending chip, not a few days of this one with the whole of the last.
   const prevSameDayEnd = ongoing ? shiftDate(prevFrom, Math.min(totals.elapsed, prevDays) - 1) : prevTo;
-  const prevIncomeSoFar = prevRelevant.filter((r) => r.direction === "income" && r.date <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
+  const prevIncomeSoFar = prevRelevant.filter((r) => r.direction === "income" && r.periodDate <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
   const prevExpenseSoFar = prevRelevant.filter((r) => r.direction === "expense" && r.date <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
 
   const { grain, ranges } = chartRanges(from, to);

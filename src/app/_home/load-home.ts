@@ -71,26 +71,28 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
 
   const splitMap = groupTransactionSplits(await getTransactionSplitRows(recentRows.map((r) => r.id)));
 
-  const inPeriod = movements.filter((m) => m.date >= from && m.date <= to);
+  const inPeriod = movements.filter((m) => m.periodDate >= from && m.periodDate <= to);
   const { income, spent, commitments, saved, unresolved } = moneyTotals(inPeriod);
   const spending = movements.filter((m) => isSpendingKind(m.kind));
   const fixed = roundToCents(inPeriod.filter((m) => m.recurring && isSpendingKind(m.kind)).reduce((sum, m) => sum + m.amount, 0));
   const byMonth = new Map<string, { income: number; expense: number }>();
   // Every expense, for the hero's pace line (lib/safe-to-spend decides what counts).
   const expenses: SpendEntry[] = spending.map((m) => ({ date: m.date, amount: m.amount, categoryId: m.categoryId, recurring: m.recurring }));
-  // Money in and out per day of the period, for the Money flow chart.
+  // Money in and out per day of the period, for the Money flow chart. Income lands on
+  // the 1st of its funding month, so the December salary shows in January's flow.
   const flow = new Map<string, { in: number; out: number }>();
 
   for (const m of movements) {
     const incoming = m.kind === "income";
     if (!incoming && !isSpendingKind(m.kind)) continue;
-    if (m.date >= from && m.date <= to) {
-      const day = flow.get(m.date) ?? { in: 0, out: 0 };
-      day[incoming ? "in" : "out"] += m.amount;
-      flow.set(m.date, day);
+    const day = incoming ? m.periodDate : m.date;
+    if (day >= from && day <= to) {
+      const flowDay = flow.get(day) ?? { in: 0, out: 0 };
+      flowDay[incoming ? "in" : "out"] += m.amount;
+      flow.set(day, flowDay);
     }
-    if (m.date >= chartFrom && m.date <= chartTo) {
-      const month = financialMonthForDate(m.date, financialMonth);
+    if (day >= chartFrom && day <= chartTo) {
+      const month = financialMonthForDate(day, financialMonth);
       const bar = byMonth.get(month) ?? { income: 0, expense: 0 };
       bar[incoming ? "income" : "expense"] += m.amount;
       byMonth.set(month, bar);

@@ -116,7 +116,8 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
 
   const paidBack = new Map<string, number>();
   for (const m of movements) {
-    const range = ranges.find((r) => m.date >= r.from && m.date <= r.to);
+    // Income counts in the month its money is available in; everything else by date.
+    const range = ranges.find((r) => m.periodDate >= r.from && m.periodDate <= r.to);
     if (!range) continue;
     const bucket = totals.get(range.month)!;
     if (m.kind === "paidBack") {

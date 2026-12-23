@@ -1,7 +1,8 @@
-import { and, asc, eq, gte, isNotNull, like, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, merchants, recurringItems, transactions } from "@/db/schema";
 import { getSharedCostMode } from "@/lib/app-settings";
+import { fundsPeriodDate } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
 import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
 import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
@@ -37,6 +38,21 @@ export interface Movement {
   account: string | null;
   /** Matched to a recurring bill or income. */
   recurring: boolean;
+  /**
+   * The month the money is available in (YYYY-MM), income only; NULL for every other
+   * movement and for income that funds its own month (then it counts by its date).
+   */
+  fundsMonth: string | null;
+  /** true = the owner picked that month by hand; never recalculated. */
+  fundsMonthManual: boolean;
+  /**
+   * The day this movement counts on for the period it was loaded for: the 1st of its
+   * funding month when one is stored, else its real date. Balances and forecasts use
+   * the real date; period totals, lists and charts use this.
+   */
+  periodDate: string;
+  /** Whether it counts in the period that was loaded (see MovementFilter). */
+  inPeriod: boolean;
 }
 
 export interface MovementFilter {
@@ -51,11 +67,31 @@ export interface MovementFilter {
   merchant?: number | "any";
   /** Only movements whose description contains this. */
   text?: string;
+  /**
+   * Keep movements received in the period whose money funds another one (a salary paid
+   * 30 December that is available in January): they come back with inPeriod false, so a
+   * list can show them with a "available in January" label instead of dropping them.
+   * Totals ignore them; without this they are left out entirely.
+   */
+  includeFundingElsewhere?: boolean;
+}
+
+/** Whether one movement counts in [from, to]: income with a funds month on the 1st of
+ * that month, everything else on its real date. */
+function countsInPeriod(m: { kind: MoneyKind; date: string; fundsMonth: string | null }, from?: string, to?: string): boolean {
+  const day = fundsPeriodDate(m.date, m.kind === "income" ? m.fundsMonth : null);
+  return (from == null || day >= from) && (to == null || day <= to);
 }
 
 /** Every movement in the period, split parts apart, in the shared-cost mode that is set. */
-export async function loadMovements({ from, to, categoryIds, accounts, merchant, text }: MovementFilter) {
+export async function loadMovements({ from, to, categoryIds, accounts, merchant, text, includeFundingElsewhere }: MovementFilter) {
   const netReimbursements = (await getSharedCostMode()) === "net";
+  // Income with a stored funds month can count in the period while dated outside it
+  // (the December salary that is January's money), so the window fetches both: rows
+  // dated in the period and rows funding it. Rows funding another period are dropped
+  // below unless includeFundingElsewhere keeps them for a labelled list.
+  const fundsFrom = from?.slice(0, 7);
+  const fundsTo = to?.slice(0, 7);
   let rows = await db
     .select({
       id: transactions.id,
@@ -82,6 +118,8 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       savedTransfer: savedTransferExpr,
       recurringItemId: transactions.recurringItemId,
       knownIncome: knownIncomeExpr,
+      fundsMonth: transactions.fundsMonth,
+      fundsMonthManual: transactions.fundsMonthManual,
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -89,8 +127,13 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
     .where(
       and(
-        from != null ? gte(transactions.date, from) : undefined,
-        to != null ? lte(transactions.date, to) : undefined,
+        from != null && to != null
+          ? or(and(gte(transactions.date, from), lte(transactions.date, to)), and(isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, fundsFrom!), lte(transactions.fundsMonth, fundsTo!)))
+          : from != null
+            ? or(gte(transactions.date, from), and(isNotNull(transactions.fundsMonth), gte(transactions.fundsMonth, fundsFrom!)))
+            : to != null
+              ? or(lte(transactions.date, to), and(isNotNull(transactions.fundsMonth), lte(transactions.fundsMonth, fundsTo!)))
+              : undefined,
         merchant === "any" ? isNotNull(transactions.merchantId) : merchant != null ? eq(transactions.merchantId, merchant) : undefined,
         text != null ? like(transactions.description, `%${text}%`) : undefined,
       ),
@@ -110,21 +153,24 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     const row = rowById.get(a.transactionId)!;
     // A split's parts take their own categories' budget types; the override is the whole row's.
     const override = splitMap.has(a.transactionId) ? null : row.budgetTypeOverride;
+    const kind = moneyKind({
+      direction: a.direction,
+      categoryId: a.categoryId,
+      categoryGroup: a.categoryGroup,
+      budgetType: override ?? (a.categoryId != null ? (budgetTypeOf.get(a.categoryId) ?? null) : null),
+      isReimbursement: a.isReimbursement,
+      outOfReports: !!a.outOfReports,
+      savedTransfer: !!row.savedTransfer,
+      knownIncome: !!row.knownIncome,
+    });
+    const fundsMonth = kind === "income" ? (row.fundsMonth ?? null) : null;
+    const periodDate = fundsPeriodDate(a.date, fundsMonth);
     return {
       transactionId: a.transactionId,
       date: a.date,
       direction: a.direction,
       amount: a.amount,
-      kind: moneyKind({
-        direction: a.direction,
-        categoryId: a.categoryId,
-        categoryGroup: a.categoryGroup,
-        budgetType: override ?? (a.categoryId != null ? (budgetTypeOf.get(a.categoryId) ?? null) : null),
-        isReimbursement: a.isReimbursement,
-        outOfReports: !!a.outOfReports,
-        savedTransfer: !!row.savedTransfer,
-        knownIncome: !!row.knownIncome,
-      }),
+      kind,
       categoryId: a.categoryId,
       categoryName: a.categoryName,
       categoryColor: a.categoryColor,
@@ -132,6 +178,10 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryGroup: a.categoryGroup,
       account: row.account,
       recurring: row.recurringItemId != null,
+      fundsMonth,
+      fundsMonthManual: row.fundsMonthManual,
+      periodDate,
+      inPeriod: countsInPeriod({ kind, date: a.date, fundsMonth: row.fundsMonth ?? null }, from, to),
     };
   });
   if (categoryIds?.length) {
@@ -140,6 +190,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     const kept = new Set(movements.map((m) => m.transactionId));
     rows = rows.filter((r) => kept.has(r.id));
   }
+  if (!includeFundingElsewhere) movements = movements.filter((m) => m.inPeriod);
   return { rows, rowById, movements };
 }
 
