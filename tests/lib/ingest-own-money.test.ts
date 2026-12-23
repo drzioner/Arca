@@ -134,6 +134,48 @@ describe("own money through /api/ingest", () => {
   });
 });
 
+describe("a text that names an own account but pays somebody else", () => {
+  const PAID = ["PAGO A NEQUI PERSONA EJEMPLO", "PAGO A NEQUI", "QR NEQUI TIENDA EJEMPLO", "COMPRA QR NEQUI", "NEQUI PERSONA EJEMPLO", "TRANSFERENCIA A NEQUI 300 999 9999", "TRANSFERENCIA NEQUI PERSONA EJEMPLO"];
+
+  it.each(PAID)("«%s» counts, also filed by a rule", async (text) => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    await alert(SAVINGS, "2026-06-10", "expense", 50000, text);
+    const [food] = await db.insert(s.categories).values({ name: "Mercado", group: "", budgetType: "nodig" }).returning();
+    const [rule] = await db.insert(s.categoryRules).values({ categoryId: food.id, namePattern: "NEQUI" }).returning();
+    await alert(SAVINGS, "2026-06-11", "expense", 60000, text);
+    await db.delete(s.categoryRules);
+    expect(rule.id).toBeGreaterThan(0);
+    const stored = await rows();
+    expect(stored.map((r) => !!r.out)).toEqual([false, false]);
+    expect(stored[1].categoryId).toBe(food.id);
+  });
+
+  it("the bank's own counter account outranks the text", async () => {
+    const { importParsedRows } = await import("@/lib/import-rows");
+    const row = { date: "2026-06-10", name: "PAGO A NEQUI PERSONA EJEMPLO", account: SAVINGS, code: "", direction: "expense" as const, amount: 50000, type: "", description: "" };
+    await importParsedRows([{ ...row, counterAccount: WALLET, hash: "c1" }, { ...row, amount: 60000, counterAccount: "3009999999", hash: "c2" }]);
+    expect((await rows()).map((r) => !!r.out)).toEqual([true, false]);
+  });
+
+  it("a wallet kept by hand under that name changes nothing", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [kept] = await db.insert(s.vermogenAccounts).values({ name: "Billetera", type: "betaalrekening", matchNames: JSON.stringify(["Nequi"]) }).returning();
+    await alert(SAVINGS, "2026-06-10", "expense", 50000, "PAGO A NEQUI PERSONA EJEMPLO");
+    await alert(SAVINGS, "2026-06-10", "expense", 70000, "TRANSFERENCIA A NEQUI");
+    const { eq } = await import("drizzle-orm");
+    expect((await rows()).map((r) => !!r.out)).toEqual([false, true]);
+    await db.delete(s.vermogenAccounts).where(eq(s.vermogenAccounts.id, kept.id));
+  });
+
+  it("a payment through the wallet still pairs with the top-up it was", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 50000, "PAGO A NEQUI");
+    await alert(WALLET, "2026-06-10", "income", 50000, "RECARGA DESDE BANCOLOMBIA");
+    expect((await rows()).map((r) => !!r.out)).toEqual([true, true]);
+  });
+});
+
 describe("the same money told twice", () => {
   const insertStatementRow = async (date: string, amount: number, hash: string) => {
     const { importParsedRows } = await import("@/lib/import-rows");

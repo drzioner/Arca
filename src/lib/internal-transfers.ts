@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, transactions, vermogenAccounts } from "@/db/schema";
 import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND, JOINT_TYPE, MIN_MATCH_NAME_LENGTH, parseMatchNames } from "@/lib/account-names";
+import { HOUSEHOLD_JSON } from "@/lib/own-money-sql";
 import { pairTransfers, unpairTransfer } from "@/lib/transfer-pairs";
 
 const client = () => (db as unknown as { $client: Database.Database }).$client;
@@ -164,11 +165,18 @@ const handKeptMatchExpr = sql<boolean>`exists (
     and ${handKeptMatch}
 )`;
 
+// The text names an own account and still pays somebody else ("PAGO A NEQUI PERSONA"):
+// own-money.ts, asked from SQL (src/lib/own-money-sql.ts). Only runs for rows that match.
+const deniesOwnMoneyExpr = sql<boolean>`denies_own_money(
+  ${sql.raw(HOUSEHOLD_JSON)}, ${transactions.account}, ${transactions.counterAccount},
+  ${transactions.direction}, ${transactions.description}, ${transactions.rawDescription}
+)`;
+
 /**
  * Money moving between the owner's own accounts — never income or spending. Marked by
  * hand, or (unless the owner said "Not a transfer") an imported row that is half of a
  * pair between two imported accounts (src/lib/transfer-pairs.ts) or points at another
- * imported account or an account kept by hand.
+ * imported account or an account kept by hand without paying somebody else through it.
  */
 export const isInternalTransferExpr = sql<boolean>`(
   ${transactions.isManualTransfer} = 1
@@ -177,8 +185,7 @@ export const isInternalTransferExpr = sql<boolean>`(
     and ${transactions.source} in ('csv_import', 'bank')
     and (
       ${transactions.transferPairId} is not null
-      or ${bankMatchExpr}
-      or ${handKeptMatchExpr}
+      or ((${bankMatchExpr} or ${handKeptMatchExpr}) and not ${deniesOwnMoneyExpr})
     )
   )
 )`;

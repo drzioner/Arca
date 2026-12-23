@@ -32,7 +32,7 @@ import {
 import { cacheRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
-import { isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
+import { deniesOwnMoney, ownMoneyKind } from "@/lib/own-money";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
@@ -189,7 +189,7 @@ async function savingsRowKinds(statement: SavingsStatement, accountNumber: strin
     if (row.kind === "interest" || row.kind === "tax" || row.kind === "transfer") return row.kind;
     const leg = { direction: row.amount < 0 ? "expense" : "income", account: accountNumber, description: row.name };
     if (ownMoneyKind(leg, household)) return "transfer";
-    if (isThirdPersonTransfer(leg, household)) return row.kind;
+    if (deniesOwnMoney(leg, household)) return row.kind;
     const matched = findOwnAccountTransfer(
       { account: accountNumber, counterAccount: "", name: row.name, description: row.name },
       ownBanks,

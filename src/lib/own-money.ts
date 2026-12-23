@@ -31,6 +31,8 @@ export type Household = {
 export type OwnMoneyLeg = {
   direction: string;
   account: string | null;
+  /** The other side's account number, when the bank gives one: it outranks the text. */
+  counterAccount?: string | null;
   description: string | null;
   rawDescription?: string | null;
 };
@@ -82,6 +84,7 @@ const textOf = (leg: OwnMoneyLeg) => `${leg.description ?? ""} | ${leg.rawDescri
 const accountNames = (account: OwnAccount) => [account.displayName ?? "", ...parseMatchNames(account.matchNames)].filter(Boolean);
 const isSelf = (account: OwnAccount, leg: OwnMoneyLeg) => compact(account.accountNumber) !== "" && compact(account.accountNumber) === compact(leg.account);
 const isCard = (account: OwnAccount | undefined) => account?.cardType === "creditcard";
+const isCounterOf = (leg: OwnMoneyLeg) => (account: OwnAccount) => compact(account.accountNumber) !== "" && compact(account.accountNumber) === compact(leg.counterAccount) && !isSelf(account, leg);
 const hasAny = (tokens: string[], set: Set<string>) => tokens.some((t) => set.has(t));
 
 /** A word every bank uses, so it names no account ("Cuenta de ahorros"). */
@@ -214,6 +217,7 @@ export function ownMoneyKind(leg: OwnMoneyLeg, household: Household): OwnMoneyKi
     if (income && isAdvance) return "cash_advance";
   }
   // Between accounts that aren't cards. Paying is not moving, also through an own wallet.
+  if (compact(leg.counterAccount) && !household.accounts.some(isCounterOf(leg))) return null;
   if (!has(TRANSFER_VERBS) || has(SPEND_WORDS) || hasForeign(text, household.accounts.filter((a) => !isCard(a)))) return null;
   return tokens.some((t) => /^PROPIAS?$/.test(t)) || namesOtherAccount(leg, household) ? "own_account" : null;
 }
@@ -240,10 +244,11 @@ export function isThirdPersonTransfer(leg: OwnMoneyLeg, household: Household): b
  * the plain name match. Only the bank's own counter account outranks this.
  */
 export function deniesOwnMoney(leg: OwnMoneyLeg, household: Household): boolean {
+  if (household.accounts.some(isCounterOf(leg))) return false;
   const { tokens } = readText(leg);
   if (!isColombianText(tokens, household) || ownMoneyKind(leg, household)) return false;
   const pays = hasAny(tokens, SPEND_WORDS) || (hasAny(tokens, PAY_VERBS) && !hasAny(tokens, TRANSFER_VERBS));
-  return pays || isThirdPersonTransfer(leg, household) || !namesOtherAccount(leg, household, { cards: true });
+  return pays || compact(leg.counterAccount) !== "" || isThirdPersonTransfer(leg, household) || !namesOtherAccount(leg, household, { cards: true });
 }
 
 /** Bank vocabulary only ("ABONO SUCURSAL VIRTUAL"): says nothing, and nothing against it. */

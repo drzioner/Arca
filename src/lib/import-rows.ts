@@ -5,7 +5,7 @@ import { detectRecurringSuggestions } from "@/lib/recurring-suggestions";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { isHandKeptTransferTarget, isOwnAccountTransfer, normalizeAccountNumber, pairNewTransfers } from "@/lib/internal-transfers";
 import { loadHousehold, ownMoneyPatch } from "@/lib/household";
-import { isSalaryText, isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
+import { deniesOwnMoney, isSalaryText, isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
 import { claimRecorded } from "@/lib/recorded-alerts";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { BANK_CARD_FOR_HAND_KEPT } from "@/lib/account-names";
@@ -143,7 +143,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       row.direction === "income" && (isTikkie || recurringMatch?.isReimbursement === true);
     // Own money by the bank's own words (a card payment, an advance, a top-up), known
     // before the other leg arrives. A recurring income is a salary whatever its text says.
-    const leg = { direction: row.direction, account: normalizeAccountNumber(row.account), description: row.name, rawDescription: row.description };
+    const leg = { direction: row.direction, account: normalizeAccountNumber(row.account), counterAccount: normalizeAccountNumber(row.counterAccount), description: row.name, rawDescription: row.description };
     const knownIncome = recurringMatch?.type === "income" && row.direction === "income";
     const ownMoney = knownIncome ? null : ownMoneyKind(leg, household);
     const namesOwnAccount = isOwnAccountTransfer(
@@ -156,9 +156,11 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       ownBanks,
       handKeptTargets,
     );
-    // "TRANSFERENCIA A NEQUI <somebody>" names the wallet's bank, not the own wallet.
-    const thirdPerson = namesOwnAccount && ownMoney == null && !row.counterAccount && isThirdPersonTransfer(leg, household);
-    const isInternalTransfer = ownMoney != null || (namesOwnAccount && !thirdPerson);
+    // "TRANSFERENCIA A NEQUI <somebody>" names the wallet's bank, not the own wallet; and a
+    // salary the owner set up stays one when it names the bank it comes from.
+    const salary = knownIncome && !row.counterAccount;
+    const isInternalTransfer = ownMoney != null || (namesOwnAccount && !salary && !deniesOwnMoney(leg, household));
+    const notTransfer = namesOwnAccount && !isInternalTransfer && (salary || isThirdPersonTransfer(leg, household));
 
     let categoryId = recurringMatch?.categoryId
       ?? guessCategory(row.name, row.description, row.amount, row.direction, normalizeAccountNumber(row.account));
@@ -195,7 +197,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
         counterAccount: normalizeAccountNumber(row.counterAccount),
         // Verbatim from the bank when the file had a balance column; null otherwise.
         reportedBalance: row.reportedBalance ?? null,
-        notTransfer: thirdPerson,
+        notTransfer,
         ...(ownMoney ? ownMoneyPatch(ownMoney) : {}),
       }).returning({ id: transactions.id });
       imported++;
