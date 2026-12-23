@@ -2111,6 +2111,7 @@
       "noRows": "No transactions were found in this file.",
       "parseFailed": "This file couldn't be read as a bank export.",
       "expired": "The upload expired. Choose the file again.",
+      "pdfNoText": "This PDF holds only pictures (a printed or scanned copy), with no text to read. Upload the original file, as the bank sends it.",
       "pdfUnrecognised": "This PDF isn't a card statement Arca can read. For a savings account, upload the XLSX file.",
       "xlsxUnrecognised": "This XLSX isn't a savings statement Arca can read.",
       "fileTooLarge": "This file is too large (10 MB max).",

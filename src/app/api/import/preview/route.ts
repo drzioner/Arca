@@ -51,6 +51,10 @@ export async function POST(req: NextRequest) {
     } catch {
       return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
     }
+    // A printed or scanned copy holds pictures of the pages and no text to read.
+    if (text.trim().length < 50) {
+      return NextResponse.json({ error: "pdfNoText" }, { status: 422 });
+    }
     if (!isCardStatementText(text)) {
       return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
     }

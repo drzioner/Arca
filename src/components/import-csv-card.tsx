@@ -53,7 +53,7 @@ type Phase =
   | { step: "error"; message: string };
 
 /** Error codes the preview/confirm routes answer with (see app/api/import). */
-const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "xlsxUnrecognised", "fileTooLarge", "noAccount"] as const;
+const ERROR_CODES = ["noFile", "emptyFile", "noRows", "parseFailed", "expired", "pdfUnrecognised", "pdfNoText", "xlsxUnrecognised", "fileTooLarge", "noAccount"] as const;
 
 export function useCsvImport() {
   const t = useTranslations("importPage.errors");
