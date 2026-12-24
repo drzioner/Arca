@@ -3569,7 +3569,8 @@
         "leftToSpend": "Beschikbaar om uit te geven",
         "perDayDays": "{amount} per dag · {count, plural, one {# dag} other {# dagen}}",
         "daysToGo": "nog {count, plural, one {# dag} other {# dagen}}",
-        "overDays": "over {count, plural, one {# dag} other {# dagen}}"
+        "overDays": "over {count, plural, one {# dag} other {# dagen}}",
+        "reservedUnrecorded": "Daarvan is {amount} aan rekeningen die als betaald zijn gemarkeerd zonder vastgelegde beweging."
       },
       "breakdown": {
         "title": "Waar het naartoe ging",

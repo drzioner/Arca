@@ -66,6 +66,22 @@ export function budgetBills(statuses: readonly BillStatus[]): UpcomingBill[] {
 }
 
 /**
+ * The bills Safe to spend counts toward the budget for the rest of the period (still due,
+ * or marked paid with no movement): the one list every screen reserves money for.
+ */
+export function reservedBills(
+  overview: Pick<BudgetOverview, "allocated" | "to" | "categories"> & Partial<Pick<BudgetOverview, "budget">>,
+  bills: readonly UpcomingBill[],
+  recurringMode: BudgetRecurringMode,
+  today: string,
+): UpcomingBill[] {
+  const hasOverall = (overview.budget?.amount ?? 0) > 0;
+  return bills
+    .filter((b) => !b.isIncome && (b.unrecorded || b.dueDate >= today) && b.dueDate <= overview.to)
+    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode));
+}
+
+/**
  * Safe to spend has one definition: the budget for this period, minus what is spent
  * against it, minus the bills still due (or paid but not recorded, see budgetBills) that
  * will count toward it once paid. A bill
@@ -87,9 +103,7 @@ export function safeToSpend(
   const spent = hasOverall ? overview.totalSpent : overview.budgetedSpent;
   const billsSpent = (hasOverall ? overview.billsSpent : overview.budgetedBillsSpent) ?? 0;
 
-  const counted = bills
-    .filter((b) => !b.isIncome && (b.unrecorded || b.dueDate >= today) && b.dueDate <= overview.to)
-    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode));
+  const counted = reservedBills(overview, bills, recurringMode, today);
   const reserved = counted.reduce((s, b) => s + b.amount, 0);
 
   const amount = target - spent - reserved;

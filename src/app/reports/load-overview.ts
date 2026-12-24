@@ -8,7 +8,7 @@ import { currentFinancialMonth, daysInclusive, shiftDate, todayStr, type Financi
 import { loadMovements, type Movement } from "@/lib/money-flow";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { averagePerDay, previousPeriod, runningTotalBudget, runningTotals } from "@/lib/period-facts";
-import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
+import { budgetBills, reservedBills, safeToSpend } from "@/lib/safe-to-spend";
 import { roundToCents } from "@/lib/transaction-splits";
 import type { CategorySpendCard } from "@/components/category-spending-row";
 import { MERCHANTS, change, type AccountRow, type CalendarDay, type FlowGrain, type MerchantRow, type SafeToSpendHint } from "./overview-cards";
@@ -129,6 +129,14 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   }
 
   const billsDue = [...dailyBills.values()].reduce((s, v) => s + v, 0);
+  // Safe to spend for the rest of the budget period, while the period on screen runs. The
+  // hero's "spoken for" reserves the same bills, including ones marked paid with no movement.
+  const billsForBudget = ongoing && budgetOverview ? budgetBills(billStatuses) : [];
+  const figures = ongoing && budgetOverview ? safeToSpend(budgetOverview, billsForBudget, recurringMode, today) : null;
+  const comparingBudget =
+    figures != null && budgetOverview != null && from === budgetOverview.from && to === budgetOverview.to && !categoryIds?.length && !accounts?.length;
+  const countedBills = figures && budgetOverview ? reservedBills(budgetOverview, billsForBudget, recurringMode, today) : [];
+  const reservedUnrecorded = countedBills.filter((b) => b.unrecorded).reduce((s, b) => s + b.amount, 0);
   // The running-total card's lines: this period and the previous one added up day by day.
   const totals = runningTotals({
     from,
@@ -137,7 +145,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
     daily: dailyExpense,
     previousDaily: prevDailyExpense,
     previousRange: { from: prevFrom, to: prevTo },
-    billsDue,
+    billsDue: comparingBudget ? figures!.reserved : billsDue,
   });
   // While the period runs, the changes compare with the previous period by the same day,
   // like the spending chip, not a few days of this one with the whole of the last.
@@ -161,26 +169,19 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
     future: r.from > today,
   }));
 
-  // Safe to spend for the rest of the budget period, while the period on screen runs.
   let hint: SafeToSpendHint | null = null;
   // The budget the hero and the running total compare the projection with: only for the budget period
   // itself and the whole of the spending, or the two figures don't measure the same.
   let budgetTarget: number | null = null;
-  if (ongoing && budgetOverview) {
-    const figures = safeToSpend(
-      budgetOverview,
-      budgetBills(billStatuses),
-      recurringMode,
-      today,
-    );
-    if (figures) {
-      if (from === budgetOverview.from && to === budgetOverview.to && !categoryIds?.length && !accounts?.length) budgetTarget = figures.target;
-      hint = {
-        perDay: figures.perDay,
-        amount: figures.amount,
-        daysLeft: Math.max(1, daysInclusive(today < budgetOverview.from ? budgetOverview.from : today, budgetOverview.to)),
-      };
-    }
+  if (figures && budgetOverview) {
+    if (comparingBudget) budgetTarget = figures.target;
+    hint = {
+      perDay: figures.perDay,
+      amount: figures.amount,
+      daysLeft: Math.max(1, daysInclusive(today < budgetOverview.from ? budgetOverview.from : today, budgetOverview.to)),
+      reserved: figures.reserved,
+      reservedUnrecorded,
+    };
   }
 
   // Spending by category — the actual tagged category, no parent/child roll-up.

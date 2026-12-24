@@ -3569,7 +3569,8 @@
         "leftToSpend": "Available to spend",
         "perDayDays": "{amount} a day · {count, plural, one {# day} other {# days}}",
         "daysToGo": "{count, plural, one {# day} other {# days}} to go",
-        "overDays": "over {count, plural, one {# day} other {# days}}"
+        "overDays": "over {count, plural, one {# day} other {# days}}",
+        "reservedUnrecorded": "Of that, {amount} is bills marked paid with no recorded movement."
       },
       "breakdown": {
         "title": "Where it went",

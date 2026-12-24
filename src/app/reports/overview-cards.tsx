@@ -138,6 +138,10 @@ export interface SafeToSpendHint {
   daysLeft: number;
   /** What is safe to spend for the rest of the budget period; negative when over. */
   amount: number;
+  /** Bills set aside for the rest of the period (same rule as Home and Budget). */
+  reserved: number;
+  /** The part of `reserved` marked paid with no movement recording it. */
+  reservedUnrecorded: number;
 }
 
 /** Round chart steps: 1, 2, 2.5 or 5 times a power of ten. */

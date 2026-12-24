@@ -127,6 +127,11 @@ export async function OverviewHero({
               <MoneyText>{pace}</MoneyText>
             </p>
           )}
+          {left && left.reservedUnrecorded > 0 && (
+            <p className="m-0 mt-1.5 text-xs leading-snug text-clear-hero-ink-2">
+              <MoneyText>{t("hero.reservedUnrecorded", { amount: formatEurWhole(left.reservedUnrecorded) })}</MoneyText>
+            </p>
+          )}
           <HeroRunningTotal totals={totals} ongoing={ongoing} label={chartLabel} />
         </div>
 

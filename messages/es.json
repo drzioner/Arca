@@ -3569,7 +3569,8 @@
         "leftToSpend": "Disponible para gastar",
         "perDayDays": "{amount} al día · {count, plural, one {# día} other {# días}}",
         "daysToGo": "{count, plural, one {queda # día} other {quedan # días}}",
-        "overDays": "en {count, plural, one {# día} other {# días}}"
+        "overDays": "en {count, plural, one {# día} other {# días}}",
+        "reservedUnrecorded": "De lo apartado, {amount} son recibos marcados pagados sin un movimiento que los registre."
       },
       "breakdown": {
         "title": "A dónde fue",
