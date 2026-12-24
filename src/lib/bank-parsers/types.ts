@@ -14,6 +14,11 @@ export interface ParsedRow {
    *  most exports don't have one, and it is stored verbatim rather than recalculated —
    *  see transactions.reportedBalance in src/db/schema.ts. */
   reportedBalance?: number | null;
+  /** A bank alert the sender says is payroll (POST /api/ingest, incomeType "salary"):
+   *  filed under the household's Salary category unless a category rule (or a recurring
+   *  income item) says otherwise — counting as income is the point, and the funds-month
+   *  rule follows the category. Only the ingest route sets it. */
+  salaryAlert?: boolean;
 }
 
 export interface BankParser {

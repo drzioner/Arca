@@ -93,6 +93,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
 
   // Look up the "Tikkies Inkomst" category ID for auto-assigning reimbursements
   const tikkiesInkomstId = catMap.get("tikkies inkomst") ?? null;
+  // The household's Salary category, for payroll alerts (row.salaryAlert); null when
+  // there is none, in which case such a row keeps whatever guess made it income.
+  const salaryAlertCategoryId = cats.find((c) => !c.isGroup && c.configKey === "Salary" && c.group === "income")?.id ?? null;
 
   function guessCategory(name: string, rawDescription: string, amount: number, direction: string, account: string | null): number | null {
     // Priority 1: explicit rules
@@ -168,6 +171,14 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // Force "Tikkies Inkomst" for auto-detected reimbursements if available — but not when
     // a recurring item matched, since its own category is the more deliberate choice.
     if (isReimbursement && tikkiesInkomstId && recurringMatch?.categoryId == null) categoryId = tikkiesInkomstId;
+    // A payroll alert (incomeType "salary") is filed under the household's Salary category
+    // unless a rule of the household (a category rule or a recurring income item) already
+    // gives it another one — counting as income is the point, and the funds-month rule
+    // follows the category. Learned and keyword guesses never outrank it.
+    if (row.salaryAlert && !isInternalTransfer && !isReimbursement && recurringMatch?.categoryId == null) {
+      const ruled = matchRules(row.name, row.amount, row.direction, normalizeAccountNumber(row.account), rules, banksByAccountNumber);
+      if (ruled == null) categoryId = salaryAlertCategoryId ?? categoryId;
+    }
 
     // Merchant profile for this row. Internal transfers are between your own accounts,
     // so they never get one — the counterparty there is you, not a shop.

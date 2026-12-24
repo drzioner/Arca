@@ -130,6 +130,9 @@ describe("POST /api/ingest validation", () => {
       [{ ...BODY, fingerprint: FINGERPRINT.slice(0, 63) }, "invalid_fingerprint"],
       [{ ...BODY, fingerprint: "zz".repeat(32) }, "invalid_fingerprint"],
       [{ ...BODY, currency: "EUR" }, "currency_mismatch"],
+      [{ ...BODY, incomeType: "bonus" }, "invalid_income_type"],
+      [{ ...BODY, incomeType: 1 }, "invalid_income_type"],
+      [{ ...BODY, incomeType: "salary", direction: "expense" }, "invalid_income_type"],
     ];
     for (const [body, reason] of cases) {
       const response = await post(body);
@@ -212,4 +215,61 @@ describe("POST /api/ingest recording", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].categoryId).toBe(category.id);
   });
+
+  describe("incomeType salary", () => {
+    async function salaryCategory() {
+      const { db } = await import("@/db");
+      const s = await import("@/db/schema");
+      // beforeEach only clears transactions and merchants, so the first test's insert
+      // can still be there: reuse it instead of colliding on the unique name.
+      const [existing] = await db.select().from(s.categories).where(eq(s.categories.configKey, "Salary"));
+      if (existing) return existing;
+      const [category] = await db
+        .insert(s.categories)
+        .values({ name: "Salario", group: "income", budgetType: "nodig", configKey: "Salary" })
+        .returning();
+      return category;
+    }
+
+    const INCOME = { ...BODY, direction: "income", merchant: "ACME SAS", amount: 10453000 };
+
+    it("files a payroll alert under the household's Salary category", async () => {
+      const category = await salaryCategory();
+      const response = await post({ ...INCOME, fingerprint: "c".repeat(64), incomeType: "salary" });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ status: "created" });
+      const rows = await transactionRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].categoryId).toBe(category.id);
+      expect(rows[0].direction).toBe("income");
+    });
+
+    it("lets a user rule outrank the Salary category", async () => {
+      const { db } = await import("@/db");
+      const s = await import("@/db/schema");
+      const [other] = await db
+        .insert(s.categories)
+        .values({ name: "Primas", group: "income", budgetType: "nodig" })
+        .returning();
+      await salaryCategory();
+      // A rule on the merchant's name: the alert names the payer, so it matches.
+      await db.insert(s.categoryRules).values({ categoryId: other.id, namePattern: "ACME" });
+
+      const response = await post({ ...INCOME, fingerprint: "d".repeat(64), incomeType: "salary" });
+      expect(response.status).toBe(200);
+      const rows = await transactionRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].categoryId).toBe(other.id);
+    });
+
+    it("keeps the plain direction when incomeType is absent", async () => {
+      // A merchant no earlier test used, so no learned category can leak in.
+      const response = await post({ ...INCOME, merchant: "XYZ LTDA", fingerprint: "e".repeat(64) });
+      expect(response.status).toBe(200);
+      const rows = await transactionRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].categoryId).toBeNull();
+    });
+  });
 });
+

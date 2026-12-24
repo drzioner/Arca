@@ -18,6 +18,9 @@ import type { ParsedRow } from "@/lib/bank-parsers";
  *     -H "Content-Type: application/json" \
  *     -d '{"account":"…","occurredAt":"2026-12-21T14:30","amount":19900,"currency":"COP",
  *          "direction":"expense","merchant":"Éxito","fingerprint":"<64 hex>","balance":850000}'
+ * `incomeType` is optional and today only takes "salary", on money in: the row is then
+ * filed under the household's Salary category (unless a rule already gives it another
+ * category), so it counts as income and follows the funds-month rule like a payroll.
  * `balance` is optional: what the bank says the account holds after the movement (for a
  * credit card, what is owed). It is only compared with Arca's own figure, and only an alert
  * that records a movement gives one.
@@ -71,6 +74,12 @@ export async function POST(req: NextRequest) {
   if (typeof b.direction !== "string" || (b.direction !== "expense" && b.direction !== "income")) {
     return rejected("invalid_direction");
   }
+  // incomeType is optional and only means one thing today: "salary", only on money in,
+  // so the row is filed under the household's Salary category (unless a rule says
+  // otherwise) and counts as income — which is what the funds-month rule follows.
+  if (b.incomeType !== undefined && (typeof b.incomeType !== "string" || b.incomeType !== "salary" || b.direction !== "income")) {
+    return rejected("invalid_income_type");
+  }
   if (typeof b.merchant !== "string" || !b.merchant.trim()) return rejected("invalid_merchant");
   if (typeof b.fingerprint !== "string" || !FINGERPRINT.test(b.fingerprint)) return rejected("invalid_fingerprint");
   if (typeof b.currency !== "string") return rejected("invalid_currency");
@@ -110,6 +119,7 @@ export async function POST(req: NextRequest) {
     type: "",
     description: merchant,
     hash: (b.fingerprint as string).toLowerCase(),
+    salaryAlert: b.incomeType === "salary",
   };
   const result = await importParsedRows([row], { source: "bank", alert: true });
   if (result.imported > 0) {
