@@ -76,7 +76,9 @@ export async function NetWorthCard({ data }: { data: NetWorthData }) {
       />
 
       <div className="flex flex-col gap-2.5">
-        <Amount value={data.netWorth} whole className="text-[34px] leading-[1.05] tracking-[-0.02em]" />
+        <div className="fit-container">
+          <Amount value={data.netWorth} whole fit className="text-[34px] leading-[1.05] tracking-[-0.02em]" />
+        </div>
         <div className="flex">
           {Math.abs(monthChange) < 0.5 ? (
             <ClearChip>{t("level")}</ClearChip>

@@ -136,7 +136,10 @@ export async function NetWorthTab({ range: rangeParam }: { range?: string }) {
 
       <AccountsCard data={data} t={t} locale={locale} rangeLabel={rangeLabel} dayMonth={dayMonth} monthYear={monthYear} />
 
-      <div className="flex flex-col gap-5 self-start lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
+      {/* min-w-0: the cards inside carry truncated rows whose min-content is wider
+          than a phone, and without it the grid track would grow to fit them and
+          push every card on the page past the screen edge. */}
+      <div className="flex min-w-0 flex-col gap-5 self-start lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
         <ChangesCard data={data} t={t} Month={Month} dayMonth={dayMonth} />
         <UpdateBalancesCard items={data.manual} today={data.today} lastImport={data.lastImport} />
       </div>
@@ -178,7 +181,9 @@ function Hero({
   return (
     <ClearCard hero aria-labelledby="networth-hero-title" className="gap-0 lg:col-span-2 xl:col-span-1">
       <span id="networth-hero-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("hero.title")}</span>
-      <Amount value={data.netWorth} whole className="mt-1.5 text-[34px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      <div className="fit-container">
+        <Amount value={data.netWorth} whole fit className="mt-1.5 text-[34px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      </div>
       <div className="mt-2 flex">
         <ClearChip icon={<Arrow aria-hidden stroke={2.2} />} className="h-6 bg-clear-hero-ink/15 px-2.5 text-xs font-semibold text-clear-hero-ink">
           {t("hero.change", { amount: signed(rangeChange), range: rangeLabel })}

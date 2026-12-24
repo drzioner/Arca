@@ -121,7 +121,10 @@ export function SpendingChart({
 
   const step = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 56))));
   const showLabel = (i: number) => (n - 1 - i) % step === 0;
-  const roomForRow = col >= 52;
+  // The per-month money row needs ~96px a column so neighbouring labels never
+  // overlap (a COP label runs ~140px); below that the month row and the tooltip
+  // carry the numbers.
+  const roomForRow = col >= 96;
 
   const move = (clientX: number, rect: DOMRect) => {
     const i = Math.floor((clientX - rect.left - PAD.left) / col);
@@ -299,7 +302,8 @@ export function SpendingChart({
                   key={m.key}
                   x={cx(i)}
                   y={H - 26}
-                  textAnchor="middle"
+                  // End labels anchor to their edge instead of overrunning the chart.
+                  textAnchor={i === 0 ? "start" : i === months.length - 1 ? "end" : "middle"}
                   fontSize="12"
                   fontWeight={i === runningIndex || i === hovered ? 600 : 500}
                   fill={i === runningIndex || i === hovered ? "var(--clr-ink)" : "var(--clr-placeholder)"}
@@ -315,7 +319,7 @@ export function SpendingChart({
                 const text = stacked ? (running ? t("running") : signed(leftOver[i])) : formatEurWhole(totals[i]);
                 const fill = !stacked || running ? "var(--clr-placeholder)" : leftOver[i] >= 0 ? "var(--clr-positive)" : "var(--clr-negative)";
                 return (
-                  <text key={m.key} x={cx(i)} y={H - 6} textAnchor="middle" fontSize="12" fontWeight={600} fill={fill} className="tabular-nums">
+                  <text key={m.key} x={cx(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === months.length - 1 ? "end" : "middle"} fontSize="12" fontWeight={600} fill={fill} className="tabular-nums">
                     <SvgMoneyText>{text}</SvgMoneyText>
                   </text>
                 );

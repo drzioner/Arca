@@ -327,7 +327,9 @@ export function PayslipsView({ data }: Props) {
                   className="self-start"
                 />
               )}
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              {/* One column on the narrowest phones: two columns truncate the Spanish
+                  labels ("Total devengado"…) before their figures. */}
+              <div className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                 <YtdRow label={t("net")} value={yearData.net} strong />
                 <YtdRow label={t("totalEarned")} value={yearData.earned} />
                 <YtdRow label={t("totalDeducted")} value={yearData.deducted} />
@@ -666,6 +668,10 @@ function EvolutionChart({ series }: { series: EvolutionPoint[] }) {
   const count = series.length;
   if (count < 2) return null;
   const px = (i: number) => (i / (count - 1)) * 100;
+  // The hover hit target per month: one step wide, half a step each side, clamped
+  // at the ends so it never sticks out of the card.
+  const zone = 100 / (count - 1);
+  const halfZone = zone / 2;
 
   const values = series.flatMap((p) => [p.net ?? 0, p.pension, p.health, p.withholding]).filter((v): v is number => v != null);
   const lo = Math.min(...values, 0);
@@ -721,7 +727,9 @@ function EvolutionChart({ series }: { series: EvolutionPoint[] }) {
               type="button"
               aria-label={`${monthLongFmt.format(new Date(`${p.month}-15T12:00:00`))}: ${([["net", p.net], ["pension", p.pension], ["health", p.health], ["withholding", p.withholding]] as const).map(([k, v]) => `${t(k)} ${v != null ? formatEur(v) : "—"}`).join(", ")}`}
               className="absolute inset-y-0 cursor-pointer bg-transparent outline-none"
-              style={{ left: `${(px(i) - 50 / count).toFixed(2)}%`, width: `${(100 / count).toFixed(2)}%` }}
+              // One zone per point, clamped to the plot so the end months' hit targets
+              // never stick out of the card (that would widen the page on a phone).
+              style={{ left: `${Math.max(0, Math.min(px(i) - halfZone, 100 - zone)).toFixed(2)}%`, width: `${zone.toFixed(2)}%` }}
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onMouseLeave={() => setHover(null)}

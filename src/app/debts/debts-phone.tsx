@@ -47,7 +47,9 @@ export function PhoneHero({
   return (
     <ClearCard hero data-tip-anchor="debtsOwe" aria-labelledby="debts-phone-owe-title" className={cn("gap-3.5 p-5", className)}>
       <h2 id="debts-phone-owe-title" className="m-0 text-[17px] font-bold">{t("tiles.owe")}</h2>
-      <Amount value={totalDebt} whole splitCents={false} sign="none" className="text-[44px] leading-none tracking-[-0.035em]" />
+      <div className="fit-container">
+        <Amount value={totalDebt} whole splitCents={false} sign="none" fit className="text-[44px] leading-none tracking-[-0.035em]" />
+      </div>
       <span className="text-[15px] text-clear-hero-ink-2">
         <MoneyText>{active.length > 0 ? t("phone.heroLine", { count: active.length, amount: formatEurWhole(totalMonthly) }) : t("tiles.oweNone")}</MoneyText>
       </span>

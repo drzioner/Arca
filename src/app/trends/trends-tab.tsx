@@ -82,15 +82,17 @@ export async function TrendsTab({
     <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <KeptHero data={data} t={t} short={short} />
 
-      {/* Income and expenses side by side, per finished month. */}
+      {/* Income and expenses side by side, per finished month. On a narrow phone the
+          tile holds about eight figures at 22px, so the average goes compact there. */}
       <ClearCard aria-label={t("averages")} className="grid grid-cols-2 gap-3.5 px-5 py-[18px]">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] font-semibold text-clear-ink-2">{t("avgIncome")}</span>
           <span className="flex items-baseline gap-0.5">
-            <Amount value={summary.avgIncome} whole className="text-[22px] font-bold! tracking-[-0.02em]" />
+            <Amount value={summary.avgIncome} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
             <span className="text-[13px] font-semibold text-clear-placeholder">{t("perMonth")}</span>
           </span>
-          <span className="truncate text-xs text-clear-muted">
+          {/* Two lines, not truncated: the sentence carries a money figure. */}
+          <span className="line-clamp-2 text-xs text-clear-muted">
             <MoneyText>
               {data.incomeNote
                 ? t("incomeNote", { name: data.incomeNote.name, month: name(data.incomeNote.month) })
@@ -103,10 +105,10 @@ export async function TrendsTab({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] font-semibold text-clear-ink-2">{t("avgExpenses")}</span>
           <span className="flex items-baseline gap-0.5">
-            <Amount value={summary.avgExpense} whole className="text-[22px] font-bold! tracking-[-0.02em]" />
+            <Amount value={summary.avgExpense} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
             <span className="text-[13px] font-semibold text-clear-placeholder">{t("perMonth")}</span>
           </span>
-          <span className="truncate text-xs text-clear-muted">
+          <span className="line-clamp-2 text-xs text-clear-muted">
             <MoneyText>
               {summary.peakExpense ? t("highest", { month: short(summary.peakExpense.month), amount: formatEurWhole(summary.peakExpense.expense) }) : t("noExpenses")}
             </MoneyText>
@@ -283,9 +285,9 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
   return (
     <ClearCard hero aria-labelledby="trends-kept-title" className="gap-0 px-5 py-[18px]">
       <span id="trends-kept-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("kept")}</span>
-      <div className="mt-1 flex items-end justify-between gap-2.5">
-        <span className="flex items-baseline gap-0.5">
-          <Amount value={summary.kept} whole sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      <div className="fit-container mt-1 flex items-end justify-between gap-2.5">
+        <span className="flex min-w-0 items-baseline gap-0.5">
+          <Amount value={summary.kept} whole fit sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
           <span className="text-[15px] font-semibold text-clear-hero-ink-2">{t("perMonth")}</span>
         </span>
         {n > 0 && (
@@ -295,7 +297,9 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
             viewBox={`0 0 ${W} ${H}`}
             role="img"
             aria-label={t("keptDescription", { months: kept.map((k) => `${short(k.month)} ${signed(k.value)}`).join(", ") })}
-            className="shrink-0"
+            // The month bars are a garnish; on a narrow phone the figure itself wins
+            // the row (the month table below carries the same numbers).
+            className="hidden shrink-0 min-[420px]:block"
           >
             <line x1="0" x2={W} y1={baseline} y2={baseline} stroke="var(--clr-hero-ink)" strokeOpacity={0.25} />
             {kept.map((k, i) => {
@@ -384,7 +388,8 @@ function MoversCard({
     <li key={m.id} className="flex items-center gap-2.5 py-[7px]">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold">{m.name}</span>
-        <span className="truncate text-xs text-clear-muted">
+        {/* Two lines, not truncated: the sentence carries two money figures. */}
+        <span className="line-clamp-2 text-xs text-clear-muted">
           <MoneyText>
             {m.reason
               ? t("movers.fromToReason", { from: formatEurWhole(m.before), to: formatEurWhole(m.after), reason: t("movers.mostly", { merchant: m.reason }) })
@@ -486,7 +491,7 @@ async function TrendsEmpty() {
           {t("action")}
         </Link>
       </ClearCard>
-      <div className="flex flex-col gap-5 lg:col-span-2 xl:col-span-1">
+      <div className="flex min-w-0 flex-col gap-5 lg:col-span-2 xl:col-span-1">
         <Placeholder title={t("chart")} body={t("chartBody")} Glyph={IconChartBar} />
         <Placeholder title={t("movers")} body={t("moversBody")} Glyph={IconTrendingUp} />
       </div>

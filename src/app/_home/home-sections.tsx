@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { IconCalendar, IconCoins, IconInbox, IconShoppingBag, IconTarget } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/components/clear/card";
 import { ListRow } from "@/components/clear/list-row";
 import { StatTile } from "@/components/clear/stat-tile";
@@ -68,14 +69,14 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
         highlight
         label={t("income")}
         icon={<IconCoins aria-hidden />}
-        value={<Amount value={income} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={income} className="text-[26px] lg:text-[30px]" />}
         foot={
           unresolved > 0 ? (
             <Link href="/transactions/needs-review" aria-label={t("unresolvedLabel", { amount: formatEurWhole(unresolved) })} className="font-bold text-inherit underline underline-offset-2">
               <MoneyText>{t("unresolved", { amount: formatEurWhole(unresolved) })}</MoneyText>
             </Link>
           ) : incomeChange != null && (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="flex flex-col items-start gap-0.5">
               <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-white/45 px-2 font-extrabold">
                 {incomeChange >= 0 ? "↑" : "↓"} {Math.abs(Math.round(incomeChange * 100))}%
               </span>
@@ -87,7 +88,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={t("spent")}
         icon={<IconShoppingBag aria-hidden />}
-        value={<Amount value={spent} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={spent} className="text-[26px] lg:text-[30px]" />}
         foot={
           fixed > 0 || commitments > 0 ? (
             <MoneyText>
@@ -99,7 +100,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={tookFromSavings ? t("takenFromSavings") : t("saved")}
         icon={<IconTarget aria-hidden />}
-        value={<Amount value={Math.abs(saved)} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={Math.abs(saved)} className="text-[26px] lg:text-[30px]" />}
         foot={
           savedShare != null && (
             <span className="inline-flex items-center gap-1.5">
@@ -112,7 +113,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={t("billsDue")}
         icon={<IconCalendar aria-hidden />}
-        value={<Amount value={billsDue} whole estimated={billsDueEstimated} className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={billsDue} estimated={billsDueEstimated} className="text-[26px] lg:text-[30px]" />}
         foot={billsDueCount > 0 ? t("billsBefore", { count: billsDueCount, date: billsBy }) : t("noBills")}
       />
     </section>
@@ -325,8 +326,11 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
               className="flex h-full min-w-0 flex-col justify-center gap-1 rounded-clear-tile bg-clear-tile p-3.5 text-clear-ink no-underline transition-colors hover:bg-clear-line"
             >
               <span className="truncate text-[13px] text-clear-ink-2">{a.name}</span>
-              <Amount value={a.balance} splitCents={false} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
-              {overdraftLine(a) && <span className="truncate text-xs font-bold text-clear-ink-2"><MoneyText>{overdraftLine(a)}</MoneyText></span>}
+              <TileAmount value={a.balance} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
+              {overdraftLine(a) && (
+                // Two lines, not a truncated run: the sentence carries a money figure.
+                <span className="line-clamp-2 text-xs font-bold text-clear-ink-2"><MoneyText>{overdraftLine(a)}</MoneyText></span>
+              )}
               {a.suffix && <span className="text-xs font-bold text-clear-ink-2">••{a.suffix}</span>}
             </Link>
           </li>
@@ -340,12 +344,7 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
 
 /** A Money flow tile's figure: whole euros at 17px on phones, with cents from lg. */
 function FlowTileAmount({ value, sign, className }: { value: number; sign?: "always"; className?: string }) {
-  return (
-    <>
-      <Amount value={value} sign={sign} whole className={cn("text-[17px] lg:hidden", className)} />
-      <Amount value={value} sign={sign} splitCents={false} className={cn("hidden text-xl lg:inline", className)} />
-    </>
-  );
+  return <TileAmount value={value} sign={sign} className={cn("text-[17px] lg:text-xl", className)} />;
 }
 
 export interface FlowDay {
@@ -446,15 +445,15 @@ export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]
       />
       <div className="grid grid-cols-3 gap-2.5">
         {/* Smaller amounts and padding on phones, in whole euros, so three amounts fit side by side. */}
-        <ClearTile className="flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
+        <ClearTile className="fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
           <span className="text-[13px] text-clear-ink-2">{t("in")}</span>
           <FlowTileAmount value={cin} />
         </ClearTile>
-        <ClearTile className="flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
+        <ClearTile className="fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
           <span className="text-[13px] text-clear-ink-2">{t("out")}</span>
           <FlowTileAmount value={cout} />
         </ClearTile>
-        <ClearTile className={cn("flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5", net >= 0 ? "bg-clear-mint" : "bg-clear-peach")}>
+        <ClearTile className={cn("fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5", net >= 0 ? "bg-clear-mint" : "bg-clear-peach")}>
           <span className="text-[13px] text-clear-ink-2">{t("net")}</span>
           <FlowTileAmount value={net} sign="always" className={net >= 0 ? "text-clear-mint-ink" : "text-clear-negative"} />
         </ClearTile>

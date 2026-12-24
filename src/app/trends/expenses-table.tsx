@@ -102,19 +102,22 @@ export function ExpensesTable({
         title={<span id="trends-table-title">{t("title")}</span>}
         subtitle={subtitle}
         action={
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex max-w-full flex-wrap items-center gap-3">
             {groups.length > 1 && (
-              <Segmented
-                label={t("filter")}
-                surface="tile"
-                size="sm"
-                value={group}
-                onChange={setPicked}
-                items={[
-                  { value: "all" as const, label: t("all") },
-                  ...groups.map((kind) => ({ value: kind, label: t(kind) })),
-                ]}
-              />
+              // Scrolls sideways on the narrowest phones rather than squeezing four labels.
+              <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 scrollbar-hide">
+                <Segmented
+                  label={t("filter")}
+                  surface="tile"
+                  size="sm"
+                  value={group}
+                  onChange={setPicked}
+                  items={[
+                    { value: "all" as const, label: t("all") },
+                    ...groups.map((kind) => ({ value: kind, label: t(kind) })),
+                  ]}
+                />
+              </div>
             )}
             <ClearCardLink href="/transactions">{t("seeTransactions")}</ClearCardLink>
           </div>

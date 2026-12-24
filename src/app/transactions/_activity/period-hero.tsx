@@ -48,17 +48,13 @@ export function PeriodHero({
 
   return (
     <section aria-label={t("label")} data-tip-anchor="activityPeriod" className="flex min-w-0 flex-col rounded-clear-card bg-clear-hero p-[18px] font-clear text-clear-hero-ink lg:p-6">
-      {/* Phones */}
-      <div className="flex flex-col gap-3 lg:hidden">
-        <div className="flex items-center justify-between gap-3">
+      <div className="fit-container flex min-w-0 flex-col gap-3 lg:hidden">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <span className="text-[15px] font-bold text-clear-hero-ink-2">{title}</span>
           {month}
         </div>
-        <div className="flex items-end justify-between gap-3">
-          <Amount value={net} sign="always" className="min-w-0 truncate text-[36px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
-          <SpendChart chart={chart} compact className="h-10 w-32 shrink-0" />
-        </div>
-        <div className="flex gap-[18px] text-sm text-clear-hero-ink-2">
+        <Amount value={net} sign="always" fit className="text-[30px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
+        <div className="flex flex-wrap items-center gap-x-[18px] gap-y-1 text-sm text-clear-hero-ink-2">
           <span>
             {t("in")} <Amount value={income} sign="none" splitCents={false} className="text-sm font-bold tracking-normal text-clear-hero-positive" />
           </span>
@@ -66,15 +62,16 @@ export function PeriodHero({
             {t("out")} <Amount value={expense} sign="none" splitCents={false} className="text-sm font-bold tracking-normal text-clear-hero-ink" />
           </span>
         </div>
+        <SpendChart chart={chart} compact className="h-10 w-full" />
       </div>
 
       {/* Desktop */}
       <div className="hidden min-h-0 flex-1 gap-6 lg:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:gap-7">
         <div className="flex min-w-0 flex-col gap-4">
           <span className="self-start">{month}</span>
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="fit-container flex min-w-0 flex-col gap-1.5">
             <span className="text-[15px] font-bold text-clear-hero-ink-2">{title}</span>
-            <Amount value={net} sign="always" className="truncate text-[40px] xl:text-[48px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
+            <Amount value={net} sign="always" fit className="text-[40px] xl:text-[48px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
           </div>
           <div className="mt-auto grid grid-cols-2 gap-2.5">
             <div className={tile}>

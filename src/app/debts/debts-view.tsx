@@ -1163,7 +1163,10 @@ function PlanTile({
         <span className="text-xs font-medium text-clear-muted">{t("note")}</span>
       </div>
       <div className="-mx-4 overflow-x-auto px-4">
-        <table className="w-full min-w-[620px] border-collapse text-left text-[13px] font-medium tabular-nums">
+        {/* The long "until/then" sentences wrap, so the table fits its card at every
+            width; only a very narrow column ever scrolls (the wrapper keeps it inside
+            the card either way). The money columns stay on one line. */}
+        <table className="w-full max-w-full border-collapse text-left text-[13px] font-medium tabular-nums">
           <thead>
             <tr>
               <th scope="col" className={cn(th, "pr-3")}>{t("debt")}</th>
@@ -1201,7 +1204,7 @@ function PlanTile({
                         : t("none");
               return (
                 <tr key={r.id}>
-                  <th scope="row" className={cn(td, "pr-3 font-medium whitespace-nowrap")}>
+                  <th scope="row" className={cn(td, "pr-3 font-medium")}>
                     <span className="font-semibold text-clear-ink">{c.debt.name}</span>{" "}
                     <span className="text-xs text-clear-muted">{cop ? t("rateEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("rate", { rate: rate.toLocaleString(locale) })}</span>
                   </th>
@@ -1210,7 +1213,7 @@ function PlanTile({
                     <MoneyText>{r.extraNow > 0 ? tTile("extraPlus", { amount: formatEurWhole(r.extraNow) }) : formatEurWhole(0)}</MoneyText>
                   </td>
                   <td className={cn(td, "pr-3 text-right font-bold")}><MoneyText>{formatEurWhole(r.pay)}</MoneyText></td>
-                  <td className={cn(td, "pr-3 whitespace-nowrap")}><MoneyText>{until}</MoneyText></td>
+                  <td className={cn(td, "pr-3")}><MoneyText>{until}</MoneyText></td>
                   <td className={cn(td, "text-clear-muted")}><MoneyText>{then}</MoneyText></td>
                 </tr>
               );

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
@@ -281,11 +282,11 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
   const left = data.ended ? target - spent : amount;
   const paceTone = data.ended ? (left >= 0 ? "mint" : "rose") : pace === "onPace" ? "mint" : pace === "fast" ? "butter" : "rose";
   const billsToCome = data.bills.filter((b) => !b.isIncome && !b.paid && b.dueDate != null && b.dueDate >= data.today).length;
-  const tile = "flex min-w-0 flex-col gap-1 rounded-clear-tile px-3.5 py-3";
+  const tile = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile px-3.5 py-3";
 
   return (
     <ClearCard hero aria-labelledby="budget-hero-title" className="gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="budget-hero-title" className="m-0 text-[17px] font-bold">
           {data.period === "weekly" ? t("titleWeekly") : t("title", { month: data.budgetMonthName })}
         </h2>
@@ -302,7 +303,9 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
 
       <div className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <Amount value={left} className="text-[44px] lg:text-[52px]" />
+          <div className="fit-container">
+          <Amount value={left} fit className="text-[44px] lg:text-[52px]" />
+        </div>
           <span className="text-base font-semibold text-clear-hero-ink-2">
             <MoneyText>{left >= 0 ? t("leftOf", { amount: formatEurWhole(target) }) : t("overOf", { amount: formatEurWhole(target) })}</MoneyText>
           </span>
@@ -339,27 +342,27 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
       </div>
 
       <div className="mt-auto grid grid-cols-3 gap-2">
-        <div className={cn(tile, "bg-clear-hero-ink/8")}>
+        <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
           <span className="text-[13px] text-clear-hero-ink-2">{t("allocated")}</span>
-          <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(data.allocated)}</MoneyText></span>
+          <TileAmount value={data.allocated} className="text-[15px]" />
           <span className="truncate text-xs text-clear-hero-ink-2">{t("categories", { count: data.rows.length })}</span>
         </div>
         {data.hasOverall ? (
-          <div className={cn(tile, "bg-clear-hero-ink/8")}>
+          <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("free")}</span>
-            <Amount value={target - data.allocated} whole splitCents={false} className={cn("text-xl", target - data.allocated < 0 && "text-clear-negative")} />
+            <TileAmount value={target - data.allocated} className={cn("text-[15px]", target - data.allocated < 0 && "text-clear-negative")} />
             <span className="truncate text-xs text-clear-hero-ink-2">{t("freeSub")}</span>
           </div>
         ) : (
-          <div className={cn(tile, "bg-clear-hero-ink/8")}>
+          <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("billsLeft")}</span>
             <span className="clear-amount text-xl"><MoneyText>{approx(formatEurWhole(reserved), figures.reservedEstimated)}</MoneyText></span>
             <span className="truncate text-xs text-clear-hero-ink-2">{t("billsLeftSub", { count: billsToCome })}</span>
           </div>
         )}
-        <div className={cn(tile, "bg-clear-ember text-clear-ember-ink")}>
+        <div className={cn(tile, "fit-container bg-clear-ember text-clear-ember-ink")}>
           <span className="text-[13px] font-semibold">{data.ended ? t("avgPerDay") : t("perDay")}</span>
-          <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(data.ended ? spent / data.totalDays : perDay)}</MoneyText></span>
+          <TileAmount value={data.ended ? spent / data.totalDays : perDay} className="text-[15px] font-bold!" />
           <span className="truncate text-xs font-semibold">
             {data.ended ? t("overDays", { count: data.totalDays }) : t("until", { date: short(figures.resetsOn) })}
           </span>
@@ -515,7 +518,7 @@ function SuggestionCard({ data }: { data: BudgetViewData }) {
   if (data.rows.length === 0) return <StartCard />;
   if (!s || dismissed === dismissId) return <OnTrackCard data={data} />;
 
-  const tileClass = "flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
+  const tileClass = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
   const afterHot = s.move ? s.budget + s.move.amount - s.spent : null;
   const afterDonor = s.move ? s.move.fromBudget - s.move.amount - s.move.fromSpent : null;
 
@@ -580,7 +583,7 @@ function OnTrackCard({ data }: { data: BudgetViewData }) {
   const t = useTranslations("plan.budget.suggestion.onTrack");
   const closest = [...data.rows].sort((a, z) => z.spent / z.budget - a.spent / a.budget)[0];
   const roomiest = [...data.rows].sort((a, z) => z.budget - z.spent - (a.budget - a.spent))[0];
-  const tileClass = "flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
+  const tileClass = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
   return (
     <ClearCard aria-labelledby="budget-suggestion-title" className="bg-clear-mint text-clear-ink lg:col-start-1 lg:self-start xl:col-start-auto xl:self-stretch">
       <div className="flex items-center gap-2.5">
@@ -679,9 +682,11 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
                 >
                   <Icon iconKey={row.icon} color={row.color} size={row.child ? "sm" : "md"} soft />
                   <span className="flex min-w-0 flex-1 flex-col gap-2">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="truncate text-[15px] font-bold">{row.name}</span>
-                      <span className="shrink-0 text-sm tabular-nums text-clear-ink-2">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <span className="min-w-0 truncate text-[15px] font-bold">{row.name}</span>
+                      {/* Wraps to its own line on narrow phones rather than squeezing or
+                          clipping the two money figures. */}
+                      <span className="min-w-0 text-sm tabular-nums text-clear-ink-2">
                         <MoneyText>{t.rich("of", { spent: formatEurWhole(row.spent), budget: formatEurWhole(row.budget), b: (c) => <b className="text-clear-ink"><MoneyText>{c}</MoneyText></b> })}</MoneyText>
                       </span>
                     </span>
@@ -726,7 +731,9 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-[15px] font-bold">{t("unbudgeted.title")}</span>
-            <span className="truncate text-[13px] text-clear-muted">
+            {/* Two lines, not one truncated: the sentence carries a money figure and a
+                clipped one reads as a wrong number (phones). */}
+            <span className="line-clamp-2 text-[13px] text-clear-muted">
               <MoneyText>{data.hasOverall ? t("unbudgeted.bodyFree", { amount: formatEurWhole(Math.max(0, free)) }) : t("unbudgeted.body")}</MoneyText>
             </span>
           </span>
@@ -900,9 +907,12 @@ function BillsCard({ data }: { data: BudgetViewData }) {
       )}
 
       {nextIncome && (
-        <div className="mt-auto flex items-center justify-between gap-3 rounded-clear-tile bg-clear-mint px-3.5 py-3 text-clear-mint-ink">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-clear-tile bg-clear-mint px-3.5 py-3 text-clear-mint-ink">
           <span className="shrink-0 text-[13px] font-bold">{t("nextIncomeLabel")}</span>
-          <span className="min-w-0 truncate text-right text-[13px] font-bold">
+          {/* Wraps instead of truncating: the line carries a money figure and a clipped
+              one reads as a wrong number. The span stays shrinkable at every width
+              (min-w-0, never flex-none) or a long payee pushes the page wide. */}
+          <span className="min-w-0 flex-1 text-right text-[13px] font-bold">
             <MoneyText>
               {nextIncome.amount != null
                 ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: approx(formatEurWhole(nextIncome.amount), nextIncome.estimated) })

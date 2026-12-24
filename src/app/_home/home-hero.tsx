@@ -63,10 +63,10 @@ export async function HomeHero({
 
   return (
     <ClearCard hero aria-labelledby="home-hero-title" className="gap-4" data-tip-anchor="homeHero">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="home-hero-title" className="m-0 text-[17px] font-bold">{t("title")}</h2>
-        <div className="flex items-center gap-2">
-          <ClearChip tone={paceTone} icon={pace === "onPace" ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
+        <div className="flex min-w-0 items-center gap-2">
+          <ClearChip tone={paceTone} className="max-w-full" icon={pace === "onPace" ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
             {t(`pace.${pace}`)}
           </ClearChip>
           <PrivacyToggle />
@@ -74,7 +74,9 @@ export async function HomeHero({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Amount value={amount} className="text-[44px] lg:text-[48px]" />
+        <div className="fit-container">
+          <Amount value={amount} fit className="text-[44px] lg:text-[48px]" />
+        </div>
         <p className="m-0 text-[15px] text-clear-hero-ink-2">
           <MoneyText>{amount > 0
             ? t.rich("perDay", { amount: formatEurWhole(perDay), date: resetsOn, b: (c) => <b className="text-clear-hero-ink"><MoneyText>{c}</MoneyText></b> })

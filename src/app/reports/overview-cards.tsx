@@ -78,7 +78,7 @@ function KpiCard({
     <section
       aria-label={label}
       className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-[18px] p-3.5 font-clear lg:gap-3.5 lg:rounded-clear-card lg:p-[22px]",
+        "fit-container flex min-w-0 flex-col gap-1.5 rounded-[18px] p-3.5 font-clear lg:gap-3.5 lg:rounded-clear-card lg:p-[22px]",
         highlight ? "bg-clear-ember text-clear-ember-ink" : "bg-clear-card text-clear-ink",
       )}
     >
@@ -102,7 +102,11 @@ function KpiCard({
           </span>
         )}
       </div>
-      <div className={cn("min-w-0 truncate text-2xl leading-none lg:text-[40px]", muted && "text-clear-placeholder")}>{value}</div>
+      {/* fit-container + the Amount's fit: an 8+ digit COP figure shrinks to the tile
+          instead of being clipped by the card edge (1280×900, four summary cards). */}
+      <div className={cn("min-w-0 text-2xl leading-none lg:text-[40px]", muted && "text-clear-placeholder")}>
+        <div className="fit-container inline-block max-w-full align-top">{value}</div>
+      </div>
       {foot && <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold lg:text-[13px]", !highlight && "text-clear-ink-2")}>{foot}</div>}
     </section>
   );

@@ -15,10 +15,10 @@ import {
   IconTrendingUp,
   IconWallet,
 } from "@tabler/icons-react";
-import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader, ClearTile } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { Segmented } from "@/components/clear/segmented";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { StatTile } from "@/components/clear/stat-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { formatEur, formatEurWhole } from "@/lib/format";
@@ -146,14 +146,16 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
         <CashFlowChart points={points} events={events} safety={cashFlow.hasStartingBalance && threshold > 0 ? safety : null} overdraftLimit={limit} label={chartLabel} />
       </ClearCard>
 
-      <div className="flex flex-col gap-5 lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
+      {/* min-w-0: same reason as the other Insights cards — a truncated list row's
+          min-content must not widen the grid track past a phone's width. */}
+      <div className="flex min-w-0 flex-col gap-5 lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
         {/* The range in numbers */}
         <section aria-label={t("numbers.label", { range })} className="grid grid-cols-2 gap-2.5 rounded-clear-card bg-clear-card p-3.5 font-clear text-clear-ink">
           <StatTile
             highlight
             label={t("numbers.nextIncome")}
             icon={<IconCoins aria-hidden />}
-            value={nextIncome ? <Amount value={nextIncome.amount} whole className="text-[26px] lg:text-[30px]" /> : <span className="clear-amount text-[26px] lg:text-[30px]">—</span>}
+            value={nextIncome ? <TileAmount value={nextIncome.amount} className="text-[26px] lg:text-[30px]" /> : <span className="clear-amount text-[26px] lg:text-[30px]">—</span>}
             foot={
               nextIncome
                 ? t("numbers.nextIncomeFoot", { name: nextIncome.name, date: shortDate(nextIncome.date), days: daysInclusive(today, nextIncome.date) - 1 })
@@ -163,19 +165,19 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
           <StatTile
             label={t("numbers.in")}
             icon={<IconArrowDownLeft className="text-clear-positive" aria-hidden />}
-            value={<Amount value={totalIn} whole className="text-[26px] lg:text-[30px]" />}
+            value={<TileAmount value={totalIn} className="text-[26px] lg:text-[30px]" />}
             foot={t("numbers.inFoot", { count: events.filter((e) => e.amount > 0).length })}
           />
           <StatTile
             label={t("numbers.out")}
             icon={<IconArrowUpRight className="text-clear-negative" aria-hidden />}
-            value={<Amount value={totalOut} whole className="text-[26px] lg:text-[30px]" />}
+            value={<TileAmount value={totalOut} className="text-[26px] lg:text-[30px]" />}
             foot={t("numbers.outFoot", { count: events.filter((e) => e.amount < 0).length })}
           />
           <StatTile
             label={t("numbers.net")}
             icon={net >= 0 ? <IconTrendingUp aria-hidden /> : <IconTrendingDown aria-hidden />}
-            value={<Amount value={net} whole sign="always" className={cn("text-[26px] lg:text-[30px]", net > 0 && "text-clear-positive", net < 0 && "text-clear-negative")} />}
+            value={<TileAmount value={net} sign="always" className={cn("text-[26px] lg:text-[30px]", net > 0 && "text-clear-positive", net < 0 && "text-clear-negative")} />}
             foot={t("numbers.netFoot", { date: longDate(end) })}
           />
         </section>

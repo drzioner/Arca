@@ -2,13 +2,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { intlLocale } from "@/i18n/config";
 import { IconPlus } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
+import { formatEurWhole } from "@/lib/format";
 import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { isOverShare } from "@/lib/budget-parts";
 import { approx } from "@/lib/amount-mode";
-import { formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ForecastData } from "./load-forecast";
 import { MonthStepper } from "./month-stepper";
@@ -103,7 +103,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <Amount value={p.income} estimated={est.income} whole className="text-[34px] tracking-[-0.035em] lg:text-[40px]" />
+          <Amount value={p.income} estimated={est.income} whole compact={11} className="text-[34px] tracking-[-0.035em] lg:text-[40px]" />
           <span className="text-sm text-clear-ink-2">
             {p.income > 0 ? (p.incomeNames.length > 0 ? t("incomeFrom", { names: names(p.incomeNames) }) : t("income")) : t("noIncome")}
           </span>
