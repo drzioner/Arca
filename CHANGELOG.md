@@ -4,6 +4,25 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.27.0 — 2026-12-24
+Compras en dólares registradas desde la alerta del banco y textos consistentes
+
+Arca 1.27.0 acepta las alertas del banco en dólares (US$), las convierte a pesos con la TRM oficial del día y muestra la conversión como valor estimado. También suma un interruptor maestro para apagar todos los recorridos y consejos, y unifica los textos del disponible para gastar y de los recibos recurrentes.
+
+### 💵 Alertas en dólares
+- Una compra en tarjeta avisada en US$ ya no se rechaza: se convierte a COP con la TRM oficial de la fecha de la compra (datos.gov.co, con caché y tiempo límite) y el movimiento guarda el monto original, la moneda y la tasa. El detalle muestra «US$ … a $ … (TRM del …), valor estimado».
+- Si la TRM no se puede obtener no se adivina nada: la alerta queda rechazada de forma reintentable y sigue pendiente en el servicio de ingesta.
+- Cuando el extracto de la misma compra llega después, con el monto en COP del banco (levemente distinto), se reconoce como el mismo gasto por tarjeta, fecha y nombre, y manda el monto del extracto.
+- La regla queda documentada en `docs/money-semantics.md`.
+
+### 🧭 Recorridos y consejos
+- Ajustes › Ayuda suma un interruptor maestro «Recorridos y consejos» que apaga o enciende a la vez todos los recorridos de página y todos los consejos; los interruptores por tipo siguen funcionando por separado.
+
+### ✍️ Textos
+- Un solo término para el dinero disponible: «Disponible para gastar» en español (y su equivalente único en inglés y neerlandés).
+- Los pagos que se repiten se llaman siempre «recibos» en español, sin alternar con «factura».
+- Los mensajes ya no nombran el producto neerlandés de devoluciones: dicen «reembolso» o «refund».
+
 ## 1.26.0 — 2026-12-24
 Obligaciones coherentes: cuotas sin recibo, tarjetas y sueldo ya recibido
 
