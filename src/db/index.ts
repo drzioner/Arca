@@ -12,6 +12,7 @@ import { matchMerchantPattern, sortPatterns } from "@/lib/merchant-patterns";
 import { migrateBrandRulesToMerchants } from "@/lib/brand-rules-migration";
 import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
+import { renamePagoMerchants } from "@/lib/merchant-payee-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
 import { moveSavingsGoals } from "@/lib/savings-goals-migration";
 import { migrateOwnMoney } from "@/lib/own-money-reclassify";
@@ -561,6 +562,9 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // One-time: drop the merchants the old extractor made out of a town name (see
   // src/lib/merchant-cleanup-migration.ts); the backfill below links their rows again.
   cleanUpCityMerchants(sqlite);
+  // One-time: "Pago a <payee>" merchants become the payee's name (see
+  // src/lib/merchant-payee-migration.ts).
+  renamePagoMerchants(sqlite);
 
   // Backfill: derive a merchant for every transaction that doesn't have one yet.
   // Runs on every boot but only ever looks at merchant_id IS NULL rows, so after the
