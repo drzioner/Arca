@@ -1325,14 +1325,15 @@ function CardStatementFigures({ statement }: { statement: NonNullable<CardDebtOb
   return (
     <div className="flex flex-col gap-2">
       <span className="text-[13px] font-bold">{t("statementTitle", { date })}</span>
-      <div className={columns}>
+      {statement.totalPayment === 0 && <p className="m-0 text-[13px] leading-snug text-clear-muted">{t("statementPaid")}</p>}
+      {statement.totalPayment > 0 && <div className={columns}>
         {figures.map(([label, value]) => (
           <div key={label} className={stat}>
             <span className="text-xs break-words text-clear-muted">{label}</span>
             <span className="text-sm font-bold break-words tabular-nums"><MoneyText>{value}</MoneyText></span>
           </div>
         ))}
-      </div>
+      </div>}
       {shown.length > 0 && (
         <>
           <span className="text-xs text-clear-muted">{t("future", { date })}</span>

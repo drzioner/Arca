@@ -5227,7 +5227,8 @@
         "minimumPayment": "Minimaal te betalen",
         "payBy": "Betalen vóór",
         "future": "Nog komende termijnen, volgens het afschrift van {date}",
-        "later": "Daarna: {count, plural, one {# maand} other {# maanden}}, {amount}"
+        "later": "Daarna: {count, plural, one {# maand} other {# maanden}}, {amount}",
+        "statementPaid": "Betaald. Aankopen na de afsluitdatum staan op het volgende overzicht."
       },
       "bank": {
         "title": "Saldo volgens de bank",

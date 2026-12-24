@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { billPayments, categories, cardStatements, debtPayments, debts, recurringItems, transactions } from "@/db/schema";
 import { desc, and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { RecurringItem } from "@/db/schema";
+import { cardSpentSince, instalmentsStillDue, unpaidOfStatement } from "@/lib/card-statement-left";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBankBalances } from "@/lib/account-balances";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
@@ -67,18 +68,19 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const once = cardDebtsOnce(cardAccounts, rows.map((d) => ({ id: d.id, name: d.name, direction: d.direction, bankId: d.bankId })));
   const today = todayStr();
   const statements = await db.select().from(cardStatements).orderBy(desc(cardStatements.cutDate));
-  const statementOf = (bankId: number, owed: number): CardDebtObligation["statement"] => {
+  const statementOf = async (bankId: number, account: string | null, owed: number): Promise<CardDebtObligation["statement"]> => {
     const row = statements.find((s) => s.bankId === bankId);
     if (!row) return undefined;
     const { cutDate, payByDate, totalPayment, minimumPayment } = row;
-    const future = futureInstalments(JSON.parse(row.instalments), payByDate, today.slice(0, 7));
-    // What is still to pay of it: never more than the card owes today.
-    const pending = Math.min(totalPayment, owed);
+    // Only what is still unpaid of it, and only the instalments that fit in that.
+    const spent = account ? await cardSpentSince(account, cutDate, today) : 0;
+    const pending = unpaidOfStatement(totalPayment, owed, spent);
+    const future = instalmentsStillDue(futureInstalments(JSON.parse(row.instalments), payByDate, today.slice(0, 7)), pending);
     return { cutDate, payByDate, totalPayment: pending, minimumPayment: minimumPayment == null ? minimumPayment : Math.min(minimumPayment, pending), future };
   };
-  const cardDebts: CardDebtObligation[] = cardAccounts
+  const cardDebts: CardDebtObligation[] = await Promise.all(cardAccounts
     .filter((b) => !once.skipAccounts.has(b.id) && b.startingBalance != null)
-    .map((b) => {
+    .map(async (b) => {
       const owed = Math.max(0, Math.round(-Number(b.balance ?? 0) * 100) / 100);
       const creditLimit = b.creditLimit ?? null;
       return {
@@ -92,9 +94,9 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
         statementDay: b.statementDay ?? null,
         dueDay: b.paymentDueDay ?? null,
         dueDate: nextCardDueDate(today, b.paymentDueDay),
-        statement: statementOf(b.id, owed),
+        statement: await statementOf(b.id, b.accountNumber ?? null, owed),
       };
-    });
+    }));
 
   const bankEstimate = await getBankEstimator(trails);
   const computedAll = rows

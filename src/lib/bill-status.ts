@@ -2,6 +2,7 @@ import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, billPayments, billSkips, cardStatements, categories, debtPayments, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
 import type { RecurringItem } from "@/db/schema";
+import { cardSpentSince, unpaidOfStatement } from "@/lib/card-statement-left";
 import { getBalanceOn } from "@/lib/account-balances";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { isVariableAmount } from "@/lib/amount-mode";
@@ -444,7 +445,9 @@ export async function getBillStatuses(
       // Never more than the card owes today: payments made before the app knew the card
       // only show in its balance, not as movements.
       const balanceToday = card.startingBalance == null ? null : await getBalanceOn(card.id, shiftToday);
-      const owedNow = balanceToday == null ? Number.POSITIVE_INFINITY : Math.max(0, -balanceToday);
+      const owedNow = balanceToday == null ? null : Math.max(0, -balanceToday);
+      // Purchases after a cut are the next statement's, not this one's.
+      const unpaid = async (due: number, cutDate: string) => unpaidOfStatement(due, owedNow, await cardSpentSince(account, cutDate, shiftToday));
 
       // The bank's own figures, on the statement's pay-by date. A past one that a newer
       // cycle has replaced is left out, like the estimate below.
@@ -455,7 +458,7 @@ export async function getBillStatuses(
           : shiftToday > shiftDate(statement.cutDate, 35);
         if (!(newerClosed && statement.payByDate < shiftToday)) {
           const paid = await paymentsAfter(statement.cutDate);
-          const amount = Math.min(cardPaymentDue(statement.totalPayment, paid), owedNow);
+          const amount = await unpaid(cardPaymentDue(statement.totalPayment, paid), statement.cutDate);
           if (amount > 0) push(statement.payByDate, amount, Math.min(cardPaymentDue(statement.minimumPayment ?? 0, paid), amount));
         }
       }
@@ -475,7 +478,7 @@ export async function getBillStatuses(
         const balanceAtStatement = await getBalanceOn(card.id, statementDate);
         if (balanceAtStatement == null) continue;
         const owedAtStatement = Math.max(0, -balanceAtStatement);
-        const amount = Math.min(cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate)), owedNow);
+        const amount = await unpaid(cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate)), statementDate);
         if (amount > 0) push(dueDate, amount);
       }
     }

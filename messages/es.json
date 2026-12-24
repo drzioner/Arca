@@ -5227,7 +5227,8 @@
         "minimumPayment": "Pago mínimo",
         "payBy": "Pagar antes del",
         "future": "Cuotas diferidas por venir, según el extracto del {date}",
-        "later": "Después: {count, plural, one {# mes} other {# meses}}, {amount}"
+        "later": "Después: {count, plural, one {# mes} other {# meses}}, {amount}",
+        "statementPaid": "Pagado. Lo comprado después del corte llegará en el próximo extracto."
       },
       "bank": {
         "title": "Saldo según el banco",

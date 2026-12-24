@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.30.2 — 2026-12-24
+Un extracto pagado ya no anuncia cuotas ni cobros
+
+### 🐛 Correcciones
+- Si el saldo del extracto ya se pagó (también antes de registrar la tarjeta), no se muestran cuotas diferidas por venir ni un pago pendiente.
+- Las compras posteriores al corte ya no se cobran en la fecha de pago de ese extracto: van al siguiente.
+
 ## 1.30.1 — 2026-12-24
 El pago de la tarjeta nunca supera lo que se debe
 

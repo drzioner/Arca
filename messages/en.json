@@ -5227,7 +5227,8 @@
         "minimumPayment": "Minimum payment",
         "payBy": "Pay by",
         "future": "Instalments still to come, per the statement of {date}",
-        "later": "Later: {count, plural, one {# month} other {# months}}, {amount}"
+        "later": "Later: {count, plural, one {# month} other {# months}}, {amount}",
+        "statementPaid": "Paid. Purchases made after the cut arrive on the next statement."
       },
       "bank": {
         "title": "Balance per the bank",

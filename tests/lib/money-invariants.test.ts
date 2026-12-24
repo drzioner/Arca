@@ -204,6 +204,7 @@ describe("one source", () => {
       "src/app/net-worth/load-net-worth.ts": "an account's balance",
       "src/app/transactions/add/page.tsx": "an account's balance",
       "src/lib/account-balances.ts": "an account's balance",
+      "src/lib/card-statement-left.ts": "what was bought on a card after its statement",
       "src/app/api/transactions/route.ts": "the parts of one split",
       "src/app/debts/load-debts.ts": "what was paid on a debt",
       "src/lib/debt-recurring-paid.ts": "what was paid on a debt",
