@@ -204,17 +204,12 @@ describe("parseDisabledKinds", () => {
 });
 
 describe("cardPaymentDue", () => {
-  const card = (dueDay: number) => ({ id: 4, name: "Visa", dueDay });
+  const card = (dueDate: string) => ({ id: 4, name: "Visa", dueDate });
 
   it("announces the payment day one to three days ahead, without an amount", () => {
-    expect(cardNotices(TODAY, [card(18)])).toEqual([
+    expect(cardNotices(TODAY, [card("2026-10-18")])).toEqual([
       { kind: "cardPaymentDue", subject: "4:2026-10-18", params: { name: "Visa", date: "2026-10-18", days: 3 }, href: "/settings?panel=accounts" },
     ]);
-    expect(cardNotices(TODAY, [card(15), card(19), card(14)])).toEqual([]);
-  });
-
-  it("clamps the day to a short month and rolls into the next one", () => {
-    expect(cardNotices("2026-02-26", [card(31)])[0]?.params.date).toBe("2026-02-28");
-    expect(cardNotices("2026-12-30", [card(2)])[0]?.params.date).toBe("2027-01-02");
+    expect(cardNotices(TODAY, [card("2026-10-15"), card("2026-10-19"), card("2026-10-14")])).toEqual([]);
   });
 });

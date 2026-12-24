@@ -144,7 +144,7 @@ async function gatherInputs(): Promise<RuleInputs> {
   const today = todayStr();
   const financialMonth = await getFinancialMonthConfig();
   const month = currentFinancialMonth(financialMonth);
-  const [current, next, forecast, forecastState, connections, imports, update, cards] = await Promise.all([
+  const [current, next, forecast, forecastState, connections, imports, update] = await Promise.all([
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     // A bill due early next financial month is "due soon" at the end of this one.
     getBillStatuses(offsetFinancialMonth(month, 1), financialMonth),
@@ -153,10 +153,6 @@ async function gatherInputs(): Promise<RuleInputs> {
     listBankConnections(),
     importInput(today),
     getUpdateCheckState(),
-    db
-      .select({ id: banks.id, displayName: banks.displayName, accountNumber: banks.accountNumber, dueDay: banks.paymentDueDay })
-      .from(banks)
-      .where(and(eq(banks.cardType, "creditcard"), isNotNull(banks.paymentDueDay))),
   ]);
   const payday = await paydayInput(month, financialMonth, current, today);
 
@@ -170,7 +166,10 @@ async function gatherInputs(): Promise<RuleInputs> {
   return {
     today,
     bills: billInputs([...current, ...next]),
-    cards: cards.map((c) => ({ id: c.id, name: c.displayName ?? c.accountNumber ?? "", dueDay: c.dueDay! })),
+    // Only unpaid statements are listed (a card paid by a linked bill is that bill).
+    cards: [...current, ...next]
+      .filter((s) => s.source === "card" && s.dueDate != null)
+      .map((s) => ({ id: s.cardId!, name: s.item.name, dueDate: s.dueDate! })),
     forecast:
       forecast && forecast.status !== "empty" && forecast.status !== "unknown"
         ? { month, dipped: forecast.status !== "healthy", lowest: forecast.lowest, threshold: forecast.warningThreshold }

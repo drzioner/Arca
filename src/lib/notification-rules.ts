@@ -26,8 +26,8 @@ export interface BillInput {
 export interface CardInput {
   id: number;
   name: string;
-  /** 1–31, clamped to the month's length. */
-  dueDay: number;
+  /** Due date of the card's unpaid statement. */
+  dueDate: string;
 }
 
 export interface ForecastInput {
@@ -147,25 +147,13 @@ export function billNotices(today: string, bills: readonly BillInput[]): NoticeD
   return out;
 }
 
-/** The next date a day of the month falls on, `from` itself included. */
-function nextMonthDay(from: string, day: number): string {
-  const [y, m] = from.split("-").map(Number);
-  const inMonth = (year: number, month: number) => {
-    const last = new Date(year, month, 0).getDate();
-    return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
-  };
-  const date = inMonth(y, m);
-  return date >= from ? date : m === 12 ? inMonth(y + 1, 1) : inMonth(y, m + 1);
-}
-
-/** A credit card's payment day, announced like a bill. Arca doesn't know what the bank
- *  billed, so the notice names no amount and never calls a payment late. */
+/** An unpaid card statement's payment day, announced like a bill. The amount is only an
+ *  estimate, so the notice names none and never calls a payment late. */
 export function cardNotices(today: string, cards: readonly CardInput[]): NoticeDraft[] {
   return cards.flatMap((card): NoticeDraft[] => {
-    const date = nextMonthDay(today, card.dueDay);
-    const days = daysBetween(today, date);
+    const days = daysBetween(today, card.dueDate);
     if (days < 1 || days > BILL_DUE_SOON_DAYS) return [];
-    return [{ kind: "cardPaymentDue", subject: `${card.id}:${date}`, params: { name: card.name, date, days }, href: "/settings?panel=accounts" }];
+    return [{ kind: "cardPaymentDue", subject: `${card.id}:${card.dueDate}`, params: { name: card.name, date: card.dueDate, days }, href: "/settings?panel=accounts" }];
   });
 }
 

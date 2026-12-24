@@ -68,3 +68,32 @@ describe("money flow expected lines", () => {
     ]);
   });
 });
+
+describe("card payment notices", () => {
+  it("follows the unpaid statement: none when nothing is owed, withdrawn once paid", async () => {
+    const { db } = await import("@/db");
+    const { users, transactions, notifications } = await import("@/db/schema");
+    const { runNotificationChecks, listNotifications } = await import("@/lib/notifications");
+    await db.delete(notifications);
+    const [existing] = await db.select().from(users);
+    const user = existing ?? (await db.insert(users).values({ email: "cards@example.test", name: "Cards", passwordHash: "x", onboardingComplete: true }).returning())[0];
+    const cardNotes = async () => (await listNotifications(user.id, "en")).items.filter((n) => n.kind === "cardPaymentDue");
+    vi.setSystemTime(new Date(2026, 11, 26, 12)); // two days before the 28th
+
+    await seedCard({ accountNumber: "TC0000009999", startingBalance: 0 });
+    await runNotificationChecks();
+    expect(await cardNotes()).toEqual([]);
+
+    await clearFixtures();
+    await seedCard();
+    await runNotificationChecks();
+    expect(await cardNotes()).toHaveLength(1);
+
+    await db.insert(transactions).values({
+      date: "2026-12-26", direction: "income", type: "variabel", amount: 600_000, description: "Pago tarjeta",
+      account: "TC0000004242", source: "manual", isManualTransfer: true, transferType: "credit_card_payment",
+    });
+    await runNotificationChecks();
+    expect(await cardNotes()).toEqual([]);
+  });
+});
