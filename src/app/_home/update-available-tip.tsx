@@ -23,6 +23,7 @@ export function UpdateAvailableTip({ version }: { version: string }) {
       onShown={() => update({ kind: "version", which: "updateAvailable", version })}
       title={t("title", { version })}
       body={t("body")}
+      link={{ href: "/settings?panel=about", label: t("link") }}
     />
   );
 }

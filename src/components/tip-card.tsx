@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ComponentType } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -142,6 +143,7 @@ export function TipCard({
   compact = false,
   title,
   body,
+  link,
   maxHeight,
 }: {
   id: TipId;
@@ -154,6 +156,8 @@ export function TipCard({
    *  other tip gets the `tips.<id>` copy. */
   title?: string;
   body?: string;
+  /** Optional link to the page that explains it (the version cards link to the changelog). */
+  link?: { href: string; label: string } | null;
   /** Pointer tips pass the room left on screen; beyond it the card scrolls. */
   maxHeight?: number;
 }) {
@@ -174,6 +178,11 @@ export function TipCard({
         <div className="min-w-0 flex-1">
           <p className="font-extrabold tracking-[-0.02em] text-[15px] leading-tight text-clear-ink">{title ?? t(`${id}.title`)}</p>
           <p className="mt-1 text-sm text-clear-ink-2 leading-snug">{body ?? t(`${id}.body`)}</p>
+          {link && (
+            <Link href={link.href} className="mt-1.5 inline-block text-sm font-bold text-clear-ember-text underline-offset-2 hover:underline">
+              {link.label}
+            </Link>
+          )}
         </div>
       </div>
 

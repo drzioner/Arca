@@ -17,6 +17,7 @@ export function ListRow({
   external = false,
   onClick,
   selected = false,
+  wrapMeta = false,
   className,
 }: {
   icon?: React.ReactNode;
@@ -28,6 +29,8 @@ export function ListRow({
   external?: boolean;
   onClick?: () => void;
   selected?: boolean;
+  /** A meta line that is a label (dates, periods) wraps instead of truncating. */
+  wrapMeta?: boolean;
   className?: string;
 }) {
   const body = (
@@ -35,7 +38,11 @@ export function ListRow({
       {icon}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
         <span className="truncate text-[15px] font-bold">{title}</span>
-        {meta && <span className="truncate text-[13px] text-clear-muted"><MoneyText>{meta}</MoneyText></span>}
+        {meta && (
+          <span className={cn("text-[13px] text-clear-muted", wrapMeta ? "leading-snug whitespace-normal break-words" : "truncate")}>
+            <MoneyText>{meta}</MoneyText>
+          </span>
+        )}
       </span>
       {trailing}
     </>

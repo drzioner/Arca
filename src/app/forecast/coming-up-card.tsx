@@ -235,7 +235,7 @@ function CashFlowCalendar({
         })}
       </div>
       <div className="flex max-h-[40%] shrink-0 flex-col overflow-y-auto">
-        <span className="pb-1 text-sm font-bold capitalize">{longDate(selected)}</span>
+        <span className="pb-1 text-sm font-bold first-letter:uppercase">{longDate(selected)}</span>
         {selectedEvents.length === 0 ? <p className="m-0 py-3 text-sm text-clear-muted">{t("dayEmpty")}</p> : selectedEvents.map(renderRow)}
       </div>
     </div>

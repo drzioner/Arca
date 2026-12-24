@@ -56,7 +56,7 @@ export async function loadImportOverview(): Promise<ImportOverview> {
       .filter((r) => r.day)
       .map((r) => ({
         day: r.day,
-        account: r.account ? names.get(r.account) ?? maskAccountNumber(r.account) : null,
+        account: r.account ? names.get(r.account) ?? (maskAccountNumber(r.account) || r.account) : null,
         rows: Number(r.rows),
       })),
     syncLog: listActivity(200)

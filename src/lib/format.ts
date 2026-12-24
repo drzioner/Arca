@@ -200,7 +200,34 @@ export function formatCompactEur(n: number): string {
   return `${n < 0 ? "-" : ""}${currencySymbol()}${formatted}`;
 }
 
-/** "NL91INGB0001234821" → "••4821". */
+/** "NL91INGB0001234821" → "••4821". Hand-kept accounts carry an internal
+ *  "CUSTOM-<id>" placeholder that is never shown; both return "" / null for it. */
+export function isInternalAccountNumber(accountNumber: string | null | undefined): boolean {
+  return typeof accountNumber === "string" && accountNumber.startsWith("CUSTOM-");
+}
+
+export function accountNumberSuffix(accountNumber: string | null | undefined): string | null {
+  if (!accountNumber || isInternalAccountNumber(accountNumber)) return null;
+  const compact = accountNumber.replace(/\s/g, "");
+  return compact ? compact.slice(-4) : null;
+}
+
 export function maskAccountNumber(accountNumber: string): string {
-  return `••${accountNumber.slice(-4)}`;
+  const suffix = accountNumberSuffix(accountNumber);
+  return suffix ? `••${suffix}` : "";
+}
+
+/**
+ * The string twin of <Amount>: sign before the symbol with the app's typographic
+ * minus ("−$4.200.000", "+$39.000"), whole or with the currency's usual decimals.
+ * Use it wherever a formatted amount is interpolated into a sentence or notification.
+ */
+export function formatSignedEur(
+  amount: number,
+  opts: { whole?: boolean; sign?: "auto" | "always" | "none" } = {},
+): string {
+  const { whole = false, sign = "auto" } = opts;
+  const formatted = whole ? formatEurWhole(Math.abs(amount)) : formatEur(Math.abs(amount));
+  const prefix = sign === "none" ? "" : amount < 0 ? "−" : sign === "always" && amount > 0 ? "+" : "";
+  return `${prefix}${formatted}`;
 }

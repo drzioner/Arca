@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MoneyText, SvgMoneyText } from "@/components/clear/money";
-import { compactTick, niceRange } from "@/lib/chart-scale";
+import { compactTick, niceRange, spreadLabels } from "@/lib/chart-scale";
 import { daysBetween } from "@/lib/net-worth-history";
 import { formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -132,6 +132,16 @@ export function NetWorthChart({
 
   const last = n - 1;
   const hovered = hover != null && hover < n ? hover : null;
+  // Today's figures beside the right edge: all three candidates, then pushed apart so
+  // two labels near the same height never overprint each other.
+  const endLabels = spreadLabels(
+    [
+      { key: "net", text: signed(net[last]), fill: "var(--clr-ink)", y: y(net[last]) - 8 },
+      ...(assets[last] > 0 ? [{ key: "assets", text: signed(assets[last]), fill: "var(--clr-ink-2)", y: y(assets[last]) - 6 }] : []),
+      ...(debts[last] > 0 ? [{ key: "debts", text: signed(-debts[last]), fill: "var(--clr-peach-ink)", y: y(-debts[last]) - 6 }] : []),
+    ],
+    { gap: 15, min: 12, max: Math.max(12, H - PAD.bottom + 2) },
+  );
   const move = (clientX: number, rect: DOMRect) => {
     const px = clientX - rect.left;
     let best = 0;
@@ -202,13 +212,11 @@ export function NetWorthChart({
           {/* Today's figures beside the right edge. */}
           {hovered == null && (
             <g fontSize="12" fontWeight={600}>
-              <text x={x(last) - 8} y={y(net[last]) - 8} textAnchor="end" fill="var(--clr-ink)"><SvgMoneyText>{signed(net[last])}</SvgMoneyText></text>
-              {assets[last] > 0 && Math.abs(y(assets[last]) - y(net[last])) > 22 && (
-                <text x={x(last) - 8} y={Math.max(12, y(assets[last]) - 6)} textAnchor="end" fill="var(--clr-ink-2)"><SvgMoneyText>{signed(assets[last])}</SvgMoneyText></text>
-              )}
-              {debts[last] > 0 && (
-                <text x={x(last) - 8} y={Math.min(PAD.top + plotH - 4, y(-debts[last]) - 6)} textAnchor="end" fill="var(--clr-peach-ink)"><SvgMoneyText>{signed(-debts[last])}</SvgMoneyText></text>
-              )}
+              {endLabels.map((label) => (
+                <text key={label.key} x={x(last) - 8} y={label.y} textAnchor="end" fill={label.fill}>
+                  <SvgMoneyText>{label.text}</SvgMoneyText>
+                </text>
+              ))}
             </g>
           )}
 

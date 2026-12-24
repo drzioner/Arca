@@ -9,6 +9,8 @@ import { StatTile } from "@/components/clear/stat-tile";
 import { Icon } from "@/components/icon";
 import { dueLabel } from "@/lib/relative-due";
 import { formatEur, formatEurWhole } from "@/lib/format";
+import { compactTick } from "@/lib/chart-scale";
+import { intlLocale } from "@/i18n/config";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
 import type { OverdraftMode } from "@/lib/app-settings";
@@ -179,8 +181,8 @@ export async function IncomeSpendingCard({ months }: { months: MonthBar[] }) {
           {[0, 0.5, 1].map((f) => (
             <g key={f}>
               <line x1="36" x2="396" y1={y(top * f)} y2={y(top * f)} stroke="var(--clr-line)" strokeDasharray={f === 0 ? undefined : "3 4"} />
-              <text x="28" y={y(top * f) + 4} textAnchor="end" fontSize="11" fill="var(--clr-muted)" className="money">
-                {f === 0 ? "0" : `${Math.round((top * f) / 1000)}k`}
+              <text x="30" y={y(top * f) + 4} textAnchor="end" fontSize="11" fill="var(--clr-muted)" className="money">
+                {compactTick(top * f, locale)}
               </text>
             </g>
           ))}
@@ -365,6 +367,7 @@ export interface FlowDay {
 export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]; expected: FlowDay[]; today: string }) {
   const t = await getTranslations("home.flow");
   const locale = await getLocale();
+  const ticksLocale = intlLocale(locale);
   const label = (d: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
 
   const shown = days.filter((d) => d.date <= today);
@@ -470,7 +473,7 @@ export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]
                 className="absolute left-0 w-8 -translate-y-1/2 text-right text-[11px] text-clear-muted"
                 style={{ top: `${py(ceiling * f)}%` }}
               >
-                {f === 0 ? "0" : `${Math.round((ceiling * f) / 100) / 10}k`}
+                {compactTick(ceiling * f, ticksLocale)}
               </span>
             ))}
             <div className="absolute inset-y-0 left-10 right-1">

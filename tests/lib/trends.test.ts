@@ -21,7 +21,7 @@ import {
   type TrendsRow,
 } from "@/lib/trends";
 import { moneyKind, type MoneyFacts } from "@/lib/money-kind";
-import { compactTick, niceRange, niceStep } from "@/lib/chart-scale";
+import { compactTick, niceRange, niceStep, spreadLabels } from "@/lib/chart-scale";
 
 const FM = { defaultStartDay: 1 };
 
@@ -290,5 +290,20 @@ describe("chart scale", () => {
     expect(compactTick(0, "en-GB")).toBe("0");
     expect(compactTick(2500, "nl-NL")).toBe("2,5k");
     expect(compactTick(-25000, "en-GB")).toBe("−25k");
+  });
+
+  it("spreads overlapping end labels without leaving the plot", () => {
+    const spread = spreadLabels(
+      [
+        { key: "net", y: 80 },
+        { key: "assets", y: 76 },
+        { key: "debts", y: 82 },
+      ],
+      { gap: 15, min: 12, max: 100 },
+    );
+    expect(spread.map((l) => l.y)).toEqual([70, 85, 100]);
+    expect(Math.min(...spread.slice(1).map((l, i) => l.y - spread[i].y))).toBeGreaterThanOrEqual(15);
+    const edge = spreadLabels([{ y: 99 }, { y: 98 }], { gap: 15, min: 12, max: 100 });
+    expect(edge.map((l) => l.y)).toEqual([85, 100]);
   });
 });

@@ -10,7 +10,7 @@ import { MoneyText } from "@/components/clear/money";
 import type { ClearTone } from "@/components/clear/tones";
 import { Icon } from "@/components/icon";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
-import { formatEur, formatEurWhole, getCurrentCurrency, maskAccountNumber } from "@/lib/format";
+import { formatEur, formatEurWhole, getCurrentCurrency, accountNumberSuffix } from "@/lib/format";
 import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { parseNetWorthRange, type ChangeGroup } from "@/lib/net-worth-history";
 import { cn } from "@/lib/utils";
@@ -232,7 +232,10 @@ function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string)
   switch (a.type) {
     case "bank": {
       const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.bank");
-      const meta = a.accountNumber ? t("accounts.metaBank", { kind, suffix: maskAccountNumber(a.accountNumber) }) : t("accounts.metaBankNoNumber", { kind });
+      const suffix = accountNumberSuffix(a.accountNumber);
+      const meta = suffix
+        ? t("accounts.metaBank", { kind, suffix: `••${suffix}` })
+        : t("accounts.metaBankNoNumber", { kind });
       return a.unconfirmed ? `${meta} · ${t("accounts.unconfirmed")}` : meta;
     }
     case "manual": {

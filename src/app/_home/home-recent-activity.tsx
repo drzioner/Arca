@@ -33,7 +33,7 @@ function statusOf(t: TransactionDetail): Status {
 }
 
 // Desktop table columns; phones show the same row as icon, name + meta, amount.
-const COLUMNS = "lg:grid-cols-[minmax(180px,2fr)_minmax(110px,1.2fr)_minmax(110px,1fr)_72px_104px]";
+const COLUMNS = "lg:grid-cols-[minmax(120px,2fr)_minmax(80px,1.2fr)_minmax(80px,1fr)_48px_128px]";
 
 /**
  * Home's recent activity: the latest transactions as a table on desktop and a list on
@@ -83,8 +83,8 @@ export function HomeRecentActivity({
         <p className="m-0 text-sm text-clear-muted">{t("empty")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <div className="flex flex-col lg:min-w-[620px]">
-            <div aria-hidden className={cn("hidden h-11 items-center gap-3 rounded-clear-row bg-clear-tile px-3.5 text-[13px] font-bold text-clear-ink-2 lg:grid", COLUMNS)}>
+          <div className="flex flex-col lg:min-w-[524px]">
+            <div aria-hidden className={cn("hidden h-11 items-center gap-2.5 rounded-clear-row bg-clear-tile px-3.5 text-[13px] font-bold text-clear-ink-2 lg:grid", COLUMNS)}>
               <span>{t("transaction")}</span>
               <span>{t("category")}</span>
               <span>{t("statusColumn")}</span>
@@ -104,7 +104,7 @@ export function HomeRecentActivity({
                   type="button"
                   onClick={() => setDetailRow(row)}
                   className={cn(
-                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile lg:px-3.5",
+                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile lg:gap-2.5 lg:px-3.5",
                     COLUMNS,
                   )}
                 >

@@ -31,4 +31,34 @@ describe("Spanish locale", () => {
     expect(text.body).toContain("$12.500");
     expect(text.body).toMatch(/18.*oct/);
   });
+
+  it("formats negative money and the scaled forecast threshold in Spanish notifications", () => {
+    setCurrentCurrency("COP");
+    const text = renderNotice(
+      {
+        title: "notifications.kinds.forecastShortfall.title",
+        body: "notifications.kinds.forecastShortfall.body",
+        params: JSON.stringify({ amount: -4_200_000, threshold: 500_000, date: "2026-10-27" }),
+      },
+      "es",
+    );
+    expect(text.body).toContain("−$4.200.000");
+    expect(text.body).toContain("$500.000");
+    expect(text.body).not.toContain("$-");
+  });
+
+  it("shows today's scaled threshold on a notice that stored the old €500 default", () => {
+    setCurrentCurrency("COP");
+    const text = renderNotice(
+      {
+        title: "notifications.kinds.forecastShortfall.title",
+        body: "notifications.kinds.forecastShortfall.body",
+        params: JSON.stringify({ amount: -4_200_000, threshold: 500, date: "2026-10-27" }),
+      },
+      "es",
+    );
+    expect(text.body).toContain("−$4.200.000");
+    expect(text.body).toContain("$500.000");
+    expect(text.body).toContain("aviso de $500.000.");
+  });
 });

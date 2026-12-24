@@ -346,25 +346,25 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
         <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
           <span className="text-[13px] text-clear-hero-ink-2">{t("allocated")}</span>
           <TileAmount value={data.allocated} className="text-[15px]" />
-          <span className="truncate text-xs text-clear-hero-ink-2">{t("categories", { count: data.rows.length })}</span>
+          <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("categories", { count: data.rows.length })}</span>
         </div>
         {data.hasOverall ? (
           <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("free")}</span>
             <TileAmount value={target - data.allocated} className={cn("text-[15px]", target - data.allocated < 0 && "text-clear-negative")} />
-            <span className="truncate text-xs text-clear-hero-ink-2">{t("freeSub")}</span>
+            <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("freeSub")}</span>
           </div>
         ) : (
           <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("billsLeft")}</span>
             <span className="clear-amount text-xl"><MoneyText>{approx(formatEurWhole(reserved), figures.reservedEstimated)}</MoneyText></span>
-            <span className="truncate text-xs text-clear-hero-ink-2">{t("billsLeftSub", { count: billsToCome })}</span>
+            <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("billsLeftSub", { count: billsToCome })}</span>
           </div>
         )}
         <div className={cn(tile, "fit-container bg-clear-ember text-clear-ember-ink")}>
           <span className="text-[13px] font-semibold">{data.ended ? t("avgPerDay") : t("perDay")}</span>
           <TileAmount value={data.ended ? spent / data.totalDays : perDay} className="text-[15px] font-bold!" />
-          <span className="truncate text-xs font-semibold">
+          <span className="text-xs leading-tight font-semibold whitespace-normal break-words">
             {data.ended ? t("overDays", { count: data.totalDays }) : t("until", { date: short(figures.resetsOn) })}
           </span>
         </div>
@@ -822,7 +822,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
         <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
           <MoneyText>{b.amount != null ? approx(formatEur(b.amount), b.estimated) : "—"}</MoneyText>
         </span>
-        <span className="flex w-[68px] shrink-0 justify-end">
+        <span className="flex min-w-[68px] shrink-0 justify-end">
           <BillStatusControl
             state={billControl(b, data.today)}
             recurringItemId={b.id}

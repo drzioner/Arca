@@ -155,7 +155,8 @@ export async function buildImportPreview(text: string, rows: ParsedRow[], source
   const names = new Map(known.map((b) => [b.accountNumber, b.displayName]));
   const accounts = accountNumbers.map((a) => {
     const name = names.get(a)?.trim();
-    return name ? `${name} ${maskAccountNumber(a)}` : maskAccountNumber(a);
+    const suffix = maskAccountNumber(a);
+    return name ? (suffix ? `${name} ${suffix}` : name) : suffix || a;
   });
 
   return {

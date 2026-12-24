@@ -5,6 +5,10 @@ import {
   formatEur,
   formatEurSignFirst,
   formatEurWhole,
+  formatSignedEur,
+  accountNumberSuffix,
+  isInternalAccountNumber,
+  maskAccountNumber,
   getCurrentCurrency,
   isSupportedCurrency,
   setCurrentCurrency,
@@ -40,6 +44,24 @@ describe("formatEur", () => {
     expect(formatEur(-12500)).toBe("$-12.500");
     expect(formatEur(12500, true)).toBe("$+12.500");
     expect(formatEurSignFirst(-12500)).toBe("-$12.500");
+  });
+  it("formats a signed string with the sign before the symbol", () => {
+    setCurrentCurrency("COP");
+    expect(formatSignedEur(-4200000)).toBe("−$4.200.000");
+    expect(formatSignedEur(4200000, { sign: "always" })).toBe("+$4.200.000");
+    expect(formatSignedEur(-12500)).toBe("−$12.500");
+    expect(formatSignedEur(-12500, { whole: true })).toBe("−$12.500");
+    expect(formatSignedEur(500000)).toBe("$500.000");
+    setCurrentCurrency("EUR");
+    expect(formatSignedEur(-4200)).toBe("−€4.200,00");
+  });
+
+  it("hides the internal account code of hand-kept accounts", () => {
+    expect(accountNumberSuffix("CUSTOM-1")).toBeNull();
+    expect(isInternalAccountNumber("CUSTOM-1")).toBe(true);
+    expect(maskAccountNumber("CUSTOM-1")).toBe("");
+    expect(accountNumberSuffix("NL91 INGB 0001 2345 67")).toBe("4567");
+    expect(maskAccountNumber("NL91INGB0001234567")).toBe("••4567");
   });
 });
 

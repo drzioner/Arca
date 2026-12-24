@@ -168,7 +168,7 @@ export function OverrideDialog({
               <IconChevronLeft size={20} stroke={2} aria-hidden />
             </button>
             <span aria-live="polite" className="flex flex-col items-center gap-px">
-              <span className="text-base font-extrabold capitalize">{label?.long ?? month}</span>
+              <span className="text-base font-extrabold first-letter:uppercase">{label?.long ?? month}</span>
               <span className="text-xs font-semibold text-clear-muted">{saved != null ? t("changed") : t("usual")}</span>
             </span>
             <button
