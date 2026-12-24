@@ -256,6 +256,8 @@ function parseRowLine(line: string): StatementRow | null {
 }
 
 // Follows its purchase's row, even across a page break.
+/** Country codes whose purchases are billed in US dollars (the US and dollarised ones). */
+const DOLLAR_COUNTRIES = new Set(["US", "USA", "PA", "EC", "SV", "PR"]);
 const ORIGINAL_CURRENCY_LINE = /VR\s+MONEDA\s+ORIG\s+(\d[\d.,]*)\s*([A-Z]{2,3})\b/i;
 
 /** Attach "VR MONEDA ORIG 9,99 USD" to the row before it; false for any other line. */
@@ -265,7 +267,10 @@ function readOriginalCurrency(line: string, row: StatementRow | undefined): bool
   const amount = parseLocaleAmount(m[1]);
   if (row && amount > 0) {
     row.originalAmount = amount;
-    row.originalCurrency = m[2].toUpperCase() === "US" ? "USD" : m[2].toUpperCase();
+    // Bancolombia prints the merchant's country, not a currency. Countries charged in
+    // dollars map to USD so a USD alert matches; any other code is kept as printed.
+    const code = m[2].toUpperCase();
+    row.originalCurrency = DOLLAR_COUNTRIES.has(code) ? "USD" : code;
   }
   return true;
 }
