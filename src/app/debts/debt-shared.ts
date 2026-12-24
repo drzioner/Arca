@@ -276,24 +276,28 @@ export function computeDebt(debt: Debt, progress: DebtProgress | null, extras: r
   const lastRecorded = progress?.lastPaidDate ? monthOf(progress.lastPaidDate) : null;
   const nextMonth = firstOutstandingMonth(debt, lastRecorded);
   const termLeft = termMonthsLeft(debt, nextMonth);
-  const schedule = currentBalance > 0 ? instalmentSchedule(debt, currentBalance, { termMonths: termLeft ?? undefined }) : [];
+  const termActive = termLeft != null && termLeft > 0;
+  const coversInterest = paymentCoversInterest(currentBalance, ciPayment, rate);
+  const canPay = principal != null || coversInterest;
+  const schedule = currentBalance > 0 && canPay ? instalmentSchedule(debt, currentBalance, { termMonths: termActive ? termLeft : null }) : [];
   const monthsRemaining = currentBalance === 0
     ? 0
-    : termLeft != null
-      ? (ciPayment > 0 ? schedule.length || termLeft : null)
+    : termActive
+      ? (schedule.length > 0 ? schedule.length : null)
       : principal != null
         ? schedule.length
         : debt.minimumPayment > 0
-          ? payoffMonths(currentBalance, ciPayment, rate)
+          ? (coversInterest ? payoffMonths(currentBalance, ciPayment, rate) : null)
           : null;
   // A payment at or below the monthly interest never clears the debt. Distinct from
   // "no payment set" (also null months), so the UI can say which is wrong. A contracted
-  // term is respected: its last instalment absorbs the remainder.
+  // term is no exception: the same gate decides whether it can ever pay off. Once the
+  // term has elapsed with a balance left, normal amortisation applies above.
   const neverPaysOff =
     principal == null &&
     currentBalance > 0 &&
     debt.minimumPayment > 0 &&
-    (termLeft != null ? ciPayment <= 0 : !paymentCoversInterest(currentBalance, ciPayment, rate));
+    !coversInterest;
   // The FINAL payment's date (not the month after). With N payments left, counting from
   // the first outstanding one, the last falls (N − 1) months later. Keep the debt's own
   // payment day (its start date's day) so the date shows a real day, not the 1st.
@@ -461,10 +465,13 @@ export function computeDebtPayoffSchedule(
   // computeDebt's last-payment date uses, so the list and the date always agree.
   const nextMonth = firstOutstandingMonth(debt, lastRecordedMonth);
   const termLeft = termMonthsLeft(debt, nextMonth);
+  // An elapsed term with a balance left falls back to normal amortisation instead of
+  // treating the debt as paid or writing off a final balloon payment.
+  const termMonths = termLeft != null && termLeft > 0 ? termLeft : null;
   const [fy, fm] = nextMonth.split("-").map(Number);
   // Interest-bearing debts split each payment; without a rate `interest` is 0 throughout
   // and this reduces to the old "full payment until the prorated last one".
-  return instalmentSchedule(debt, currentBalance, { termMonths: termLeft ?? undefined }).map(
+  return instalmentSchedule(debt, currentBalance, { termMonths }).map(
     (entry, i) => ({
       date: new Date(fy, fm - 1 + i, 1),
       amount: entry.amount,

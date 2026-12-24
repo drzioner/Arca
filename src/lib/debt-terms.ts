@@ -7,7 +7,7 @@
  * debt-interest.ts and app/debts/debt-shared.ts exactly as they were.
  */
 import type { Debt } from "@/db/schema";
-import { amortizationSchedule, monthlyRate, type ScheduleEntry } from "@/lib/debt-interest";
+import { amortizationSchedule, monthlyRate, paymentCoversInterest, type ScheduleEntry } from "@/lib/debt-interest";
 import { addMonths, termMonthsFromEndMonth } from "@/lib/debt-rate";
 
 /** "fixed": rarely or never changes. "variable": the lender moves it (DTF, IBR, UVR…). */
@@ -210,6 +210,9 @@ export function instalmentSchedule(
   }
   const capitalAndInterest = capitalAndInterestPayment(debt);
   if (capitalAndInterest <= 0) return [];
+  // Same gate as the open-ended schedule: a payment that doesn't cover the monthly
+  // interest never pays the debt off, term or not (no negative principal, no write-off).
+  if (!paymentCoversInterest(balance, capitalAndInterest, rate)) return [];
   const term = options.termMonths !== undefined ? options.termMonths : remainingTerm(debt);
   if (term == null) {
     return amortizationSchedule(balance, capitalAndInterest, rate).map((entry) =>

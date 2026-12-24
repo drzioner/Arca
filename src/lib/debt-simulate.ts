@@ -1,4 +1,4 @@
-import { monthlyRate } from "@/lib/debt-interest";
+import { paymentCoversInterest, monthlyRate } from "@/lib/debt-interest";
 
 /**
  * Pay-off simulation across several debts at once, for the Debts page's simulator, its
@@ -148,7 +148,11 @@ export function simulatePayoff(
       const i = d.rate > 0 ? round(d.balance * d.rate) : 0;
       if (d.principal != null) d.payment = round(d.principal + i + d.charges);
       const termMonth = month - d.startsIn;
-      const lastTerm = d.monthsLeft != null && termMonth >= d.monthsLeft;
+      // The last term month clears the remainder only when the payment services the
+      // interest; a payment at or below it never writes the balance off.
+      const service = Math.max(0, d.payment - d.charges);
+      const coversInterest = d.principal != null || paymentCoversInterest(d.balance, service, d.rate);
+      const lastTerm = d.monthsLeft != null && termMonth >= d.monthsLeft && coversInterest;
       // Total cash: the payment (charges included), or the remaining balance plus this
       // month's interest and charges on the last instalment.
       const cash = lastTerm

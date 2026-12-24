@@ -225,6 +225,69 @@ describe("contracted term with insurance and other charges", () => {
     expect(after.accrualDate).toBe("2027-01-02");
     expect(after.accruedDays).toBe(4);
   });
+
+  it("never writes off a term whose payment does not cover the interest", async () => {
+    const ea = effectiveAnnualToNominal(19.27);
+    const d = debt({
+      startingBalance: 10_000_000,
+      minimumPayment: 150_000,
+      interestRate: ea,
+      startDate: "2026-12-15",
+      startMonth: "2026-12",
+      balanceDate: "2026-12-22",
+      firstPaymentMonth: "2027-01",
+      endMonth: "2028-12",
+      termMonths: 24,
+      monthlyCharges: 100_000,
+    });
+    expect(instalmentSchedule(d, 10_000_000)).toEqual([]);
+    expect(computeDebt(d, null)).toMatchObject({
+      currentBalance: 10_000_000,
+      monthsRemaining: null,
+      neverPaysOff: true,
+      lastPaymentDate: null,
+      remainingInterest: 0,
+    });
+    expect(computeDebtPayoffSchedule(d, 10_000_000)).toEqual([]);
+
+    const sim = simulatePayoff([{ id: 1, balance: 10_000_000, payment: 150_000, annualRate: ea, charges: 100_000, monthsLeft: 24 }]);
+    expect(sim.months).toBeNull();
+    expect(sim.byDebt[0].months).toBeNull();
+    expect(sim.byDebt[0].balances.at(-1)!).toBeGreaterThan(10_000_000);
+
+    const { projectNetWorth } = await import("@/lib/net-worth-forecast");
+    const values = projectNetWorth({
+      start: 0,
+      months: 24,
+      cashChange: () => 0,
+      owe: [{ balance: 10_000_000, payment: 150_000, interestRate: ea, charges: 100_000, termMonths: 24 }],
+      owedInIncome: [],
+    });
+    // The last term month does not erase the balance as a fake gain.
+    expect(values.at(-1)! - values.at(-2)!).toBe(0);
+  });
+
+  it("falls back to normal amortisation once the contracted term has elapsed with a balance left", () => {
+    vi.setSystemTime(at("2026-05-20"));
+    const elapsed = debt({
+      startingBalance: 1000,
+      minimumPayment: 100,
+      interestRate: 12,
+      startDate: "2025-12-15",
+      startMonth: "2025-12",
+      balanceDate: "2025-12-15",
+      firstPaymentMonth: "2026-01",
+      endMonth: "2026-02",
+      termMonths: 2,
+    });
+    const computed = computeDebt(elapsed, null);
+    expect(computed.currentBalance).toBeGreaterThan(0);
+    expect(computed.monthsRemaining).not.toBeNull();
+    expect(computed.monthsRemaining!).toBeGreaterThan(0);
+    expect(computed.neverPaysOff).toBe(false);
+    expect(computed.lastPaymentDate).not.toBeNull();
+    expect(computeDebtPayoffSchedule(elapsed, computed.currentBalance).length).toBe(computed.monthsRemaining);
+  });
 });
 
 describe("a variable rate", () => {

@@ -2,7 +2,7 @@ import { loadDebtsData, unlinkedDebtMinimums } from "@/app/debts/load-debts";
 import type { ComputedDebt } from "@/app/debts/debt-shared";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth } from "@/lib/date-range";
-import { monthlyRate } from "@/lib/debt-interest";
+import { monthlyRate, paymentCoversInterest } from "@/lib/debt-interest";
 import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 
 export type ForecastPoint = { date: string; netWorth: number };
@@ -56,8 +56,9 @@ export function projectNetWorth(input: {
     for (const d of owe) {
       if (d.balance <= 0 || d.payment <= 0 || i < (d.startsIn ?? 0)) continue;
       const interest = d.balance * d.rate;
-      const lastTerm = d.termMonths != null && i - (d.startsIn ?? 0) + 1 >= d.termMonths;
       const service = Math.max(0, d.payment - d.charges);
+      const coversInterest = d.principal != null || paymentCoversInterest(d.balance, service, d.rate);
+      const lastTerm = d.termMonths != null && i - (d.startsIn ?? 0) + 1 >= d.termMonths && coversInterest;
       const principal = Math.min(d.balance, lastTerm ? d.balance : (d.principal ?? Math.max(0, service - interest)));
       d.balance -= principal;
       // The plan keeps paying today's instalment; a constant-capital one gets smaller.
