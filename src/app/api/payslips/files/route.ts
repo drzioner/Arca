@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { payslipFiles, payslips } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getPayslipDocumentsDir } from "@/lib/data-dir";
-import { MAX_PAYSLIP_FILE_BYTES, PAYSLIP_FILE_TYPES, payslipFileUrl, sanitizePayslipFileName } from "@/lib/payslip-documents";
+import { MAX_PAYSLIP_FILE_BYTES, matchesPayslipFileMagic, PAYSLIP_FILE_TYPES, payslipFileUrl, sanitizePayslipFileName } from "@/lib/payslip-documents";
 
 /**
  * Attaches the original PDF (or a later file) to one of the caller's own payslips:
@@ -36,6 +36,9 @@ export async function POST(req: NextRequest) {
   const filename = `${Date.now()}-${randomBytes(8).toString("hex")}.${type.ext}`;
   const originalName = sanitizePayslipFileName(file.name);
   const buffer = Buffer.from(await file.arrayBuffer());
+  if (!matchesPayslipFileMagic(buffer, type.mime)) {
+    return NextResponse.json({ error: "File contents do not match its type" }, { status: 400 });
+  }
   const filePath = `${getPayslipDocumentsDir()}/${filename}`;
   await writeFile(/*turbopackIgnore: true*/ filePath, buffer);
 

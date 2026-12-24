@@ -10,7 +10,7 @@ afterAll(() => removeTestDb());
 
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, setEmployerForUser, deletePayslip, buildPayslipsView } from "@/lib/payslip-store";
+import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, setEmployerForUser, deletePayslip, buildPayslipsView, findAttachablePayslip } from "@/lib/payslip-store";
 
 const LINE = (name: string, earned: number | null, deducted: number | null, quantity: number | null = null) => ({
   name,
@@ -179,6 +179,16 @@ describe("buildPayslipsView", () => {
     expect(view.years.map((y) => y.year)).toEqual(["2026", "2025"]);
   });
 
+  it("shows a net of zero as zero in the series, not as no net", async () => {
+    const userId = await makeUser("Cero");
+    await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 100, null), LINE("Deducción", null, 100)]), { replace: false });
+    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    expect(view.rows[0].netPaid).toBe(0);
+    expect(view.series).toHaveLength(1);
+    expect(view.series[0].net).toBe(0);
+    expect(view.years[0].net).toBe(0);
+  });
+
   it("adds two payslips of the same month (two employers) up", async () => {
     const userId = await makeUser("Fabio");
     await savePayslip(userId, inputFor("2026-09-01", "2026-09-30", [LINE("Sueldo", 2_000_000, null)]), { replace: false });
@@ -189,6 +199,21 @@ describe("buildPayslipsView", () => {
     expect(view.series[0].net).toBe(2_000_000);
     expect(view.series[1].net).toBe(1_000_000);
     expect(view.years[0].earned).toBe(3_000_000);
+  });
+});
+
+describe("attaching originals", () => {
+  it("matches the saved payslip by period and document type, including previous years", async () => {
+    const userId = await makeUser("Adjuntos");
+    const salary2025 = await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "salary"), { replace: false });
+    const prima2025 = await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "prima"), { replace: false });
+    const rows = await listPayslipsForUser(userId);
+    expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "salary")?.id).toBe("id" in salary2025 ? salary2025.id : -1);
+    expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "prima")?.id).toBe("id" in prima2025 ? prima2025.id : -1);
+    expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "cesantias")).toBe(null);
+    // A row that already has its file is not picked for a second attachment.
+    const withFile = rows.map((row) => ({ ...row, files: row.id === (("id" in salary2025) ? salary2025.id : -1) ? [{ id: 1, url: "/x", originalName: "x.pdf", mimeType: "application/pdf", size: 1 }] : row.files }));
+    expect(findAttachablePayslip(withFile, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "salary")).toBe(null);
   });
 });
 

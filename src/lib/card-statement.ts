@@ -401,13 +401,18 @@ export function buildStatementParsedRows(rows: StatementRow[], accountNumber: st
 
 // ─── Matching ────────────────────────────────────────────────────────────────
 
-/** A transaction already recorded on the same account (bank alert or typed by hand). */
+/** A transaction already recorded, possibly on the same account or linked to a payslip. */
 export interface StatementMatchCandidate {
   id: number;
   date: string;
   direction: "income" | "expense";
   /** Positive, as stored. */
   amount: number;
+  /** Payslip-registered salary: match inside its own period window instead of ±2 days. */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Payslip-registered salary: one currency unit tolerance instead of exact cents. */
+  amountTolerance?: number;
 }
 
 function dayDiff(a: string, b: string): number | null {
@@ -436,9 +441,17 @@ export function matchStatementRows(
     for (const [candidateIndex, candidate] of candidates.entries()) {
       if (claimed.has(candidateIndex)) continue;
       const signed = candidate.direction === "income" ? candidate.amount : -candidate.amount;
-      if (Math.abs(signed - row.amount) > 0.005) continue;
+      const allowedAmount = candidate.amountTolerance ?? 0.005;
+      if (Math.abs(signed - row.amount) > allowedAmount + 1e-9) continue;
       const diff = dayDiff(row.date, candidate.date);
-      if (diff == null || Math.abs(diff) > toleranceDays) continue;
+      if (diff == null) continue;
+      if (candidate.dateFrom != null || candidate.dateTo != null) {
+        if ((candidate.dateFrom != null && row.date < candidate.dateFrom) || (candidate.dateTo != null && row.date > candidate.dateTo)) {
+          continue;
+        }
+      } else if (Math.abs(diff) > toleranceDays) {
+        continue;
+      }
       const absDiff = Math.abs(diff);
       if (
         !best ||

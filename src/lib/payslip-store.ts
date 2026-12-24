@@ -16,6 +16,7 @@ import { payslipExtraFigures } from "@/lib/payslip-parser";
 import { payslipFileUrl, removePayslipFiles } from "@/lib/payslip-documents";
 import { removePayslipCreatedIncome } from "@/lib/payslip-income";
 import { isValidISODate } from "@/lib/date-valid";
+export { findAttachablePayslip, type AttachablePayslip } from "@/lib/payslip-attach";
 
 export interface PayslipInputLine {
   name: string;
@@ -173,6 +174,12 @@ export function normalizePayslipInput(body: unknown): PayslipInput | null {
 
 export type SaveResult = { id: number; replaced: boolean } | { conflict: { id: number; netPaid: number | null } };
 
+function isUniqueConstraintError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT") return true;
+  return error instanceof Error && /UNIQUE constraint failed/i.test(error.message);
+}
+
 /** The user's own payslip for exactly this period and document type, if one is already saved. */
 export async function findSamePeriod(userId: number, periodFrom: string | null, periodTo: string | null, documentType: PayslipDocumentType = "salary"): Promise<{ id: number; netPaid: number | null } | null> {
   const rows = await db
@@ -200,14 +207,37 @@ export async function savePayslip(userId: number, input: PayslipInput, opts: { r
   if (opts.id != null) {
     const owned = await db.select({ id: payslips.id }).from(payslips).where(and(eq(payslips.id, opts.id), eq(payslips.userId, userId))).limit(1);
     if (owned.length === 0) return { conflict: { id: opts.id, netPaid: null } };
-    const id = await writePayslip(userId, input, owned[0].id);
-    return { id, replaced: true };
+    try {
+      const id = await writePayslip(userId, input, owned[0].id);
+      return { id, replaced: true };
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        const conflict = await findSamePeriod(userId, input.periodFrom, input.periodTo, input.documentType);
+        if (conflict && conflict.id !== opts.id) return { conflict };
+      }
+      throw error;
+    }
   }
 
   const existing = await findSamePeriod(userId, input.periodFrom, input.periodTo, input.documentType);
   if (existing && !opts.replace) return { conflict: existing };
-  const id = await writePayslip(userId, input, existing?.id);
-  return { id, replaced: existing != null };
+  try {
+    const id = await writePayslip(userId, input, existing?.id);
+    return { id, replaced: existing != null };
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      // Another request inserted the same period/type between the check and the write.
+      const conflict = await findSamePeriod(userId, input.periodFrom, input.periodTo, input.documentType);
+      if (conflict) {
+        if (opts.replace) {
+          const id = await writePayslip(userId, input, conflict.id);
+          return { id, replaced: true };
+        }
+        return { conflict };
+      }
+    }
+    throw error;
+  }
 }
 
 async function writePayslip(userId: number, input: PayslipInput, id: number | undefined): Promise<number> {
@@ -360,7 +390,7 @@ function byPeriod(a: PayslipRowView, b: PayslipRowView): number {
  * mixes with the salary's figures). Two payslips for one month (two employers) add up.
  */
 export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
-  const byMonth = new Map<string, { net: number; pension: number; health: number; withholding: number }>();
+  const byMonth = new Map<string, { net: number; hasNet: boolean; pension: number; health: number; withholding: number }>();
   const byYear = new Map<string, YearToDate>();
 
   const emptyYear = (): YearToDate => ({
@@ -386,8 +416,11 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
     const net = row.netPaid ?? (row.totalEarned != null && row.totalDeducted != null ? roundToCents(row.totalEarned - row.totalDeducted) : null);
 
     if (month != null) {
-      const point = byMonth.get(month) ?? { net: 0, pension: 0, health: 0, withholding: 0 };
-      if (net != null) point.net = roundToCents(point.net + net);
+      const point = byMonth.get(month) ?? { net: 0, hasNet: false, pension: 0, health: 0, withholding: 0 };
+      if (net != null) {
+        point.net = roundToCents(point.net + net);
+        point.hasNet = true;
+      }
       for (const line of row.lines) {
         const kind = classifyConcept(line.name);
         if (kind === "pension") point.pension = roundToCents(point.pension + (line.deducted ?? 0));
@@ -418,7 +451,7 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
   }
 
   const series: EvolutionPoint[] = [...byMonth.entries()]
-    .map(([month, point]) => ({ month, ...point, net: point.net || null }))
+    .map(([month, { hasNet, ...point }]) => ({ month, ...point, net: hasNet ? point.net : null }))
     .sort((a, b) => a.month.localeCompare(b.month));
 
   const years: YearToDate[] = [...byYear.entries()]

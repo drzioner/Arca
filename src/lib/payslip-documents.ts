@@ -23,6 +23,29 @@ export const PAYSLIP_FILE_TYPES: Record<string, { ext: string; mime: string }> =
 
 export const MAX_PAYSLIP_FILE_BYTES = 10 * 1024 * 1024;
 
+/** Checks the uploaded bytes start with the declared file type's magic header. */
+export function matchesPayslipFileMagic(bytes: Uint8Array, mime: string): boolean {
+  const starts = (signature: readonly number[], offset = 0) =>
+    bytes.length >= offset + signature.length && signature.every((value, index) => bytes[offset + index] === value);
+  switch (mime) {
+    case "application/pdf":
+      return starts([0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+    case "image/png":
+      return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case "image/jpeg":
+      return starts([0xff, 0xd8, 0xff]);
+    case "image/webp":
+      return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8); // RIFF....WEBP
+    default:
+      return false;
+  }
+}
+
+/** True when the bytes are a PDF (the header is checked before pdf.js is invoked). */
+export function isPdfFileMagic(bytes: Uint8Array): boolean {
+  return matchesPayslipFileMagic(bytes, "application/pdf");
+}
+
 /** The authenticated URL that serves one file (and ?download=1 to save it). */
 export function payslipFileUrl(id: number): string {
   return `/api/payslips/files/${id}`;
@@ -49,9 +72,14 @@ export function payslipFilePath(filename: string): string | null {
   return full.startsWith(path.resolve(dir) + path.sep) ? full : null;
 }
 
-/** Removes every file attached to a payslip (the metadata rows go with its cascade). */
+/**
+ * Removes every file attached to a payslip (the metadata rows go with its cascade).
+ * Throws when a real unlink failure happens, so the caller keeps the payslip row
+ * instead of dropping its metadata and orphaning the file.
+ */
 export async function removePayslipFiles(payslipId: number): Promise<void> {
   const rows = await db.select({ filename: payslipFiles.filename }).from(payslipFiles).where(eq(payslipFiles.payslipId, payslipId));
+  let failures = 0;
   for (const row of rows) {
     const full = payslipFilePath(row.filename);
     if (!full) continue;
@@ -59,8 +87,10 @@ export async function removePayslipFiles(payslipId: number): Promise<void> {
       await unlink(full);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        failures++;
         console.error("payslip file: could not remove file", { payslipId, filename: row.filename, error });
       }
     }
   }
+  if (failures > 0) throw new Error("Could not remove every payslip file");
 }

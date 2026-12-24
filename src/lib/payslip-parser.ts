@@ -41,12 +41,32 @@ export function isPayslipDocumentType(value: unknown): value is PayslipDocumentT
   return typeof value === "string" && (PAYSLIP_DOCUMENT_TYPES as readonly string[]).includes(value);
 }
 
-/** The document type of a statement, from its text (prima → cesantías interest → cesantías → salary). */
+/**
+ * The lines that make up a document's title/header: everything before the concept
+ * table header (or the first few lines when no table header is found). Concept lines
+ * never decide the document type.
+ */
+function documentHeader(text: string): string {
+  const lines = text.split("\n");
+  let end = lines.findIndex((line) => {
+    const f = fold(line);
+    return /\bCONCEPTO\b/.test(f) || (/\bDEVENGADO\b/.test(f) && /\bDEDUCID/.test(f));
+  });
+  if (end < 0) end = Math.min(lines.length, 8);
+  // The table header line ("Concepto Nómina … Devengado Deducido") is itself a header;
+  // concept rows after it are not. A table simply labelled "Concepto Valor" says nothing.
+  return lines.slice(0, end + 1).join("\n");
+}
+
+/** The document type of a statement, from its title/header evidence: prima → cesantías
+ *  interest → cesantías → monthly salary (nómina/desprendible/salario), else "other". */
 export function detectPayslipDocumentType(text: string): PayslipDocumentType {
-  const f = fold(text);
-  if (/CESANTIA/.test(f)) return /INTERES/.test(f) ? "cesantias_interest" : "cesantias";
-  if (/PRIMA\b|PRIMA DE SERVICIOS|PRIMA DE NAVIDAD/.test(f)) return "prima";
-  return "salary";
+  const header = fold(documentHeader(text));
+  if (!header) return "other";
+  if (/CESANTIA/.test(header)) return /INTERES/.test(header) ? "cesantias_interest" : "cesantias";
+  if (/\bPRIMA\b/.test(header)) return "prima";
+  if (/\bNOMINA\b|\bDESPRENDIBLE\b|\bSALARIO\b|\bSUELDO\b/.test(header)) return "salary";
+  return "other";
 }
 
 /** The figures a cesantías/prima/vacation card shows, read from the concept lines (1.22.0). */

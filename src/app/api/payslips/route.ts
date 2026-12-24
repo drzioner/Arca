@@ -45,8 +45,13 @@ export async function DELETE(req: NextRequest) {
   // removeTransaction: the owner's answer to "this payslip created its income
   // movement — remove it too?". A payslip that only linked a movement never removes
   // one, whatever the flag says (payslip-store checks incomeCreated itself).
-  const deleted = await deletePayslip(user.id, id, { removeTransaction: removeTransaction === true });
-  if (!deleted) return NextResponse.json({ error: "notFound" }, { status: 404 });
+  try {
+    const deleted = await deletePayslip(user.id, id, { removeTransaction: removeTransaction === true });
+    if (!deleted) return NextResponse.json({ error: "notFound" }, { status: 404 });
+  } catch (error) {
+    console.error("payslip: delete failed before removing the row", { id, error });
+    return NextResponse.json({ error: "Could not delete file" }, { status: 500 });
+  }
 
   revalidatePath("/payslips");
   revalidatePath("/payslips/historia");

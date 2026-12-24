@@ -2,23 +2,40 @@
 // amount, filed in the Salary category, linked to the salary recurring item, on the
 // salary account, with the funds month the app already computes (a salary paid at the
 // month's end funds the next month). When the money is already recorded — a bank
-// e-mail alert, a statement import or a manual entry with the same net amount within a
-// few days of the period's end — the payslip LINKS to that movement instead of creating
-// a second one: the same money is never counted twice. Every other document type
-// (prima, cesantías) stays a record only: a bonus is not the salary, and budget/report
-// totals read movements, not payslips.
+// e-mail alert, a statement import or a manual entry on the chosen salary account with
+// salary evidence inside the period's window (periodEnd-10 to periodEnd+7, tolerance of
+// one currency unit) — the payslip LINKS to that movement instead of creating a second
+// one: the same money is never counted twice. Near matches (within 1%) or two equal
+// candidates are returned for the owner's confirmation instead of guessed. Every other
+// document type (prima, cesantías) stays a record only: a bonus is not the salary, and
+// budget/report totals read movements, not payslips.
 //
 // Payroll concepts' rules live in docs/money-semantics.md and docs/payslips.md.
-import { and, asc, desc, eq, gte, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, categories, payslips, recurringItems, transactions } from "@/db/schema";
 import { recalculateFundsMonths, resolveFundsMonthForWrite, SALARY_CONFIG_KEYS } from "@/lib/funding-month";
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
-import { removeManualCounterparts } from "@/lib/manual-transfer-counterpart";
+import { isSalaryLikeText } from "@/lib/income-basis";
+import { notInternalTransferCondition, normalizeAccountNumber } from "@/lib/internal-transfers";
+import { removeManualCounterparts, COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
 import { roundToCents } from "@/lib/transaction-splits";
-import { addDays, PAYSLIP_INCOME_WINDOW_DAYS } from "@/lib/payslip-dates";
+import { payslipIncomeMatchStrength, payslipIncomeWindow, type PayslipIncomeMatchStrength } from "@/lib/payslip-dates";
 
-export { addDays, incomeRegistrationDisabledBefore, lastBusinessDayOfPeriod, payslipIncomeMatches, PAYSLIP_INCOME_WINDOW_DAYS } from "@/lib/payslip-dates";
+export {
+  addDays,
+  canRegisterPayslipIncome,
+  incomeRegistrationDisabledBefore,
+  lastBusinessDayOfPeriod,
+  payslipIncomeMatches,
+  payslipIncomeMatchStrength,
+  payslipIncomeWindow,
+  PAYSLIP_INCOME_AMOUNT_TOLERANCE,
+  PAYSLIP_INCOME_NEAR_RATIO,
+  PAYSLIP_INCOME_WINDOW_DAYS,
+  PAYSLIP_INCOME_WINDOW_DAYS_AFTER,
+  PAYSLIP_INCOME_WINDOW_DAYS_BEFORE,
+} from "@/lib/payslip-dates";
 
 // ─── The salary context ─────────────────────────────────────────────────────
 
@@ -84,12 +101,9 @@ export async function getSalaryAccount(salaryCategoryId: number | null, salaryIt
     .where(and(
       eq(transactions.direction, "income"),
       isNotNull(transactions.account),
-      or(
-        salaryItemId != null ? eq(transactions.recurringItemId, salaryItemId) : sql`0`,
-        salaryCategoryId != null ? eq(transactions.categoryId, salaryCategoryId) : sql`0`,
-      ),
+      sql`(${salaryItemId != null ? eq(transactions.recurringItemId, salaryItemId) : sql`0`} OR ${salaryCategoryId != null ? eq(transactions.categoryId, salaryCategoryId) : sql`0`})`,
     ))
-    .orderBy(desc(transactions.date), desc(transactions.id))
+    .orderBy(sql`${transactions.date} desc`, sql`${transactions.id} desc`)
     .limit(1);
   return row?.account ?? null;
 }
@@ -101,112 +115,273 @@ export async function isKnownAccount(account: string | null): Promise<boolean> {
   return row != null;
 }
 
+// ─── Matching recorded income ───────────────────────────────────────────────
+
+export interface PayslipIncomeMatch {
+  id: number;
+  date: string;
+  amount: number;
+  description: string;
+  account: string | null;
+  strength: PayslipIncomeMatchStrength;
+}
+
+export interface FindIncomeMatchesOptions {
+  /** The chosen salary account (null = explicitly none; undefined = the household context's). */
+  account?: string | null;
+  exceptPayslipId?: number;
+  context?: SalaryIncomeContext;
+}
+
+/**
+ * Every recorded income that could be this payslip's salary: same chosen account,
+ * salary evidence (the Salary category, the salary recurring item, or a payroll
+ * description), not a reimbursement or a transfer, inside the period's window, and
+ * within the exact tolerance (1 unit) or the near band (1%). Movements already spoken
+ * for by another payslip are excluded. Exact matches sort before near matches.
+ */
+export async function findIncomeMatchesForPayslip(
+  netPaid: number | null,
+  periodTo: string | null,
+  opts: FindIncomeMatchesOptions = {},
+): Promise<PayslipIncomeMatch[]> {
+  if (netPaid == null || !Number.isFinite(netPaid) || netPaid <= 0) return [];
+  const window = payslipIncomeWindow(periodTo);
+  if (!window) return [];
+  const context = opts.context ?? (await getSalaryIncomeContext());
+  const chosenAccount = normalizeAccountNumber(opts.account !== undefined ? opts.account : context.salaryAccount);
+
+  const spokenWhere = opts.exceptPayslipId != null
+    ? and(isNotNull(payslips.incomeTransactionId), sql`${payslips.id} <> ${opts.exceptPayslipId}`)
+    : isNotNull(payslips.incomeTransactionId);
+  const spoken = await db.select({ id: payslips.incomeTransactionId }).from(payslips).where(spokenWhere);
+  const spokenIds = spoken.map((row) => row.id).filter((id): id is number => id != null);
+
+  const rows = await db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      description: transactions.description,
+      rawDescription: transactions.rawDescription,
+      account: transactions.account,
+      categoryId: transactions.categoryId,
+      recurringItemId: transactions.recurringItemId,
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.direction, "income"),
+        gte(transactions.date, window.from),
+        lte(transactions.date, window.to),
+        eq(transactions.isReimbursement, false),
+        notInternalTransferCondition,
+        ne(transactions.source, COUNTERPART_SOURCE),
+        spokenIds.length > 0 ? notInArray(transactions.id, spokenIds) : sql`1`,
+      ),
+    )
+    .orderBy(asc(transactions.date), asc(transactions.id));
+
+  const matches: PayslipIncomeMatch[] = [];
+  for (const row of rows) {
+    // A movement filed on another account belongs to somebody else's salary; one with
+    // no account recorded yet may be this salary (the owner can enter it by hand).
+    const rowAccount = normalizeAccountNumber(row.account);
+    if (rowAccount != null && rowAccount !== chosenAccount) continue;
+    const hasSalaryEvidence =
+      (context.salaryCategoryId != null && row.categoryId === context.salaryCategoryId) ||
+      (context.salaryItemId != null && row.recurringItemId === context.salaryItemId) ||
+      isSalaryLikeText(row.description) ||
+      isSalaryLikeText(row.rawDescription);
+    if (!hasSalaryEvidence) continue;
+    const strength = payslipIncomeMatchStrength({ date: row.date, amount: row.amount }, periodTo, netPaid);
+    if (strength == null) continue;
+    matches.push({
+      id: row.id,
+      date: row.date,
+      amount: row.amount,
+      description: row.description,
+      account: row.account,
+      strength,
+    });
+  }
+  return matches.sort((a, b) => {
+    if (a.strength !== b.strength) return a.strength === "exact" ? -1 : 1;
+    return a.date.localeCompare(b.date) || a.id - b.id;
+  });
+}
+
+/**
+ * The income movement that could be this payslip's salary when there is exactly one
+ * exact candidate. Ambiguous or near candidates return null so nothing is picked or
+ * duplicated without the owner's confirmation.
+ */
+export async function findExistingIncomeForPayslip(
+  netPaid: number | null,
+  periodTo: string | null,
+  opts: { windowDays?: number; exceptPayslipId?: number; account?: string | null } = {},
+): Promise<number | null> {
+  const matches = await findIncomeMatchesForPayslip(netPaid, periodTo, {
+    account: opts.account,
+    exceptPayslipId: opts.exceptPayslipId,
+  });
+  const exact = matches.filter((match) => match.strength === "exact");
+  return exact.length === 1 ? exact[0].id : null;
+}
+
 // ─── Link or create ─────────────────────────────────────────────────────────
 
 export type PayslipIncomeResult = { linked: boolean; transactionId: number };
+export type PayslipIncomeFailure =
+  | { error: "unknownAccount" }
+  | { error: "invalidNet" }
+  | { error: "ambiguous"; candidates: PayslipIncomeMatch[] };
 
-/**
- * The income movements that could be this payslip's salary: same net amount inside the
- * window, income, not already spoken for by another payslip. The most deliberate
- * matches first: linked to the salary item, then filed in the Salary category, then
- * the earliest (the first deposit of the window).
- */
-export async function findExistingIncomeForPayslip(
-  netPaid: number,
-  periodTo: string | null,
-  opts: { windowDays?: number; exceptPayslipId?: number } = {},
-): Promise<number | null> {
-  if (periodTo == null || !Number.isFinite(netPaid) || netPaid <= 0) return null;
-  const windowDays = opts.windowDays ?? PAYSLIP_INCOME_WINDOW_DAYS;
-  const to = addDays(periodTo, windowDays);
-  // Movements another payslip already registered or linked to are taken.
-  const spoken = await db
-    .select({ id: payslips.incomeTransactionId })
-    .from(payslips)
-    .where(opts.exceptPayslipId != null
-      ? and(isNotNull(payslips.incomeTransactionId), sql`${payslips.id} <> ${opts.exceptPayslipId}`)
-      : isNotNull(payslips.incomeTransactionId));
-  const spokenIds = spoken.map((row) => row.id!);
+const incomeLockState = globalThis as typeof globalThis & { __payslipIncomeLock?: Promise<void> };
 
-  const { salaryCategoryId, salaryItemId } = await getSalaryIncomeContext();
-  const rows = await db
-    .select({ id: transactions.id, itemId: transactions.recurringItemId, categoryId: transactions.categoryId, date: transactions.date })
-    .from(transactions)
-    .where(and(
-      eq(transactions.direction, "income"),
-      gte(transactions.date, periodTo),
-      sql`${transactions.date} <= ${to}`,
-      sql`abs(${transactions.amount} - ${netPaid}) < 0.01`,
-      spokenIds.length > 0 ? notInArray(transactions.id, spokenIds) : sql`1`,
-    ))
-    .orderBy(desc(sql`case when ${salaryItemId != null && transactions.recurringItemId != null ? sql`${transactions.recurringItemId} = ${salaryItemId}` : sql`0`} then 1 else 0 end`),
-      desc(sql`case when ${salaryCategoryId != null && transactions.categoryId != null ? sql`${transactions.categoryId} = ${salaryCategoryId}` : sql`0`} then 1 else 0 end`),
-      asc(transactions.date), asc(transactions.id))
-    .limit(1);
-  return rows[0]?.id ?? null;
+/** Serializes the link/create decision in this process so a double submit can never
+ *  create two movements; the insert + payslip link below are also one SQLite transaction. */
+async function withIncomeLock<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = incomeLockState.__payslipIncomeLock ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  incomeLockState.__payslipIncomeLock = previous.then(() => gate);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
 }
+
+class AlreadyLinkedError extends Error {}
 
 export interface RegisterPayslipIncomeInput {
   payslipId: number;
-  netPaid: number;
+  netPaid: number | null;
   periodTo: string | null;
   /** The pay date (default: the period's last business day, which the client suggests). */
   payDate: string;
   employer: string | null;
-  /** The account the salary lands on; defaults to the salary context's. */
+  /** The chosen salary account; explicit null = no account, omitted = the salary context's. */
   account?: string | null;
+  /** The owner chose one of the candidates (near match or ambiguous list) to link. */
+  linkTransactionId?: number;
+  /** The owner confirmed a new movement even when near matches were listed. */
+  createNewIncome?: boolean;
 }
 
 /**
  * Links the payslip's salary to an existing movement, or creates one. Returns which
- * happened, and the movement's id. The caller only invokes this once per payslip (the
- * route skips it when the payslip already carries a link) so a second save can never
- * duplicate the money.
+ * happened, and the movement's id. Exact matches link automatically when unique; near
+ * or multiple candidates return { error: "ambiguous", candidates } for the owner to
+ * decide instead of guessing. Atomic: a double submit never creates two movements.
  */
-export async function registerPayslipIncome(input: RegisterPayslipIncomeInput): Promise<PayslipIncomeResult | { error: "unknownAccount" }> {
-  // Already linked (a repeated call, or a save that re-runs it): idempotent — the
-  // payslip keeps its movement and its created/linked state, nothing is duplicated.
-  const [current] = await db
-    .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
-    .from(payslips)
-    .where(eq(payslips.id, input.payslipId))
-    .limit(1);
-  if (current?.transactionId != null) {
-    return { linked: !current.created, transactionId: current.transactionId };
-  }
+export async function registerPayslipIncome(input: RegisterPayslipIncomeInput): Promise<PayslipIncomeResult | PayslipIncomeFailure> {
+  return withIncomeLock(async () => {
+    const [current] = await db
+      .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
+      .from(payslips)
+      .where(eq(payslips.id, input.payslipId))
+      .limit(1);
+    if (current?.transactionId != null) {
+      return { linked: !current.created, transactionId: current.transactionId };
+    }
 
-  const existingId = await findExistingIncomeForPayslip(input.netPaid, input.periodTo, { exceptPayslipId: input.payslipId });
-  if (existingId != null) {
-    await db.update(payslips).set({ incomeTransactionId: existingId, incomeCreated: false, payDate: input.payDate }).where(eq(payslips.id, input.payslipId));
-    return { linked: true, transactionId: existingId };
-  }
+    if (input.netPaid == null || !Number.isFinite(input.netPaid) || input.netPaid <= 0) {
+      return { error: "invalidNet" };
+    }
 
-  const context = await getSalaryIncomeContext();
-  const account = input.account ?? context.salaryAccount;
-  if (!(await isKnownAccount(account))) return { error: "unknownAccount" };
+    const context = await getSalaryIncomeContext();
+    const chosenAccount = normalizeAccountNumber(input.account !== undefined ? input.account : context.salaryAccount);
+    const matches = await findIncomeMatchesForPayslip(input.netPaid, input.periodTo, {
+      account: chosenAccount,
+      exceptPayslipId: input.payslipId,
+      context,
+    });
 
-  const description = input.employer ? `Nómina ${input.employer}` : "Nómina";
-  const funds = await resolveFundsMonthForWrite({
-    direction: "income",
-    date: input.payDate,
-    categoryId: context.salaryCategoryId,
-    recurringItemId: context.salaryItemId,
+    const link = async (transactionId: number): Promise<PayslipIncomeResult> => {
+      const result = await db
+        .update(payslips)
+        .set({ incomeTransactionId: transactionId, incomeCreated: false, payDate: input.payDate })
+        .where(and(eq(payslips.id, input.payslipId), isNull(payslips.incomeTransactionId)))
+        .run();
+      if (result.changes === 0) {
+        const [already] = await db
+          .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
+          .from(payslips)
+          .where(eq(payslips.id, input.payslipId))
+          .limit(1);
+        if (already?.transactionId != null) return { linked: !already.created, transactionId: already.transactionId };
+      }
+      return { linked: true, transactionId };
+    };
+
+    if (input.linkTransactionId != null) {
+      const chosen = matches.find((match) => match.id === input.linkTransactionId);
+      if (!chosen) return { error: "ambiguous", candidates: matches };
+      return link(chosen.id);
+    }
+
+    if (!input.createNewIncome) {
+      const exact = matches.filter((match) => match.strength === "exact");
+      if (exact.length === 1) return link(exact[0].id);
+      if (exact.length > 1 || matches.length > 0) return { error: "ambiguous", candidates: matches };
+    }
+
+    if (!(await isKnownAccount(chosenAccount))) return { error: "unknownAccount" };
+
+    const description = input.employer ? `Nómina ${input.employer}` : "Nómina";
+    const amount = roundToCents(input.netPaid);
+    const funds = await resolveFundsMonthForWrite({
+      direction: "income",
+      date: input.payDate,
+      categoryId: context.salaryCategoryId,
+      recurringItemId: context.salaryItemId,
+    });
+    let transactionId: number;
+    try {
+      transactionId = db.transaction((tx) => {
+        const inserted = tx
+          .insert(transactions)
+          .values({
+            date: input.payDate,
+            direction: "income",
+            type: "inkomen",
+            amount,
+            description,
+            categoryId: context.salaryCategoryId,
+            recurringItemId: context.salaryItemId,
+            account: chosenAccount,
+            source: "payslip",
+            fundsMonth: funds.fundsMonth,
+            fundsMonthManual: funds.fundsMonthManual,
+          })
+          .run();
+        const id = Number(inserted.lastInsertRowid);
+        const updated = tx
+          .update(payslips)
+          .set({ incomeTransactionId: id, incomeCreated: true, payDate: input.payDate })
+          .where(and(eq(payslips.id, input.payslipId), isNull(payslips.incomeTransactionId)))
+          .run();
+        if (updated.changes === 0) throw new AlreadyLinkedError();
+        return id;
+      });
+    } catch (error) {
+      if (error instanceof AlreadyLinkedError) {
+        const [already] = await db
+          .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
+          .from(payslips)
+          .where(eq(payslips.id, input.payslipId))
+          .limit(1);
+        if (already?.transactionId != null) return { linked: !already.created, transactionId: already.transactionId };
+      }
+      throw error;
+    }
+    return { linked: false, transactionId };
   });
-  const [row] = await db.insert(transactions).values({
-    date: input.payDate,
-    direction: "income",
-    type: "inkomen",
-    amount: roundToCents(input.netPaid),
-    description,
-    categoryId: context.salaryCategoryId,
-    recurringItemId: context.salaryItemId,
-    account,
-    source: "payslip",
-    fundsMonth: funds.fundsMonth,
-    fundsMonthManual: funds.fundsMonthManual,
-  }).returning({ id: transactions.id });
-  await db.update(payslips).set({ incomeTransactionId: row.id, incomeCreated: true, payDate: input.payDate }).where(eq(payslips.id, input.payslipId));
-  return { linked: false, transactionId: row.id };
 }
 
 /**
@@ -267,4 +442,17 @@ export async function removePayslipCreatedIncome(payslipId: number): Promise<num
   await removeManualCounterparts([id]);
   await db.delete(transactions).where(eq(transactions.id, id));
   return id;
+}
+
+/**
+ * A payslip that is no longer a salary document must not keep a link to an income
+ * movement. A movement it created is removed; one it only linked is the owner's own
+ * record and stays; either way the payslip's income link is cleared.
+ */
+export async function clearPayslipIncomeForNonSalary(payslipId: number): Promise<void> {
+  await removePayslipCreatedIncome(payslipId);
+  await db
+    .update(payslips)
+    .set({ incomeTransactionId: null, incomeCreated: false })
+    .where(eq(payslips.id, payslipId));
 }

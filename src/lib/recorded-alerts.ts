@@ -1,9 +1,11 @@
 import { and, between, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
-import { billPayments, recurringItems, transactions } from "@/db/schema";
+import { billPayments, payslips, recurringItems, transactions } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
 import type { ParsedRow } from "@/lib/bank-parsers";
 import { isBankWord } from "@/lib/own-money";
+import { normalizeAccountNumber } from "@/lib/internal-transfers";
+import { payslipIncomeMatchStrength } from "@/lib/payslip-dates";
 
 /** A statement posts a movement on its own day or up to this many days later. */
 const STATEMENT_DAYS = 2;
@@ -90,10 +92,58 @@ export async function claimRecorded(row: ParsedRow, account: string | null, know
     return c.itemId == null ? null : billAnswers({ ...c, itemId: c.itemId, itemName: c.itemName ?? "" }, bankRow);
   };
   const claimed = candidates.find((c) => answer(c) === "named") ?? candidates.find((c) => answer(c) === "near");
-  if (!claimed) return false;
+  if (claimed) {
+    await db
+      .update(transactions)
+      .set({ alertFingerprint: row.hash, ...(claimed.account == null ? { account } : {}) })
+      .where(eq(transactions.id, claimed.id));
+    return true;
+  }
+
+  // A salary payslip saved before this alert already recorded the movement
+  // (source "payslip"): it answers for the alert when the same money fits the payslip's
+  // period window and tolerance, so the salary is never counted twice.
+  if (await claimPayslipIncome(row, account)) return true;
+  return false;
+}
+
+async function claimPayslipIncome(row: ParsedRow, account: string | null): Promise<boolean> {
+  if (row.direction !== "income") return false;
+  const rows = await db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      account: transactions.account,
+      periodTo: payslips.periodTo,
+    })
+    .from(transactions)
+    .leftJoin(payslips, eq(payslips.incomeTransactionId, transactions.id))
+    .where(
+      and(
+        eq(transactions.source, "payslip"),
+        eq(transactions.direction, "income"),
+        isNull(transactions.alertFingerprint),
+        eq(transactions.isReimbursement, false),
+      ),
+    )
+    .orderBy(transactions.date, transactions.id);
+
+  const wallet = normalizeAccountNumber(account);
+  const match = rows.find((candidate) => {
+    const candidateAccount = normalizeAccountNumber(candidate.account);
+    if (candidateAccount != null && candidateAccount !== wallet) return false;
+    const strength = payslipIncomeMatchStrength(
+      { date: row.date, amount: row.amount },
+      candidate.periodTo ?? candidate.date,
+      candidate.amount,
+    );
+    return strength === "exact";
+  });
+  if (!match) return false;
   await db
     .update(transactions)
-    .set({ alertFingerprint: row.hash, ...(claimed.account == null ? { account } : {}) })
-    .where(eq(transactions.id, claimed.id));
+    .set({ alertFingerprint: row.hash, ...(match.account == null ? { account } : {}) })
+    .where(eq(transactions.id, match.id));
   return true;
 }

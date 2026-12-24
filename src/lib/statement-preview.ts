@@ -9,9 +9,9 @@
 // The parsing and matching itself is pure: src/lib/card-statement.ts and
 // src/lib/savings-statement.ts.
 
-import { and, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, banks, billPayments, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
+import { appSettings, banks, billPayments, payslips, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
 import {
   buildStatementParsedRows,
   cardRowKind,
@@ -38,6 +38,7 @@ import { BILL_DAYS, billAnswers, type RecordedBill } from "@/lib/recorded-alerts
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
+import { payslipIncomeWindow } from "@/lib/payslip-dates";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
 
@@ -234,8 +235,21 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
     for (const f of found) if (f.hash) hashToId.set(f.hash, f.id);
   }
 
-  // A statement's rows spread over at most a few months; ±2 days around both ends
-  // covers every date the matcher will look at.
+  // Transactions whose payslip registered them (salary created from a payslip) keep
+  // their payslip's period window and 1-unit tolerance; a payslip-created movement
+  // without an account still has to answer for the statement's row.
+  const linkedPayslips = await db
+    .select({ transactionId: payslips.incomeTransactionId, periodTo: payslips.periodTo })
+    .from(payslips)
+    .where(isNotNull(payslips.incomeTransactionId));
+  const payslipPeriodTo = new Map<number, string | null>();
+  for (const row of linkedPayslips) {
+    if (row.transactionId != null) payslipPeriodTo.set(row.transactionId, row.periodTo);
+  }
+
+  // A payslip window reaches 10 days before the period end; load a little wider than
+  // the statement bounds around both ends so those candidates are seen. Normal rows
+  // are still matched by the ±2-day rule.
   let candidates: (StatementMatchCandidate & { description: string })[] = [];
   if (accountNumber && statement.from && statement.to) {
     const found = await db
@@ -249,21 +263,29 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
       .from(transactions)
       .where(
         and(
-          eq(transactions.account, accountNumber),
+          or(
+            eq(transactions.account, accountNumber),
+            and(isNull(transactions.account), eq(transactions.source, "payslip")),
+          ),
           // A generated counterpart is not a real bank movement: the statement's row must
           // import and replace it, not match against it as already recorded.
           ne(transactions.source, COUNTERPART_SOURCE),
-          gte(transactions.date, shiftDays(statement.from, -2)),
-          lte(transactions.date, shiftDays(statement.to, 2)),
+          gte(transactions.date, shiftDays(statement.from, -12)),
+          lte(transactions.date, shiftDays(statement.to, 12)),
         ),
       );
-    candidates = found.map((f) => ({
-      id: f.id,
-      date: f.date,
-      direction: (f.direction === "income" ? "income" : "expense") as StatementMatchCandidate["direction"],
-      amount: f.amount,
-      description: f.description,
-    }));
+    candidates = found.map((f) => {
+      const periodTo = payslipPeriodTo.get(f.id);
+      const window = periodTo != null ? payslipIncomeWindow(periodTo) : null;
+      return {
+        id: f.id,
+        date: f.date,
+        direction: (f.direction === "income" ? "income" : "expense") as StatementMatchCandidate["direction"],
+        amount: f.amount,
+        description: f.description,
+        ...(window ? { dateFrom: window.from, dateTo: window.to, amountTolerance: 1 } : {}),
+      };
+    });
   }
 
   const matchMap = matchStatementRows(statement.rows, candidates);

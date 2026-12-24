@@ -12,6 +12,11 @@ const fold = (value: string) =>
 /** Words a salary or regular income goes by in a category or bank text. */
 const SALARY_LIKE_WORDS = /\b(salari[oa]s?|sueldos?|nominas?|payroll|salary|salaris|loon|pension|pensional)\b/;
 
+/** Whether a category name or bank description reads like a salary/payroll payment. */
+export function isSalaryLikeText(value: string | null | undefined): boolean {
+  return value != null && SALARY_LIKE_WORDS.test(fold(value));
+}
+
 export interface SalaryLikeFacts {
   /** What the movement counts as (lib/money-kind.ts); only "income" can be salary-like. */
   kind: string | null;
@@ -34,8 +39,8 @@ export function isSalaryLikeIncome(facts: SalaryLikeFacts): boolean {
   if (facts.kind !== "income") return false;
   if (facts.categoryConfigKey != null && (SALARY_CONFIG_KEYS as readonly string[]).includes(facts.categoryConfigKey)) return true;
   if (facts.recurringIncome) return true;
-  if (facts.categoryName && SALARY_LIKE_WORDS.test(fold(facts.categoryName))) return true;
-  if (facts.description && SALARY_LIKE_WORDS.test(fold(facts.description))) return true;
+  if (isSalaryLikeText(facts.categoryName)) return true;
+  if (isSalaryLikeText(facts.description)) return true;
   return false;
 }
 
