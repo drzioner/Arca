@@ -256,23 +256,25 @@ const AMOUNT_AFTER = /^[\s$:+-]*(-?\d{1,3}(?:\.\d{3})*,\d{2})/;
  * the first occurrence wins.
  */
 function parseInterestRows(lines: string[]): StatementRow[] {
-  const byName = new Map<string, string>();
+  const byName = new Map<string, number>();
   for (const line of lines) {
     for (const match of line.matchAll(INTEREST_LINE)) {
       const label = match[1].toLowerCase().replace(/\s+/g, " ");
       if (byName.has(label)) continue;
       const rest = line.slice(match.index + match[0].length);
       const amount = rest.match(AMOUNT_AFTER)?.[1];
-      if (amount) byName.set(label, amount);
+      const value = amount != null ? parseAmountToken(amount) : null;
+      // A printed zero ("Intereses de mora $ 0,00") is not a charge.
+      if (value != null && value > 0) byName.set(label, value);
     }
   }
   if (byName.size === 0) return [];
-  return [...byName].map(([label, raw]) => ({
+  return [...byName].map(([label, value]) => ({
     authNumber: null,
     date: "", // filled in by parseCardStatement with the cut-off date
     name: `Intereses ${label}`,
     // Interest is a charge on the card: money out, negative in the app's convention.
-    amount: -(parseAmountToken(raw) ?? 0),
+    amount: -value,
     instalment: null,
     monthlyRate: null,
     annualRate: null,
@@ -280,6 +282,11 @@ function parseInterestRows(lines: string[]): StatementRow[] {
     kind: "interest" as const,
     notes: null,
   }));
+}
+
+/** Names a printed interest row ("INTERESES CORRIENTES", "INTERÉS DE MORA"). */
+function isInterestLine(name: string): boolean {
+  return /inter[eé]s/i.test(name.normalize("NFD").replace(/\p{Diacritic}/gu, ""));
 }
 
 /** A Bancolombia card statement? The movements header plus a few readable rows. */
@@ -331,9 +338,16 @@ export function parseCardStatement(text: string): CardStatement | null {
   if (rows.length === 0) return null;
 
   // Interest is not a movement row; date it at the statement's cut-off (the last
-  // movement day) and file it right after the movements.
+  // movement day) and file it right after the movements. The summary prints interest
+  // that the movements table also lists ("INTERESES CORRIENTES", same amount): only
+  // add a summary charge the table doesn't already carry, so it is never counted twice.
   const cutOff = rows.reduce((max, row) => (row.date > max ? row.date : max), rows[0].date);
-  const interest = parseInterestRows(lines).map((row) => ({ ...row, date: cutOff }));
+  const tableInterestAmounts = new Set(
+    rows.filter((row) => isInterestLine(row.name)).map((row) => Math.abs(row.amount).toFixed(2)),
+  );
+  const interest = parseInterestRows(lines)
+    .filter((row) => Math.abs(row.amount) > 0 && !tableInterestAmounts.has(Math.abs(row.amount).toFixed(2)))
+    .map((row) => ({ ...row, date: cutOff }));
 
   const all = [...rows, ...interest];
   const from = all.reduce((min, row) => (row.date < min ? row.date : min), all[0].date);

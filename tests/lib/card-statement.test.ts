@@ -90,6 +90,43 @@ describe("parseCardStatement", () => {
     expect(statement.rows.some((r) => r.name.includes("Saldo"))).toBe(false);
     expect(statement.rows.some((r) => r.name.includes("Movimientos"))).toBe(false);
   });
+
+  it("does not add a summary interest charge the movements table already lists, nor a zero one", () => {
+    const text = [
+      "     Resumen de cargos y abonos",
+      "                  + Intereses corrientes                  $          45.000,00",
+      "                  + Intereses de mora                     $               0,00",
+      " Número de        Fecha                 Movimientos                   Valor",
+      " autorización                                                  movimiento",
+      " 1001            04/12/2026     INTERESES CORRIENTES                                       $ 45.000,00",
+      " 1002            03/12/2026     TIENDA EJEMPLO                                             $ 89.000,00",
+      " 1003            02/12/2026     TIENDA EJEMPLO                                             $ 12.000,00",
+    ].join("\n");
+    const parsed = parseCardStatement(text)!;
+    expect(parsed.rows.map((r) => [r.name, r.amount, r.kind])).toEqual([
+      ["INTERESES CORRIENTES", -45000, "purchase"],
+      ["TIENDA EJEMPLO", -89000, "purchase"],
+      ["TIENDA EJEMPLO", -12000, "purchase"],
+    ]);
+    expect(parsed.rows.some((r) => r.kind === "interest")).toBe(false);
+  });
+
+  it("still synthesises a summary interest charge when the table has no line for it", () => {
+    const text = [
+      "     Resumen de cargos y abonos",
+      "                  + Intereses corrientes                  $          45.000,00",
+      "                  + Intereses de mora                     $               0,00",
+      " Número de        Fecha                 Movimientos                   Valor",
+      " autorización                                                  movimiento",
+      " 1002            03/12/2026     TIENDA EJEMPLO                                             $ 89.000,00",
+      " 1003            02/12/2026     TIENDA EJEMPLO                                             $ 12.000,00",
+      " 1004            01/12/2026     TIENDA EJEMPLO                                             $ 15.000,00",
+    ].join("\n");
+    const parsed = parseCardStatement(text)!;
+    expect(parsed.rows.filter((r) => r.kind === "interest")).toEqual([
+      expect.objectContaining({ name: "Intereses corrientes", amount: -45000, date: "2026-12-03" }),
+    ]);
+  });
 });
 
 describe("buildStatementParsedRows", () => {
