@@ -40,7 +40,8 @@ export async function computeNetWorth() {
   const totalAssets = totalAccounts + owedToUser;
   const onCards = debtRows.filter((d) => once.skipDebts.has(d.debt.id)).reduce((s, d) => s + d.owedBalance, 0);
   const totalDebt = (debtSummary?.totalBalance ?? 0) - onCards + cardDebt;
-  const netWorth = totalAssets - totalDebt;
+  // Same cent rounding as Insights › Net worth (stackSeries), so the two never differ by a float tail.
+  const netWorth = Math.round((totalAssets - totalDebt) * 100) / 100;
   return { totalAccounts, totalAssets, totalDebt, netWorth };
 }
 
