@@ -1,0 +1,8 @@
+Industrias del Valle S.A.S.
+Liquidación Prima de Servicios # 12 Junio 2025
+Identificación   Nombre   Tipo   Tipo   Fecha   Fecha   Días   Días   Días a   Sueldo   Valor Prima.   Anticipo   Otros   Otros   Vr Neto
+Empleado   Empleado   Liq   Contrato   Inicial   Final   Período   Ausencias   Liquidar   Promedio   Prima   Devengad.   Deducidos   Prima
+Ventas
+1000000000 PERSONA DE PRUEBA   Def   Ind   01/01/2025   30/06/2025   180,0   0,0   180,0   4.000.000   2.000.000   0   0   0   2.000.000
+Total área   2.000.000   0   0   0   2.000.000
+Total general   2.000.000   0   0   0   2.000.000

@@ -13,6 +13,7 @@ import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PayslipDocumentType, PayslipsViewData, PayslipRowView } from "@/lib/payslip-store";
 import { AttachFilesDialog, FileChip } from "../payslip-file-ui";
+import { PAYSLIP_DOCUMENT_TYPES } from "@/lib/payslip-parser";
 /** The payslip history: pick a year, see its totals and its months, and compare the
  *  years side by side (net, deductions, pension, health, withholding), with each
  *  document type's part (a prima or a cesantías payment never mixes with the salary). */
@@ -41,8 +42,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
   const months = data.series.filter((point) => point.month.startsWith(`${year}-`));
   const yearRows = data.rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === year);
   const attachable = rows.some((row) => row.mine && row.files.length === 0);
-  const documentTypes: PayslipDocumentType[] = ["salary", "prima", "cesantias", "cesantias_interest", "other"];
-  const typesPresent = documentTypes.filter((type) => data.years.some((y) => y.byType[type].count > 0));
+  const typesPresent = PAYSLIP_DOCUMENT_TYPES.filter((type) => data.years.some((y) => y.byType[type].count > 0));
 
   async function attachFile(rowId: number, file: File) {
     setAttachError(null);
@@ -128,7 +128,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
             <ClearCard aria-label={t("typesTitle")}>
               <ClearCardHeader title={t("typesTitle")} subtitle={t("typesSubtitle")} />
               <div className="flex flex-col gap-2">
-                {documentTypes
+                {PAYSLIP_DOCUMENT_TYPES
                   .filter((type) => yearData.byType[type].count > 0)
                   .map((type) => (
                     <div key={type} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-clear-ground pb-2 last:border-b-0">

@@ -34,7 +34,7 @@ import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import type { PayslipIncomeMatch, SalaryIncomeContext } from "@/lib/payslip-income";
 import { canRegisterPayslipIncome, lastBusinessDayOfPeriod, incomeRegistrationDisabledBefore } from "@/lib/payslip-dates";
-import { payslipExtraFigures } from "@/lib/payslip-parser";
+import { PAYSLIP_DOCUMENT_TYPES, payslipExtraFigures } from "@/lib/payslip-parser";
 import type { EvolutionPoint, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
 import type { PayslipDocumentType, PayslipExtraFigures, PayslipWarning, ParsedPayslip } from "@/lib/payslip-parser";
 import { AttachFilesDialog, FileChip } from "./payslip-file-ui";
@@ -1141,7 +1141,7 @@ function DocumentTypeSelect({ value, onChange, idPrefix = "payslip-type" }: { va
   return (
     <ClearField label={t("documentType")} htmlFor={id}>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value as PayslipDocumentType)} className={CLEAR_INPUT_CLASS}>
-        {(["salary", "prima", "cesantias", "cesantias_interest", "other"] as PayslipDocumentType[]).map((type) => (
+        {PAYSLIP_DOCUMENT_TYPES.map((type) => (
           <option key={type} value={type}>
             {label(type)}
           </option>

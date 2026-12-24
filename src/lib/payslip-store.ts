@@ -404,6 +404,7 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
     byType: {
       salary: { net: 0, earned: 0, count: 0 },
       prima: { net: 0, earned: 0, count: 0 },
+      vacations: { net: 0, earned: 0, count: 0 },
       cesantias: { net: 0, earned: 0, count: 0 },
       cesantias_interest: { net: 0, earned: 0, count: 0 },
       other: { net: 0, earned: 0, count: 0 },

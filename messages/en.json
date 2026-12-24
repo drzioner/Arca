@@ -6141,7 +6141,8 @@
       "prima": "Prima (bonus)",
       "cesantias": "Cesantías (severance)",
       "cesantias_interest": "Cesantías interest",
-      "other": "Other payment"
+      "other": "Other payment",
+      "vacations": "Vacation pay"
     },
     "income": {
       "payDate": "Pay date",

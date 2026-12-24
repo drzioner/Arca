@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.23.0 — 2026-12-24
+Más formatos de desprendible: resumen, prima y vacaciones
+
+Para cargar la historia de nómina de años anteriores.
+
+### 📱 Mi nómina
+- Lee el desprendible en forma de resumen (concepto y valor por línea), la tabla sin la columna «Concepto» y las liquidaciones de prima y de vacaciones.
+- Nuevo tipo de documento: Vacaciones.
+
 ## 1.22.2 — 2026-12-24
 Elegir varios desprendibles vuelve a funcionar
 

@@ -1,0 +1,11 @@
+Industrias del Valle S.A.S.
+Nómina # 99 mensual al periodo del 01/01/2025 al 31/01/2025
+PERSONA DE PRUEBA   NIT   1000000000
+Cantidad   Valor Unitario   Devengado   Deducido
+Sueldo   30   150.000,00   4.500.000,00   0,00
+Pago Intereses Cesantias   1   500.000,00   500.000,00   0,00
+Aportes Pension Trabajador   4,00   180.000,00
+Aportes Salud Trabajador   4,00   180.000,00
+Total   5.000.000,00   360.000,00
+Neto Pagado
+4.640.000,00

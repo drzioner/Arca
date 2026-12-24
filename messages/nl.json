@@ -6141,7 +6141,8 @@
       "prima": "Prima (bonus)",
       "cesantias": "Cesantías (ontslaguitkering)",
       "cesantias_interest": "Cesantías-rente",
-      "other": "Andere betaling"
+      "other": "Andere betaling",
+      "vacations": "Vakantiegeld"
     },
     "income": {
       "payDate": "Betaaldatum",

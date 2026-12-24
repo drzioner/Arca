@@ -33,9 +33,9 @@ export type PayslipConceptKind = "pension" | "health" | "withholding" | "other";
  * print uses (folded, accents gone) decide; "other" is the fallback for anything that
  * carries none of the keywords.
  */
-export type PayslipDocumentType = "salary" | "prima" | "cesantias" | "cesantias_interest" | "other";
+export type PayslipDocumentType = "salary" | "prima" | "vacations" | "cesantias" | "cesantias_interest" | "other";
 
-export const PAYSLIP_DOCUMENT_TYPES: readonly PayslipDocumentType[] = ["salary", "prima", "cesantias", "cesantias_interest", "other"];
+export const PAYSLIP_DOCUMENT_TYPES: readonly PayslipDocumentType[] = ["salary", "prima", "vacations", "cesantias", "cesantias_interest", "other"];
 
 export function isPayslipDocumentType(value: unknown): value is PayslipDocumentType {
   return typeof value === "string" && (PAYSLIP_DOCUMENT_TYPES as readonly string[]).includes(value);
@@ -58,11 +58,14 @@ function documentHeader(text: string): string {
   return lines.slice(0, end + 1).join("\n");
 }
 
-/** The document type of a statement, from its title/header evidence: prima → cesantías
- *  interest → cesantías → monthly salary (nómina/desprendible/salario), else "other". */
+/** The document type of a statement, from its title/header evidence: a vacation
+ *  settlement → cesantías (interest apart) → prima → monthly salary
+ *  (nómina/desprendible/salario), else "other". */
 export function detectPayslipDocumentType(text: string): PayslipDocumentType {
   const header = fold(documentHeader(text));
   if (!header) return "other";
+  // By title only: a salary statement may list a vacation concept near its top.
+  if (/LIQUIDACION DE VACACIONES/.test(header)) return "vacations";
   if (/CESANTIA/.test(header)) return /INTERES/.test(header) ? "cesantias_interest" : "cesantias";
   if (/\bPRIMA\b/.test(header)) return "prima";
   if (/\bNOMINA\b|\bDESPRENDIBLE\b|\bSALARIO\b|\bSUELDO\b/.test(header)) return "salary";
@@ -466,23 +469,10 @@ function parseNetRow(line: string): number | null {
   return tokens.length > 0 ? tokens[tokens.length - 1].value : null;
 }
 
-// ─── The whole statement ─────────────────────────────────────────────────────
+// ─── Concept table ───────────────────────────────────────────────────────────
 
-/** True when a text looks like a payroll statement and not any other document. */
-export function isPayslipText(text: string): boolean {
-  const f = fold(text);
-  return f.includes("DEVENGADO") && f.includes("DEDUCID") && (f.includes("NETO PAGADO") || /\bTOTAL\b/.test(f));
-}
-
-/**
- * Parse a payroll statement from its extracted text. Returns null unless the concept
- * table was found with at least one concept or a net figure.
- */
-export function parsePayslipText(text: string): ParsedPayslip | null {
-  const lines = text.split("\n");
+function parseTable(lines: string[]): Figures {
   const anchors = parseAnchors(lines);
-  const period = parsePeriod(lines);
-  const employer = parseEmployer(lines);
 
   const concepts: PayslipConcept[] = [];
   let totalEarned: number | null = null;
@@ -493,7 +483,7 @@ export function parsePayslipText(text: string): ParsedPayslip | null {
   // what follows (footers, dates, page ends) is never read as a concept.
   let tableDone = false;
 
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     const f = fold(line);
     if (!f) continue;
 
@@ -507,11 +497,16 @@ export function parsePayslipText(text: string): ParsedPayslip | null {
       continue;
     }
     if (/NETO PAGADO|NETO A PAGAR|PAGADO NETO/.test(f)) {
-      netPaid = netPaid ?? parseNetRow(line);
+      // Some prints put the amount alone on the next line.
+      netPaid = netPaid ?? parseNetRow(line) ?? parseNetRow(lines[i + 1] ?? "");
       continue;
     }
 
-    if (!tableOpen && !tableDone && /\bCONCEPTO\b/.test(f)) tableOpen = true;
+    // The header may omit "Concepto" and start at the figure columns.
+    if (!tableOpen && !tableDone && (/\bCONCEPTO\b/.test(f) || (/\bDEVENGADO\b/.test(f) && /\bDEDUCID/.test(f)))) {
+      tableOpen = true;
+      if (!/\bCONCEPTO\b/.test(f)) continue;
+    }
     if (!tableOpen) continue;
 
     // "Cargo: <title> … Sueldo Básico 4.500.000" annotates the salary row; the salary
@@ -525,6 +520,136 @@ export function parsePayslipText(text: string): ParsedPayslip | null {
     const concept = parseConceptRow(line, anchors);
     if (concept) concepts.push(concept);
   }
+
+  return { concepts, totalEarned, totalDeducted, netPaid };
+}
+
+// ─── The whole statement ─────────────────────────────────────────────────────
+
+// ─── Summary list (label and amount per line, no concept table) ──────────────
+
+/** The labels of the summary print, mapped to the concept name kept. Money in. */
+const SUMMARY_EARNINGS: ReadonlyArray<[RegExp, string]> = [
+  [/^DEVENGADO\b/, "Sueldo"],
+  [/^INCAPACIDAD\b/, "Incapacidad"],
+  [/^HORAS EXTRAS?\b/, "Horas extras"],
+  [/^AUXILIO DE TRANSPORTE\b/, "Auxilio de transporte"],
+  [/^RECARGO NOCTURNO\b/, "Recargo nocturno"],
+  [/^TURNOS EXTRAS?\b/, "Turnos extras"],
+  [/^OTROS DEVENGADOS\b/, "Otros devengados"],
+];
+/** Money out. */
+const SUMMARY_DEDUCTIONS: ReadonlyArray<[RegExp, string]> = [
+  [/^APORTES EPS\b/, "Aportes Salud EPS"],
+  [/^APORTES PENSION\b/, "Aportes Pensión"],
+  [/^RETENCION EN LA FUENTE\b/, "Retención en la Fuente"],
+  [/^FONDO DE SOLIDARIDAD\b/, "Fondo de Solidaridad"],
+  [/^PRESTAMOS?\b/, "Préstamos"],
+  [/^OTROS DESCUENTOS\b/, "Otros descuentos"],
+];
+
+interface Figures {
+  concepts: PayslipConcept[];
+  totalEarned: number | null;
+  totalDeducted: number | null;
+  netPaid: number | null;
+  /** Set when the layout carries its own period (settlements). */
+  period?: { from: string | null; to: string | null };
+}
+
+function isSummaryList(folded: string): boolean {
+  return folded.includes("TOTAL DEVENGADO") && folded.includes("TOTAL DESCUENTOS") && folded.includes("NETO A PAGAR");
+}
+
+function parseSummaryList(lines: string[]): Figures {
+  const figures: Figures = { concepts: [], totalEarned: null, totalDeducted: null, netPaid: null };
+  let days: number | null = null;
+  for (const line of lines) {
+    const f = fold(line);
+    const value = numericTokens(line).at(-1)?.value ?? null;
+    if (value == null) continue;
+    if (/^DIAS TRABAJADOS\b/.test(f)) days = value;
+    else if (/^TOTAL DEVENGADO\b/.test(f)) figures.totalEarned = value;
+    else if (/^TOTAL DESCUENTOS\b/.test(f)) figures.totalDeducted = value;
+    else if (/^NETO A PAGAR\b/.test(f)) figures.netPaid = value;
+    else if (value !== 0) {
+      const earning = SUMMARY_EARNINGS.find(([label]) => label.test(f));
+      const deduction = SUMMARY_DEDUCTIONS.find(([label]) => label.test(f));
+      if (earning) figures.concepts.push({ name: earning[1], quantity: earning[1] === "Sueldo" ? days : null, unitValue: null, earned: value, deducted: null });
+      else if (deduction) figures.concepts.push({ name: deduction[1], quantity: null, unitValue: null, earned: null, deducted: value });
+    }
+  }
+  return figures;
+}
+
+// ─── Settlements (prima, vacations): one row of columns and its totals ────────
+
+/** The money columns that close the totals row of each settlement, left to right. */
+const SETTLEMENTS = [
+  {
+    title: /LIQUIDACION PRIMA/,
+    columns: [["Prima de Servicios", "earned"], ["Anticipo", "deducted"], ["Otros devengados", "earned"], ["Otros deducidos", "deducted"]],
+    // Accrual period: the first two dates of the row.
+    periodFrom: 0,
+  },
+  {
+    title: /LIQUIDACION DE VACACIONES/,
+    columns: [["Vacaciones", "earned"], ["Anticipo", "deducted"], ["Otros devengados", "earned"], ["Aportes", "deducted"], ["Otros deducidos", "deducted"]],
+    // Accrual from/to come first; the days off (leave, end) follow and date the record.
+    periodFrom: 2,
+  },
+] as const;
+
+function settlementOf(folded: string) {
+  return folded.includes("VR NETO") ? SETTLEMENTS.find((s) => s.title.test(folded)) : undefined;
+}
+
+function parseSettlement(lines: string[], layout: (typeof SETTLEMENTS)[number]): Figures | null {
+  const idRow = lines.findIndex((line) => /^\s*\d{6,}\b/.test(line));
+  const totalRow = lines.findIndex((line) => /^\s*TOTAL\b/i.test(line));
+  if (idRow < 0 || totalRow < idRow) return null;
+  const amounts = numericTokens(lines[totalRow]).map((t) => t.value).slice(-(layout.columns.length + 1));
+  if (amounts.length !== layout.columns.length + 1) return null;
+
+  const concepts: PayslipConcept[] = [];
+  let totalEarned = 0;
+  let totalDeducted = 0;
+  layout.columns.forEach(([name, side], i) => {
+    const value = amounts[i];
+    if (value === 0) return;
+    if (side === "earned") totalEarned = roundToCents(totalEarned + value);
+    else totalDeducted = roundToCents(totalDeducted + value);
+    concepts.push({ name, quantity: null, unitValue: null, earned: side === "earned" ? value : null, deducted: side === "deducted" ? value : null });
+  });
+
+  const dates = lines
+    .slice(idRow, totalRow)
+    .flatMap((line) => [...line.matchAll(SLASH_DATE)].map((m) => isoFromToken(m[0])))
+    .filter((iso): iso is string => iso != null);
+  const start = dates.length >= layout.periodFrom + 2 ? layout.periodFrom : 0;
+  return { concepts, totalEarned, totalDeducted, netPaid: amounts[layout.columns.length], period: { from: dates[start] ?? null, to: dates[start + 1] ?? null } };
+}
+
+/** True when a text looks like a payroll statement and not any other document. */
+export function isPayslipText(text: string): boolean {
+  const f = fold(text);
+  if (isSummaryList(f) || settlementOf(f)) return true;
+  return f.includes("DEVENGADO") && f.includes("DEDUCID") && (f.includes("NETO PAGADO") || /\bTOTAL\b/.test(f));
+}
+
+/**
+ * Parse a payroll statement from its extracted text. Returns null unless the concept
+ * table was found with at least one concept or a net figure.
+ */
+export function parsePayslipText(text: string): ParsedPayslip | null {
+  const lines = text.split("\n");
+  const folded = fold(text);
+  const settlement = settlementOf(folded);
+  const figures = settlement ? parseSettlement(lines, settlement) : isSummaryList(folded) ? parseSummaryList(lines) : parseTable(lines);
+  if (!figures) return null;
+  const { concepts, totalEarned, totalDeducted, netPaid } = figures;
+  const period = figures.period ?? parsePeriod(lines);
+  const employer = parseEmployer(lines);
 
   if (concepts.length === 0 && netPaid == null) return null;
 

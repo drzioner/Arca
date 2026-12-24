@@ -6141,7 +6141,8 @@
       "prima": "Prima",
       "cesantias": "Cesantías",
       "cesantias_interest": "Intereses de cesantías",
-      "other": "Otro pago"
+      "other": "Otro pago",
+      "vacations": "Vacaciones"
     },
     "income": {
       "payDate": "Fecha de pago",
