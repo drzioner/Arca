@@ -301,6 +301,50 @@ month. The screens say so, and the totals put it there.
   The payday notification finds the linked salary by its funds month and reports the
   day it really arrived.
 
+## Cierre de mes y mes bloqueado
+
+"Cierre de mes" trabaja sobre un **mes financiero** con el rango real de
+`financialMonthRangeByMonth` (el día de inicio puede no ser el 1). Cerrar un mes guarda
+`month_closures` con quién, cuándo, su rango `period_from`–`period_to` y una foto JSON de
+ingresos, gastos y saldo por cuenta al final del periodo. Los ingresos y gastos salen de
+`getMoneyTotals` (la regla de arriba) y los saldos por cuenta de `getBalanceOn` (la
+misma regla de saldos). Si los totales en vivo dejan de coincidir con la foto (por
+ejemplo un cambio de tipo de categoría o de saldo inicial), la página lo dice. Reabrir
+borra la fila y deja un asiento `monthReopened` en el registro de cambios.
+
+El candado vive en la base: los disparadores de `src/lib/month-lock-sql.ts` leen los
+rangos cerrados y rechazan con el mensaje `month_closed`:
+
+- `INSERT` y `DELETE` de `transactions` dentro de un rango cerrado;
+- `UPDATE` de `transactions` cuando `date`, `amount`, `direction`, `account` o
+  `category_id` cambian de valor (`IS NOT NEW`), o cuando la fila entra o sale de un
+  rango cerrado;
+- cualquier `INSERT`, `UPDATE` o `DELETE` en `transaction_splits` de un movimiento
+  cerrado.
+
+Los campos derivados o automáticos (`notes`, comercio, enlace recurrente, alertas,
+`funds_month`, `transfer_pair_id`, etc.) siguen abiertos, y las migraciones y rellenos
+de arranque se ejecutan antes de crear los disparadores para que una base antigua con
+un mes cerrado pueda arrancar. Las rutas de API y acciones del servidor que chocan con
+el candado contestan `409` con `{ "error": "month_closed" }`; las importaciones omiten
+las filas bloqueadas y las cuentan en `locked`; `/api/ingest` responde `rejected` con
+motivo `month_closed` para que la alerta siga pendiente.
+
+La **conciliación por cuenta** (`account_reconciliations`) guarda cuenta, fecha, saldo
+del banco, saldo de Arca en esa fecha, usuario y creación. El saldo del banco se pide
+como lo muestra el banco; en una tarjeta de crédito se pide lo que se debe y se guarda
+negativo con `ledgerBalance`. La diferencia es `bank_balance - app_balance` (ambos con
+signo), y los movimientos listados son los de la cuenta desde la reconciliación
+anterior cuando la diferencia no es cero. Guardar una conciliación nunca crea
+movimientos de ajuste ni toca saldos iniciales.
+
+La lista de pendientes del mes usa las mismas fuentes que el resto de la app:
+`getNeedsReviewTransactions`, `getUnrecordedBills`, `getBillStatuses(..., ["income"])`,
+los movimientos propios importados sin pareja (`unpaired-own-money.ts`, el mismo
+criterio que Datos › Salud del dinero) y los desprendibles del usuario actual: el
+pendiente de nómina solo aparece si esa persona tiene algún desprendible, y nunca lee
+los de otro.
+
 ## Known limits
 
 - An alert that arrives late, for a purchase made before a balance was read that same day,

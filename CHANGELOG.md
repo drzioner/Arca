@@ -4,6 +4,30 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.24.0 — 2026-12-24
+Cierre de mes, conciliación por cuenta y bloqueo de meses cerrados
+
+Arca 1.24.0 añade Cierre de mes: una página para revisar un mes financiero, conciliar cada cuenta con el banco y cerrarlo. Un mes cerrado queda bloqueado en la propia base de datos.
+
+### 🔒 Cierre de mes
+- Página **Cierre de mes**, accesible desde la barra lateral, el inicio en teléfono y tableta y el buscador. Trabaja sobre un mes financiero (no necesariamente el mes calendario), empieza en el mes anterior y permite cambiar de mes.
+- **Lista de pendientes** con su cantidad y un enlace para arreglarlo: movimientos sin categoría o por revisar, facturas marcadas como pagadas sin movimiento, ingresos esperados que no llegaron, transferencias propias o pagos de tarjeta sin su contraparte y, si la persona tiene desprendibles, la nómina del mes que falta. La nómina es privada de cada usuario.
+- **Cierre y reapertura:** cerrar pide confirmación y enumera lo pendiente; guarda quién lo cerró, cuándo y una foto de ingresos, gastos y saldo por cuenta al final del periodo. Si los totales actuales cambian después, la página lo avisa. Reabrir es explícito, pide confirmación y queda en el registro de cambios.
+
+### 🧾 Conciliación por cuenta
+- En cada cuenta se escribe el saldo que muestra el banco y su fecha; la página muestra el saldo de Arca en esa fecha con la regla de siempre, la diferencia y los movimientos de la cuenta desde la conciliación anterior cuando hay diferencia.
+- En tarjetas de crédito se pide **lo que debes** y se guarda en negativo para compararlo con Arca.
+- Cada conciliación se guarda con cuenta, fecha, saldo del banco, saldo de Arca, usuario y fecha de creación. Nunca crea movimientos de ajuste ni cambia saldos iniciales.
+
+### 🛡️ Bloqueo de meses cerrados
+- Disparadores SQLite bloquean crear o borrar movimientos en un mes cerrado y solo impiden actualizar fecha, monto, dirección, cuenta, categoría o mover una fila dentro o fuera del rango cuando el valor realmente cambia. Notas, comercio, enlace recurrente, alertas y meses derivados siguen pudiendo actualizarse.
+- Los splits de un movimiento bloqueado tampoco se crean, cambian ni borran.
+- Las rutas de la API y acciones del servidor responden **409 `month_closed`** con el aviso «Ese mes está cerrado. Reábrelo en Cierre de mes.». Las importaciones omiten las filas bloqueadas y las informan como `locked` sin perder el lote; `/api/ingest` las rechaza como `month_closed` para que la alerta siga pendiente.
+- Los disparadores se instalan de forma idempotente en bases nuevas y actualizadas, después de las migraciones y rellenos de arranque; arrancar dos veces una base con un mes cerrado no los rompe.
+
+### 🛠️ Interno
+- Migración aditiva: tablas `month_closures` y `account_reconciliations`; `docs/money-semantics.md` documenta la regla del candado y la conciliación. Pruebas de los disparadores, bordes del mes financiero con día de inicio distinto de 1, reconciliación con tarjeta, cierre/reapertura, pendientes, actualización desde 1.21.0 y las rutas de API.
+
 ## 1.23.0 — 2026-12-24
 Más formatos de desprendible: resumen, prima y vacaciones
 
