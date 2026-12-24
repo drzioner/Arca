@@ -17,6 +17,7 @@ import { RuleTest } from "@/components/rule-test";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { Bank, Category, CategoryRule } from "@/db/schema";
 import { currencySymbol } from "@/lib/format";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 
@@ -209,6 +210,7 @@ function RuleBody({
   onCancel: () => void;
 }) {
   const t = useTranslations("activity.rule");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const formId = useId();
   const [d, setD] = useState(initial);
@@ -382,7 +384,7 @@ function RuleBody({
                   <option value="">{t("allAccounts")}</option>
                   {banks.map((bank) => (
                     <option key={bank.id} value={String(bank.id)}>
-                      {bank.displayName ?? bank.accountNumber ?? String(bank.id)}
+                      {bank.displayName ?? bank.accountNumber ?? String(bank.id)} · {typeLabels.bankType(bank.cardType)}
                     </option>
                   ))}
                 </select>

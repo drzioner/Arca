@@ -292,6 +292,8 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
 export interface AccountTile {
   key: string;
   name: string;
+  /** The account's type label, already translated ("Ahorros", "Sin tipo", …). */
+  type: string;
   /** The last digits of the account number, when known. */
   suffix: string | null;
   balance: number;
@@ -328,6 +330,7 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
               className="flex h-full min-w-0 flex-col justify-center gap-1 rounded-clear-tile bg-clear-tile p-3.5 text-clear-ink no-underline transition-colors hover:bg-clear-line"
             >
               <span className="truncate text-[13px] text-clear-ink-2">{a.name}</span>
+              <span className="text-xs font-bold leading-[1.35] text-clear-muted">{a.type}</span>
               <TileAmount value={a.balance} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
               {overdraftLine(a) && (
                 // Two lines, not a truncated run: the sentence carries a money figure.

@@ -192,6 +192,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         brandIconColor: transactions.brandIconColor,
         brandIconBgColor: transactions.brandIconBgColor,
         bankName: banks.displayName,
+        bankCardType: banks.cardType,
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,

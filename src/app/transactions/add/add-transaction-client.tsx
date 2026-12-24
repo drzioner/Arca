@@ -32,6 +32,7 @@ import { ClearField, ClearInput } from "@/components/clear/field";
 import { Segmented } from "@/components/clear/segmented";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { TONE_FILL, type ClearTone } from "@/components/clear/tones";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { ReceiptScanDialog, type ScannedReceipt } from "./receipt-scan-dialog";
 import { AlertCaptureDialog, type CapturedAlert } from "./alert-capture-dialog";
 import { acquireNavHidden } from "@/lib/nav-visibility";
@@ -124,6 +125,7 @@ export function AddTransactionClient({
   openScanner?: boolean;
 }) {
   const t = useTranslations("transactions.add");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -458,7 +460,7 @@ export function AddTransactionClient({
                   <AccountAvatar account={a} className="size-10 text-sm" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-bold">{accountLabel(a)}</span>
-                    <span className="text-[13px] tabular-nums text-clear-muted"><MoneyText>{formatBalance(a.balance)}</MoneyText></span>
+                    <span className="text-[13px] tabular-nums text-clear-muted">{typeLabels.bankType(a.cardType)} · <MoneyText>{formatBalance(a.balance)}</MoneyText></span>
                   </span>
                   {active && (
                     <span aria-hidden className="inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink">

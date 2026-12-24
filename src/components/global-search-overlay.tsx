@@ -24,6 +24,7 @@ import {
 } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { IconTile } from "@/components/clear/icon-tile";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { ContextualTip } from "@/components/contextual-tip";
 import { BrandIcon } from "@/components/brand-icon";
 import { Icon } from "@/components/icon";
@@ -144,6 +145,7 @@ interface Item {
  */
 export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
   const t = useTranslations("globalSearch");
+  const labels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -506,6 +508,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                       {overview.accounts.map((a) => {
                         const id = `acc-${a.accountNumber}`;
                         const ago = timeAgo(a.lastAt, locale);
+                        const secondary = [labels.bankType(a.cardType), ago ? t("lastTransaction", { ago }) : null].filter(Boolean).join(" · ");
                         return (
                           <ResultRow
                             key={id}
@@ -514,7 +517,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                             showEnter={isDesktop}
                             icon={<AccountGlyph name={a.displayName} />}
                             primary={a.displayName ?? a.accountNumber}
-                            secondary={ago ? t("lastTransaction", { ago }) : undefined}
+                            secondary={secondary}
                             value={<Amount value={a.balance ?? 0} className="text-[15px]" />}
                           />
                         );

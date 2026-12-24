@@ -33,6 +33,8 @@ export type TransactionRow = {
   account?: string | null;
   counterAccount?: string | null;
   bankName: string | null;
+  /** The account's banks.cardType (null when it has no type yet). */
+  bankCardType: string | null;
   isSplit: boolean;
   splitCount: number;
   splitSummary: string | null;
@@ -84,6 +86,8 @@ export type TransactionDetail = {
   account?: string | null;
   counterAccount?: string | null;
   bankName?: string | null;
+  /** The account's banks.cardType; null when the account has no type yet. */
+  bankCardType: string | null;
   notes?: string | null;
   isReimbursement?: boolean | number;
   isInternalTransfer?: boolean | number;

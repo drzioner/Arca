@@ -10,7 +10,7 @@ import { MoneyInput } from "@/components/clear/money-input";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { DatePicker } from "@/components/date-picker";
-import { DATE_TRIGGER } from "@/app/settings/account-edit-dialogs";
+import { DATE_TRIGGER, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { formatEur } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { todayStr } from "@/lib/date-range";
@@ -34,6 +34,7 @@ export function SetBalancesDialog({ open, onOpenChange }: { open: boolean; onOpe
 
 function SetBalancesBody({ onClose }: { onClose: () => void }) {
   const t = useTranslations("setBalances");
+  const labels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const ids = useId();
@@ -95,7 +96,12 @@ function SetBalancesBody({ onClose }: { onClose: () => void }) {
         {accounts?.map((a) => (
           <li key={keyOf(a)} className="flex flex-col gap-1.5">
             <label htmlFor={`${ids}-${keyOf(a)}`} className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-[15px] font-bold">{a.card ? t("owedOn", { name: a.name }) : a.name}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[15px] font-bold">{a.card ? t("owedOn", { name: a.name }) : a.name}</span>
+                <span className="text-[13px] text-clear-muted">
+                  {a.kind === "bank" ? labels.bankType(a.type) : labels.assetType(a.type)}
+                </span>
+              </span>
               <span className="text-[13px] text-clear-muted">
                 <MoneyText>{a.balance == null ? t("unknown") : t("now", { amount: formatEur(a.balance) })}</MoneyText>
               </span>

@@ -22,9 +22,24 @@ export const HAND_KEPT_TRANSFER_KIND: Record<HandKeptType, string | null> = {
 };
 
 /**
+ * The types banks.cardType knows. The original four keep their stored values; a
+ * "low_deposit" is the Colombian depósito de bajo monto (a wallet like Nequi or
+ * Daviplata): under Decreto 222 de 2020 it is neither a savings nor a current account,
+ * but it behaves like a debit account in every money computation. null (no type yet)
+ * reads as "Sin tipo" everywhere it is shown.
+ */
+export const BANK_CARD_TYPES = ["debitcard", "savings", "low_deposit", "creditcard", "cash"] as const;
+export type BankCardType = (typeof BANK_CARD_TYPES)[number];
+
+export function isBankCardType(value: string | null | undefined): value is BankCardType {
+  return !!value && (BANK_CARD_TYPES as readonly string[]).includes(value);
+}
+
+/**
  * What a transfer to an imported account of this card type counts as, unless the account
  * sets its own. Not type savings: the Colombian everyday account is a savings account, so
- * its owner marks the one money is set aside in (isSetAside).
+ * its owner marks the one money is set aside in (isSetAside). A low-amount deposit has no
+ * entry: like a debit account, its transfers are ordinary "other" moves.
  */
 export const BANK_CARD_TRANSFER_KIND: Record<string, string> = {
   creditcard: "credit_card_payment",
@@ -34,6 +49,34 @@ export const BANK_CARD_TRANSFER_KIND: Record<string, string> = {
 /** An imported account its owner marked for savings or investments: money into it is saved. */
 export function isSetAside(bank: { transferKind: string | null }) {
   return bank.transferKind === "savings" || bank.transferKind === "investments";
+}
+
+/**
+ * The groups the one account list in Ajustes › Cuentas splits into, in this order. An
+ * account's group follows from its type, whether it is imported or kept by hand. An
+ * account without a type gets its own group: it must never read as a current account.
+ */
+export const BANK_GROUPS = [
+  "checking",
+  "savings",
+  "low_deposit",
+  "investments",
+  "joint",
+  "creditcard",
+  "cash",
+  "untyped",
+  "possessions",
+] as const;
+export type BankGroup = (typeof BANK_GROUPS)[number];
+
+/** Which group an imported account belongs to, from its cardType and transfer kind. */
+export function bankGroupOf(cardType: string | null | undefined, transferKind: string | null | undefined): BankGroup {
+  if (cardType === "debitcard") return "checking";
+  if (cardType === "savings") return transferKind === "investments" ? "investments" : "savings";
+  if (cardType === "creditcard") return "creditcard";
+  if (cardType === "cash") return "cash";
+  if (cardType === "low_deposit") return "low_deposit";
+  return transferKind === "shared_account" ? "joint" : "untyped";
 }
 
 /** What a hand-kept account becomes once it is imported (src/lib/import-rows.ts). */
@@ -84,7 +127,8 @@ export function serializeMatchNames(names: unknown): string | null {
 
 /**
  * A card's figure is typed and shown as what is owed, and stored like any balance: money
- * out, so below zero. Its own inverse.
+ * out, so below zero. Its own inverse. A low-amount deposit is not a card: its money
+ * reads and stores exactly like a debit account's.
  */
 export function ledgerBalance(amount: number, cardType: string | null) {
   return cardType === "creditcard" && amount !== 0 ? -amount : amount;

@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
       rawDescription: transactions.rawDescription,
       account: transactions.account,
       bankName: banks.displayName,
+      bankCardType: banks.cardType,
       direction: transactions.direction,
       categoryId: transactions.categoryId,
       categoryName: categories.name,

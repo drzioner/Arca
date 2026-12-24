@@ -532,7 +532,7 @@ export const banks = sqliteTable("banks", {
   displayName: text("display_name"),
   icon: text("icon"),   // account glyph shown in the edit sheet / accounts overview
   color: text("color"), // accent color for the glyph + dialog wash
-  cardType: text("card_type"), // "debitcard" | "creditcard" | "savings" | "cash"
+  cardType: text("card_type"), // "debitcard" | "savings" | "low_deposit" | "creditcard" | "cash" | null (no type yet: "Sin tipo")
   expirationDate: text("expiration_date"), // YYYY-MM-DD, when the plastic card expires
   // Manually-set opening balance for this account, e.g. the balance at the moment a
   // CSV import first introduced it (import history rarely goes back to account opening).

@@ -38,6 +38,7 @@ export async function getTransactionDetailById(id: number) {
       account: transactions.account,
       counterAccount: transactions.counterAccount,
       bankName: banks.displayName,
+      bankCardType: banks.cardType,
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,

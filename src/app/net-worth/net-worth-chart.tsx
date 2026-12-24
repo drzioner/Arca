@@ -133,14 +133,16 @@ export function NetWorthChart({
   const last = n - 1;
   const hovered = hover != null && hover < n ? hover : null;
   // Today's figures beside the right edge: all three candidates, then pushed apart so
-  // two labels near the same height never overprint each other.
+  // two labels near the same height never overprint each other. The gap clears a
+  // 12px label's line height: at 15 the net and assets figures (often within a few
+  // pesos of each other) sat so close they read as one overprinted pair.
   const endLabels = spreadLabels(
     [
       { key: "net", text: signed(net[last]), fill: "var(--clr-ink)", y: y(net[last]) - 8 },
       ...(assets[last] > 0 ? [{ key: "assets", text: signed(assets[last]), fill: "var(--clr-ink-2)", y: y(assets[last]) - 6 }] : []),
       ...(debts[last] > 0 ? [{ key: "debts", text: signed(-debts[last]), fill: "var(--clr-peach-ink)", y: y(-debts[last]) - 6 }] : []),
     ],
-    { gap: 15, min: 12, max: Math.max(12, H - PAD.bottom + 2) },
+    { gap: 19, min: 14, max: Math.max(14, H - PAD.bottom + 2) },
   );
   const move = (clientX: number, rect: DOMRect) => {
     const px = clientX - rect.left;

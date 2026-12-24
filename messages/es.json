@@ -2469,10 +2469,12 @@
     "chooseIconColor": "Elige icono y color",
     "includeInNetWorth": "Incluir en el patrimonio neto",
     "bankTypes": {
-      "debitcard": "Corriente",
-      "savings": "Ahorros",
+      "debitcard": "Cuenta corriente",
+      "savings": "Cuenta de ahorros",
+      "low_deposit": "Depósito de bajo monto",
       "creditcard": "Tarjeta de crédito",
-      "cash": "Efectivo"
+      "cash": "Efectivo",
+      "untyped": "Sin tipo"
     },
     "assetTypes": {
       "spaarrekening": "Cuenta de ahorros",
@@ -2500,6 +2502,9 @@
       "ibanHint": "Sirve para emparejar las filas importadas con esta cuenta",
       "ibanReadOnly": "{iban} · sirve para emparejar las filas importadas",
       "type": "Tipo de cuenta",
+      "typeHint": "Decide en qué grupo aparece la cuenta y cómo cuentan sus transferencias.",
+      "lowDepositHint": "Una billetera como Nequi o Daviplata: el depósito de bajo monto del Decreto 222 de 2020 no es cuenta de ahorros ni corriente, pero se maneja como una cuenta de débito.",
+      "untypedHint": "Sin tipo elegido todavía: elige uno aquí para que la cuenta deje de aparecer como «Sin tipo».",
       "startingBalance": "Saldo inicial",
       "startingBalanceHint": "Se suma al saldo de esta cuenta, pero nunca a los informes.",
       "balanceAsOf": "Saldo a la fecha",
@@ -2593,10 +2598,12 @@
       "groups": {
         "checking": "Corriente",
         "savings": "Ahorros",
+        "low_deposit": "Depósitos de bajo monto",
         "investments": "Inversiones",
         "joint": "Cuentas conjuntas",
         "creditcard": "Tarjetas de crédito",
         "cash": "Efectivo",
+        "untyped": "Sin tipo",
         "possessions": "Propiedades"
       },
       "creditLimitMeta": "Cupo {amount}",
@@ -3697,11 +3704,12 @@
         "chipLinked": "{count} de Deudas",
         "hint": "Toca una fila para abrirla",
         "cardTypes": {
-          "bank": "Cuenta bancaria",
           "debitcard": "Cuenta corriente",
+          "low_deposit": "Depósito de bajo monto",
           "creditcard": "Tarjeta de crédito",
-          "savings": "Ahorros",
-          "cash": "Efectivo"
+          "savings": "Cuenta de ahorros",
+          "cash": "Efectivo",
+          "untyped": "Sin tipo"
         },
         "metaBank": "{kind} · sincronizada desde importaciones · {suffix}",
         "metaBankNoNumber": "{kind} · sincronizada desde importaciones",
@@ -5458,7 +5466,7 @@
       "leftAfter": "quedan {amount} después de ellos",
       "shortBy": "faltan {amount} después de ellos",
       "inAccount": "{amount} en {name} ahora",
-      "accounts": "{count, plural, =0 {tus cuentas} one {tu cuenta} other {tus # cuentas corrientes}}",
+      "accounts": "{count, plural, =0 {tus cuentas} one {tu cuenta} other {tus # cuentas}}",
       "setBalance": "Define el saldo de tu cuenta para ver qué queda después de ellos",
       "nextIncome": "Próximo ingreso",
       "daysLeft": "{count, plural, one {día que queda} other {días que quedan}}",
@@ -5470,13 +5478,13 @@
     "balance": {
       "title": "Saldo hasta {month}",
       "subtitle": "{account} · solo recibos e ingresos; el gasto diario se suma encima",
-      "accounts": "{count, plural, =0 {Tus cuentas} one {Tu cuenta} other {Tus # cuentas corrientes}}",
+      "accounts": "{count, plural, =0 {Tus cuentas} one {Tu cuenta} other {Tus # cuentas}}",
       "soFar": "Hasta ahora",
       "afterBills": "Después de los recibos",
-      "today": "Hoy en cuentas corrientes {amount}",
+      "today": "Hoy en tus cuentas {amount}",
       "lowest": "Mínimo {amount}",
       "description": "{account}: {now} hoy, el mínimo {lowest} el {date}, contando solo recibos e ingresos.",
-      "noBalance": "Define una vez el saldo de tu cuenta corriente y Arca dibuja cómo se mueve en el mes, recibo por recibo.",
+      "noBalance": "Define una vez el saldo de tu cuenta y Arca dibuja cómo se mueve en el mes, recibo por recibo.",
       "setBalance": "Definir un saldo"
     },
     "list": {

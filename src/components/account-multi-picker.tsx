@@ -8,6 +8,7 @@ import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { CheckBox } from "@/components/category-multi-picker";
 import { useIsDesktop } from "@/lib/use-is-desktop";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import type { Bank } from "@/db/schema";
 
 // Multi-select account picker — same checkbox-row / confirm pattern as
@@ -29,6 +30,7 @@ export function AccountMultiPicker({
   trigger?: React.ReactElement<React.ComponentProps<"button">>;
 }) {
   const t = useTranslations("transactions.filters");
+  const labels = useAccountTypeLabels();
   const isDesktop = useIsDesktop();
   const [staged, setStaged] = useState<string[]>(selected);
 
@@ -69,7 +71,9 @@ export function AccountMultiPicker({
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{bank.displayName ?? accountNumber}</span>
-              {bank.displayName && <span className="mt-0.5 block truncate text-xs text-clear-muted">{accountNumber}</span>}
+              <span className="mt-0.5 block truncate text-xs text-clear-muted">
+                {[bank.displayName ? accountNumber : null, labels.bankType(bank.cardType)].filter(Boolean).join(" · ")}
+              </span>
             </span>
             <CheckBox active={active} />
           </button>

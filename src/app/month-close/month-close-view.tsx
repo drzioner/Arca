@@ -31,7 +31,7 @@ import { StatTile } from "@/components/clear/stat-tile";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { DatePicker } from "@/components/date-picker";
 import { PageTour } from "@/components/page-tour";
-import { DATE_TRIGGER } from "@/app/settings/account-edit-dialogs";
+import { DATE_TRIGGER, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { formatEur } from "@/lib/format";
 import { shiftDate } from "@/lib/date-range";
 import { parseMoneyInput } from "@/lib/money-input";
@@ -379,6 +379,7 @@ function ReconciliationCard({
   monthTo: string;
 }) {
   const t = useTranslations("monthClose.reconciliation");
+  const labels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const uid = useId();
@@ -466,6 +467,9 @@ function ReconciliationCard({
 
   const latest = reconciliations[0] ?? null;
   const name = bank.displayName ?? bank.accountNumber ?? t("unnamed");
+  // The card keeps its own chip; every other account names its type ("Sin tipo" for one
+  // without a type yet).
+  const typeLabel = card ? null : labels.bankType(bank.cardType);
 
   return (
     <ClearCard className="col-span-full" data-tip-anchor={first ? "monthCloseReconcile" : undefined}>
@@ -474,6 +478,7 @@ function ReconciliationCard({
           <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate">{name}</span>
             {card && <ClearChip tone="lilac" icon={<IconCreditCard aria-hidden />}>{t("creditCard")}</ClearChip>}
+            {!card && <ClearChip tone="neutral">{typeLabel}</ClearChip>}
             {bank.holderUserId == null ? (
               <ClearChip tone="neutral">{t("joint")}</ClearChip>
             ) : (

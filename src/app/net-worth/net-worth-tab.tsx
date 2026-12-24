@@ -10,6 +10,7 @@ import { MoneyText } from "@/components/clear/money";
 import type { ClearTone } from "@/components/clear/tones";
 import { Icon } from "@/components/icon";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { BANK_CARD_TYPES } from "@/lib/account-names";
 import { formatEur, formatEurWhole, getCurrentCurrency, accountNumberSuffix } from "@/lib/format";
 import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { parseNetWorthRange, type ChangeGroup } from "@/lib/net-worth-history";
@@ -41,7 +42,7 @@ function signed(v: number, plus = true) {
 }
 
 const MANUAL_TYPES = new Set(["spaarrekening", "beleggingen", "betaalrekening", "gezamenlijk", "bezitting"]);
-const CARD_TYPES = new Set(["debitcard", "creditcard", "savings", "cash"]);
+const CARD_TYPES: Set<string> = new Set(BANK_CARD_TYPES);
 
 /** The tile tone and sparkline colour per kind of row. */
 function look(a: NetWorthAccount): { tone: ClearTone; ink: string } {
@@ -231,7 +232,8 @@ const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols
 function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string) => string, monthYear: (d: string) => string): string {
   switch (a.type) {
     case "bank": {
-      const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.bank");
+      // An account without a type reads "Sin tipo", never as a default's label.
+      const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.untyped");
       const suffix = accountNumberSuffix(a.accountNumber);
       const meta = suffix
         ? t("accounts.metaBank", { kind, suffix: `••${suffix}` })

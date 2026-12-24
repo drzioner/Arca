@@ -15,6 +15,8 @@ export interface BalanceAccount {
   kind: "bank" | "asset";
   id: number;
   name: string;
+  /** banks.cardType for a bank, vermogen_accounts.type for an account kept by hand. */
+  type: string | null;
   /** A credit card: its figure is what is owed. */
   card: boolean;
   /** What Arca has now (for a card, what is owed); null while nobody set it. */
@@ -39,10 +41,11 @@ export async function listBalanceAccounts(): Promise<BalanceAccount[]> {
       kind: "bank" as const,
       id: b.id,
       name: b.displayName ?? b.accountNumber ?? "",
+      type: b.cardType,
       card: b.cardType === "creditcard",
       balance: b.startingBalance == null ? null : ledgerBalance(b.balance, b.cardType),
     })),
-    ...assets.map((a) => ({ kind: "asset" as const, id: a.id, name: a.name, card: false, balance: a.value === 0 && !a.lastUpdated ? null : a.value })),
+    ...assets.map((a) => ({ kind: "asset" as const, id: a.id, name: a.name, type: a.type, card: false, balance: a.value === 0 && !a.lastUpdated ? null : a.value })),
   ];
 }
 

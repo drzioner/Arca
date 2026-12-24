@@ -15,6 +15,7 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { MoneyText } from "@/components/clear/money";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { resolveMovementAction } from "@/app/actions/money-moves";
 import { MOVEMENT_NOTE_MAX, choiceTakesDebt, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
 import { CategoryPickerSheet } from "@/components/category-picker";
@@ -104,6 +105,7 @@ export function NeedsReviewView({
 }) {
   const t = useTranslations("needsReview");
   const tMoves = useTranslations("moneyMoves");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const ruleLabelId = useId();
@@ -622,7 +624,10 @@ export function NeedsReviewView({
                     ariaLabelledBy={`${ruleLabelId}-account`}
                     options={[
                       { value: "", label: tMoves("noOtherAccount") },
-                      ...otherAccountOptions.map((a) => ({ value: a.accountNumber, label: a.displayName ?? a.accountNumber })),
+                      ...otherAccountOptions.map((a) => ({
+                        value: a.accountNumber,
+                        label: `${a.displayName ?? a.accountNumber} · ${typeLabels.bankType(a.cardType)}`,
+                      })),
                     ]}
                   />
                   <span className="text-[13px] text-clear-muted">{tMoves("otherAccountHint")}</span>
