@@ -664,6 +664,7 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
   } catch { /* column already exists */ }
   sqlite.exec(CARD_COSTS_TABLE_SQL);
+  sqlite.exec(DEBT_BANK_VALUES_TABLE_SQL);
   // 1.14.0: payroll statements ("Mi nómina"), see PAYSLIP_TABLES_SQL below.
   sqlite.exec(PAYSLIP_TABLES_SQL);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -834,6 +835,19 @@ export const DEBT_PAYMENTS_TABLE_SQL = `
     created_at TEXT    DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id);
+`;
+
+// The bank's own payoff figure of a loan on a date (see src/lib/debt-bank-value.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const DEBT_BANK_VALUES_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS debt_bank_values (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id    INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    date       TEXT    NOT NULL,
+    amount     REAL    NOT NULL,
+    created_at TEXT    DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_bank_values_day ON debt_bank_values(debt_id, date);
 `;
 
 // What the recurring detector found, waiting for Accept / Not a bill (see

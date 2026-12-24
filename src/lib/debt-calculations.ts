@@ -5,6 +5,7 @@ import { asc } from "drizzle-orm";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { debtBalance } from "@/app/debts/debt-shared";
+import { getBankEstimator } from "@/lib/debt-bank-value-data";
 
 export type DebtSummary = {
   totalBalance: number; // money YOU owe (direction 'owe') — the liability side of net worth
@@ -12,7 +13,8 @@ export type DebtSummary = {
   totalStarting: number;
   totalPaid: number;
   paidPct: number;
-  debts: { debt: Debt; amountPaid: number; currentBalance: number }[];
+  /** `currentBalance` is capital; `owedBalance` what is owed today (the bank's figure if any). */
+  debts: { debt: Debt; amountPaid: number; currentBalance: number; owedBalance: number }[];
 };
 
 export async function getDebtSummary(): Promise<DebtSummary | null> {
@@ -29,7 +31,11 @@ export async function getDebtSummary(): Promise<DebtSummary | null> {
 
   // Same maths as the debts page (interest included when the debt carries a rate) —
   // net worth and the debts page must never disagree about what a debt is worth.
-  const computed = debtRows.map((debt: Debt) => ({ debt, ...debtBalance(debt, paidFor(debt), new Date(), extrasFor(debt.id)) }));
+  const bankEstimate = await getBankEstimator();
+  const computed = debtRows.map((debt: Debt) => {
+    const balance = debtBalance(debt, paidFor(debt), new Date(), extrasFor(debt.id));
+    return { debt, ...balance, owedBalance: bankEstimate(debt, balance.currentBalance)?.amount ?? balance.currentBalance };
+  });
 
   // Split by direction: money you owe is a liability (totalBalance), money owed to you
   // is an asset (totalOwed). They must never be lumped together — doing so subtracts
@@ -37,8 +43,8 @@ export async function getDebtSummary(): Promise<DebtSummary | null> {
   const oweComputed = computed.filter((c) => c.debt.direction !== "owed");
   const owedComputed = computed.filter((c) => c.debt.direction === "owed");
 
-  const totalBalance = oweComputed.reduce((s, c) => s + c.currentBalance, 0);
-  const totalOwed = owedComputed.reduce((s, c) => s + c.currentBalance, 0);
+  const totalBalance = oweComputed.reduce((s, c) => s + c.owedBalance, 0);
+  const totalOwed = owedComputed.reduce((s, c) => s + c.owedBalance, 0);
   // Payoff-progress metrics describe *your* debts only.
   const totalStarting = oweComputed.reduce((s, c) => s + c.debt.startingBalance, 0);
   const totalPaid = oweComputed.reduce((s, c) => s + c.amountPaid, 0);

@@ -25,6 +25,7 @@ import {
   type NetWorthRange,
 } from "@/lib/net-worth-history";
 import { loadDebtsData } from "@/app/debts/load-debts";
+import { getBankEstimator } from "@/lib/debt-bank-value-data";
 import { debtBalance } from "@/app/debts/debt-shared";
 
 export type AccountSource = "synced" | "entered" | "debts";
@@ -59,6 +60,8 @@ export interface NetWorthAccount {
   interestRate?: number | null;
   payoffDate?: string | null;
   neverPaysOff?: boolean;
+  /** `end` is an estimate from the bank's payoff figure of this date. */
+  bankDate?: string;
 }
 
 // The kind of value a hand-kept account holds (vermogen_accounts.type).
@@ -124,7 +127,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   ]);
   // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
   const counted = bankRows.filter((b) => !b.netWorthExcluded);
-  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => ({ ...c.debt, currentBalance: c.currentBalance })));
+  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => ({ ...c.debt, currentBalance: c.owedBalance })));
   const netWorthBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
 
   // Synced accounts: what moved per day after the earliest date (lib/account-balances).
@@ -211,11 +214,15 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   }
 
   // Debts, both ways, with the Debts page's own balance maths at each date.
+  const bankEstimate = await getBankEstimator();
   const balanceOn = (debt: (typeof debtsData.computed)[number]["debt"]) =>
-    allDates.map((d) => Math.max(0, debtBalance(debt, links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance));
+    allDates.map((d) => {
+      const capital = Math.max(0, debtBalance(debt, links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance);
+      return bankEstimate(debt, capital, d)?.amount ?? capital;
+    });
   for (const c of debtsData.computedOwed) {
     const { series, monthStart } = at(balanceOn(c.debt));
-    if (Math.max(...series, c.currentBalance) <= 0) continue;
+    if (Math.max(...series, c.owedBalance) <= 0) continue;
     accounts.push({
       key: `owed-${c.debt.id}`,
       name: c.debt.name,
@@ -227,7 +234,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: c.debt.color,
       values: series,
       start: series[0],
-      end: c.currentBalance,
+      end: c.owedBalance,
       monthStart,
       href: "/debts",
       group: "debts",
@@ -236,7 +243,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   for (const c of debtsData.computed) {
     if (once.skipDebts.has(c.debt.id)) continue;
     const { series, monthStart } = at(balanceOn(c.debt));
-    if (Math.max(...series, c.currentBalance) <= 0) continue;
+    if (Math.max(...series, c.owedBalance) <= 0) continue;
     accounts.push({
       key: `debt-${c.debt.id}`,
       name: c.debt.name,
@@ -248,7 +255,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: c.debt.color,
       values: series,
       start: series[0],
-      end: c.currentBalance,
+      end: c.owedBalance,
       monthStart,
       href: "/debts",
       group: "debts",
@@ -256,6 +263,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       interestRate: c.debt.interestRate,
       payoffDate: c.lastPaymentDate ? ymd(c.lastPaymentDate) : null,
       neverPaysOff: c.neverPaysOff,
+      bankDate: c.bank?.date,
     });
   }
 

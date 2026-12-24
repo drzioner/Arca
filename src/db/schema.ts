@@ -492,6 +492,17 @@ export const debtPayments = sqliteTable("debt_payments", {
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
+// ─── Bank payoff values ──────────────────────────────────────────────────────
+// What the bank showed as a loan's "pago total" on a date, typed by the owner. The
+// latest one is rolled forward to today (lib/debt-bank-value.ts); one per debt and day.
+export const debtBankValues = sqliteTable("debt_bank_values", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  amount: real("amount").notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+
 // ─── App settings ────────────────────────────────────────────────────────────
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),

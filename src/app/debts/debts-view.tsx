@@ -52,6 +52,7 @@ import {
 import { DebtDetailDialog } from "./debt-detail-dialog";
 import { DebtFormDialog } from "./debt-form-dialog";
 import { DebtIcon, ExtraSlider, PaymentNotice, monthsFromNow, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
+import { BankBalanceNote } from "./debt-bank-value";
 import { PayoffTimelineCard } from "./payoff-timeline";
 import { ThisMonthCard } from "./this-month-card";
 import { PhoneDebtList, PhoneHero, PhoneOrderList, PhoneResults, PlanSheetRow } from "./debts-phone";
@@ -506,6 +507,7 @@ function SummaryTiles({
           </span>
         </div>
         <Amount value={totalDebt} whole splitCents={false} sign="none" className={figure} />
+        {active.some((c) => c.bank) && <span className="text-[13px] text-clear-hero-ink-2">{t("totalEstimate")}</span>}
         <span className="line-clamp-2 text-[13px] font-medium text-clear-hero-ink-2">
           <MoneyText>{interest ? `${oweLine} · ${interest}` : oweLine}</MoneyText>
         </span>
@@ -632,7 +634,7 @@ function DebtTile({
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const { debt, currentBalance } = c;
-  const done = currentBalance === 0;
+  const done = c.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, c.amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, c.amountPaid, currentBalance);
@@ -694,11 +696,14 @@ function DebtTile({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-baseline gap-2">
-          <Amount value={currentBalance} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
+          {c.bank && <span className="text-xl font-bold">≈</span>}
+          <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
           <span className="text-sm font-medium text-clear-ink-2"><MoneyText>{t("leftOf", { amount: formatEurWhole(total) })}</MoneyText></span>
         </span>
         {chip("inline-flex @[21rem]:hidden")}
       </div>
+
+      {c.bank && <BankBalanceNote computed={c} />}
 
       <div className="flex flex-col gap-1.5">
         <ClearProgress value={pct / 100} size="md" className="bg-clear-card" fillClassName={done ? "bg-clear-positive-fill" : "bg-clear-primary"} />

@@ -98,7 +98,7 @@ export async function NetWorthCard({ data }: { data: NetWorthData }) {
           </div>
           <div className="flex justify-between gap-2 text-xs text-clear-ink-2">
             <span>{t("own")} <Amount value={data.assets} whole className="text-xs" /></span>
-            <span>{t("owe")} <Amount value={data.debts} whole className="text-xs" /></span>
+            <span>{t("owe")} {data.accounts.some((a) => a.bankDate) && "≈ "}<Amount value={data.debts} whole className="text-xs" /></span>
           </div>
         </div>
       )}

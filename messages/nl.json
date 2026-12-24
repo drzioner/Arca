@@ -3733,7 +3733,8 @@
         "neverPaysOff": "in dit tempo nooit afbetaald",
         "debtFree": "schuldvrij {date}",
         "rateEa": "{rate}% E.A.",
-        "unconfirmed": "alleen uit transacties: stel het saldo in"
+        "unconfirmed": "alleen uit transacties: stel het saldo in",
+        "bankEstimate": "≈ volgens de bank op {date}"
       },
       "changes": {
         "title": "Wat veranderde in {month}",
@@ -4903,7 +4904,8 @@
           "estimate": "schatting"
         },
         "interestToCome": "nog {amount} rente te gaan",
-        "freeWithExtra": "met {amount} extra · {date} met het minimum"
+        "freeWithExtra": "met {amount} extra · {date} met het minimum",
+        "totalEstimate": "≈ geschat met het saldo van de bank"
       },
       "tile": {
         "paidBy": "Betaald via “{name}”",
@@ -5174,6 +5176,25 @@
         "dueDate": "Vervalt {date}",
         "dueDay": "Vervaldag {day}",
         "note": "Revolerende schuld: volgt elke aankoop en betaling op de rekening en blijft buiten de aflossingssimulaties."
+      },
+      "bank": {
+        "title": "Saldo volgens de bank",
+        "note": "≈ volgens de bank op {date}, met rente tot vandaag",
+        "capital": "Kapitaal in het schema: {amount}",
+        "hint": "Vul het aflosbedrag in dat de app van je bank toont, met de datum. Arca telt de rente tot vandaag erbij en trekt latere betalingen ervan af.",
+        "shown": "De bank toonde {amount} op {date}.",
+        "dailyHistory": "Stijgt {amount} per dag, op basis van je laatste twee saldi ({days, plural, one {# dag} other {# dagen}} sindsdien).",
+        "dailyRate": "Stijgt {amount} per dag, op basis van de rente over het kapitaal ({days, plural, one {# dag} other {# dagen}} sindsdien).",
+        "paidSince": "Afgetrokken betalingen sinds die datum: {amount}.",
+        "sameDay": "Er is een betaling op dezelfde dag als het saldo: aangenomen dat de bank die nog niet had verwerkt.",
+        "amount": "Aflosbedrag",
+        "date": "Datum",
+        "save": "Saldo opslaan",
+        "remove": "Dit saldo verwijderen",
+        "invalidAmount": "Vul een bedrag boven nul in.",
+        "futureDate": "De datum mag niet in de toekomst liggen.",
+        "error": "Opslaan is niet gelukt.",
+        "totalEstimate": "≈ geschat met het saldo van de bank"
       }
     },
     "goals": {

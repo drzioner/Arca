@@ -255,6 +255,7 @@ function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string)
             : t("accounts.rate", { rate: new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(a.interestRate) }),
         );
       }
+      if (a.bankDate) parts.unshift(t("accounts.bankEstimate", { date: dayMonth(a.bankDate) }));
       if (a.neverPaysOff) parts.push(t("accounts.neverPaysOff"));
       else if (a.payoffDate) parts.push(t("accounts.debtFree", { date: monthYear(a.payoffDate) }));
       return parts.join(" · ");

@@ -25,6 +25,7 @@ import { accruedInterestEstimate, addMonths } from "@/lib/debt-rate";
 import type { Debt, RecurringItem } from "@/db/schema";
 import type { DebtTrailEntry } from "@/lib/debt-trail";
 import type { BillControl } from "@/lib/bill-groups";
+import type { BankEstimate } from "@/lib/debt-bank-value";
 
 /**
  * What the recurring bills linked to a debt cost per month — the debt's minimum
@@ -488,7 +489,11 @@ export type ComputedDebt = {
   linkedBills: RecurringItem[];
   linkedBillIds: number[];
   amountPaid: number;
+  /** Capital per the schedule: what instalments, term and simulator run on. */
   currentBalance: number;
+  /** What is shown as owed today: the bank's figure rolled forward, else the capital. */
+  owedBalance: number;
+  bank: BankEstimate | null;
   monthsRemaining: number | null;
   // Date of the final payment (last payment month), or null when already settled.
   lastPaymentDate: Date | null;

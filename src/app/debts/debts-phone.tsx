@@ -15,6 +15,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { DEBT_SORTS, debtPaidPct, type ComputedDebt, type DebtSort } from "./debt-shared";
 import { DebtIcon, monthsFromNow, useMonthYear } from "./debt-ui";
+import { BankBalanceNote } from "./debt-bank-value";
 
 // Plan · Debts on phones (below lg): the parts that are laid out differently from the
 // desktop grid, so nothing squeezes into 2- and 3-up tiles or a wide table. Desktop
@@ -47,6 +48,7 @@ export function PhoneHero({
   return (
     <ClearCard hero data-tip-anchor="debtsOwe" aria-labelledby="debts-phone-owe-title" className={cn("gap-3.5 p-5", className)}>
       <h2 id="debts-phone-owe-title" className="m-0 text-[17px] font-bold">{t("tiles.owe")}</h2>
+      {active.some((c) => c.bank) && <span className="text-[13px] text-clear-hero-ink-2">{t("bank.totalEstimate")}</span>}
       <div className="fit-container">
         <Amount value={totalDebt} whole splitCents={false} sign="none" fit className="text-[44px] leading-none tracking-[-0.035em]" />
       </div>
@@ -89,7 +91,7 @@ export function PhoneDebtList({
   return (
     <ul className={cn("m-0 flex list-none flex-col p-0", className)}>
       {computed.map((c, i) => {
-        const done = c.currentBalance === 0;
+        const done = c.owedBalance === 0;
         const months = payoffMonths.get(c.debt.id);
         const pct = debtPaidPct(c.debt, c.amountPaid, c.currentBalance);
         const status = done
@@ -110,9 +112,13 @@ export function PhoneDebtList({
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-[15px] font-bold">{c.debt.name}</span>
-                  <Amount value={c.currentBalance} whole splitCents={false} sign="none" className="shrink-0 text-[15px]" />
+                  <span className="shrink-0 text-[15px]">
+                    {c.bank && "≈ "}
+                    <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[15px]" />
+                  </span>
                 </span>
                 <ClearProgress value={pct / 100} size="sm" fillClassName={done ? "bg-clear-positive-fill" : "bg-clear-primary"} />
+                {c.bank && <BankBalanceNote computed={c} />}
                 <span className={cn("text-[13px]", done ? "text-clear-positive" : "text-clear-muted")}>
                   {status}
                 </span>

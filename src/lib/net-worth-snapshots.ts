@@ -30,7 +30,7 @@ export async function computeNetWorth() {
   // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
   const counted = bankBalances.filter((b) => !b.netWorthExcluded);
   const debtRows = debtSummary?.debts ?? [];
-  const once = cardDebtsOnce(counted, debtRows.map((d) => ({ ...d.debt, currentBalance: d.currentBalance })));
+  const once = cardDebtsOnce(counted, debtRows.map((d) => ({ ...d.debt, currentBalance: d.owedBalance })));
   const onBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
   const cardDebt = onBanks.filter(owesOnCard).reduce((s, b) => s - b.balance, 0);
   const totalAccounts = accounts.reduce((s, a) => s + a.value, 0)
@@ -38,7 +38,7 @@ export async function computeNetWorth() {
   // Money owed to the user (direction 'owed') is a receivable asset, so it adds to net worth.
   const owedToUser = debtSummary?.totalOwed ?? 0;
   const totalAssets = totalAccounts + owedToUser;
-  const onCards = debtRows.filter((d) => once.skipDebts.has(d.debt.id)).reduce((s, d) => s + d.currentBalance, 0);
+  const onCards = debtRows.filter((d) => once.skipDebts.has(d.debt.id)).reduce((s, d) => s + d.owedBalance, 0);
   const totalDebt = (debtSummary?.totalBalance ?? 0) - onCards + cardDebt;
   const netWorth = totalAssets - totalDebt;
   return { totalAccounts, totalAssets, totalDebt, netWorth };

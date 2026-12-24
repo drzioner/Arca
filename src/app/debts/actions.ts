@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, debtPayments, debts } from "@/db/schema";
+import { appSettings, debtBankValues, debtPayments, debts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
@@ -50,6 +50,44 @@ export async function logDebtPaymentAction(input: {
 
   const note = input.note?.trim() || null;
   await db.insert(debtPayments).values({ debtId: debt.id, kind: "extra", date, amount, note });
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/**
+ * "Saldo según el banco": the payoff figure the bank showed on a date (today or earlier).
+ * One per debt and day, so typing the day again corrects it.
+ */
+export async function setDebtBankValueAction(input: {
+  debtId: number;
+  amount: number;
+  date: string;
+}): Promise<{ error?: "signedOut" | "invalid" | "notFound" }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "signedOut" };
+
+  const amount = Math.round(Number(input.amount) * 100) / 100;
+  const date = String(input.date ?? "");
+  if (!Number.isInteger(input.debtId) || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayStr()) {
+    return { error: "invalid" };
+  }
+  const [debt] = await db.select({ id: debts.id, direction: debts.direction }).from(debts).where(eq(debts.id, input.debtId));
+  if (!debt || debt.direction === "owed") return { error: "notFound" };
+
+  await db
+    .insert(debtBankValues)
+    .values({ debtId: debt.id, date, amount })
+    .onConflictDoUpdate({ target: [debtBankValues.debtId, debtBankValues.date], set: { amount } });
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** Takes a bank value back (a typo); the one before it, if any, counts again. */
+export async function deleteDebtBankValueAction(id: number): Promise<{ error?: "signedOut" | "invalid" }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "signedOut" };
+  if (!Number.isInteger(id)) return { error: "invalid" };
+  await db.delete(debtBankValues).where(eq(debtBankValues.id, id));
   revalidatePath("/", "layout");
   return {};
 }

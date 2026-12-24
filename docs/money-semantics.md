@@ -383,6 +383,29 @@ criterio que Datos › Salud del dinero) y los desprendibles del usuario actual:
 pendiente de nómina solo aparece si esa persona tiene algún desprendible, y nunca lee
 los de otro.
 
+## El saldo que muestra el banco (préstamos)
+
+El cuadro de amortización da el **capital**; la app del banco muestra el «pago total» (lo que
+cuesta cancelar hoy), más alto, que crece cada día y baja al pagar. El propietario puede anotar
+ese valor con su fecha («Saldo según el banco», en el detalle de la deuda; tabla
+`debt_bank_values`, uno por deuda y día; solo deudas que debes).
+
+Con un valor anotado, lo que se muestra como dinero debido hoy (Deudas, la tarjeta de la deuda,
+patrimonio neto e Inicio) es una estimación (`src/lib/debt-bank-value.ts`), marcada con «≈»:
+
+`último valor + causación diaria × días − pagos desde la fecha del valor` (mínimo 0)
+
+- **Causación diaria:** la pendiente entre los dos últimos valores, si no hubo pagos entre ellos y
+  es creíble (positiva y como mucho 3 veces la de la tasa; sin tasa, como mucho 0,2 % diario). Si
+  no, `capital × ((1 + E.A.)^(1/365) − 1)`.
+- **Pagos:** movimientos etiquetados con la deuda o de su factura vinculada, pagos registrados en
+  la deuda y marcas de «cuota pagada», cada pago una sola vez. Un pago del mismo día que el valor
+  se toma como **todavía no incluido** por el banco, y la pantalla lo dice.
+- **Lo que no cambia:** cuadro de cuotas, plazo, simulador, proyecciones y porcentaje pagado
+  siguen con el capital. Sin valor anotado no cambia nada. El «Saldo a hoy (estimado)» sobre el
+  capital deja de mostrarse cuando hay valor del banco.
+- El cierre de mes no bloquea estos valores: no son movimientos.
+
 ## Known limits
 
 - An alert that arrives late, for a purchase made before a balance was read that same day,

@@ -31,6 +31,7 @@ import { DebtFormDialog } from "./debt-form-dialog";
 import { UpdateRateDialog } from "./update-rate-dialog";
 import { DebtDocuments } from "./debt-documents";
 import { DebtIcon, PaymentNotice, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
+import { BankValueSection } from "./debt-bank-value";
 import { MoneyText } from "@/components/clear/money";
 import { approx, isVariableAmount } from "@/lib/amount-mode";
 
@@ -68,7 +69,7 @@ export function DebtDetailDialog({
   if (computed && computed !== cached) setCached(computed);
   const shown = computed ?? cached;
 
-  const open = shown != null && shown.currentBalance > 0;
+  const open = shown != null && (shown.currentBalance > 0 || shown.owedBalance > 0);
   // An irregular debt lives from its logged payments, in both directions.
   const canLog = open && onLogPayment != null && (shown.debt.direction !== "owed" || shown.debt.instalmentType === "irregular");
   const rateButton = open && shown.debt.rateType === "variable" && (
@@ -204,7 +205,7 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
   const notice = usePaymentNotice();
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, monthsRemaining } = computed;
   const owed = debt.direction === "owed";
-  const done = currentBalance === 0;
+  const done = computed.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
@@ -247,7 +248,10 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
 
       <div className="flex items-end justify-between gap-2.5">
         <span className="flex min-w-0 flex-col gap-1">
-          <Amount value={currentBalance} whole splitCents={false} sign="none" className="text-[36px] leading-none tracking-[-0.03em]" />
+          <span className="flex items-baseline gap-1.5">
+            {computed.bank && <span className="text-2xl font-bold">≈</span>}
+            <Amount value={computed.owedBalance} whole splitCents={false} sign="none" className="text-[36px] leading-none tracking-[-0.03em]" />
+          </span>
           <span className="text-sm text-clear-ink-2"><MoneyText>{tTile("leftOf", { amount: formatEurWhole(total) })}</MoneyText></span>
         </span>
         <ClearChip tone={status.tone}>{status.text}</ClearChip>
@@ -271,7 +275,9 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
         ))}
       </dl>
 
-      {currentBalance > 0 && rate > 0 && (
+      {!owed && <BankValueSection computed={computed} />}
+
+      {!computed.bank && currentBalance > 0 && rate > 0 && (
         <div className="flex flex-col gap-0.5 rounded-clear-tile bg-clear-butter px-3.5 py-2.5">
           <span className="flex items-baseline justify-between gap-2">
             <span className="text-xs font-bold text-clear-butter-ink">{t("estimatedToday")}</span>
@@ -299,7 +305,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
   const day = (date: string) => longDate.format(new Date(`${date}T12:00:00`));
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, remainingInterest, lastRecordedMonth } = computed;
   const owed = debt.direction === "owed";
-  const done = currentBalance === 0;
+  const done = computed.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
@@ -361,7 +367,8 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2.5">
           <span className="flex items-baseline gap-2.5">
-            <Amount value={currentBalance} sign="none" className="text-[36px] sm:text-[42px]" />
+            {computed.bank && <span className="text-2xl font-bold">≈</span>}
+            <Amount value={computed.owedBalance} sign="none" className="text-[36px] sm:text-[42px]" />
             <span className="text-base font-semibold text-clear-ink-2">{t("remaining")}</span>
           </span>
           <ClearChip tone={status.tone} icon={status.tone === "mint" ? <IconCalendarCheck stroke={2.2} aria-hidden /> : undefined}>
@@ -401,7 +408,9 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
         )}
       </div>
 
-      {currentBalance > 0 && rate > 0 && (
+      {!owed && <BankValueSection computed={computed} />}
+
+      {!computed.bank && currentBalance > 0 && rate > 0 && (
         <div className="flex flex-col gap-1 rounded-clear-tile bg-clear-butter px-4 py-3">
           <span className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-[13px] font-bold text-clear-butter-ink">{t("estimatedToday")}</span>

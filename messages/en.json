@@ -3733,7 +3733,8 @@
         "neverPaysOff": "never paid off at this rate",
         "debtFree": "debt-free {date}",
         "rateEa": "{rate}% E.A.",
-        "unconfirmed": "from movements only: set its balance"
+        "unconfirmed": "from movements only: set its balance",
+        "bankEstimate": "≈ per the bank on {date}"
       },
       "changes": {
         "title": "What changed in {month}",
@@ -4903,7 +4904,8 @@
           "estimate": "estimate"
         },
         "interestToCome": "{amount} interest still to come",
-        "freeWithExtra": "with {amount} extra · {date} at the minimums"
+        "freeWithExtra": "with {amount} extra · {date} at the minimums",
+        "totalEstimate": "≈ estimated from the bank's balance"
       },
       "tile": {
         "paidBy": "Paid by “{name}”",
@@ -5174,6 +5176,25 @@
         "dueDate": "Due {date}",
         "dueDay": "Due day {day}",
         "note": "Revolving debt: it follows every purchase and payment on the account and stays out of the amortisation simulations."
+      },
+      "bank": {
+        "title": "Balance per the bank",
+        "note": "≈ per the bank on {date}, with interest to today",
+        "capital": "Capital in the schedule: {amount}",
+        "hint": "Type the payoff total your bank's app shows, and its date. Arca adds the interest up to today and subtracts what you pay after it.",
+        "shown": "The bank showed {amount} on {date}.",
+        "dailyHistory": "Grows {amount} a day, from your last two balances ({days, plural, one {# day} other {# days}} since).",
+        "dailyRate": "Grows {amount} a day, from the rate on the capital ({days, plural, one {# day} other {# days}} since).",
+        "paidSince": "Payments subtracted since that date: {amount}.",
+        "sameDay": "A payment is dated the same day as the balance: it is assumed the bank had not included it yet.",
+        "amount": "Payoff total",
+        "date": "Date",
+        "save": "Save balance",
+        "remove": "Remove this balance",
+        "invalidAmount": "Enter an amount above zero.",
+        "futureDate": "The date can't be in the future.",
+        "error": "Couldn't save.",
+        "totalEstimate": "≈ estimated from the bank's balance"
       }
     },
     "goals": {

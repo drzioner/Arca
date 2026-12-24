@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.28.0 — 2026-12-24
+El saldo de un préstamo como lo muestra el banco
+
+Anota el «pago total» que muestra tu banco y Arca estima cada día lo que debes hoy.
+
+### ✨ Novedades
+- En el detalle de una deuda, «Saldo según el banco»: valor y fecha, con historial. Desde ese valor, Arca suma los intereses diarios y resta lo que pagues después.
+- Deudas, la tarjeta de la deuda, el patrimonio y el Inicio usan esa estimación, marcada con «≈», y muestran debajo el capital del cuadro. Las cuotas, el plazo y el simulador siguen sobre el capital.
+
 ## 1.27.1 — 2026-12-24
 Lo pagado por adelantado no se resta dos veces
 

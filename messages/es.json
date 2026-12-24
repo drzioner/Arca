@@ -3733,7 +3733,8 @@
         "neverPaysOff": "nunca se paga a este ritmo",
         "debtFree": "sin deudas en {date}",
         "rateEa": "{rate}% E.A.",
-        "unconfirmed": "solo por movimientos: pon su saldo"
+        "unconfirmed": "solo por movimientos: pon su saldo",
+        "bankEstimate": "≈ según el banco el {date}"
       },
       "changes": {
         "title": "Qué cambió en {month}",
@@ -4903,7 +4904,8 @@
           "estimate": "estimado"
         },
         "interestToCome": "quedan {amount} de interés por pagar",
-        "freeWithExtra": "con {amount} extra · {date} con los mínimos"
+        "freeWithExtra": "con {amount} extra · {date} con los mínimos",
+        "totalEstimate": "≈ estimado con el saldo del banco"
       },
       "tile": {
         "paidBy": "Pagada por “{name}”",
@@ -5174,6 +5176,25 @@
         "dueDate": "Pago el {date}",
         "dueDay": "Pago el día {day}",
         "note": "Deuda revolvente: se actualiza con cada compra y pago de la cuenta; no entra en las simulaciones de amortización."
+      },
+      "bank": {
+        "title": "Saldo según el banco",
+        "note": "≈ según el banco el {date}, con intereses a hoy",
+        "capital": "Capital en el cuadro: {amount}",
+        "hint": "Escribe el «pago total» que muestra la app del banco y la fecha. Arca le suma los intereses hasta hoy y le resta lo que pagues después.",
+        "shown": "El banco mostraba {amount} el {date}.",
+        "dailyHistory": "Sube {amount} al día según tus dos últimos saldos ({days, plural, one {# día} other {# días}} desde entonces).",
+        "dailyRate": "Sube {amount} al día según la tasa sobre el capital ({days, plural, one {# día} other {# días}} desde entonces).",
+        "paidSince": "Pagos restados desde esa fecha: {amount}.",
+        "sameDay": "Hay un pago del mismo día del saldo: se asume que el banco aún no lo incluía.",
+        "amount": "Pago total",
+        "date": "Fecha",
+        "save": "Guardar saldo",
+        "remove": "Quitar este saldo",
+        "invalidAmount": "Escribe un valor mayor que cero.",
+        "futureDate": "La fecha no puede ser futura.",
+        "error": "No se pudo guardar.",
+        "totalEstimate": "≈ estimado con el saldo del banco"
       }
     },
     "goals": {

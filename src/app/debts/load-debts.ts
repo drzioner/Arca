@@ -18,6 +18,7 @@ import { currentFinancialMonth, financialMonthRangeByMonth, todayStr, shiftDate 
 import { firstPaymentDate } from "@/lib/debt-terms";
 import { debtMonthPaid, EARLY_PAYMENT_DAYS } from "@/lib/debt-month-paid";
 import { getDebtTrails } from "@/lib/debt-trail";
+import { getBankEstimator } from "@/lib/debt-bank-value-data";
 import { computeDebt } from "./debt-shared";
 import type { CardDebtObligation, ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
 
@@ -83,12 +84,15 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
       };
     });
 
+  const bankEstimate = await getBankEstimator(trails);
   const computedAll = rows
     .filter((debt) => !once.skipDebts.has(debt.id))
     .map((debt) => {
       const linkedBillIds = linkMap.get(debt.id) ?? [];
       const linkedBills = linkedBillIds.map((id) => billMap.get(id)).filter((b): b is RecurringItem => !!b);
-      return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computeDebt(debt, paidFor(debt), extrasFor(debt.id)) };
+      const computed = computeDebt(debt, paidFor(debt), extrasFor(debt.id));
+      const bank = bankEstimate(debt, computed.currentBalance);
+      return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computed, bank, owedBalance: bank?.amount ?? computed.currentBalance };
     })
     .sort((a, b) => b.currentBalance - a.currentBalance);
 
@@ -97,8 +101,8 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const computed = computedAll.filter((c) => (c.debt.direction ?? "owe") === "owe");
   const computedOwed = computedAll.filter((c) => c.debt.direction === "owed");
 
-  const totalDebt = computed.reduce((s, c) => s + c.currentBalance, 0) + cardDebts.reduce((s, c) => s + c.owed, 0);
-  const totalOwed = computedOwed.reduce((s, c) => s + c.currentBalance, 0);
+  const totalDebt = computed.reduce((s, c) => s + c.owedBalance, 0) + cardDebts.reduce((s, c) => s + c.owed, 0);
+  const totalOwed = computedOwed.reduce((s, c) => s + c.owedBalance, 0);
   const totalMonthly = computed.reduce((s, c) => s + c.instalment, 0);
 
   return { bills, computed, computedOwed, cardDebts, totalDebt, totalOwed, totalMonthly };
