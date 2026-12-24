@@ -180,6 +180,53 @@ async function main() {
   assert.deepEqual(Buffer.from(await served.arrayBuffer()), png, "the avatar comes back different");
   console.log("ok  an upload is stored and served");
 
+  // Payslips (1.22.0): a salary payslip saved with the income switch registers the
+  // salary movement (Salary category, the seeded one), and the original file is stored
+  // under the data dir and served authenticated, only to the owner.
+  const savedPayslip = await expectJson(
+    await fetch(`${base}/api/payslips/save`, {
+      method: "POST",
+      headers: { ...json, cookie },
+      body: JSON.stringify({
+        employer: "Empresa Ejemplo S.A.S.",
+        periodFrom: "2026-12-01",
+        periodTo: "2026-12-31",
+        totalEarned: 4_900_000,
+        totalDeducted: 1_326_000,
+        netPaid: 3_574_000,
+        documentType: "salary",
+        payDate: "2026-12-31",
+        registerIncome: true,
+        source: "manual",
+        fileName: null,
+        lines: [{ name: "Sueldo", quantity: 30, unitValue: 150_000, earned: 4_500_000, deducted: null }],
+      }),
+    }),
+    200,
+    "payslip save",
+  );
+  assert.ok(savedPayslip.id > 0, "the payslip save returned no id");
+  assert.equal(savedPayslip.income?.linked, false, "a fresh household has nothing to link: it must create the movement");
+  assert.ok(savedPayslip.income?.transactionId > 0, "the salary movement was not registered");
+  const payslipFile = new FormData();
+  payslipFile.append("payslipId", String(savedPayslip.id));
+  payslipFile.append("file", new File([fs.readFileSync(path.join(root, "tests/fixtures/pdf-encrypted.pdf"))], "desprendible.pdf", { type: "application/pdf" }));
+  const attached = await expectJson(await fetch(`${base}/api/payslips/files`, { method: "POST", headers: { cookie }, body: payslipFile }), 201, "payslip file upload");
+  const fileServed = await fetch(base + attached.url, { headers: { cookie } });
+  assert.equal(fileServed.status, 200, "the payslip file is not served to its owner");
+  const fileDenied = await fetch(base + attached.url);
+  assert.equal(fileDenied.status, 401, "the payslip file leaks without a session");
+  console.log("ok  a payslip registers its income and keeps its original file");
+
+  // Both payslip screens render server-side (the saved row feeds the view data). The
+  // smoke's fetch speaks the app's default locale (en), so the check is its title.
+  for (const path of ["/payslips", "/payslips/historia"]) {
+    const page = await fetch(base + path, { headers: { cookie }, redirect: "manual" });
+    assert.equal(page.status, 200, `${path} does not render`);
+    assert.ok((await page.text()).includes("Payslips"), `${path} lost its title`);
+  }
+  console.log("ok  the payslip screens render");
+
   // The right password gets past pdf.js; the invented text is no card statement.
   const noPassword = await fetch(`${base}/api/import/preview`, { method: "POST", headers: { cookie }, body: pdfForm() });
   assert.deepEqual(await expectJson(noPassword, 422, "PDF"), { error: "pdfPassword" });
