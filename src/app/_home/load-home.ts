@@ -22,7 +22,10 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
   const rangeTo = to > chartTo ? to : chartTo;
 
   const [{ movements }, recentRows, allCategories, savingsGoals, recurringCount] = await Promise.all([
-    loadMovements({ from: rangeFrom, to: rangeTo }),
+    // includeFundingElsewhere: the salary paid in this period but funding the next one
+    // still moved cash on its real arrival day, so the daily money-flow curve shows it.
+    // Period totals keep the funding month (filtered by periodDate below).
+    loadMovements({ from: rangeFrom, to: rangeTo, includeFundingElsewhere: true }),
 
     db
       .select({
