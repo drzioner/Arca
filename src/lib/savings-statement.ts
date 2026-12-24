@@ -249,6 +249,70 @@ function rowKind(name: string, amount: number): StatementRowKind {
   return "movement";
 }
 
+/** Shared ending for the XLSX and PDF readers: dates, summary checks and running balance. */
+function finishSavingsStatement(input: {
+  accountNumber: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  summary: SavingsSummary;
+  rows: StatementRow[];
+}): SavingsStatement {
+  const { accountNumber, periodFrom, periodTo, summary, rows } = input;
+  const movementFrom = rows.reduce((min, row) => (row.date < min ? row.date : min), rows[0].date);
+  const movementTo = rows.reduce((max, row) => (row.date > max ? row.date : max), rows[0].date);
+  const from = periodFrom ?? movementFrom;
+  const to = periodTo ?? movementTo;
+
+  const warnings: SavingsWarning[] = [];
+  const missing: string[] = [];
+  for (const field of ["openingBalance", "totalCredits", "totalDebits", "closingBalance"] as const) {
+    if (summary[field] == null) missing.push(field);
+  }
+  if (missing.length > 0) warnings.push({ code: "summaryMissing", missing });
+
+  const movementCredits = roundToCents(rows.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0));
+  const movementDebits = roundToCents(rows.filter((row) => row.amount < 0).reduce((sum, row) => sum + Math.abs(row.amount), 0));
+
+  if (summary.totalCredits != null && !moneyEqual(summary.totalCredits, movementCredits)) {
+    warnings.push({ code: "creditsMismatch", expected: summary.totalCredits, actual: movementCredits });
+  }
+  if (summary.totalDebits != null && !moneyEqual(summary.totalDebits, movementDebits)) {
+    warnings.push({ code: "debitsMismatch", expected: summary.totalDebits, actual: movementDebits });
+  }
+  if (summary.openingBalance != null && summary.totalCredits != null && summary.totalDebits != null && summary.closingBalance != null) {
+    const expectedClosing = roundToCents(summary.openingBalance + summary.totalCredits - summary.totalDebits);
+    if (!moneyEqual(expectedClosing, summary.closingBalance)) {
+      warnings.push({ code: "closingMismatch", expected: expectedClosing, actual: summary.closingBalance });
+    }
+  }
+  if (summary.openingBalance != null) {
+    let running = summary.openingBalance;
+    rows.forEach((row, index) => {
+      running = roundToCents(running + row.amount);
+      if (row.balance != null && !moneyEqual(running, row.balance)) {
+        warnings.push({
+          code: "runningBalanceMismatch",
+          rowIndex: index,
+          date: row.date,
+          expected: running,
+          actual: row.balance,
+        });
+      }
+    });
+  }
+
+  return {
+    statementType: "savings",
+    accountNumber,
+    from,
+    to,
+    summary,
+    rows,
+    warnings,
+    reconciled: warnings.length === 0,
+  };
+}
+
 /**
  * Parse a savings statement from a workbook's sheets. Returns null unless a header
  * block, a movements table and at least one movement were found.
@@ -345,60 +409,7 @@ export function parseSavingsStatement(workbook: XlsxWorkbook | XlsxSheet[]): Sav
   }
 
   if (!sawHeader || !sawMovementsHeader || rows.length === 0) return null;
-
-  const movementFrom = rows.reduce((min, row) => (row.date < min ? row.date : min), rows[0].date);
-  const movementTo = rows.reduce((max, row) => (row.date > max ? row.date : max), rows[0].date);
-  const from = periodFrom ?? movementFrom;
-  const to = periodTo ?? movementTo;
-
-  const warnings: SavingsWarning[] = [];
-  const missing: string[] = [];
-  for (const field of ["openingBalance", "totalCredits", "totalDebits", "closingBalance"] as const) {
-    if (summary[field] == null) missing.push(field);
-  }
-  if (missing.length > 0) warnings.push({ code: "summaryMissing", missing });
-
-  const movementCredits = roundToCents(rows.filter((row) => row.amount > 0).reduce((sum, row) => sum + row.amount, 0));
-  const movementDebits = roundToCents(rows.filter((row) => row.amount < 0).reduce((sum, row) => sum + Math.abs(row.amount), 0));
-
-  if (summary.totalCredits != null && !moneyEqual(summary.totalCredits, movementCredits)) {
-    warnings.push({ code: "creditsMismatch", expected: summary.totalCredits, actual: movementCredits });
-  }
-  if (summary.totalDebits != null && !moneyEqual(summary.totalDebits, movementDebits)) {
-    warnings.push({ code: "debitsMismatch", expected: summary.totalDebits, actual: movementDebits });
-  }
-  if (summary.openingBalance != null && summary.totalCredits != null && summary.totalDebits != null && summary.closingBalance != null) {
-    const expectedClosing = roundToCents(summary.openingBalance + summary.totalCredits - summary.totalDebits);
-    if (!moneyEqual(expectedClosing, summary.closingBalance)) {
-      warnings.push({ code: "closingMismatch", expected: expectedClosing, actual: summary.closingBalance });
-    }
-  }
-  if (summary.openingBalance != null) {
-    let running = summary.openingBalance;
-    rows.forEach((row, index) => {
-      running = roundToCents(running + row.amount);
-      if (row.balance != null && !moneyEqual(running, row.balance)) {
-        warnings.push({
-          code: "runningBalanceMismatch",
-          rowIndex: index,
-          date: row.date,
-          expected: running,
-          actual: row.balance,
-        });
-      }
-    });
-  }
-
-  return {
-    statementType: "savings",
-    accountNumber,
-    from,
-    to,
-    summary,
-    rows,
-    warnings,
-    reconciled: warnings.length === 0,
-  };
+  return finishSavingsStatement({ accountNumber, periodFrom, periodTo, summary, rows });
 }
 
 export function isSavingsStatement(statement: object): statement is SavingsStatement {
@@ -408,6 +419,152 @@ export function isSavingsStatement(statement: object): statement is SavingsState
 /** Parse a savings statement straight from XLSX bytes; throws XlsxError on bad input. */
 export function parseSavingsStatementFromXlsx(bytes: Uint8Array): SavingsStatement | null {
   return parseSavingsStatement(readXlsxWorkbook(bytes));
+}
+
+/** One label's amount on a PDF summary line ("SALDO ANTERIOR   $   9,999,999.99 …"). */
+function pdfSummaryValue(line: string, label: string): number | null {
+  const match = line.match(new RegExp(`${label}\\s*:?\\s*\\$?\\s*([-+]?\\(?[\\d.,]+\\)?)`, "i"));
+  return match ? parseUsAmount(match[1]) : null;
+}
+
+/** Columns separated by runs of spaces in the layout text; a description keeps its single spaces. */
+function pdfFields(rest: string): string[] {
+  return rest
+    .split(/\s{2,}|\t+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Parse a Bancolombia savings statement from the text a PDF extractor returns (the
+ * same columns as the XLSX export: FECHA d/m without year, DESCRIPCIÓN, SUCURSAL,
+ * DCTO., VALOR, SALDO). Header and table header repeat on every page; the year comes
+ * from DESDE/HASTA, and summary/running-balance checks are the XLSX reader's own, so
+ * both files of the same period produce the same rows and hashes.
+ */
+export function parseSavingsStatementPdf(text: string): SavingsStatement | null {
+  const lines = text.split(/\r?\n/);
+  let accountNumber: string | null = null;
+  let periodFrom: string | null = null;
+  let periodTo: string | null = null;
+  let sawDesde = false;
+  let sawHasta = false;
+  let sawMovementsHeader = false;
+  const summary: SavingsSummary = { ...EMPTY_SUMMARY };
+  const rows: StatementRow[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const desde = line.match(/DESDE\s*:\s*(\S+)/i);
+    const hasta = line.match(/HASTA\s*:\s*(\S+)/i);
+    if (desde || hasta) {
+      if (desde) {
+        sawDesde = true;
+        const parsed = parseHeaderDate(desde[1]);
+        if (parsed && periodFrom == null) periodFrom = parsed;
+      }
+      if (hasta) {
+        sawHasta = true;
+        const parsed = parseHeaderDate(hasta[1]);
+        if (parsed && periodTo == null) periodTo = parsed;
+      }
+      continue;
+    }
+
+    const numero = line.match(/^\s*N[UÚ]MERO\s+([0-9][0-9\s-]*?)\s*$/i);
+    if (numero) {
+      if (accountNumber == null) accountNumber = numero[1].replace(/\s+/g, "");
+      continue;
+    }
+
+    const opening = pdfSummaryValue(line, "SALDO ANTERIOR");
+    if (opening != null && summary.openingBalance == null) summary.openingBalance = opening;
+    const credits = pdfSummaryValue(line, "TOTAL ABONOS");
+    if (credits != null && summary.totalCredits == null) summary.totalCredits = credits;
+    const debits = pdfSummaryValue(line, "TOTAL CARGOS");
+    if (debits != null && summary.totalDebits == null) summary.totalDebits = debits;
+    const closing = pdfSummaryValue(line, "SALDO ACTUAL");
+    if (closing != null && summary.closingBalance == null) summary.closingBalance = closing;
+
+    const folded = fold(line);
+    if (
+      /^FECHA\b/.test(folded) &&
+      folded.includes("DESCRIPCION") &&
+      folded.includes("VALOR") &&
+      folded.includes("SALDO")
+    ) {
+      sawMovementsHeader = true;
+      continue;
+    }
+
+    const movement = line.match(/^(\d{1,2}\/\d{1,2})\s+(.+)$/);
+    if (!movement) continue;
+    const date = resolveMovementDate(movement[1], periodFrom, periodTo);
+    if (!date) continue;
+    const rest = movement[2].trim();
+
+    let name = "";
+    let amount: number | null = null;
+    let balance: number | null = null;
+    let branch: string | null = null;
+    let reference: string | null = null;
+
+    const fields = pdfFields(rest);
+    if (fields.length >= 3) {
+      const candidateAmount = parseUsAmount(fields[fields.length - 2]);
+      const candidateBalance = parseUsAmount(fields[fields.length - 1]);
+      if (candidateAmount != null && candidateBalance != null) {
+        name = fields[0];
+        amount = candidateAmount;
+        balance = candidateBalance;
+        const middle = fields.slice(1, -2);
+        if (middle.length === 1) {
+          if (/^[0-9][0-9-]*$/.test(middle[0])) reference = middle[0];
+          else branch = middle[0];
+        } else if (middle.length >= 2) {
+          branch = middle[0];
+          reference = middle[1];
+        }
+      }
+    }
+    if (amount == null) {
+      const tokens = rest.split(/\s+/).filter(Boolean);
+      if (tokens.length >= 3) {
+        const last = parseUsAmount(tokens[tokens.length - 1]);
+        const second = parseUsAmount(tokens[tokens.length - 2]);
+        if (last != null && second != null) {
+          name = tokens.slice(0, -2).join(" ");
+          amount = second;
+          balance = last;
+        } else if (last != null) {
+          name = tokens.slice(0, -1).join(" ");
+          amount = last;
+        }
+      }
+    }
+    if (!name || amount == null) continue;
+
+    rows.push({
+      authNumber: null,
+      date,
+      name,
+      amount,
+      instalment: null,
+      monthlyRate: null,
+      annualRate: null,
+      pendingBalance: null,
+      kind: rowKind(name, amount),
+      notes: null,
+      branch,
+      reference,
+      balance,
+    });
+  }
+
+  if (!sawDesde || !sawHasta || !sawMovementsHeader || rows.length === 0) return null;
+  return finishSavingsStatement({ accountNumber, periodFrom, periodTo, summary, rows });
 }
 
 /** Cache round-trip for the parsed statement kept server-side between preview and confirm. */

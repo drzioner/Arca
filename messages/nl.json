@@ -2080,12 +2080,12 @@
       "completed": "(klaar)"
     },
     "drop": {
-      "title": "Sleep een CSV, kaartafschrift of spaarafschrift (XLSX) hierheen of kies een bestand",
-      "titleAnother": "Sleep nog een CSV of afschrift hierheen of kies een bestand",
-      "hint": "De CSV- of TXT-export van de website of app van je bank, het PDF-bestand van je kaartafschrift of het XLSX-bestand van je spaarafschrift · er wordt niets geïmporteerd voordat je het controleert",
-      "choose": "Bestand kiezen",
+      "title": "Sleep een of meer CSV's, kaart- of spaarafschriften (PDF of XLSX) hierheen of kies bestanden",
+      "titleAnother": "Sleep nog een bestand of meerdere afschriften hierheen of kies bestanden",
+      "hint": "De CSV- of TXT-export van de website of app van je bank, het PDF-bestand van je kaartafschrift, of het spaarafschrift als PDF of XLSX · je kunt meerdere afschriften tegelijk neerzetten · er wordt niets geïmporteerd voordat je het controleert",
+      "choose": "Bestanden kiezen",
       "reading": "Je bestand wordt gelezen…",
-      "release": "Laat los om dit bestand te controleren"
+      "release": "Laat los om te controleren"
     },
     "check": {
       "label": "Controleer je import",
@@ -2181,6 +2181,51 @@
       "confirmNone": "Niets toe te voegen",
       "importing": "Toevoegen…"
     },
+    "batch": {
+      "title": "Geselecteerde afschriften",
+      "subtitle": "Controleer elk bestand en bevestig één keer: ze worden van oud naar nieuw geïmporteerd.",
+      "progress": "{done} van {total} gelezen…",
+      "reading": "Lezen…",
+      "queued": "In wachtrij",
+      "status": {
+        "queued": "In wachtrij",
+        "reading": "Lezen…",
+        "importing": "Toevoegen…",
+        "problem": "Kon niet worden gelezen",
+        "needsPassword": "Wachtwoord nodig",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "failed": "Kon niet worden geïmporteerd"
+      },
+      "accountLabel": "Rekening",
+      "accountPlaceholder": "Kies een rekening",
+      "pickAccount": "Kies een rekening om dit bestand te importeren, of haal het uit de lijst.",
+      "removeFile": "{file} verwijderen",
+      "retryPassword": "Wachtwoord invoeren",
+      "password": {
+        "title": "Wachtwoord van de PDF's",
+        "body": "Enkele geselecteerde afschriften zijn beveiligd. Hetzelfde wachtwoord wordt bij alle geprobeerd; het wordt nooit bewaard."
+      },
+      "problems": {
+        "csvAlone": "Een CSV importeer je apart, zodat je de kolommen kunt toewijzen."
+      },
+      "counts": {
+        "new": "{count, plural, =0 {Niets nieuws} one {# nieuw} other {# nieuw}}",
+        "matched": "{count, plural, =0 {Niets al vastgelegd} one {# al vastgelegd} other {# al vastgelegd}}",
+        "repeated": "{count, plural, one {# herhaald in een ander bestand} other {# herhaald in een ander bestand}}"
+      },
+      "confirm": "{count, plural, =0 {Afschriften opslaan} one {# transactie toevoegen} other {# transacties toevoegen}}",
+      "confirming": "Toevoegen…",
+      "cancel": "Annuleren",
+      "result": {
+        "imported": "{count, plural, =0 {Geen nieuwe transacties} one {# geïmporteerd} other {# geïmporteerd}}",
+        "skipped": "{count, plural, one {# overgeslagen} other {# overgeslagen}}",
+        "locked": "{count, plural, one {# uit een gesloten maand} other {# uit een gesloten maand}}",
+        "invalidDates": "{count, plural, one {# rij met onleesbare datum} other {# rijen met onleesbare datum}}"
+      },
+      "finishedMeta": "{files, plural, one {# bestand gecontroleerd} other {# bestanden gecontroleerd}}",
+      "someFailed": "{count, plural, one {# bestand kon niet worden geïmporteerd.} other {# bestanden konden niet worden geïmporteerd.}}",
+      "importAnother": "Andere bestanden importeren"
+    },
     "done": {
       "title": "{count, plural, =0 {Niets nieuws geïmporteerd} one {# transactie geïmporteerd} other {# transacties geïmporteerd}}",
       "body": "{total, plural, one {# rij} other {# rijen}} in het bestand",
@@ -2201,7 +2246,7 @@
       "parseFailed": "Dit bestand kon niet worden gelezen als bankexport.",
       "expired": "De upload is verlopen. Kies het bestand opnieuw.",
       "pdfNoText": "Deze PDF bevat alleen afbeeldingen (een afdruk of scan) en geen leesbare tekst. Upload het originele bestand zoals de bank het stuurt.",
-      "pdfUnrecognised": "Deze PDF is geen kaartafschrift dat Arca kan lezen. Upload voor een spaarrekening het XLSX-bestand.",
+      "pdfUnrecognised": "Deze PDF is geen kaart- of spaarafschrift dat Arca kan lezen. Voor een spaarrekening kun je ook het XLSX-bestand uploaden.",
       "xlsxUnrecognised": "Dit XLSX-bestand is geen spaarafschrift dat Arca kan lezen.",
       "fileTooLarge": "Dit bestand is te groot (maximaal 10 MB).",
       "noAccount": "Kies de rekening waar deze kaart of dit afschrift bij hoort.",

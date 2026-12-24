@@ -20,6 +20,12 @@ import type { StatementPreview } from "@/lib/statement-preview";
 import { NewAccountsPrompt } from "@/components/new-accounts-prompt";
 import { ImportColumnMapping, type ManualImportResult, type NeedsMappingResponse } from "@/components/import-column-mapping";
 import { ImportStatementCard } from "@/components/import-statement-card";
+import {
+  ImportStatementsCard,
+  type BatchPasswordPrompt,
+  type BatchStatementItem,
+} from "@/components/import-statements-card";
+import { orderBatchPreviews } from "@/lib/statement-batch";
 import { PdfPasswordForm } from "@/components/pdf-password-form";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Amount } from "@/components/clear/amount";
@@ -62,6 +68,66 @@ interface PasswordPromptState {
   busy: boolean;
 }
 
+type StatementLoadOutcome =
+  | { status: "ready"; preview: StatementPreview; bankId: number | null }
+  | { status: "needsPassword" }
+  | { status: "wrongPassword" }
+  | { status: "problem"; error: string };
+
+/** Re-run matching on one cached statement against the account picked for it. */
+async function matchStatementPreview(
+  rawId: string,
+  bankId: number,
+): Promise<{ ok: true; preview: StatementPreview } | { ok: false; error: string }> {
+  const fd = new FormData();
+  fd.append("rawId", rawId);
+  fd.append("bankId", String(bankId));
+  try {
+    const res = await fetch("/api/import/preview", { method: "POST", body: fd });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) return { ok: false, error: typeof data.error === "string" ? data.error : "generic" };
+    return { ok: true, preview: data as unknown as StatementPreview };
+  } catch {
+    return { ok: false, error: "generic" };
+  }
+}
+
+/**
+ * Read one statement of a multi-file selection: upload it, and when an account is
+ * already suggested, match it right away so the review shows new vs already-recorded
+ * counts. The password (when given) is only passed along for this request, never kept.
+ */
+async function loadStatementPreview(file: File, password?: string): Promise<StatementLoadOutcome> {
+  const fd = new FormData();
+  fd.append("file", file);
+  if (password !== undefined) fd.append("password", password);
+  let res: Response;
+  let data: Record<string, unknown>;
+  try {
+    res = await fetch("/api/import/preview", { method: "POST", body: fd });
+    data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  } catch {
+    return { status: "problem", error: "generic" };
+  }
+  if (!res.ok) {
+    if (data.error === "pdfPassword") return { status: "needsPassword" };
+    if (data.error === "pdfWrongPassword") return { status: "wrongPassword" };
+    return { status: "problem", error: typeof data.error === "string" ? data.error : "generic" };
+  }
+  // A CSV keeps its own single-file flow (column mapping and column review).
+  if (data.needsMapping || data.preview === true || !(data.cardStatement || data.savingsStatement)) {
+    return { status: "problem", error: "csvAlone" };
+  }
+  let preview = data as unknown as StatementPreview;
+  const bankId = preview.suggestedBankId;
+  if (bankId != null) {
+    const matched = await matchStatementPreview(preview.rawId, bankId);
+    if (!matched.ok) return { status: "problem", error: matched.error };
+    preview = matched.preview;
+  }
+  return { status: "ready", preview, bankId };
+}
+
 export function useCsvImport() {
   const t = useTranslations("importPage.errors");
   const [phase, setPhase] = useState<Phase>({ step: "upload" });
@@ -74,6 +140,15 @@ export function useCsvImport() {
   /** The encrypted File kept in memory while the password form is open. */
   const pendingPdf = useRef<{ file: File; map: boolean } | null>(null);
   const passwordBusy = useRef(false);
+  // ── Several statements at once ──
+  const [batch, setBatchState] = useState<BatchStatementItem[] | null>(null);
+  const batchRef = useRef<BatchStatementItem[] | null>(null);
+  const [batchPassword, setBatchPassword] = useState<BatchPasswordPrompt | null>(null);
+  const batchPasswordBusy = useRef(false);
+  const setBatch = useCallback((items: BatchStatementItem[] | null) => {
+    batchRef.current = items;
+    setBatchState(items);
+  }, []);
 
   const fail = useCallback(
     (code: unknown) => {
@@ -246,8 +321,211 @@ export function useCsvImport() {
     setPhase({ step: "upload" });
   }, []);
 
+  // ── Several statements at once ──────────────────────────────────────────────
+
+  const updateBatchItem = useCallback(
+    (key: string, update: (item: BatchStatementItem) => BatchStatementItem) => {
+      const current = batchRef.current;
+      if (!current) return;
+      setBatch(current.map((item) => (item.key === key ? update(item) : item)));
+    },
+    [setBatch],
+  );
+
+  /** Reads the given items one by one, in order; a password is tried on every one that asks. */
+  const runBatchPass = useCallback(
+    async (keys: string[], password?: string) => {
+      for (const key of keys) {
+        const item = batchRef.current?.find((entry) => entry.key === key);
+        if (!item) continue;
+        if (item.status !== "queued" && item.status !== "needsPassword" && item.status !== "wrongPassword") continue;
+        updateBatchItem(key, (entry) => ({ ...entry, status: "reading", error: undefined }));
+        const outcome = await loadStatementPreview(item.file, password);
+        updateBatchItem(key, (entry) => {
+          if (outcome.status === "ready") {
+            return { ...entry, status: "ready", preview: outcome.preview, bankId: outcome.bankId, error: undefined };
+          }
+          if (outcome.status === "problem") {
+            return { ...entry, status: "problem", error: outcome.error, preview: null, bankId: null };
+          }
+          return { ...entry, status: outcome.status, error: undefined };
+        });
+      }
+      const current = batchRef.current;
+      if (!current) return;
+      const pending = current.filter((entry) => entry.status === "needsPassword" || entry.status === "wrongPassword");
+      if (pending.length === 0) {
+        setBatchPassword(null);
+        return;
+      }
+      setBatchPassword({
+        wrong: password != null && pending.some((entry) => entry.status === "wrongPassword"),
+        busy: false,
+        fileName: pending[0].file.name,
+      });
+    },
+    [updateBatchItem],
+  );
+
+  /** Pick several files at once: read them as statements, oldest-first on confirm. */
+  const checkMany = useCallback(
+    (files: File[]) => {
+      mapNext.current = false;
+      pendingPdf.current = null;
+      setPasswordPrompt(null);
+      setMapping(null);
+      setPhase({ step: "upload" });
+      setBatchPassword(null);
+      const stamp = Date.now();
+      const items: BatchStatementItem[] = files.map((file, index) => ({
+        key: `${stamp}-${index}`,
+        file,
+        status: "queued",
+        preview: null,
+        bankId: null,
+      }));
+      setBatch(items);
+      void runBatchPass(items.map((item) => item.key), undefined);
+    },
+    [runBatchPass, setBatch],
+  );
+
+  const pickBatchAccount = useCallback(
+    async (key: string, bankId: number) => {
+      const item = batchRef.current?.find((entry) => entry.key === key);
+      if (!item || !item.preview || item.status !== "ready") return;
+      const rawId = item.preview.rawId;
+      updateBatchItem(key, (entry) => ({ ...entry, status: "matching", bankId, error: undefined }));
+      const matched = await matchStatementPreview(rawId, bankId);
+      updateBatchItem(key, (entry) => {
+        if (entry.preview?.rawId !== rawId) return entry;
+        return matched.ok
+          ? { ...entry, status: "ready", preview: matched.preview, bankId, error: undefined }
+          : { ...entry, status: "problem", preview: null, bankId: null, error: matched.error };
+      });
+    },
+    [updateBatchItem],
+  );
+
+  const removeBatchItem = useCallback(
+    (key: string) => {
+      const current = batchRef.current;
+      if (!current) return;
+      if (current.some((item) => item.status === "queued" || item.status === "reading" || item.status === "importing")) return;
+      const next = current.filter((item) => item.key !== key);
+      if (next.length === 0) {
+        setBatch(null);
+        setBatchPassword(null);
+        return;
+      }
+      setBatch(next);
+      if (!next.some((item) => item.status === "needsPassword" || item.status === "wrongPassword")) setBatchPassword(null);
+    },
+    [setBatch],
+  );
+
+  const retryBatchPassword = useCallback(() => {
+    const current = batchRef.current;
+    if (!current) return;
+    const pending = current.filter((item) => item.status === "needsPassword" || item.status === "wrongPassword");
+    if (pending.length === 0) return;
+    setBatchPassword({ wrong: false, busy: false, fileName: pending[0].file.name });
+  }, []);
+
+  const submitBatchPassword = useCallback(
+    async (password: string) => {
+      if (batchPasswordBusy.current) return;
+      const current = batchRef.current;
+      if (!current) return;
+      const keys = current
+        .filter((item) => item.status === "needsPassword" || item.status === "wrongPassword")
+        .map((item) => item.key);
+      if (keys.length === 0) return;
+      batchPasswordBusy.current = true;
+      setBatchPassword((prompt) => (prompt ? { ...prompt, busy: true } : prompt));
+      try {
+        await runBatchPass(keys, password);
+      } finally {
+        batchPasswordBusy.current = false;
+      }
+    },
+    [runBatchPass],
+  );
+
+  const cancelBatchPassword = useCallback(() => setBatchPassword(null), []);
+
+  const confirmBatch = useCallback(async () => {
+    const current = batchRef.current;
+    if (!current) return;
+    if (current.some((item) => item.status === "importing")) return;
+    const entries = current
+      .filter((item) => item.status === "ready" && item.preview != null && item.bankId != null)
+      .map((item) => ({ key: item.key, preview: item.preview as StatementPreview, bankId: item.bankId as number }));
+    if (entries.length === 0) return;
+    const ordered = orderBatchPreviews(entries);
+    const keys = new Set(ordered.map((entry) => entry.key));
+    setBatch(
+      current.map((item) =>
+        keys.has(item.key) ? { ...item, status: "importing" as const, error: undefined, result: undefined } : item,
+      ),
+    );
+    const statements = ordered.map((entry) => ({ rawId: entry.preview.rawId, bankId: entry.bankId }));
+    type RawResult = { rawId?: unknown; ok?: unknown; error?: unknown; [key: string]: unknown };
+    let results: RawResult[] = [];
+    let wholeError: string | null = null;
+    try {
+      const res = await fetch("/api/import/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ statements }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { results?: unknown; error?: unknown };
+      if (!res.ok) wholeError = typeof data.error === "string" ? data.error : "generic";
+      else if (Array.isArray(data.results)) results = data.results.filter((row): row is RawResult => row != null && typeof row === "object");
+      else wholeError = "generic";
+    } catch {
+      wholeError = "generic";
+    }
+    const byRaw = new Map<string, RawResult>();
+    for (const row of results) if (typeof row.rawId === "string") byRaw.set(row.rawId, row);
+    const latest = batchRef.current;
+    if (!latest) return;
+    const next = latest.map((item) => {
+      if (item.status !== "importing") return item;
+      if (wholeError) return { ...item, status: "failed" as const, error: wholeError };
+      const row = byRaw.get(item.preview?.rawId ?? "");
+      if (!row) return { ...item, status: "failed" as const, error: "generic" };
+      if (row.ok === true) {
+        const { rawId: _rawId, ok: _ok, ...result } = row;
+        return { ...item, status: "done" as const, result: result as unknown as ManualImportResult, error: undefined };
+      }
+      return { ...item, status: "failed" as const, error: typeof row.error === "string" ? row.error : "generic" };
+    });
+    setBatch(next);
+    if (next.some((item) => item.status === "done")) void refreshLayoutAction();
+  }, [setBatch]);
+
+  const resetBatch = useCallback(() => {
+    batchPasswordBusy.current = false;
+    setBatch(null);
+    setBatchPassword(null);
+  }, [setBatch]);
+
+  const batchFinished =
+    batch != null &&
+    batch.some((item) => item.status === "done" || item.status === "failed") &&
+    batch.every((item) => item.status === "done" || item.status === "failed" || item.status === "problem");
+
   const step: ImportStep =
-    phase.step === "check" || phase.step === "checkStatement" ? "check" : phase.step === "done" ? "done" : "upload";
+    batch != null
+      ? batchFinished
+        ? "done"
+        : "check"
+      : phase.step === "check" || phase.step === "checkStatement"
+        ? "check"
+        : phase.step === "done"
+          ? "done"
+          : "upload";
 
   return {
     phase,
@@ -265,6 +543,16 @@ export function useCsvImport() {
     choose,
     reset,
     finish,
+    batch,
+    batchPassword,
+    checkMany,
+    pickBatchAccount,
+    removeBatchItem,
+    retryBatchPassword,
+    submitBatchPassword,
+    cancelBatchPassword,
+    confirmBatch,
+    resetBatch,
     closeMapping: () => setMapping(null),
     clearNewAccounts: () => setNewAccounts([]),
   };
@@ -282,10 +570,13 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
   const { phase, inputRef } = importer;
 
   function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    // Copy first: `input.files` is a live list and resetting the value empties it.
+    const files = Array.from(e.target.files ?? []);
     // Cleared so picking the same file again (after Cancel) still fires a change.
     e.target.value = "";
-    if (file) void importer.check(file);
+    if (files.length === 0) return;
+    if (files.length === 1) void importer.check(files[0]);
+    else void importer.checkMany(files);
   }
 
   return (
@@ -294,49 +585,67 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
         ref={inputRef}
         type="file"
         accept=".csv,.txt,.pdf,.xlsx,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        multiple
         className="hidden"
         onChange={onFileChange}
       />
 
-      <DropZone importer={importer} variant={variant} />
-
-      {importer.passwordPrompt && (
-        <PdfPasswordForm
-          fileName={importer.passwordPrompt.fileName}
-          wrong={importer.passwordPrompt.wrong}
-          busy={importer.passwordPrompt.busy}
-          className={variant === "page" ? "rounded-clear-card bg-clear-card p-5 lg:p-6" : undefined}
-          labels={{
-            title: tPassword("title"),
-            body: tPassword("body"),
-            label: tPassword("label"),
-            show: tPassword("show"),
-            hide: tPassword("hide"),
-            submit: tPassword("submit"),
-            submitting: tPassword("submitting"),
-            cancel: tPassword("cancel"),
-            wrong: tPassword("wrong"),
-          }}
-          onSubmit={importer.submitPassword}
-          onCancel={importer.cancelPassword}
-        />
-      )}
-
-      {phase.step === "check" && <CheckCard importer={importer} phase={phase} variant={variant} />}
-      {phase.step === "checkStatement" && (
-        <ImportStatementCard
-          preview={phase.preview}
-          fileName={phase.fileName}
-          importing={phase.importing}
-          matching={phase.matching}
+      {importer.batch != null ? (
+        <ImportStatementsCard
+          items={importer.batch}
+          password={importer.batchPassword}
           variant={variant}
-          onPickAccount={(bankId) => void importer.matchStatement(phase.preview.rawId, bankId)}
-          onCancel={importer.reset}
-          onConfirm={(bankId) => void importer.confirmStatement(bankId)}
+          onRemove={importer.removeBatchItem}
+          onPickAccount={(key, bankId) => void importer.pickBatchAccount(key, bankId)}
+          onRetryPassword={importer.retryBatchPassword}
+          onSubmitPassword={(password) => void importer.submitBatchPassword(password)}
+          onCancelPassword={importer.cancelBatchPassword}
+          onConfirm={() => void importer.confirmBatch()}
+          onReset={importer.resetBatch}
         />
+      ) : (
+        <>
+          <DropZone importer={importer} variant={variant} />
+
+          {importer.passwordPrompt && (
+            <PdfPasswordForm
+              fileName={importer.passwordPrompt.fileName}
+              wrong={importer.passwordPrompt.wrong}
+              busy={importer.passwordPrompt.busy}
+              className={variant === "page" ? "rounded-clear-card bg-clear-card p-5 lg:p-6" : undefined}
+              labels={{
+                title: tPassword("title"),
+                body: tPassword("body"),
+                label: tPassword("label"),
+                show: tPassword("show"),
+                hide: tPassword("hide"),
+                submit: tPassword("submit"),
+                submitting: tPassword("submitting"),
+                cancel: tPassword("cancel"),
+                wrong: tPassword("wrong"),
+              }}
+              onSubmit={importer.submitPassword}
+              onCancel={importer.cancelPassword}
+            />
+          )}
+
+          {phase.step === "check" && <CheckCard importer={importer} phase={phase} variant={variant} />}
+          {phase.step === "checkStatement" && (
+            <ImportStatementCard
+              preview={phase.preview}
+              fileName={phase.fileName}
+              importing={phase.importing}
+              matching={phase.matching}
+              variant={variant}
+              onPickAccount={(bankId) => void importer.matchStatement(phase.preview.rawId, bankId)}
+              onCancel={importer.reset}
+              onConfirm={(bankId) => void importer.confirmStatement(bankId)}
+            />
+          )}
+          {phase.step === "done" && <DoneCard importer={importer} result={phase.result} variant={variant} />}
+          {phase.step === "error" && <ErrorCard importer={importer} message={phase.message} variant={variant} />}
+        </>
       )}
-      {phase.step === "done" && <DoneCard importer={importer} result={phase.result} variant={variant} />}
-      {phase.step === "error" && <ErrorCard importer={importer} message={phase.message} variant={variant} />}
 
       <NewAccountsPrompt
         accounts={importer.newAccounts}
@@ -383,8 +692,11 @@ function DropZone({ importer, variant }: { importer: CsvImporter; variant: "page
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file && !busy) void importer.check(file);
+    if (busy) return;
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    if (files.length === 1) void importer.check(files[0]);
+    else void importer.checkMany(files);
   }
 
   return (

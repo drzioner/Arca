@@ -52,6 +52,10 @@ export interface StatementPreviewRow {
   index: number;
   date: string;
   name: string;
+  /** The row's import hash: the same movement repeated in another statement (a deferred
+   *  purchase printed in every monthly statement) carries the same hash, so the batch
+   *  review can count it once. */
+  hash: string;
   /** Signed: negative = expense/money out, positive = income/money in (app convention). */
   amount: number;
   kind: StatementRowKind;
@@ -88,6 +92,9 @@ export interface StatementPreview {
   matching: "pending" | "done";
   from: string | null;
   to: string | null;
+  /** Billed period start and cut date (card) or statement period start and end (savings). */
+  periodFrom: string | null;
+  cutDate: string | null;
   rows: StatementPreviewRow[];
   /** Recorded on the account in this period but not in the statement. */
   otherRecorded: StatementRecordedRow[];
@@ -401,6 +408,8 @@ export async function buildStatementPreview(text: string, bankId: number | null,
     matching: "pending",
     from: statement.from,
     to: statement.to,
+    periodFrom: statement.summary?.periodFrom ?? statement.from,
+    cutDate: statement.summary?.cutDate ?? statement.to,
     rows: [],
     otherRecorded: [],
     warnings: [],
@@ -409,8 +418,9 @@ export async function buildStatementPreview(text: string, bankId: number | null,
     matchedCount: 0,
   };
   if (bankId == null) {
+    const hashes = buildStatementParsedRows(statement.rows, "").map((meta) => meta.parsed.hash);
     base.rows = statement.rows.map((row, index) =>
-      previewRow(row, index, { matchedId: null, matchedDate: null, status: "new" }),
+      previewRow(row, index, { matchedId: null, matchedDate: null, status: "new", hash: hashes[index] }),
     );
     return base;
   }
@@ -441,6 +451,8 @@ export async function buildSavingsStatementPreview(
     matching: "pending",
     from: statement.from,
     to: statement.to,
+    periodFrom: statement.from,
+    cutDate: statement.to,
     rows: [],
     otherRecorded: [],
     warnings: statement.warnings,
@@ -450,8 +462,9 @@ export async function buildSavingsStatementPreview(
   };
   if (bankId == null) {
     const kinds = await savingsRowKinds(statement, statement.accountNumber);
+    const hashes = buildStatementParsedRows(statement.rows, statement.accountNumber ?? "").map((meta) => meta.parsed.hash);
     base.rows = statement.rows.map((row, index) =>
-      previewRow(row, index, { matchedId: null, matchedDate: null, status: "new", kind: kinds[index] }),
+      previewRow(row, index, { matchedId: null, matchedDate: null, status: "new", kind: kinds[index], hash: hashes[index] }),
     );
     return base;
   }
@@ -466,12 +479,14 @@ function previewRow(
     matchedDate: string | null;
     status: "matched" | "new";
     kind?: StatementRowKind;
+    hash: string;
   },
 ): StatementPreviewRow {
   return {
     index,
     date: row.date,
     name: row.name,
+    hash: extra.hash,
     amount: row.amount,
     kind: extra.kind ?? row.kind,
     notes: row.notes,
@@ -496,6 +511,7 @@ async function fillMatching(base: StatementPreview, classification: StatementCla
       matchedDate: matchedId != null ? dateById.get(matchedId) ?? null : null,
       status,
       kind: classification.rowsMeta[index].kind,
+      hash: classification.rowsMeta[index].parsed.hash,
     });
   });
 

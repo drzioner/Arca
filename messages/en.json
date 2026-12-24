@@ -2080,12 +2080,12 @@
       "completed": "(done)"
     },
     "drop": {
-      "title": "Drop a CSV, card statement or savings XLSX here or choose a file",
-      "titleAnother": "Drop another CSV or statement here or choose a file",
-      "hint": "The CSV or TXT export from your bank's website or app, your credit card statement as a PDF or your savings statement as an XLSX · nothing is imported until you check it",
-      "choose": "Choose file",
+      "title": "Drop one or more CSVs, card or savings statements (PDF or XLSX) here or choose files",
+      "titleAnother": "Drop another file or several statements here or choose files",
+      "hint": "The CSV or TXT export from your bank's website or app, your credit card statement as a PDF, or your savings statement as a PDF or XLSX · you can drop several statements at once · nothing is imported until you check it",
+      "choose": "Choose files",
       "reading": "Reading your file…",
-      "release": "Let go to check this file"
+      "release": "Let go to check"
     },
     "check": {
       "label": "Check your import",
@@ -2181,6 +2181,51 @@
       "confirmNone": "Nothing to add",
       "importing": "Adding…"
     },
+    "batch": {
+      "title": "Selected statements",
+      "subtitle": "Review each file and confirm once: they are imported oldest first.",
+      "progress": "Reading {done} of {total}…",
+      "reading": "Reading…",
+      "queued": "Queued",
+      "status": {
+        "queued": "Queued",
+        "reading": "Reading…",
+        "importing": "Adding…",
+        "problem": "Couldn't be read",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "failed": "Couldn't be imported"
+      },
+      "accountLabel": "Account",
+      "accountPlaceholder": "Pick an account",
+      "pickAccount": "Pick an account to import this file, or remove it from the list.",
+      "removeFile": "Remove {file}",
+      "retryPassword": "Enter password",
+      "password": {
+        "title": "The PDFs' password",
+        "body": "Some of the selected statements are protected. The same password is tried on all of them; it is never stored."
+      },
+      "problems": {
+        "csvAlone": "A CSV is imported on its own so its columns can be mapped."
+      },
+      "counts": {
+        "new": "{count, plural, =0 {Nothing new} one {# new} other {# new}}",
+        "matched": "{count, plural, =0 {None already recorded} one {# already recorded} other {# already recorded}}",
+        "repeated": "{count, plural, one {# repeated in another file} other {# repeated in another file}}"
+      },
+      "confirm": "{count, plural, =0 {Save statements} one {Add # transaction} other {Add # transactions}}",
+      "confirming": "Adding…",
+      "cancel": "Cancel",
+      "result": {
+        "imported": "{count, plural, =0 {No new transactions} one {# imported} other {# imported}}",
+        "skipped": "{count, plural, one {# skipped} other {# skipped}}",
+        "locked": "{count, plural, one {# from a closed month} other {# from a closed month}}",
+        "invalidDates": "{count, plural, one {# row with an unreadable date} other {# rows with an unreadable date}}"
+      },
+      "finishedMeta": "{files, plural, one {# file reviewed} other {# files reviewed}}",
+      "someFailed": "{count, plural, one {# file couldn't be imported.} other {# files couldn't be imported.}}",
+      "importAnother": "Import other files"
+    },
     "done": {
       "title": "{count, plural, =0 {Nothing new imported} one {# transaction imported} other {# transactions imported}}",
       "body": "{total, plural, one {# row} other {# rows}} in the file",
@@ -2201,7 +2246,7 @@
       "parseFailed": "This file couldn't be read as a bank export.",
       "expired": "The upload expired. Choose the file again.",
       "pdfNoText": "This PDF holds only pictures (a printed or scanned copy), with no text to read. Upload the original file, as the bank sends it.",
-      "pdfUnrecognised": "This PDF isn't a card statement Arca can read. For a savings account, upload the XLSX file.",
+      "pdfUnrecognised": "This PDF isn't a card or savings statement Arca can read. For a savings account you can also upload the XLSX file.",
       "xlsxUnrecognised": "This XLSX isn't a savings statement Arca can read.",
       "fileTooLarge": "This file is too large (10 MB max).",
       "noAccount": "Pick the account this card or statement belongs to.",

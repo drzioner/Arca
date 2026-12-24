@@ -176,4 +176,16 @@ describe("savings statement flow", () => {
     const result = await importSavingsStatement(statement(), ids.savings);
     expect(result).toMatchObject({ imported: 0, skipped: 0, total: 12 });
   });
+
+  it("reads the same period from the PDF as repeats of the XLSX", async () => {
+    const { parseSavingsStatementPdf } = await import("@/lib/savings-statement");
+    const { buildSavingsStatementPreview } = await import("@/lib/statement-preview");
+    const pdfText = fs.readFileSync("tests/fixtures/bancolombia-savings-pdf.txt", "utf8");
+    const pdf = parseSavingsStatementPdf(pdfText)!;
+    const preview = await buildSavingsStatementPreview(pdf, ids.savings);
+    expect(preview).toMatchObject({ savingsStatement: true, total: 12, newCount: 0, matchedCount: 12 });
+    const { importSavingsStatement } = await import("@/lib/savings-statement-import");
+    const result = await importSavingsStatement(pdf, ids.savings);
+    expect(result).toMatchObject({ imported: 0, total: 12 });
+  });
 });

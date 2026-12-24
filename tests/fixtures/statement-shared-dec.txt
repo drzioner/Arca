@@ -1,0 +1,18 @@
+# Fixtura inventada: extracto de tarjeta de diciembre con una compra diferida que
+# también aparece en el extracto de enero (misma fecha, comercio, monto y autorización).
+Tarjeta No.: ************4321
+
+Extracto mensual tarjeta de crédito
+
+05 nov - 04 dic. 2026                                                                  $ 4.529.910,00
+Fecha límite de pago: 24 dic. 2026
+
+Extracto de movimientos de consumo
+ Número de        Fecha                 Movimientos                               Valor                  Número               Valor                 % Interés          % Interés        Saldo
+ autorización                                                                   movimiento               cuotas            Couta/Abono              mensual             anual         pendiente
+
+ 492019         14/12/2026     LIBRERIA NORTE                                          $ 45.300,00                3/12                $ 4.730,00                                            $ 44.900,00
+
+ 492040         10/12/2026     CAFE DICIEMBRE                                          $ 28.900,00                1/1                 $ 28.900,00                                              $ 620,00
+
+ 492041         09/12/2026     MERCADO NORTE                                           $ 159.900,00                                $ 159.900,00                                              $ 12,00

@@ -2080,12 +2080,12 @@
       "completed": "(listo)"
     },
     "drop": {
-      "title": "Suelta aquí un CSV, un extracto de tarjeta o un extracto de ahorros XLSX o elige un archivo",
-      "titleAnother": "Suelta aquí otro CSV o extracto o elige un archivo",
-      "hint": "La exportación CSV o TXT del sitio o la app de tu banco, el PDF del extracto de tu tarjeta o el XLSX del extracto de ahorros · no se importa nada hasta que lo revises",
-      "choose": "Elegir archivo",
+      "title": "Suelta aquí uno o varios CSV, extractos de tarjeta o extractos de ahorros (PDF o XLSX) o elige archivos",
+      "titleAnother": "Suelta aquí otro archivo o varios extractos o elige archivos",
+      "hint": "La exportación CSV o TXT del sitio o la app de tu banco, el PDF del extracto de tu tarjeta, o el PDF o XLSX del extracto de ahorros · puedes soltar varios extractos a la vez · no se importa nada hasta que lo revises",
+      "choose": "Elegir archivos",
       "reading": "Leyendo tu archivo…",
-      "release": "Suelta para revisar este archivo"
+      "release": "Suelta para revisar"
     },
     "check": {
       "label": "Revisa tu importación",
@@ -2181,6 +2181,51 @@
       "confirmNone": "Nada que añadir",
       "importing": "Añadiendo…"
     },
+    "batch": {
+      "title": "Extractos seleccionados",
+      "subtitle": "Revisa cada archivo y confirma una vez: se importan del más antiguo al más reciente.",
+      "progress": "Leyendo {done} de {total}…",
+      "reading": "Leyendo…",
+      "queued": "En cola",
+      "status": {
+        "queued": "En cola",
+        "reading": "Leyendo…",
+        "importing": "Añadiendo…",
+        "problem": "No se pudo leer",
+        "needsPassword": "Necesita contraseña",
+        "wrongPassword": "Contraseña incorrecta",
+        "failed": "No se pudo importar"
+      },
+      "accountLabel": "Cuenta",
+      "accountPlaceholder": "Elige una cuenta",
+      "pickAccount": "Elige una cuenta para importar este archivo, o quítalo de la lista.",
+      "removeFile": "Quitar {file}",
+      "retryPassword": "Poner contraseña",
+      "password": {
+        "title": "Contraseña de los PDF",
+        "body": "Algunos extractos de la selección están protegidos. La misma contraseña se prueba en todos; nunca se guarda."
+      },
+      "problems": {
+        "csvAlone": "Un CSV se importa solo, para asignar sus columnas."
+      },
+      "counts": {
+        "new": "{count, plural, =0 {Nada nuevo} one {# nuevo} other {# nuevos}}",
+        "matched": "{count, plural, =0 {Ninguno ya registrado} one {# ya registrado} other {# ya registrados}}",
+        "repeated": "{count, plural, one {# repetido en otro archivo} other {# repetidos en otro archivo}}"
+      },
+      "confirm": "{count, plural, =0 {Guardar extractos} one {Añadir # movimiento} other {Añadir # movimientos}}",
+      "confirming": "Añadiendo…",
+      "cancel": "Cancelar",
+      "result": {
+        "imported": "{count, plural, =0 {Sin movimientos nuevos} one {# importado} other {# importados}}",
+        "skipped": "{count, plural, one {# omitido} other {# omitidos}}",
+        "locked": "{count, plural, one {# de un mes cerrado} other {# de un mes cerrado}}",
+        "invalidDates": "{count, plural, one {# fila con fecha ilegible} other {# filas con fecha ilegible}}"
+      },
+      "finishedMeta": "{files, plural, one {# archivo revisado} other {# archivos revisados}}",
+      "someFailed": "{count, plural, one {# archivo no se pudo importar.} other {# archivos no se pudieron importar.}}",
+      "importAnother": "Importar otros archivos"
+    },
     "done": {
       "title": "{count, plural, =0 {No se importó nada nuevo} one {# movimiento importado} other {# movimientos importados}}",
       "body": "{total, plural, one {# fila} other {# filas}} en el archivo",
@@ -2201,7 +2246,7 @@
       "parseFailed": "Este archivo no se pudo leer como una exportación bancaria.",
       "expired": "La subida venció. Elige el archivo de nuevo.",
       "pdfNoText": "Este PDF es solo imágenes (una copia impresa o escaneada) y no tiene texto para leer. Sube el archivo original, tal como lo envía el banco.",
-      "pdfUnrecognised": "Este PDF no es un extracto de tarjeta que Arca pueda leer. Para la cuenta de ahorros, sube el archivo XLSX.",
+      "pdfUnrecognised": "Este PDF no es un extracto de tarjeta ni de ahorros que Arca pueda leer. Para la cuenta de ahorros también puedes subir el archivo XLSX.",
       "xlsxUnrecognised": "Este XLSX no es un extracto de ahorros que Arca pueda leer.",
       "fileTooLarge": "Este archivo es demasiado grande (máximo 10 MB).",
       "noAccount": "Elige la cuenta a la que pertenece esta tarjeta o este extracto.",

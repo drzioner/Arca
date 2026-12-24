@@ -4,19 +4,21 @@ import { findMatchingProfile } from "@/lib/import-profiles";
 import { buildStatementPreviewForRawId, buildStatementPreview, buildSavingsStatementPreview } from "@/lib/statement-preview";
 import { extractPdfText, PdfPasswordError } from "@/lib/pdf-text";
 import { isCardStatementText } from "@/lib/card-statement";
-import { parseSavingsStatementFromXlsx } from "@/lib/savings-statement";
+import { parseSavingsStatementFromXlsx, parseSavingsStatementPdf } from "@/lib/savings-statement";
 import { MAX_XLSX_BYTES, XlsxError } from "@/lib/xlsx";
 import { requireAuth } from "@/lib/auth";
 
 /**
  * The Import page's first step: read the uploaded file and say what importing it would
  * do — nothing is written. Answers with an ImportPreview (then POST ./confirm with its
- * rawId), a card statement preview for a card statement PDF (then POST ./confirm with
- * its rawId and the account, re-askable here with rawId + bankId after picking one), a
- * column-mapping request for a file nothing recognises, or `{ error: code }`.
+ * rawId), a card or savings statement preview for a statement PDF (then POST ./confirm
+ * with its rawId and the account, re-askable here with rawId + bankId after picking
+ * one), a column-mapping request for a file nothing recognises, or `{ error: code }`.
  *
- * A savings statement XLSX is read directly (ZIP + XML, guarded by size limits) and
- * reviewed with the same statement preview as a card PDF.
+ * A savings statement XLSX is read directly (ZIP + XML, guarded by size limits); a
+ * savings statement PDF is read from its extracted text by the same parser rules
+ * (year resolution, columns, summary and running-balance checks). Both share one
+ * statement preview.
  *
  * `map=1` skips recognition and always asks for a mapping ("Map columns" for a bank
  * that is recognised wrongly or not at all), prefilled with a saved profile's mapping
@@ -43,7 +45,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "noFile" }, { status: 400 });
   }
 
-  // A card statement PDF: extract its text and review it — nothing here writes.
+  // A card statement PDF or a savings statement PDF: extract its text and review it
+  // — nothing here writes.
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     const passwordField = formData.get("password");
     const password = typeof passwordField === "string" ? passwordField : undefined;
@@ -63,12 +66,11 @@ export async function POST(req: NextRequest) {
     if (text.trim().length < 50) {
       return NextResponse.json({ error: "pdfNoText" }, { status: 422 });
     }
-    if (!isCardStatementText(text)) {
-      return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
-    }
-    const preview = await buildStatementPreview(text, null);
-    if (!preview) return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
-    return NextResponse.json(preview);
+    const cardPreview = isCardStatementText(text) ? await buildStatementPreview(text, null) : null;
+    if (cardPreview) return NextResponse.json(cardPreview);
+    const savingsStatement = parseSavingsStatementPdf(text);
+    if (savingsStatement) return NextResponse.json(await buildSavingsStatementPreview(savingsStatement, null));
+    return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
   }
 
   // A savings statement XLSX: read the workbook and review it — nothing here writes.

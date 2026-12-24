@@ -4,6 +4,19 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.30.0 — 2026-12-24
+Varios extractos a la vez
+
+Arca 1.30.0 importa de una sola vez varios extractos de tarjeta (PDF) y de ahorros (XLSX), con la misma contraseña si están protegidos y sin contar dos veces lo que se repite entre meses.
+
+### ✨ Novedades
+- Ajustes › Importar: elige o suelta varios extractos a la vez. Se leen uno por uno con su progreso, la contraseña se pide una vez y se prueba en todos los PDF protegidos (nunca se guarda) y una sola revisión muestra, por archivo, la cuenta, el período o fecha de corte, los movimientos nuevos y los ya registrados, con los problemas a la vista.
+- El extracto de ahorros de Bancolombia también se lee en PDF: mismas columnas, período, resumen y saldos que el XLSX, con los avisos si el saldo corriente o los totales no cuadran. Un PDF y un XLSX del mismo período se reconocen como repetidos entre sí.
+- Cada archivo se puede quitar de la lista antes de confirmar. Un solo botón los importa todos, del más antiguo al más reciente; si uno falla, los demás siguen y el resultado de cada uno queda a la vista.
+- Una compra diferida que aparece en varios extractos mensuales se cuenta e importa una sola vez.
+- El resumen de cada extracto de tarjeta se guarda con su propia fecha de corte.
+- Un solo CSV mantiene su flujo de asignar columnas como hasta ahora.
+
 ## 1.29.0 — 2026-12-24
 El extracto de la tarjeta, bien aprovechado
 
