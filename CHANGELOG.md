@@ -4,6 +4,68 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.22.0 — 2026-12-24
+Nómina con historial, archivos y el ingreso del salario registrado desde el desprendible
+
+Arca 1.22.0 completa "Mi nómina": la vista principal muestra el año en curso y los años
+anteriores se recorren en un historial con comparación año con año. La subida acepta
+varios PDF a la vez (la contraseña se pregunta una vez y nunca se guarda), guarda el
+archivo original de cada desprendible para verlo y descargarlo desde la ficha, distingue
+nómina mensual, prima, cesantías y otros pagos del mismo periodo, y registra —o vincula,
+nunca duplica— el ingreso del salario con la fecha de pago, la cuenta del salario y el
+mes disponible de siempre.
+
+### 📱 Mi nómina
+- **Vista por año:** la página principal muestra solo el año en curso (con sus totales y
+  su evolución); el historial (`/payslips/historia`) recorre los años anteriores con sus
+  totales, sus meses y una tabla que compara los años: neto, devengado, deducido,
+  pensión, salud y retención en la fuente.
+- **Subida en lote:** se eligen varios PDF a la vez y se revisan juntos, con estado por
+  archivo (listo / pide contraseña / ya guardado / no reconocido). La contraseña de los
+  PDF protegidos se pregunta una vez para toda la selección y se aplica a todos; no se
+  guarda nunca. Un desprendible repetido del mismo periodo y tipo queda marcado y no se
+  toca; nada se reemplaza en silencio.
+- **Adjuntar el original después:** cada desprendible guarda su PDF (o una imagen) en la
+  carpeta de datos, con nombre generado, servido solo con sesión al dueño (o al hogar si
+  lo comparte), descargable y borrable desde la ficha; borrar el desprendible borra sus
+  archivos y el respaldo de `/data` los incluye. Los guardados sin archivo se pueden
+  completar en lote ("Adjuntar originales"), emparejando por periodo. La pantalla avisa
+  que el archivo lleva el número de la cédula; la app nunca lo lee.
+
+### 💰 El ingreso del salario
+- Guardar un desprendible de **nómina mensual** registra el ingreso por el neto:
+  categoría Salario, el ingreso recurrente del salario y la cuenta del salario (la del
+  último depósito conocido, cambiable en la revisión), con la fecha de pago sugerida
+  (el último día hábil del periodo) y el mes disponible de la regla de siempre: el
+  salario de fin de mes paga el mes siguiente.
+- Si el dinero ya llegó —una alerta del banco, el extracto o una entrada a mano con el
+  mismo neto dentro de los 7 días posteriores al fin del periodo— el desprendible se
+  **vincula** a ese movimiento y no se crea ninguno: el mismo dinero nunca se cuenta
+  dos veces, y un movimiento que otro desprendible ya tiene no se vuelve a usar.
+- Un periodo anterior al inicio de la regla del mes disponible no crea movimiento por
+  defecto: la revisión lo dice y solo lo registra si se marca la casilla.
+- Borrar un desprendible pregunta si se quita también el movimiento que **creó**; el que
+  solo está vinculado nunca se toca. Editar un desprendible que creó el suyo mueve el
+  monto y la fecha del movimiento con él.
+
+### 📊 Tipos de documento
+- Cada desprendible guarda su tipo: nómina mensual, prima, cesantías, intereses de
+  cesantías u otro pago (el texto del PDF lo sugiere; se puede cambiar al revisar). El
+  índice único pasa a ser por periodo **y tipo**, así que la prima del mismo periodo
+  convive con el salario en vez de chocar con él, y cada tipo suma sus propios totales
+  en el acumulado del año y en el historial.
+- El desprendible que trae cesantías, intereses, prima o vacaciones muestra sus cifras
+  en una tarjeta propia, en la revisión y en la ficha guardada.
+
+### 🛠️ Interno
+- Migración aditiva: columnas nuevas en `payslips` (tipo, fecha de pago, movimiento de
+  ingreso y si lo creó), tabla nueva `payslip_files`, y el índice único por periodo y
+  tipo (solo índices: no se reescribe ninguna fila). Las bases existentes ganan el tipo
+  "nómina mensual" por defecto y no cambian de cifras.
+- El parser sigue sin leer datos de identidad: ni cédula ni cuentas; solo nombres,
+  fechas y cifras. Reglas documentadas en `docs/payslips.md` y en
+  `docs/money-semantics.md`.
+
 ## 1.21.0 — 2026-12-24
 Loans with a contracted term, debt documents, and transfers that move both accounts
 
