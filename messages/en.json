@@ -5035,7 +5035,26 @@
         "charges": "Insurance and other charges",
         "bankPayment": "Total payment per the bank",
         "bankPaymentDiff": "Difference from your instalment",
-        "splitWithCharges": "{principal} to balance · {interest} interest · {charges} insurance and charges"
+        "splitWithCharges": "{principal} to balance · {interest} interest · {charges} insurance and charges",
+        "documents": {
+          "title": "Documents",
+          "privacy": "These documents may contain ID numbers. Only signed-in accounts can see them.",
+          "upload": "Upload document",
+          "uploading": "Uploading…",
+          "empty": "No documents yet.",
+          "view": "View",
+          "viewLabel": "View {name}",
+          "download": "Download",
+          "downloadLabel": "Download {name}",
+          "delete": "Delete",
+          "deleteLabel": "Delete {name}",
+          "deleteConfirmTitle": "Delete “{name}”?",
+          "deleteConfirmBody": "The file is removed from disk and cannot be recovered.",
+          "deleteConfirmLabel": "Delete document",
+          "loadError": "Could not load the documents.",
+          "uploadError": "Could not upload the document.",
+          "deleteError": "Could not delete the document."
+        }
       },
       "logPayment": {
         "button": "Log a payment",

@@ -30,6 +30,14 @@ export function getReceiptsDir(): string {
   return dir;
 }
 
+// Files attached to a debt (contract, insurance policy, statements). Same place and
+// permissions as receipts: under the data dir, so backing up /data backs them up too.
+export function getDebtDocumentsDir(): string {
+  const dir = path.join(getDataDir(), "debt-documents");
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  return dir;
+}
+
 // Receipt photos are stored in the database as "/uploads/receipts/<file>" (the URL the
 // serving route answers on). This turns that URL back into the bare filename on disk, or
 // null when it isn't a plain filename — so a stored value can never reach outside the

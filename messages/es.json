@@ -5035,7 +5035,26 @@
         "charges": "Seguros y otros cargos",
         "bankPayment": "Pago total del banco",
         "bankPaymentDiff": "Diferencia con tu cuota",
-        "splitWithCharges": "{principal} al saldo · {interest} de interés · {charges} de seguros y cargos"
+        "splitWithCharges": "{principal} al saldo · {interest} de interés · {charges} de seguros y cargos",
+        "documents": {
+          "title": "Documentos",
+          "privacy": "Estos documentos pueden contener números de identificación. Solo las cuentas con sesión iniciada pueden verlos.",
+          "upload": "Subir documento",
+          "uploading": "Subiendo…",
+          "empty": "Sin documentos todavía.",
+          "view": "Ver",
+          "viewLabel": "Ver {name}",
+          "download": "Descargar",
+          "downloadLabel": "Descargar {name}",
+          "delete": "Eliminar",
+          "deleteLabel": "Eliminar {name}",
+          "deleteConfirmTitle": "¿Eliminar “{name}”?",
+          "deleteConfirmBody": "El archivo se borra del disco y no se puede recuperar.",
+          "deleteConfirmLabel": "Eliminar documento",
+          "loadError": "No se pudieron cargar los documentos.",
+          "uploadError": "No se pudo subir el documento.",
+          "deleteError": "No se pudo eliminar el documento."
+        }
       },
       "logPayment": {
         "button": "Registrar un pago",

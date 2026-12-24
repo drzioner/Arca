@@ -5035,7 +5035,26 @@
         "charges": "Verzekering en overige kosten",
         "bankPayment": "Totaalbetaling volgens de bank",
         "bankPaymentDiff": "Verschil met je aflossing",
-        "splitWithCharges": "{principal} naar saldo · {interest} rente · {charges} verzekering en kosten"
+        "splitWithCharges": "{principal} naar saldo · {interest} rente · {charges} verzekering en kosten",
+        "documents": {
+          "title": "Documenten",
+          "privacy": "Deze documenten kunnen identificatienummers bevatten. Alleen ingelogde accounts kunnen ze zien.",
+          "upload": "Document uploaden",
+          "uploading": "Uploaden…",
+          "empty": "Nog geen documenten.",
+          "view": "Bekijken",
+          "viewLabel": "{name} bekijken",
+          "download": "Downloaden",
+          "downloadLabel": "{name} downloaden",
+          "delete": "Verwijderen",
+          "deleteLabel": "{name} verwijderen",
+          "deleteConfirmTitle": "“{name}” verwijderen?",
+          "deleteConfirmBody": "Het bestand wordt van schijf verwijderd en kan niet worden hersteld.",
+          "deleteConfirmLabel": "Document verwijderen",
+          "loadError": "De documenten konden niet worden geladen.",
+          "uploadError": "Het document kon niet worden geüpload.",
+          "deleteError": "Het document kon niet worden verwijderd."
+        }
       },
       "logPayment": {
         "button": "Betaling vastleggen",

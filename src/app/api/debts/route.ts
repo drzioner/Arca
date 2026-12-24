@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { debts, debtRecurring, recurringItems } from "@/db/schema";
+import { removeDebtDocumentFiles } from "@/lib/debt-documents";
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
@@ -137,6 +138,7 @@ export async function DELETE(req: NextRequest) {
   if (denied) return denied;
 
   const { id } = await req.json();
+  if (Number.isInteger(Number(id))) await removeDebtDocumentFiles(Number(id));
   await db.delete(debts).where(eq(debts.id, id));
   return NextResponse.json({ ok: true });
 }

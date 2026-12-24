@@ -29,6 +29,7 @@ import {
 } from "./debt-shared";
 import { DebtFormDialog } from "./debt-form-dialog";
 import { UpdateRateDialog } from "./update-rate-dialog";
+import { DebtDocuments } from "./debt-documents";
 import { DebtIcon, PaymentNotice, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
 import { MoneyText } from "@/components/clear/money";
 import { approx, isVariableAmount } from "@/lib/amount-mode";
@@ -104,6 +105,7 @@ export function DebtDetailDialog({
           <>
             <PhoneBody computed={shown} onClose={onClose} />
             <DebtTrail trail={shown.trail} owed={shown.debt.direction === "owed"} />
+            <DebtDocuments debtId={shown.debt.id} />
             {rateButton && <div className="flex">{rateButton}</div>}
             <ClearDialogFooterDock className="pb-1">
               <div className="flex gap-2.5">
@@ -463,6 +465,8 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
       )}
 
       <DebtTrail trail={computed.trail} owed={owed} />
+
+      <DebtDocuments debtId={debt.id} />
 
       {schedule.length > 0 && (
         <section aria-labelledby="debt-schedule-title" className="flex flex-col gap-2">
