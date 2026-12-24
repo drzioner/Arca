@@ -90,8 +90,11 @@ recurring income's.
 
 When the owner picks the other account for a one-leg card payment or own-account transfer
 (Needs review or the detail panel), an unpaired real leg already on that account is paired
-with it; otherwise a generated counterpart (`source = 'manual_counterpart'`) moves that
-account's balance and is paired with the original. When the bank's real leg later arrives
+with it only when it names the source account as its counter account or is uncategorised
+and not manually categorised, within the same two-day window as the automatic pairer; a
+category or merchant the owner set is never cleared. Otherwise a generated counterpart
+(`source = 'manual_counterpart'`) moves that account's balance and is paired with the
+original. When the bank's real leg later arrives
 by alert, CSV or statement, it replaces the generated counterpart and pairs with the
 original, so the move is counted once; statement matching never matches a generated
 counterpart. "Not a transfer" and deleting the leg remove the counterpart.
@@ -193,7 +196,9 @@ forecast.
   instalment absorbs the rounding remainder.
 - **Insurance and other charges:** `monthly_charges` is a fixed part of the monthly
   payment. Only `payment − charges` services interest and principal; charges never lower
-  the balance. A debt with 0 charges and no term keeps the old maths.
+  the balance. A payment that does not cover the interest never clears the debt, term or
+  not, and an elapsed term with a balance left falls back to normal amortisation. A debt
+  with 0 charges and no term keeps the old maths.
 - **Bank reconciliation:** `reported_payment` is the bank's own "pago total", shown beside
   the computed instalment for comparison only; it never drives a calculation.
 - **Documents:** files live in `<data dir>/debt-documents/` next to receipts, with only

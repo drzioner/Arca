@@ -13,6 +13,26 @@ and documents stored on the debt. A one-leg transfer can now name its other acco
 without counting twice when the bank's leg arrives, and two small bugs are fixed in Home's
 money flow and transaction account validation.
 
+### 📱 Screens and localisation
+- Home's "Ingresos frente a gastos" chart uses compact y-axis ticks, so labels stay whole in pesos, and Home recent activity's amount column fits a figure like `+$10.453.000` at 1280px.
+- Budget's "automático" bill badge no longer overlaps the amount, and tile labels such as "0 categorías" and "Fuera de categoría" wrap on phones. Wrapped labels also cover "Disponible para gastar", health card titles and payslip period dates.
+- Net worth's end labels are spread apart instead of overlapping, forecast month labels read "Diciembre de 2026" instead of "Diciembre De 2026", and Spanish month-year phrases use "en" ("Libre en ene 2031", "sin deudas en ...").
+- Internal `CUSTOM-<id>` account codes are never shown as an account suffix on Home or Net worth.
+- Forecast's balance label says it includes every account and card; Upcoming's says it counts checking accounts only.
+- The version cards are localised in the app's language with a link to Settings › About, never the English release title.
+- Notifications format money with the sign before the symbol (`−$4.200.000`), and the forecast warning line is the scaled amount the Forecast screen uses, including for stored notices from before the currency fix.
+
+### 📊 Insights and payslips
+- Health and Trends measure ratios of income only in months with salary-like income; a month with a few euros of interest is not enough data and shows "Aún sin datos" instead of absurd percentages. The shared rule lives in `src/lib/income-basis.ts` and is documented in `docs/money-semantics.md`.
+- Trends' "Mayores cambios" subtitle no longer leaves an empty month after "frente a".
+- Payslip PDFs take the employer block, not the employee's name printed beside a NIT/C.C. label. Saved payslips can be corrected together from Mi nómina with "Corregir empleador".
+- Colombian card statements add a summary interest charge only when the movements table has no line with that amount, and never add a zero charge.
+
+### 🛡️ Debt terms and transfers
+- A contracted-term debt whose capital-and-interest payment does not cover monthly interest now has an empty schedule, no months remaining, `neverPaysOff` and no final-month write-off; an elapsed term with a balance left falls back to normal amortisation.
+- A manual transfer counterpart only captures a real movement that points at the source account or is uncategorised and not manually categorised, within the automatic pairer's two-day window. It never clears a category or merchant set by the user, normalises the picked account, follows account edits and disappears when the original is re-resolved to another choice.
+- If saving a debt document's row fails after the upload was written, the file is removed again.
+
 ### 🏦 Debts
 - **Contracted term and charges:** a debt can store a term in months and a fixed monthly amount for insurance and other charges ("seguros y otros cargos"). Only the payment minus those charges services interest and principal; charges never lower the balance. When a term is set, months remaining, payoff date, schedule, forecast and simulator all respect it, and the last instalment absorbs the rounding remainder. Debts without the new fields keep their previous figures.
 - **Saldo a hoy (estimado):** the debt detail sheet shows an estimated balance today: principal plus interest accrued since the last payment date (or the balance date) at a daily rate derived from the effective annual rate. The principal is still shown, and net worth and totals keep using principal.
