@@ -1103,14 +1103,14 @@
       "help": "¿Para qué sirven estos campos?",
       "save": "Guardar meta",
       "projection": {
-        "reach": "A <b>{amount} {period, select, weekly {a la semana} yearly {al año} other {al mes}}</b> llegas a <b>{target}</b> el <b>{date}</b>",
+        "reach": "A <b>{amount} {period, select, weekly {a la semana} yearly {al año} other {al mes}}</b> llegas a <b>{target}</b> en <b>{date}</b>",
         "reached": "Ya ahorraste los <b>{target}</b> completos.",
         "none": "Agrega un aporte para ver cuándo llegas a <b>{target}</b>.",
         "hint": "O pon una fecha de fin: el aporte se calcula por ti.",
         "toGo": "{count, plural, one {Falta # mes} other {Faltan # meses}}",
         "target": "Objetivo {amount}",
         "today": "Hoy",
-        "chartLabel": "Proyección: desde {balance} hoy, a {amount} {period, select, weekly {a la semana} yearly {al año} other {al mes}} llegas al objetivo de {target} el {date}.",
+        "chartLabel": "Proyección: desde {balance} hoy, a {amount} {period, select, weekly {a la semana} yearly {al año} other {al mes}} llegas al objetivo de {target} en {date}.",
         "alreadySaved": "<b>{amount}</b> de {target} ya ahorrados · {pct}%",
         "savedBand": "Ya ahorrado"
       }
@@ -1128,7 +1128,7 @@
       "noProjection": "Pon un monto mensual para ver cuándo llegas a esta meta.",
       "targetLine": "Objetivo {amount}",
       "today": "Hoy",
-      "chartLabel": "Ahorrados {saved} hasta ahora; al monto mensual planeado el objetivo de {target} se alcanza el {date}.",
+      "chartLabel": "Ahorrados {saved} hasta ahora; al monto mensual planeado el objetivo de {target} se alcanza en {date}.",
       "chartLabelNoEnd": "Ahorrados {saved} hasta ahora hacia un objetivo de {target}.",
       "account": "Vinculada a {name}",
       "category": "categoría “{name}”",
@@ -3680,7 +3680,7 @@
         "perMonth": "{amount}/mes",
         "rate": "{rate}% al año",
         "neverPaysOff": "nunca se paga a este ritmo",
-        "debtFree": "sin deudas el {date}",
+        "debtFree": "sin deudas en {date}",
         "rateEa": "{rate}% E.A.",
         "unconfirmed": "solo por movimientos: pon su saldo"
       },
