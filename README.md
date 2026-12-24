@@ -62,6 +62,8 @@
 - **CSV import** for ING, Rabobank, ABN AMRO, bunq, Knab and Revolut out of the box, plus a column mapper for any other bank (remembered for next time).
 - **Needs a category**: sort uncategorised transactions one by one, and turn each answer into a rule so the list stays short.
 - **Activity**: search, filters, bulk edits, split transactions, receipts and shared costs.
+- **Alert capture**: a screenshot of a bank e-mail alert (or its pasted text) pre-fills the add-transaction form; the OCR runs on your own server and nothing is saved until you confirm.
+- **Alert capture**: add a transaction from a screenshot of a bank e-mail alert or its pasted text — read on your own server, pre-filled for you to confirm; a payroll alert files under Salary. Forwarders can file alerts through `POST /api/ingest`.
 - **Accounts**: bank accounts, savings, investments, joint accounts, cards and cash in one list. Transfers between them are found by themselves and stay out of your income and spending; money into savings counts as saved.
 - **Merchants** with logos, friendly names and category groups (Housing, Transport, …).
 

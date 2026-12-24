@@ -4,6 +4,30 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.19.0 — 2026-12-23
+Add a transaction straight from a bank alert
+
+Arca 1.19.0 turns a bank e-mail alert into a pre-filled form. On the add-transaction
+screen, a screenshot of the alert (or its pasted text) is read on the spot — entirely
+on the server, no cloud service and no AI server needed — and the amount, date,
+direction, merchant, account and category land in the form for you to confirm. Nothing
+is ever saved by itself, and an alert that seems to be already recorded says so. Bank
+alert forwarders can now also say "this one is payroll", so it is counted as income and
+funds the next month by the same rule as every salary.
+
+### 🏦 Alert capture
+- "Capture alert" on the add-transaction screen reads a screenshot (PNG, JPG or WEBP up to 10 MB, one at a time) or the pasted text of a bank alert. It only pre-fills the form — the save is still yours.
+- The known Bancolombia wordings are read by fixed patterns (a payroll credit, a transfer in, a card purchase with T.Cred or T.Deb); any other text falls back to the largest money amount, and a date only when there is exactly one. The direction is left to you when the text doesn't say it.
+- The OCR runs locally in the app: tesseract.js with the Spanish and English language models bundled in the image. No cloud service, no network at runtime, and the picture is never stored — only its parsed fields come back. The AI receipt scan (Settings › AI) is untouched.
+- If a transaction with the same amount, date and direction already exists, the dialog warns before you confirm.
+- Texts in English, Spanish and Dutch.
+
+### 🏛️ For alert forwarders (POST /api/ingest)
+- An alert can now carry `incomeType: "salary"` (only together with `direction: "income"`). The movement is filed under the household's Salary category — unless a rule of the household says otherwise — so it counts as income and the funds-month rule applies, exactly like a salary you add by hand. Any other value, or one on a money-out alert, is refused the same way as any other invalid field.
+
+### ⚙️ Under the hood
+- The alert reader lives in `src/lib/alert-text.ts` (pure text patterns, unit-tested byte for byte) and the OCR in `src/lib/alert-ocr.ts`; `POST /api/transactions/parse-alert` glues them together. The language models (`ocr/traineddata`) and the OCR worker files ship inside the Docker image; the smoke test reads a real screenshot through the standalone build to prove it.
+
 ## 1.18.0 — 2026-12-23
 The salary is the next month's money
 
