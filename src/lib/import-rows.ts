@@ -1,3 +1,4 @@
+import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
 import { db } from "@/db";
 import { transactions, categories, categoryRules, banks, vermogenAccounts, transactionSplits, monthClosures, type Bank } from "@/db/schema";
 import { matchRules, applyAllRules } from "@/lib/apply-rules";
@@ -284,6 +285,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       skipped++;
     }
   }
+
+  await autoTagDebtPayments(insertedIds);
 
   // Auto-upsert discovered bank account numbers (never overwrite user-set metadata).
   // Accounts not already present before this import are reported back so the client

@@ -14,9 +14,9 @@ import { billControl } from "@/lib/bill-groups";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
-import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, todayStr, shiftDate } from "@/lib/date-range";
 import { firstPaymentDate } from "@/lib/debt-terms";
-import { debtMonthPaid } from "@/lib/debt-month-paid";
+import { debtMonthPaid, EARLY_PAYMENT_DAYS } from "@/lib/debt-month-paid";
 import { getDebtTrails } from "@/lib/debt-trail";
 import { computeDebt } from "./debt-shared";
 import type { CardDebtObligation, ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
@@ -138,6 +138,8 @@ export function unlinkedDebtMinimums(computed: readonly ComputedDebt[], through:
     .reduce((s, c) => s + Math.max(0, c.instalment), 0);
 }
 
+const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
 const minDate = (a: string, b: string) => (a < b ? a : b);
 
 /**
@@ -180,7 +182,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     db
       .select({ debtId: transactions.debtId, direction: transactions.direction, date: transactions.date, amount: transactions.amount })
       .from(transactions)
-      .where(and(eq(transactions.direction, "expense"), gte(transactions.date, from), lte(transactions.date, to))),
+      .where(and(eq(transactions.direction, "expense"), gte(transactions.date, shiftDate(from, -EARLY_PAYMENT_DAYS)), lte(transactions.date, to))),
   ]);
 
   const payments = open.map((c): DebtMonthPayment => {
@@ -192,7 +194,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
       }
       // The same rule as the obligations list (see debtMonthPaid).
       const logged = extraRows.filter((e) => e.debtId === c.debt.id).map((e) => ({ ...e, kind: "extra" }));
-      const payment = debtMonthPaid(c.debt, [...minimumMarks, ...logged], debtTx, from, to);
+      const payment = debtMonthPaid(c.debt, [...minimumMarks, ...logged], debtTx, from, to, c.lastPaymentDate ? monthOf(c.lastPaymentDate) : null);
       const day = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
       const shared = { ...base, paid: !!payment, paidOn: payment?.date ?? null, source: payment?.source ?? null, dueDate: null, dueDay: day, billId: null, item: null };
       if (c.debt.instalmentType === "irregular") {
