@@ -4,8 +4,8 @@
     "brand": {
       "label": "Acerca de Arca",
       "title": "Sabe cuánto puedes gastar. Cada día.",
-      "body": "Arca convierte las exportaciones de tu banco en un número claro: qué es seguro gastar hoy, después de recibos y ahorros. Hecho para hogares que comparten los gastos.",
-      "previewSafeToSpend": "Seguro para gastar",
+      "body": "Arca convierte las exportaciones de tu banco en un número claro: tu disponible para gastar hoy, después de recibos y ahorros. Hecho para hogares que comparten los gastos.",
+      "previewSafeToSpend": "Disponible para gastar",
       "previewOnPace": "A buen ritmo",
       "previewPerDay": "Unos <b>{amount} al día</b> hasta el día de pago",
       "previewSaved": "Ahorrado {amount} · {percent}% de los ingresos",
@@ -146,7 +146,7 @@
       },
       "accounts": {
         "title": "Cuentas",
-        "subtitle": "Los saldos de aquí alimentan tu patrimonio neto, la proyección y lo que puedes gastar."
+        "subtitle": "Los saldos de aquí alimentan tu patrimonio neto, la proyección y tu disponible para gastar."
       },
       "categories": {
         "title": "Categorías",
@@ -154,7 +154,7 @@
       },
       "recurring": {
         "title": "Recurrente",
-        "subtitle": "Ingresos y facturas que se repiten cada cierto tiempo."
+        "subtitle": "Ingresos y recibos que se repiten cada cierto tiempo."
       },
       "merchants": {
         "title": "Comercios",
@@ -165,7 +165,7 @@
         "subtitle": "El día en que empieza tu mes, normalmente cuando te pagan."
       },
       "budgetRecurring": {
-        "title": "Presupuesto y facturas",
+        "title": "Presupuesto y recibos",
         "subtitle": "Qué cuenta como gasto en tu presupuesto y tus informes."
       },
       "import": {
@@ -443,7 +443,7 @@
     },
     "financialMonth": {
       "title": "Tu mes empieza el",
-      "subtitle": "Presupuestos, análisis y lo que puedes gastar siguen este período.",
+      "subtitle": "Presupuestos, análisis y tu disponible para gastar siguen este período.",
       "startDay": "Día de inicio",
       "startDayValue": "{day, selectordinal, one {#} two {#} few {#} other {#}}",
       "dayLabel": "Día {day}",
@@ -503,19 +503,19 @@
       "deleteConfirm": "Eliminar excepción"
     },
     "budgetModes": {
-      "billsTitle": "Contar las facturas recurrentes en los presupuestos por categoría",
-      "billsSubtitle": "Elige cómo afectan a tus presupuestos por categoría las facturas fijas como el arriendo y la energía.",
+      "billsTitle": "Contar los recibos recurrentes en los presupuestos por categoría",
+      "billsSubtitle": "Elige cómo afectan a tus presupuestos por categoría los recibos fijos como el arriendo y la energía.",
       "savesStraightAway": "Se guarda al instante",
       "bills": {
         "always": "Siempre",
-        "alwaysHint": "Cada factura cuenta en el presupuesto de su categoría.",
+        "alwaysHint": "Cada recibo cuenta en el presupuesto de su categoría.",
         "budgeted": "Solo categorías con presupuesto",
-        "budgetedHint": "Las facturas cuentan solo donde hayas puesto un presupuesto para esa categoría.",
+        "budgetedHint": "Los recibos cuentan solo donde hayas puesto un presupuesto para esa categoría.",
         "exclude": "Nunca",
-        "excludeHint": "Los presupuestos solo siguen el gasto del día a día; las facturas recurrentes se ignoran."
+        "excludeHint": "Los presupuestos solo siguen el gasto del día a día; los recibos recurrentes se ignoran."
       },
-      "billsFooter": "Las facturas recurrentes (arriendo, seguros, suscripciones) ya se registran por separado. Esto decide si su gasto también cuenta en tus presupuestos por categoría.",
-      "sharedSubtitle": "Cómo aparecen en tus informes las facturas compartidas y el dinero que te devuelven.",
+      "billsFooter": "Los recibos recurrentes (arriendo, seguros, suscripciones) ya se registran por separado. Esto decide si su gasto también cuenta en tus presupuestos por categoría.",
+      "sharedSubtitle": "Cómo aparecen en tus informes los recibos compartidos y el dinero que te devuelven.",
       "saveError": "No se pudo guardar este ajuste. Inténtalo de nuevo."
     },
     "options": {
@@ -552,7 +552,7 @@
       "filters": {
         "all": "Todos",
         "income": "Ingresos",
-        "bill": "Facturas",
+        "bill": "Recibos",
         "subscription": "Suscripciones",
         "debt": "Deudas",
         "savings": "Ahorros",
@@ -795,7 +795,7 @@
     "yesterday": "Ayer",
     "internalTransfer": "Transferencia interna",
     "splitParts": "{count, plural, one {# parte} other {# partes}}",
-    "recurringBill": "Factura recurrente",
+    "recurringBill": "Recibo recurrente",
     "filters": {
       "operationType": "Tipo de operación",
       "nature": "Naturaleza",
@@ -1515,8 +1515,8 @@
       "title": "Inicio",
       "steps": {
         "safeToSpend": {
-          "title": "Seguro para gastar",
-          "body": "Lo que aún puedes gastar hasta el día de pago: tu presupuesto menos lo gastado, con los recibos por venir ya apartados. La línea muestra si gastas más rápido que un ritmo parejo."
+          "title": "Disponible para gastar",
+          "body": "Tu disponible para gastar hasta el día de pago: tu presupuesto menos lo gastado, con los recibos por venir ya apartados. La línea muestra si gastas más rápido que un ritmo parejo."
         },
         "thisMonth": {
           "title": "Este mes",
@@ -1672,7 +1672,7 @@
         },
         "summary": {
           "title": "Tres datos y lo que queda",
-          "body": "El periodo en tres datos y lo que queda para gastar por día. Con la IA activa, puede redactarlos con un consejo de presupuesto."
+          "body": "El periodo en tres datos y tu disponible para gastar por día. Con la IA activa, puede redactarlos con un consejo de presupuesto."
         },
         "runningTotal": {
           "title": "Tu mes como una línea",
@@ -2526,7 +2526,7 @@
       "netWorthHint": "Suma el saldo de esta cuenta a tu patrimonio neto",
       "add": "Agregar cuenta",
       "confirmDelete": "¿Eliminar esta cuenta bancaria?",
-      "confirmDeleteBody": "Sus movimientos quedan en Actividad, pero su saldo ya no cuenta en tu patrimonio neto, la proyección ni lo que puedes gastar.",
+      "confirmDeleteBody": "Sus movimientos quedan en Actividad, pero su saldo ya no cuenta en tu patrimonio neto, la proyección ni tu disponible para gastar.",
       "confirmDeleteLabel": "Eliminar cuenta",
       "overdraft": "Límite de sobregiro",
       "overdraftHint": "Cuánto por debajo de cero te deja llegar el banco en esta cuenta. Déjalo vacío si no puede.",
@@ -3273,15 +3273,15 @@
     "peopleLabel": "Personas que lo comparten (contándote)",
     "splitEvenly": "Repartir en partes iguales",
     "preview": "Tu parte: {share} de {total}",
-    "sharedHint": "El monto completo sigue contando para el flujo de dinero y el seguimiento de facturas. Solo los informes usan tu parte, y solo cuando lo hayas puesto en Ajustes → Presupuesto y facturas.",
+    "sharedHint": "El monto completo sigue contando para el flujo de dinero y el seguimiento de recibos. Solo los informes usan tu parte, y solo cuando lo hayas puesto en Ajustes → Presupuesto y recibos.",
     "paybackToggle": "Esto es dinero que me devolvieron",
     "paybackHint": "No cuenta como ingreso en los informes; sigue contando en tu flujo de dinero.",
     "settingTitle": "Gastos compartidos",
     "settingGross": "Mostrar el monto completo",
     "settingGrossHint": "Los informes muestran lo que de verdad salió de tu cuenta, igual que tu banco.",
     "settingNet": "Mostrar mi parte",
-    "settingNetHint": "Los informes restan lo que otros devuelven, así que una factura compartida te cuesta lo que de verdad te cuesta.",
-    "settingFooter": "El flujo de dinero, la proyección y el seguimiento de facturas siempre usan el monto completo; ese dinero de verdad se mueve."
+    "settingNetHint": "Los informes restan lo que otros devuelven, así que un recibo compartido te cuesta lo que de verdad te cuesta.",
+    "settingFooter": "El flujo de dinero, la proyección y el seguimiento de recibos siempre usan el monto completo; ese dinero de verdad se mueve."
   },
   "nav": {
     "main": "Principal",
@@ -3327,8 +3327,8 @@
         "meta": "Un gasto, un ingreso o una transferencia"
       },
       "recurring": {
-        "title": "Factura recurrente",
-        "meta": "Una factura, suscripción o ingreso que se repite"
+        "title": "Recibo recurrente",
+        "meta": "Un recibo, suscripción o ingreso que se repite"
       },
       "debt": {
         "title": "Deuda",
@@ -3989,7 +3989,7 @@
         "budgetOverallCovers": "Tu presupuesto general, con {amount} de recibos incluidos",
         "debts": "Pagos de deuda",
         "debtsMeta": "Pagos mínimos de deudas sin un recibo recurrente",
-        "free": "Libre para gastar",
+        "free": "Disponible para gastar",
         "freeMeta": "Unos {amount} al día para lo demás",
         "short": "Faltante",
         "shortMeta": "Este plan gasta {amount} más de lo que entra",
@@ -4129,7 +4129,7 @@
       "nothingSpent": "Aún no hay gastos en este periodo.",
       "other": "En Otro aún hay <b>{amount}</b>, {count, plural, one {# movimiento} other {# movimientos}} sin categoría.",
       "otherNone": "Todos los movimientos de este periodo tienen categoría.",
-      "left": "Para gastar: <b>{amount}</b> después de los recibos pendientes, unos <b>{perDay} al día</b> por {count, plural, one {# día} other {# días}}.",
+      "left": "Disponible para gastar: <b>{amount}</b> después de los recibos pendientes, unos <b>{perDay} al día</b> por {count, plural, one {# día} other {# días}}.",
       "overBudget": "Estás <b>{amount}</b> por encima del presupuesto y quedan {count, plural, one {# día} other {# días}}.",
       "perDay": "Gastaste <b>{amount} al día</b> en promedio.",
       "prevPerDay": "El periodo anterior promediaste {amount} al día.",
@@ -4160,7 +4160,7 @@
     "subtitle": "{date} · día de pago {count, plural, =0 {hoy} one {mañana} other {en # días}}",
     "review": "Revisar",
     "hero": {
-      "title": "Lo que puedes gastar",
+      "title": "Disponible para gastar",
       "pace": {
         "onPace": "Al ritmo",
         "fast": "Gastando rápido",
@@ -4173,7 +4173,7 @@
       "openBudget": "Abrir tu presupuesto",
       "add": "Agregar movimiento",
       "scan": "Escanear recibo",
-      "noBudget": "Pon un presupuesto para ver cuánto puedes gastar cada día.",
+      "noBudget": "Pon un presupuesto para ver tu disponible para gastar cada día.",
       "setBudget": "Poner un presupuesto",
       "importCsv": "Importar CSV",
       "paceTitle": "Ritmo de gasto",
@@ -4187,11 +4187,11 @@
       "spent": "Gastado",
       "saved": "Ahorrado",
       "takenFromSavings": "Sacado de ahorros",
-      "billsDue": "Facturas por venir",
+      "billsDue": "Recibos por venir",
       "vsLastMonth": "frente al mes pasado",
       "fixed": "{amount} de eso son costos fijos",
       "ofIncome": "de ingresos",
-      "billsBefore": "{count, plural, one {# factura} other {# facturas}} antes del {date}",
+      "billsBefore": "{count, plural, one {# recibo} other {# recibos}} antes del {date}",
       "noBills": "Nada pendiente por pagar",
       "commitments": "{amount} para pagar deudas",
       "unresolved": "{amount} entraron sin explicar",
@@ -4225,7 +4225,7 @@
     "comingUp": {
       "title": "Próximos",
       "due": "{amount} por pagar",
-      "all": "Todas las facturas",
+      "all": "Todos los recibos",
       "empty": "Nada pendiente por pagar este mes.",
       "inDays": "{count, plural, =0 {Hoy} =1 {Mañana} other {En # días}} · {date}",
       "estimated": "estimado",
@@ -4268,10 +4268,10 @@
         },
         "budget": {
           "title": "Pon un presupuesto mensual",
-          "body": "Así Inicio muestra cuánto puedes gastar cada día."
+          "body": "Así Inicio muestra tu disponible para gastar cada día."
         },
         "bills": {
-          "title": "Agrega al menos una factura recurrente",
+          "title": "Agrega al menos un recibo recurrente",
           "body": "Empieza con tu arriendo o una suscripción; agrega el resto cuando quieras."
         },
         "goal": {
@@ -4292,7 +4292,7 @@
       "description": "Gráfico de líneas del dinero que entra y sale en este período, sumado por día. Hasta ahora entran {in} y salen {out}, un neto de {net}.",
       "expected": "Esperado",
       "expectedBy": "{amount} para el {date}",
-      "expectedDescription": "Con las facturas y los ingresos programados que faltan, entran {in} y salen {out} para el {date}."
+      "expectedDescription": "Con los recibos y los ingresos programados que faltan, entran {in} y salen {out} para el {date}."
     },
     "setSalary": "Pon tu sueldo",
     "salaryName": "Sueldo",
@@ -4374,7 +4374,7 @@
         "title": "Gasto por día",
         "average": "{amount} al día en promedio",
         "today": "Hoy",
-        "scheduled": "Facturas aún programadas · {amount}"
+        "scheduled": "Recibos aún programados · {amount}"
       }
     },
     "upcoming": {
@@ -4462,7 +4462,7 @@
         "split": "Dividir",
         "adjustSplit": "Ajustar la división",
         "link": "Vincular devolución",
-        "linkHint": "Abre el dinero que volvió (el Tikkie) para vincularlo a este gasto.",
+        "linkHint": "Abre el dinero que volvió (el reembolso) para vincularlo a este gasto.",
         "recurring": "Hacer recurrente",
         "rule": "Crear una regla",
         "receipt": "Agregar recibo",
@@ -4987,7 +4987,7 @@
         "saved": "Interés ahorrado",
         "months": "{count, plural, one {# mes} other {# meses}}",
         "free": {
-          "title": "Libre para gastar cada mes",
+          "title": "Disponible para gastar cada mes",
           "change": "{from} ahora, {to} con el extra",
           "short": "Te faltarían {amount} cada mes",
           "stillLeft": "Aún queda dinero cada mes",
@@ -6005,21 +6005,21 @@
     "older": "Anteriores",
     "loading": "Cargando…",
     "settingsLink": "Ajustes de notificaciones",
-    "empty": "Nada por ahora. Arca te avisa aquí cuando vence una factura, el dinero puede escasear o llegan movimientos nuevos.",
+    "empty": "Nada por ahora. Arca te avisa aquí cuando vence un recibo, el dinero puede escasear o llegan movimientos nuevos.",
     "unread": "Sin leer",
     "loadFailed": "No se pudieron cargar las notificaciones anteriores. Inténtalo de nuevo.",
     "kinds": {
       "billDueSoon": {
         "title": "{name} vence {days, plural, one {mañana} other {en # días}}",
         "body": "{amount} el {date}.",
-        "label": "Factura por vencer",
-        "hint": "Tres días antes de que venza una factura o suscripción."
+        "label": "Recibo por vencer",
+        "hint": "Tres días antes de que venza un recibo o suscripción."
       },
       "billOverdue": {
         "title": "{name} no se ha pagado",
         "body": "{amount} venció el {date}. Márqualo como pagado en Próximos si ya lo pagaste.",
-        "label": "Factura vencida",
-        "hint": "El día después de la fecha de una factura, mientras sigue sin pagar."
+        "label": "Recibo vencido",
+        "hint": "El día después de la fecha de un recibo, mientras sigue sin pagar."
       },
       "forecastShortfall": {
         "title": "El dinero puede escasear este mes",
@@ -6029,9 +6029,9 @@
       },
       "paydayCheckIn": {
         "title": "Día de pago",
-        "body": "Lo que puedes gastar este mes: {amount}.",
+        "body": "Disponible para gastar este mes: {amount}.",
         "label": "Resumen del día de pago",
-        "hint": "El día que llega tu ingreso principal, con lo que puedes gastar con tranquilidad."
+        "hint": "El día que llega tu ingreso principal, con tu disponible para gastar."
       },
       "bankConsentExpiring": {
         "title": "Tu conexión con {bank} termina {days, plural, =0 {hoy} one {mañana} other {en # días}}",
@@ -6408,7 +6408,7 @@
       "lockedNote": "El mes está cerrado: reábrelo para resolver estos pendientes.",
       "items": {
         "needsReview": "Movimientos sin categoría o por revisar",
-        "unrecordedBills": "Facturas marcadas como pagadas sin movimiento",
+        "unrecordedBills": "Recibos marcados como pagados sin movimiento",
         "expectedIncome": "Ingresos esperados que no llegaron",
         "unpairedTransfers": "Transferencias propias o pagos de tarjeta sin contraparte",
         "payslip": "Falta el desprendible de nómina del mes"

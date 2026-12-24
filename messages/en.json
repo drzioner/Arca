@@ -4,8 +4,8 @@
     "brand": {
       "label": "About Arca",
       "title": "Know what you can spend. Every day.",
-      "body": "Arca turns your bank exports into one calm number: what is safe to spend today, after bills and savings. Built for households who share the costs.",
-      "previewSafeToSpend": "Safe to spend",
+      "body": "Arca turns your bank exports into one calm number: what is available to spend today, after bills and savings. Built for households who share the costs.",
+      "previewSafeToSpend": "Available to spend",
       "previewOnPace": "On pace",
       "previewPerDay": "About <b>{amount} a day</b> until payday",
       "previewSaved": "Saved {amount} · {percent}% of income",
@@ -146,7 +146,7 @@
       },
       "accounts": {
         "title": "Accounts",
-        "subtitle": "Balances here feed your net worth, the forecast and safe to spend."
+        "subtitle": "Balances here feed your net worth, the forecast and available to spend."
       },
       "categories": {
         "title": "Categories",
@@ -443,7 +443,7 @@
     },
     "financialMonth": {
       "title": "Your month starts on",
-      "subtitle": "Budgets, insights and safe to spend all follow this period.",
+      "subtitle": "Budgets, insights and available to spend all follow this period.",
       "startDay": "Start day",
       "startDayValue": "The {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
       "dayLabel": "Day {day}",
@@ -1515,7 +1515,7 @@
       "title": "Home",
       "steps": {
         "safeToSpend": {
-          "title": "Safe to spend",
+          "title": "Available to spend",
           "body": "What you can still spend until payday: your budget minus what you have spent, with the bills still to come already set aside. The line shows if you are spending faster than an even pace."
         },
         "thisMonth": {
@@ -2526,7 +2526,7 @@
       "netWorthHint": "Adds this account's balance to your net worth",
       "add": "Add account",
       "confirmDelete": "Delete this bank account?",
-      "confirmDeleteBody": "Its transactions stay in Activity, but its balance no longer counts toward your net worth, the forecast or safe to spend.",
+      "confirmDeleteBody": "Its transactions stay in Activity, but its balance no longer counts toward your net worth, the forecast or available to spend.",
       "confirmDeleteLabel": "Delete account",
       "overdraft": "Overdraft limit",
       "overdraftHint": "How far below zero your bank lets this account go. Leave it empty if it can't.",
@@ -2688,7 +2688,7 @@
       "title": "Welcome to {app}",
       "subtitle": "Set up your household in about five minutes. You can skip anything and come back to it later.",
       "featuresLabel": "What {app} does",
-      "safeToSpend": "Safe to spend",
+      "safeToSpend": "Available to spend",
       "example": "Example",
       "exampleBar": "Example: 58% of the monthly budget used",
       "safeToSpendBody": "One calm number: what's left after bills and savings.",
@@ -3444,7 +3444,7 @@
       "noActivity": "No money in or out this period.",
       "leftPerDay": "About <b>{amount} a day</b> left for the remaining {days, plural, one {# day} other {# days}}",
       "nothingLeft": "Nothing left to spend for the remaining {days, plural, one {# day} other {# days}}",
-      "safeToSpend": "{amount} safe to spend",
+      "safeToSpend": "{amount} available to spend",
       "overBudget": "{amount} over budget",
       "topMerchants": "Top merchants",
       "noMerchants": "No spending at a known merchant this period.",
@@ -3521,7 +3521,7 @@
         "incomeVs": "{change} vs {period, select, none {last period} other {{period}}}",
         "incomeSame": "same as {period, select, none {last period} other {{period}}}",
         "savedShare": "{pct}% of income",
-        "leftToSpend": "Left to spend",
+        "leftToSpend": "Available to spend",
         "perDayDays": "{amount} a day · {count, plural, one {# day} other {# days}}",
         "daysToGo": "{count, plural, one {# day} other {# days}} to go",
         "overDays": "over {count, plural, one {# day} other {# days}}"
@@ -3989,7 +3989,7 @@
         "budgetOverallCovers": "Your overall budget, with {amount} of bills inside it",
         "debts": "Debt payments",
         "debtsMeta": "Minimum payments of debts without a recurring bill",
-        "free": "Free to spend",
+        "free": "Available to spend",
         "freeMeta": "About {amount} a day for everything else",
         "short": "Short",
         "shortMeta": "This plan spends {amount} more than comes in",
@@ -4129,7 +4129,7 @@
       "nothingSpent": "No spending in this period yet.",
       "other": "<b>{amount}</b> is still in Other, {count, plural, one {# transaction} other {# transactions}} without a category.",
       "otherNone": "Every transaction in this period has a category.",
-      "left": "Left to spend: <b>{amount}</b> after the bills still due, about <b>{perDay} a day</b> for {count, plural, one {# day} other {# days}}.",
+      "left": "Available to spend: <b>{amount}</b> after the bills still due, about <b>{perDay} a day</b> for {count, plural, one {# day} other {# days}}.",
       "overBudget": "You're <b>{amount}</b> over budget with {count, plural, one {# day} other {# days}} to go.",
       "perDay": "You spent <b>{amount} a day</b> on average.",
       "prevPerDay": "Last period you averaged {amount} a day.",
@@ -4160,7 +4160,7 @@
     "subtitle": "{date} · payday {count, plural, =0 {today} one {tomorrow} other {in # days}}",
     "review": "Review",
     "hero": {
-      "title": "Safe to spend",
+      "title": "Available to spend",
       "pace": {
         "onPace": "On pace",
         "fast": "Spending fast",
@@ -4462,7 +4462,7 @@
         "split": "Split",
         "adjustSplit": "Adjust split",
         "link": "Link reimbursement",
-        "linkHint": "Open the money that came back (the Tikkie) to link it to this expense.",
+        "linkHint": "Open the money that came back (the refund) to link it to this expense.",
         "recurring": "Make recurring",
         "rule": "Create a rule",
         "receipt": "Add receipt",
@@ -4987,7 +4987,7 @@
         "saved": "Interest saved",
         "months": "{count, plural, one {# month} other {# months}}",
         "free": {
-          "title": "Free to spend each month",
+          "title": "Available to spend each month",
           "change": "{from} now, {to} with the extra",
           "short": "You'd be {amount} short each month",
           "stillLeft": "Still money left each month",
@@ -6029,9 +6029,9 @@
       },
       "paydayCheckIn": {
         "title": "Payday",
-        "body": "Safe to spend this month: {amount}.",
+        "body": "Available to spend this month: {amount}.",
         "label": "Payday check-in",
-        "hint": "The day your main income lands, with what's safe to spend."
+        "hint": "The day your main income lands, with your available-to-spend figure."
       },
       "bankConsentExpiring": {
         "title": "Your {bank} connection ends {days, plural, =0 {today} one {tomorrow} other {in # days}}",

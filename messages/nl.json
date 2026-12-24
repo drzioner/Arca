@@ -5,7 +5,7 @@
       "label": "Over Arca",
       "title": "Weet wat je kunt uitgeven. Elke dag.",
       "body": "Arca maakt van je bankexports één rustig getal: wat je vandaag veilig kunt uitgeven, na vaste lasten en sparen. Gemaakt voor huishoudens die de kosten delen.",
-      "previewSafeToSpend": "Veilig te besteden",
+      "previewSafeToSpend": "Beschikbaar om uit te geven",
       "previewOnPace": "Op koers",
       "previewPerDay": "Ongeveer <b>{amount} per dag</b> tot de volgende salarisdag",
       "previewSaved": "{amount} gespaard · {percent}% van je inkomen",
@@ -1515,7 +1515,7 @@
       "title": "Home",
       "steps": {
         "safeToSpend": {
-          "title": "Vrij te besteden",
+          "title": "Beschikbaar om uit te geven",
           "body": "Wat je tot je salaris nog kunt uitgeven: je budget min wat je hebt uitgegeven, met de rekeningen die nog komen al apart gezet. De lijn laat zien of je sneller uitgeeft dan een gelijkmatig tempo."
         },
         "thisMonth": {
@@ -2688,7 +2688,7 @@
       "title": "Welkom bij {app}",
       "subtitle": "Richt je huishouden in zo'n vijf minuten in. Je kunt alles overslaan en er later op terugkomen.",
       "featuresLabel": "Wat {app} doet",
-      "safeToSpend": "Vrij te besteden",
+      "safeToSpend": "Beschikbaar om uit te geven",
       "example": "Voorbeeld",
       "exampleBar": "Voorbeeld: 58% van het maandbudget gebruikt",
       "safeToSpendBody": "Eén rustig getal: wat er over is na vaste lasten en sparen.",
@@ -3444,7 +3444,7 @@
       "noActivity": "Deze periode geen geld in of uit.",
       "leftPerDay": "Nog ongeveer <b>{amount} per dag</b> voor de resterende {days, plural, one {# dag} other {# dagen}}",
       "nothingLeft": "Niets meer te besteden voor de resterende {days, plural, one {# dag} other {# dagen}}",
-      "safeToSpend": "{amount} veilig te besteden",
+      "safeToSpend": "{amount} beschikbaar om uit te geven",
       "overBudget": "{amount} over budget",
       "topMerchants": "Topwinkels",
       "noMerchants": "Deze periode geen uitgaven bij een bekende winkel.",
@@ -3521,7 +3521,7 @@
         "incomeVs": "{change} t.o.v. {period, select, none {vorige periode} other {{period}}}",
         "incomeSame": "gelijk aan {period, select, none {vorige periode} other {{period}}}",
         "savedShare": "{pct}% van je inkomen",
-        "leftToSpend": "Nog te besteden",
+        "leftToSpend": "Beschikbaar om uit te geven",
         "perDayDays": "{amount} per dag · {count, plural, one {# dag} other {# dagen}}",
         "daysToGo": "nog {count, plural, one {# dag} other {# dagen}}",
         "overDays": "over {count, plural, one {# dag} other {# dagen}}"
@@ -3989,7 +3989,7 @@
         "budgetOverallCovers": "Je totale budget, met {amount} aan vaste lasten erin",
         "debts": "Aflossingen",
         "debtsMeta": "Minimale aflossing van schulden zonder vaste last",
-        "free": "Vrij te besteden",
+        "free": "Beschikbaar om uit te geven",
         "freeMeta": "Ongeveer {amount} per dag voor al het andere",
         "short": "Tekort",
         "shortMeta": "Dit plan geeft {amount} meer uit dan er binnenkomt",
@@ -4129,7 +4129,7 @@
       "nothingSpent": "Nog geen uitgaven deze periode.",
       "other": "<b>{amount}</b> staat nog in Overig, {count, plural, one {# transactie} other {# transacties}} zonder categorie.",
       "otherNone": "Elke transactie in deze periode heeft een categorie.",
-      "left": "Nog te besteden: <b>{amount}</b> na de rekeningen die nog komen, zo'n <b>{perDay} per dag</b> voor {count, plural, one {# dag} other {# dagen}}.",
+      "left": "Beschikbaar om uit te geven: <b>{amount}</b> na de rekeningen die nog komen, zo'n <b>{perDay} per dag</b> voor {count, plural, one {# dag} other {# dagen}}.",
       "overBudget": "Je zit <b>{amount}</b> boven je budget, met nog {count, plural, one {# dag} other {# dagen}} te gaan.",
       "perDay": "Je gaf gemiddeld <b>{amount} per dag</b> uit.",
       "prevPerDay": "Vorige periode was dat gemiddeld {amount} per dag.",
@@ -4160,7 +4160,7 @@
     "subtitle": "{date} · {count, plural, =0 {vandaag betaaldag} one {morgen betaaldag} other {betaaldag over # dagen}}",
     "review": "Bekijken",
     "hero": {
-      "title": "Vrij te besteden",
+      "title": "Beschikbaar om uit te geven",
       "pace": {
         "onPace": "Op schema",
         "fast": "Gaat snel",
@@ -4462,7 +4462,7 @@
         "split": "Splitsen",
         "adjustSplit": "Splitsing aanpassen",
         "link": "Terugbetaling koppelen",
-        "linkHint": "Open het geld dat terugkwam (de Tikkie) om het aan deze uitgave te koppelen.",
+        "linkHint": "Open het geld dat terugkwam (de terugbetaling) om het aan deze uitgave te koppelen.",
         "recurring": "Vast maken",
         "rule": "Regel maken",
         "receipt": "Bon toevoegen",
@@ -4987,7 +4987,7 @@
         "saved": "Rente bespaard",
         "months": "{count, plural, one {# maand} other {# maanden}}",
         "free": {
-          "title": "Vrij te besteden per maand",
+          "title": "Beschikbaar om uit te geven per maand",
           "change": "{from} nu, {to} met het extra bedrag",
           "short": "Je komt {amount} per maand tekort",
           "stillLeft": "Elke maand blijft er nog geld over",
@@ -6029,9 +6029,9 @@
       },
       "paydayCheckIn": {
         "title": "Betaaldag",
-        "body": "Vrij te besteden deze maand: {amount}.",
+        "body": "Beschikbaar om uit te geven deze maand: {amount}.",
         "label": "Betaaldag",
-        "hint": "Op de dag dat je hoofdinkomen binnenkomt, met wat vrij te besteden is."
+        "hint": "Op de dag dat je hoofdinkomen binnenkomt, met je beschikbare bedrag om uit te geven."
       },
       "bankConsentExpiring": {
         "title": "Je koppeling met {bank} loopt {days, plural, =0 {vandaag} one {morgen} other {over # dagen}} af",
