@@ -45,6 +45,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
         brandIconColor: transactions.brandIconColor,
         brandIconBgColor: transactions.brandIconBgColor,
         bankName: banks.displayName,
+        bankCardType: banks.cardType,
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,

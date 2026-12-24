@@ -40,6 +40,7 @@ import {
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import { setTransferAccountAction } from "@/app/actions/money-moves";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
 import { MoneyTextInput } from "@/components/clear/money-input";
@@ -178,6 +179,7 @@ export function TransactionDetailPanel({
   onDeleted: () => void;
 }) {
   const t = useTranslations("activity.detail");
+  const typeLabels = useAccountTypeLabels();
   const tHistory = useTranslations("activity.detail.history");
   const tTags = useTranslations("activity.tags");
   const tFreq = useTranslations("activity.frequency");
@@ -1016,7 +1018,11 @@ export function TransactionDetailPanel({
   ];
   const transactionRows: { key: string; label: string; value: string; copy?: boolean }[] = [
     { key: "date", label: t("bank.date"), value: dateLabel },
-    ...(row.bankName ? [{ key: "account", label: t("bank.account"), value: row.bankName }] : []),
+    // The account and what it is ("Nequi · Depósito de bajo monto"); "Sin tipo" for one
+    // without a type yet.
+    ...(row.bankName
+      ? [{ key: "account", label: t("bank.account"), value: [row.bankName, typeLabels.bankType(row.bankCardType)].filter(Boolean).join(" · ") }]
+      : []),
     { key: "amount", label: t("bank.amount"), value: formatEur(row.amount) },
     ...(row.correctedAmount != null ? [{ key: "corrected", label: t("bank.corrected"), value: formatEur(row.correctedAmount) }] : []),
     { key: "description", label: t("bank.description"), value: row.description },
@@ -1187,7 +1193,8 @@ export function TransactionDetailPanel({
       <ChoiceDialog open={otherAccountOpen} onOpenChange={setOtherAccountOpen} title={t("fields.otherAccount")} subtitle={txSubtitle}>
         {otherAccounts.map((a) => (
           <ChoiceRow key={a.accountNumber} active={counterAccount === a.accountNumber} onClick={() => void applyOtherAccount(a.accountNumber)}>
-            <span className="truncate">{a.displayName ?? a.accountNumber}</span>
+            <span className="min-w-0 flex-1 truncate">{a.displayName ?? a.accountNumber}</span>
+            <span className="shrink-0 text-sm text-clear-muted">{typeLabels.bankType(a.cardType)}</span>
           </ChoiceRow>
         ))}
       </ChoiceDialog>

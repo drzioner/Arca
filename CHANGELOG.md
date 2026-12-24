@@ -24,6 +24,10 @@ Arca 1.26.0 reúne en una sola lista las obligaciones de cada mes y corrige las 
 ### 🛠️ Interno
 - `getBillStatuses` es la fuente única de obligaciones (`recurring`, `debt`, `card`); `docs/money-semantics.md` documenta las reglas. Pruebas nuevas de cuotas, tarjetas, proyección, sueldo adelantado, notificaciones retiradas y recurrentes futuros; versión 1.26.0.
 
+### Cuentas y pantallas
+- Tipos de cuenta de Colombia: ahorros, corriente, depósito de bajo monto, tarjeta de crédito y efectivo; una cuenta sin tipo dice «Sin tipo» y el tipo aparece donde se listan o eligen cuentas.
+- Textos y gráficos que se cortaban en Inicio, el calendario de Por venir, Cuentas y Patrimonio neto.
+
 ## 1.25.0 — 2026-12-24
 Nóminas compartidas por el hogar, titular de cuenta y cierre solo de meses terminados
 

@@ -13,6 +13,7 @@ import {
   IconLoader2,
 } from "@tabler/icons-react";
 import type { StatementPreview } from "@/lib/statement-preview";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { formatEur } from "@/lib/format";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Amount } from "@/components/clear/amount";
@@ -53,6 +54,7 @@ const SELECT_CLASS =
 
 export function ImportStatementCard({ preview, fileName, importing, matching, variant, onPickAccount, onCancel, onConfirm }: Props) {
   const t = useTranslations("importPage.statement");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const [bankId, setBankId] = useState<string>(() => (preview.suggestedBankId != null ? String(preview.suggestedBankId) : ""));
   const isSavings = preview.savingsStatement === true;
@@ -155,7 +157,7 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
             <option value="">{t("accountPlaceholder")}</option>
             {preview.accounts.map((account) => (
               <option key={account.id} value={String(account.id)}>
-                {account.label}
+                {account.label} · {typeLabels.bankType(account.cardType)}
               </option>
             ))}
           </select>

@@ -2471,8 +2471,10 @@
     "bankTypes": {
       "debitcard": "Betaalrekening",
       "savings": "Spaarrekening",
+      "low_deposit": "Deposito van laag bedrag",
       "creditcard": "Creditcard",
-      "cash": "Contant"
+      "cash": "Contant",
+      "untyped": "Zonder type"
     },
     "assetTypes": {
       "spaarrekening": "Spaarrekening",
@@ -2500,6 +2502,9 @@
       "ibanHint": "Hiermee koppelen we geïmporteerde regels aan deze rekening",
       "ibanReadOnly": "{iban} · koppelt geïmporteerde regels",
       "type": "Soort rekening",
+      "typeHint": "Bepaalt in welke groep de rekening staat en hoe haar overschrijvingen tellen.",
+      "lowDepositHint": "Een portemonnee zoals Nequi of Daviplata: het depósito de bajo monto (Decreto 222 van 2020) is geen spaar- of betaalrekening, maar gedraagt zich als een debietrekening.",
+      "untypedHint": "Nog geen soort gekozen: kies er hier een zodat de rekening niet meer als “Zonder type” leest.",
       "startingBalance": "Beginsaldo",
       "startingBalanceHint": "Telt mee in het saldo van deze rekening, maar nooit in rapporten.",
       "balanceAsOf": "Saldo op",
@@ -2593,10 +2598,12 @@
       "groups": {
         "checking": "Betaalrekeningen",
         "savings": "Sparen",
+        "low_deposit": "Deposito's van laag bedrag",
         "investments": "Beleggen",
         "joint": "Gezamenlijke rekeningen",
         "creditcard": "Creditcards",
         "cash": "Contant",
+        "untyped": "Zonder type",
         "possessions": "Bezittingen"
       },
       "creditLimitMeta": "Kredietlimiet {amount}",
@@ -3697,11 +3704,12 @@
         "chipLinked": "{count} uit Schulden",
         "hint": "Tik op een rij om hem te openen",
         "cardTypes": {
-          "bank": "Bankrekening",
           "debitcard": "Betaalrekening",
+          "low_deposit": "Deposito van laag bedrag",
           "creditcard": "Creditcard",
           "savings": "Spaarrekening",
-          "cash": "Contant"
+          "cash": "Contant",
+          "untyped": "Zonder type"
         },
         "metaBank": "{kind} · uit imports · {suffix}",
         "metaBankNoNumber": "{kind} · uit imports",
@@ -5471,7 +5479,7 @@
       "leftAfter": "{amount} over na deze rekeningen",
       "shortBy": "{amount} tekort na deze rekeningen",
       "inAccount": "{amount} nu op {name}",
-      "accounts": "{count, plural, =0 {je rekeningen} one {je rekening} other {je # betaalrekeningen}}",
+      "accounts": "{count, plural, =0 {je rekeningen} one {je rekening} other {je # rekeningen}}",
       "setBalance": "Stel het saldo van je rekening in om te zien wat er daarna over is",
       "nextIncome": "Volgend inkomen",
       "daysLeft": "{count, plural, one {dag te gaan} other {dagen te gaan}}",
@@ -5483,13 +5491,13 @@
     "balance": {
       "title": "Saldo door {month}",
       "subtitle": "{account} · alleen rekeningen en inkomen, dagelijkse uitgaven komen erbovenop",
-      "accounts": "{count, plural, =0 {Je rekeningen} one {Je rekening} other {Je # betaalrekeningen}}",
+      "accounts": "{count, plural, =0 {Je rekeningen} one {Je rekening} other {Je # rekeningen}}",
       "soFar": "Tot nu",
       "afterBills": "Na rekeningen",
-      "today": "Vandaag op betaalrekeningen {amount}",
+      "today": "Vandaag op je rekeningen {amount}",
       "lowest": "Laagste {amount}",
       "description": "{account}: vandaag {now}, het laagst {lowest} op {date}, alleen rekeningen en inkomen meegeteld.",
-      "noBalance": "Stel het saldo van je betaalrekening één keer in, dan tekent Arca hoe het door de maand loopt, rekening voor rekening.",
+      "noBalance": "Stel het saldo van je rekening één keer in, dan tekent Arca hoe het door de maand loopt, rekening voor rekening.",
       "setBalance": "Saldo instellen"
     },
     "list": {

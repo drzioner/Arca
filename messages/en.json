@@ -2471,8 +2471,10 @@
     "bankTypes": {
       "debitcard": "Checking",
       "savings": "Savings",
+      "low_deposit": "Low-amount deposit",
       "creditcard": "Credit card",
-      "cash": "Cash"
+      "cash": "Cash",
+      "untyped": "No type yet"
     },
     "assetTypes": {
       "spaarrekening": "Savings account",
@@ -2500,6 +2502,9 @@
       "ibanHint": "Used to match imported rows to this account",
       "ibanReadOnly": "{iban} · used to match imported rows",
       "type": "Account type",
+      "typeHint": "Decides which group the account sits in and how its transfers count.",
+      "lowDepositHint": "A wallet like Nequi or Daviplata: under Decreto 222 de 2020 the low-amount deposit is neither a savings nor a current account, but it behaves like a debit account.",
+      "untypedHint": "No type chosen yet: pick one here so the account stops reading as “No type yet”.",
       "startingBalance": "Starting balance",
       "startingBalanceHint": "Added to this account's balance, but never to reports.",
       "balanceAsOf": "Balance as of",
@@ -2593,10 +2598,12 @@
       "groups": {
         "checking": "Checking",
         "savings": "Savings",
+        "low_deposit": "Low-amount deposits",
         "investments": "Investments",
         "joint": "Joint accounts",
         "creditcard": "Credit cards",
         "cash": "Cash",
+        "untyped": "No type yet",
         "possessions": "Possessions"
       },
       "creditLimitMeta": "Credit limit {amount}",
@@ -3697,11 +3704,12 @@
         "chipLinked": "{count} from Debts",
         "hint": "Tap a row to open it",
         "cardTypes": {
-          "bank": "Bank account",
           "debitcard": "Checking",
+          "low_deposit": "Low-amount deposit",
           "creditcard": "Credit card",
           "savings": "Savings",
-          "cash": "Cash"
+          "cash": "Cash",
+          "untyped": "No type yet"
         },
         "metaBank": "{kind} · synced from imports · {suffix}",
         "metaBankNoNumber": "{kind} · synced from imports",
@@ -5471,7 +5479,7 @@
       "leftAfter": "{amount} left after them",
       "shortBy": "{amount} short after them",
       "inAccount": "{amount} in {name} now",
-      "accounts": "{count, plural, =0 {your accounts} one {your account} other {your # current accounts}}",
+      "accounts": "{count, plural, =0 {your accounts} one {your account} other {your # accounts}}",
       "setBalance": "Set your account's balance to see what is left after them",
       "nextIncome": "Next income",
       "daysLeft": "{count, plural, one {day left} other {days left}}",
@@ -5483,13 +5491,13 @@
     "balance": {
       "title": "Balance through {month}",
       "subtitle": "{account} · bills and income only, day-to-day spending comes on top",
-      "accounts": "{count, plural, =0 {Your accounts} one {Your account} other {Your # current accounts}}",
+      "accounts": "{count, plural, =0 {Your accounts} one {Your account} other {Your # accounts}}",
       "soFar": "So far",
       "afterBills": "After bills",
-      "today": "Today in checking accounts {amount}",
+      "today": "Today in your accounts {amount}",
       "lowest": "Lowest {amount}",
       "description": "{account}: {now} today, lowest {lowest} on {date}, counting bills and income only.",
-      "noBalance": "Set your current account's balance once and Arca draws how it moves through the month, bill by bill.",
+      "noBalance": "Set your account's balance once and Arca draws how it moves through the month, bill by bill.",
       "setBalance": "Set a balance"
     },
     "list": {

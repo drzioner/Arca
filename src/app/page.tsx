@@ -7,7 +7,7 @@ import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, get
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
-import { totalOfAccounts } from "@/lib/account-names";
+import { isBankCardType, totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { billsDueTotal } from "@/lib/bill-amounts";
@@ -77,6 +77,8 @@ export default async function HomePage({
 
   const locale = await getLocale();
   const t = await getTranslations("home");
+  const tForms = await getTranslations("accountForms");
+  const bankTypeLabel = (v: string | null) => (isBankCardType(v) ? tForms(`bankTypes.${v}`) : tForms("bankTypes.untyped"));
   const tNav = await getTranslations("nav");
   const today = todayStr();
   const shortDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
@@ -120,6 +122,7 @@ export default async function HomePage({
   const accounts = bankBalances.map((b) => ({
     key: `bank-${b.id}`,
     name: b.displayName ?? (isInternalAccountNumber(b.accountNumber) ? null : b.accountNumber) ?? "—",
+    type: bankTypeLabel(b.cardType),
     suffix: accountNumberSuffix(b.accountNumber),
     balance: Number(b.balance) || 0,
     overdraftLimit: b.overdraftLimit ?? 0,

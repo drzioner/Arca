@@ -22,6 +22,7 @@ import {
   DEFAULT_ASSET_COLOR,
   DEFAULT_BANK_COLOR,
   assetGlyph,
+  useAccountTypeLabels,
   type AccountDraft,
 } from "@/app/settings/account-edit-dialogs";
 import type { Bank, VermogenAccount } from "@/db/schema";
@@ -29,7 +30,7 @@ import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
 import type { ComparedBalance } from "@/lib/reported-balances";
-import { hasNoBalance, owesOnCard, totalOfAccounts } from "@/lib/account-names";
+import { hasNoBalance, BANK_GROUPS, bankGroupOf, owesOnCard, totalOfAccounts } from "@/lib/account-names";
 import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
 import { OverdraftModeSwitch } from "@/components/settings/accounts/overdraft-mode-switch";
@@ -45,17 +46,11 @@ const RANGES = [
 
 type RangeKey = (typeof RANGES)[number]["key"];
 
-// The groups the one account list is split into, in this order. An account's group
-// follows from its type, whether it is imported or kept by hand.
-const GROUPS = ["checking", "savings", "investments", "joint", "creditcard", "cash", "possessions"] as const;
+// The groups the one account list is split into, in this order (BANK_GROUPS): an
+// account's group follows from its type (bankGroupOf), whether it is imported or kept
+// by hand. An account without a type sits in its own group and reads "Sin tipo".
+const GROUPS = BANK_GROUPS;
 type Group = (typeof GROUPS)[number];
-
-function bankGroup(b: Bank): Group {
-  if (b.cardType === "savings") return b.transferKind === "investments" ? "investments" : "savings";
-  if (b.cardType === "creditcard") return "creditcard";
-  if (b.cardType === "cash") return "cash";
-  return b.transferKind === "shared_account" ? "joint" : "checking";
-}
 
 const HAND_KEPT_GROUP: Record<string, Group> = {
   spaarrekening: "savings",
@@ -81,14 +76,16 @@ interface Props {
 
 /**
  * The Accounts settings panel: the combined total and its history, then every account
- * in one list grouped by type (checking, savings, investments, joint, credit cards, cash,
- * possessions). Imported accounts and accounts kept by hand sit side by side; the row
- * says where the balance comes from. "Add account" asks which of the two it is. Below,
- * accounts found in the transactions. The old /settings/accounts/{banks,vermogen}/add
- * routes redirect here with ?add=bank|asset, which opens the matching add dialog.
+ * in one list grouped by type (checking, savings, low-amount deposits, investments,
+ * joint, credit cards, cash, untyped, possessions). Imported accounts and accounts kept
+ * by hand sit side by side; the row says what the account is and where the balance comes
+ * from. "Add account" asks which of the two it is. Below, accounts found in the
+ * transactions. The old /settings/accounts/{banks,vermogen}/add routes redirect here
+ * with ?add=bank|asset, which opens the matching add dialog.
  */
 export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions, compared, members }: Props) {
   const t = useTranslations("accountForms");
+  const labels = useAccountTypeLabels();
   const tSettings = useTranslations("settings");
   const locale = useLocale();
   const router = useRouter();
@@ -157,7 +154,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   const hasOverdraft = banks.some((b) => (b.overdraftLimit ?? 0) > 0);
 
   const rows: Row[] = [
-    ...banks.map((b) => ({ key: `bank-${b.id}`, group: bankGroup(b), balance: b.balance, kind: "bank" as const, bank: b })),
+    ...banks.map((b) => ({ key: `bank-${b.id}`, group: bankGroupOf(b.cardType, b.transferKind), balance: b.balance, kind: "bank" as const, bank: b })),
     ...assets.map((a) => ({ key: `asset-${a.id}`, group: HAND_KEPT_GROUP[a.type] ?? "possessions", balance: a.value, kind: "handKept" as const, account: a })),
   ];
   const groups = GROUPS.map((g) => ({ group: g, rows: rows.filter((r) => r.group === g) })).filter((g) => g.rows.length > 0);
@@ -201,6 +198,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           icon={<AccountGlyph icon={b.icon} color={b.color ?? DEFAULT_BANK_COLOR} fallback={IconBuildingBank} />}
           title={name}
           meta={[
+            labels.bankType(b.cardType),
             holderLabel(b),
             tail(b.accountNumber),
             imported ? t("panel.imported") : t("panel.fromTransactions"),
@@ -391,7 +389,7 @@ function BalanceChart({ data, locale }: { data: BalancePoint[]; locale: string }
 
   return (
     <ResponsiveContainer width="100%" height={150}>
-      <AreaChart data={display} margin={{ top: 10, right: 6, bottom: 0, left: 6 }}>
+      <AreaChart data={display} margin={{ top: 10, right: 28, bottom: 0, left: 28 }}>
         <defs>
           <linearGradient id="acctBalGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.3} />

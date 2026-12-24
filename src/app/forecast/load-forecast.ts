@@ -195,6 +195,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         brandIconColor: transactions.brandIconColor,
         brandIconBgColor: transactions.brandIconBgColor,
         bankName: banks.displayName,
+        bankCardType: banks.cardType,
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,
@@ -458,7 +459,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     today: cashFlow.from,
     cashFlow,
     comingUp: {
-      transactions: cashFlowTxRows as TransactionDetail[],
+      transactions: cashFlowTxRows,
       categories: allCategories,
       savingsGoals: savings,
       recurringItems: itemsRaw,

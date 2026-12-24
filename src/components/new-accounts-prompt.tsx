@@ -104,7 +104,8 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
         {accounts.map((a) => {
           const f = fieldsFor(a);
           const heading = a.displayName ?? a.accountNumber ?? "";
-          const typeLabel = a.cardType ? labels.bankType(a.cardType) : null;
+          // No type yet reads "Sin tipo" of its own, never as a default's label.
+          const typeLabel = labels.bankType(a.cardType);
           return (
             <section key={a.id} aria-labelledby={`${ids}-${a.id}`} className="flex flex-col gap-4 rounded-clear-tile bg-clear-tile p-4">
               <div className="flex items-center gap-3">
@@ -113,7 +114,7 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
                 </IconTile>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span id={`${ids}-${a.id}`} className="truncate text-[15px] font-bold">{heading}</span>
-                  <span className="truncate text-[13px] text-clear-muted">{typeLabel ? `${typeLabel} · ${t("foundHere")}` : t("foundHere")}</span>
+                  <span className="truncate text-[13px] text-clear-muted">{typeLabel} · {t("foundHere")}</span>
                 </span>
                 <ClearChip tone="peach">{t("new")}</ClearChip>
               </div>

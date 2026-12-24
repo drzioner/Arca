@@ -118,7 +118,7 @@ export async function PATCH(req: NextRequest) {
       displayName: data.displayName ?? undefined,
       icon: data.icon !== undefined ? (data.icon || null) : undefined,
       color: data.color !== undefined ? (data.color || null) : undefined,
-      cardType: data.cardType ?? undefined,
+      cardType: data.cardType !== undefined ? data.cardType || null : undefined,
       expirationDate: data.expirationDate ?? undefined,
       holderUserId: holderUpdate,
       startingBalance: data.startingBalance !== undefined ? (data.startingBalance != null ? Number(data.startingBalance) : null) : undefined,

@@ -8,10 +8,8 @@ import {
   IconAlertTriangle,
   IconBuildingBank,
   IconCalculator,
-  IconCash,
   IconChartLine,
   IconCheck,
-  IconCreditCard,
   IconHome,
   IconInfoCircle,
   IconLink,
@@ -26,7 +24,6 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { ClearSwitch } from "@/components/clear/switch";
-import { Segmented } from "@/components/clear/segmented";
 import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
@@ -39,7 +36,7 @@ import { parseMoneyInput } from "@/lib/money-input";
 import { formatEur, getCurrentCurrency } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
-import { MIN_MATCH_NAME_LENGTH, hasNoBalance, ledgerBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
+import { MIN_MATCH_NAME_LENGTH, BANK_CARD_TYPES, hasNoBalance, isBankCardType, ledgerBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
 import { cn } from "@/lib/utils";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
@@ -48,16 +45,24 @@ import { MoneyInput } from "@/components/clear/money-input";
 // ─── Account vocabularies ────────────────────────────────────────────────────
 // banks.cardType and vermogen_accounts.type keep their stored values; only the
 // labels (accountForms.bankTypes / accountForms.assetTypes) and glyphs live here.
+// "untyped" is not a stored value: it is how an account with no type yet reads
+// (bankForm.untyped), and picking it clears the type.
 
-export const BANK_TYPES = ["debitcard", "savings", "creditcard", "cash"] as const;
+export const BANK_TYPES = [...BANK_CARD_TYPES] as const;
 type BankType = (typeof BANK_TYPES)[number];
 
-const BANK_TYPE_ICON: Record<BankType, typeof IconWallet> = {
-  debitcard: IconWallet,
-  savings: IconPigMoney,
-  creditcard: IconCreditCard,
-  cash: IconCash,
-};
+/** The type picker's options: the five types plus "Sin tipo" for the not set one. */
+export const BANK_TYPE_OPTIONS = [...BANK_TYPES, "untyped"] as const;
+export type BankTypeOption = (typeof BANK_TYPE_OPTIONS)[number];
+
+export function isBankTypeOption(v: string | null | undefined): v is BankTypeOption {
+  return v === "untyped" || isBankCardType(v);
+}
+
+/** What an account type picker holds as the value to store: "untyped" is null. */
+export function bankTypeToStore(v: BankTypeOption): string | null {
+  return v === "untyped" ? null : v;
+}
 
 // The order the type tiles show in: accounts first, then things you own.
 export const ASSET_TYPES = ["spaarrekening", "beleggingen", "betaalrekening", "gezamenlijk", "bezitting"] as const satisfies readonly HandKeptType[];
@@ -88,7 +93,8 @@ function isAssetType(v: string | null | undefined): v is AssetType {
 export function useAccountTypeLabels() {
   const t = useTranslations("accountForms");
   return {
-    bankType: (v: string | null | undefined) => (isBankType(v) ? t(`bankTypes.${v}`) : v ?? ""),
+    // No type yet reads as "Sin tipo" of its own, never as a default's label.
+    bankType: (v: string | null | undefined) => (isBankType(v) ? t(`bankTypes.${v}`) : v == null || v === "" ? t("bankTypes.untyped") : v),
     assetType: (v: string | null | undefined) => (isAssetType(v) ? t(`assetTypes.${v}`) : v ?? ""),
   };
 }
@@ -458,7 +464,9 @@ function BankFormBody({
   const [color, setColor] = useState(bank?.color ?? DEFAULT_BANK_COLOR);
   const [iconColorOpen, setIconColorOpen] = useState(false);
   const savedType = bank?.cardType;
-  const [cardType, setCardType] = useState<BankType>(isBankType(savedType) ? savedType : "debitcard");
+  // Editing keeps whatever the account has, including no type at all ("Sin tipo");
+  // adding starts on the current account.
+  const [cardType, setCardType] = useState<BankTypeOption>(bank && !isBankType(savedType) ? "untyped" : isBankType(savedType) ? savedType : "debitcard");
   const [expiration, setExpiration] = useState(bank?.expirationDate ?? "");
   const [includeInNetWorth, setIncludeInNetWorth] = useState(!(bank?.netWorthExcluded ?? false));
   const [holderUserId, setHolderUserId] = useState(bank?.holderUserId != null ? String(bank.holderUserId) : "");
@@ -543,7 +551,7 @@ function BankFormBody({
           displayName: name.trim() || null,
           icon: icon || null,
           color: color || null,
-          cardType,
+          cardType: bankTypeToStore(cardType),
           expirationDate: expiration || null,
           holderUserId: holderUserId ? Number(holderUserId) : null,
           startingBalance: nextStartingBalance,
@@ -564,7 +572,7 @@ function BankFormBody({
           displayName: name.trim() || null,
           icon: icon || null,
           color: color || null,
-          cardType,
+          cardType: bankTypeToStore(cardType),
           expirationDate: expiration || null,
           holderUserId: holderUserId ? Number(holderUserId) : null,
           startingBalance: startingBalance == null ? null : ledgerBalance(startingBalance, cardType),
@@ -664,26 +672,17 @@ function BankFormBody({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className={FIELD_LABEL} aria-hidden>{t("bank.type")}</span>
-        <Segmented
-          label={t("bank.type")}
-          surface="tile"
+        <span id={`${ids}-type`} className={FIELD_LABEL}>{t("bank.type")}</span>
+        <ClearSelect
           value={cardType}
           onChange={setCardType}
-          className="w-full [&>button]:flex-1 [&>button]:gap-2 [&>button]:px-2"
-          items={BANK_TYPES.map((v) => {
-            const TypeIcon = BANK_TYPE_ICON[v];
-            return {
-              value: v,
-              label: (
-                <>
-                  <TypeIcon aria-hidden size={16} stroke={2} className="hidden sm:block" />
-                  {t(`bankTypes.${v}`)}
-                </>
-              ),
-            };
-          })}
+          ariaLabelledBy={`${ids}-type`}
+          options={BANK_TYPE_OPTIONS.map((v) => ({
+            value: v,
+            label: v === "untyped" ? t("bankTypes.untyped") : t(`bankTypes.${v}`),
+          }))}
         />
+        <p className="m-0 text-[13px] text-clear-muted">{cardType === "low_deposit" ? t("bank.lowDepositHint") : cardType === "untyped" ? t("bank.untypedHint") : t("bank.typeHint")}</p>
       </div>
 
       {asksSetAside && (

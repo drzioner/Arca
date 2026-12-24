@@ -32,8 +32,10 @@ function statusOf(t: TransactionDetail): Status {
   return "booked";
 }
 
-// Desktop table columns; phones show the same row as icon, name + meta, amount.
-const COLUMNS = "lg:grid-cols-[minmax(120px,2fr)_minmax(80px,1.2fr)_minmax(80px,1fr)_48px_128px]";
+// Desktop table columns; phones show the same row as icon, name + meta, amount. The
+// table follows the card, not the viewport: it only lays out once the card is wide
+// enough (container query), so a half-width card never clips a column.
+const COLUMNS = "@[40rem]:grid-cols-[minmax(110px,2fr)_minmax(0,1.2fr)_max-content_max-content_128px]";
 
 /**
  * Home's recent activity: the latest transactions as a table on desktop and a list on
@@ -73,7 +75,7 @@ export function HomeRecentActivity({
   const rows = recent.map(resolveRow);
 
   return (
-    <ClearCard aria-labelledby="home-activity-title">
+    <ClearCard aria-labelledby="home-activity-title" className="@container">
       <ClearCardHeader
         title={<span id="home-activity-title">{t("title")}</span>}
         action={<ClearCardLink href="/transactions">{t("all")}</ClearCardLink>}
@@ -83,8 +85,8 @@ export function HomeRecentActivity({
         <p className="m-0 text-sm text-clear-muted">{t("empty")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <div className="flex flex-col lg:min-w-[524px]">
-            <div aria-hidden className={cn("hidden h-11 items-center gap-2.5 rounded-clear-row bg-clear-tile px-3.5 text-[13px] font-bold text-clear-ink-2 lg:grid", COLUMNS)}>
+          <div className="flex flex-col @[40rem]:min-w-[524px]">
+            <div aria-hidden className={cn("hidden h-11 items-center gap-2.5 rounded-clear-row bg-clear-tile px-3.5 text-[13px] font-bold whitespace-nowrap text-clear-ink-2 @[40rem]:grid", COLUMNS)}>
               <span>{t("transaction")}</span>
               <span>{t("category")}</span>
               <span>{t("statusColumn")}</span>
@@ -104,7 +106,7 @@ export function HomeRecentActivity({
                   type="button"
                   onClick={() => setDetailRow(row)}
                   className={cn(
-                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile lg:gap-2.5 lg:px-3.5",
+                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile @[40rem]:gap-2.5 @[40rem]:px-3.5",
                     COLUMNS,
                   )}
                 >
@@ -113,18 +115,18 @@ export function HomeRecentActivity({
                     <span className="flex min-w-0 flex-col">
                       <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{resolveDisplayName(row)}</span>
                       <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
-                        <span className="lg:hidden">{category} · {shortDate(row.date)}</span>
-                        <span className="hidden lg:inline">{row.bankName ?? ""}</span>
+                        <span className="@[40rem]:hidden">{category} · {shortDate(row.date)}</span>
+                        <span className="hidden @[40rem]:inline">{row.bankName ?? ""}</span>
                       </span>
                     </span>
                   </span>
-                  <span className={cn("hidden text-sm leading-snug font-semibold break-words whitespace-normal lg:block", status === "toReview" ? "text-clear-ember-text" : "text-clear-ink-2")}>
+                  <span className={cn("hidden truncate text-sm font-semibold @[40rem]:block", status === "toReview" ? "text-clear-ember-text" : "text-clear-ink-2")}>
                     {category}
                   </span>
-                  <span className="hidden lg:block">
+                  <span className="hidden whitespace-nowrap @[40rem]:block">
                     <StatusDot color={STATUS_DOT[status]}>{t(`status.${status}`)}</StatusDot>
                   </span>
-                  <span className="hidden text-sm text-clear-ink-2 lg:block">{shortDate(row.date)}</span>
+                  <span className="hidden text-sm whitespace-nowrap text-clear-ink-2 @[40rem]:block">{shortDate(row.date)}</span>
                   <span className="text-right">
                     <Amount
                       value={income ? row.amount : -row.amount}
