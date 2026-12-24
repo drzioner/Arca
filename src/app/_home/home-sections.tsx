@@ -75,7 +75,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
             <Link href="/transactions/needs-review" aria-label={t("unresolvedLabel", { amount: formatEurWhole(unresolved) })} className="font-bold text-inherit underline underline-offset-2">
               <MoneyText>{t("unresolved", { amount: formatEurWhole(unresolved) })}</MoneyText>
             </Link>
-          ) : incomeChange != null && (
+          ) : incomeChange != null && Math.abs(incomeChange) < 10 && (
             <span className="flex flex-col items-start gap-0.5">
               <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-white/45 px-2 font-extrabold">
                 {incomeChange >= 0 ? "↑" : "↓"} {Math.abs(Math.round(incomeChange * 100))}%

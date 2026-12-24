@@ -285,7 +285,7 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
   return (
     <ClearCard hero aria-labelledby="trends-kept-title" className="gap-0 px-5 py-[18px]">
       <span id="trends-kept-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("kept")}</span>
-      <div className="fit-container mt-1 flex items-end justify-between gap-2.5">
+      <div className="fit-container mt-1 flex flex-wrap items-end justify-between gap-2.5">
         <span className="flex min-w-0 items-baseline gap-0.5">
           <Amount value={summary.kept} whole fit sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
           <span className="text-[15px] font-semibold text-clear-hero-ink-2">{t("perMonth")}</span>

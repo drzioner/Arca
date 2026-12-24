@@ -109,12 +109,12 @@ export async function OverviewHero({
           <h2 id="insights-hero-title" className="m-0 text-[13px] font-medium text-clear-hero-ink-2">
             {ongoing ? (month ? t("hero.soFarMonth") : t("hero.soFarPeriod")) : t("hero.thisPeriod")}
           </h2>
-          <p className="m-0 mt-1.5 flex flex-wrap items-baseline gap-x-2">
-            <span className="fit-container min-w-0">
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+            <div className="fit-container min-w-0">
               <Amount value={spent} whole fit className="text-[32px] font-bold! tracking-[-0.03em] lg:text-[40px]" />
-            </span>
+            </div>
             <span className="text-lg font-medium text-clear-hero-ink-2">{t("hero.spent")}</span>
-          </p>
+          </div>
           {compare && (
             <div className="mt-2">
               <ClearChip tone={compare.good ? "mint" : "peach"} className="h-auto max-w-full py-1 text-xs font-semibold whitespace-normal">

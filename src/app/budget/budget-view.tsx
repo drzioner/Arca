@@ -303,9 +303,10 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
 
       <div className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <div className="fit-container">
-          <Amount value={left} fit className="text-[44px] lg:text-[52px]" />
-        </div>
+          {/* Full width: inside a wrapping row the box would shrink to nothing and the figure with it. */}
+          <div className="fit-container w-full">
+            <Amount value={left} fit className="text-[44px] lg:text-[52px]" />
+          </div>
           <span className="text-base font-semibold text-clear-hero-ink-2">
             <MoneyText>{left >= 0 ? t("leftOf", { amount: formatEurWhole(target) }) : t("overOf", { amount: formatEurWhole(target) })}</MoneyText>
           </span>
@@ -341,7 +342,7 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
         </div>
       </div>
 
-      <div className="mt-auto grid grid-cols-3 gap-2">
+      <div className="mt-auto grid grid-cols-3 gap-2 lg:grid-cols-1 2xl:grid-cols-3">
         <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
           <span className="text-[13px] text-clear-hero-ink-2">{t("allocated")}</span>
           <TileAmount value={data.allocated} className="text-[15px]" />
