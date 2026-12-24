@@ -541,6 +541,8 @@ export async function listReconciliations(bankId: number, limit = 5): Promise<Sa
 
 export interface ReconciliationAccountView {
   bank: Bank;
+  /** Name of the account's holder, or null for a joint account (no holder). */
+  holderName: string | null;
   reconciliations: SavedReconciliationView[];
 }
 
@@ -565,11 +567,17 @@ export async function getMonthClosePageData(month: string, userId: number | null
   const [closure, checklist, bankRows] = await Promise.all([
     selected ? readClosure(selected) : Promise.resolve(null),
     selected ? getMonthChecklist(selected, userId, config) : Promise.resolve({ items: [], openItems: [] }),
-    db.select().from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
+    db
+      .select({ bank: banks, holderName: users.name })
+      .from(banks)
+      .leftJoin(users, eq(users.id, banks.holderUserId))
+      .orderBy(asc(banks.displayName), asc(banks.accountNumber)),
   ]);
   const [liveSnapshot, reconciliations] = await Promise.all([
     closure && selected ? buildMonthSnapshot(selected, config) : Promise.resolve(null),
-    Promise.all(bankRows.map(async (bank) => ({ bank, reconciliations: await listReconciliations(bank.id) }))),
+    Promise.all(
+      bankRows.map(async ({ bank, holderName }) => ({ bank, holderName: bank.holderUserId == null ? null : holderName, reconciliations: await listReconciliations(bank.id) })),
+    ),
   ]);
   const comparison = closure?.snapshot && liveSnapshot ? compareMonthSnapshots(closure.snapshot, liveSnapshot) : null;
   const current = currentFinancialMonth(config);

@@ -554,6 +554,9 @@ export const banks = sqliteTable("banks", {
   // e.g. "Revolut**4527" for the card payments that top it up. Money to or from a row
   // that names it is an internal transfer (see src/lib/internal-transfers.ts).
   matchNames: text("match_names"),
+  // Optional holder: one household member, or null for a joint account (no holder).
+  // Informational only: never filters or changes permissions.
+  holderUserId: integer("holder_user_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
   // Net worth counts every account unless the owner turned it off; includeInNetWorth says
   // the same for rows saved from the dialog, but defaulted to off for imported accounts,
   // so it is netWorthExcluded that is read.

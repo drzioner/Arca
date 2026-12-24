@@ -164,6 +164,7 @@ sqlite.exec(`
     display_name    TEXT,
     card_type       TEXT,
     expiration_date TEXT,
+    holder_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at      TEXT    DEFAULT (datetime('now'))
   )
 `);
@@ -471,6 +472,8 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
 
   // Auto-migrate: per-account overdraft limit (positive amount the account may go below zero)
   addColumnIfMissing("banks", "overdraft_limit", "REAL");
+  // 1.25.0: optional holder (one household member, or NULL = joint account), information only.
+  addColumnIfMissing("banks", "holder_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
   addColumnIfMissing("vermogen_accounts", "include_in_net_worth", "INTEGER NOT NULL DEFAULT 1");
 
   // Auto-migrate: per-asset-account glyph (editable in the account edit sheet)

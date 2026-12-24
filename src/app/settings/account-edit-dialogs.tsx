@@ -398,12 +398,15 @@ function FormFooter({
  */
 export function BankFormDialog({
   bank,
+  members,
   open,
   onOpenChange,
   onSaved,
   onDeleted,
 }: {
   bank: Bank | null;
+  /** Household members, for the optional holder of the account. */
+  members: { id: number; name: string }[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (bank: Bank) => void;
@@ -421,7 +424,7 @@ export function BankFormDialog({
       <DialogContent hideHeaderRow title={title} className="gap-[18px] pt-6 font-clear text-clear-ink" sheetClassName="lg:w-[560px]">
         {/* Mounted per opening (the sheet unmounts its content once closed), so every
             opening starts from the account as saved — or a blank form. */}
-        <BankFormBody bank={current} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
+        <BankFormBody bank={current} members={members} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
       </DialogContent>
     </Dialog>
   );
@@ -429,12 +432,14 @@ export function BankFormDialog({
 
 function BankFormBody({
   bank,
+  members,
   title,
   onClose,
   onSaved,
   onDeleted,
 }: {
   bank: Bank | null;
+  members: { id: number; name: string }[];
   title: string;
   onClose: () => void;
   onSaved: (bank: Bank) => void;
@@ -456,6 +461,7 @@ function BankFormBody({
   const [cardType, setCardType] = useState<BankType>(isBankType(savedType) ? savedType : "debitcard");
   const [expiration, setExpiration] = useState(bank?.expirationDate ?? "");
   const [includeInNetWorth, setIncludeInNetWorth] = useState(!(bank?.netWorthExcluded ?? false));
+  const [holderUserId, setHolderUserId] = useState(bank?.holderUserId != null ? String(bank.holderUserId) : "");
   const [overdraftExpr, setOverdraftExpr] = useState(bank?.overdraftLimit ? moneyToExpr(bank.overdraftLimit) : "");
   // Credit cards have a credit limit instead. One saved as an overdraft (from before, or
   // before the account became a card) is what the field starts from.
@@ -539,6 +545,7 @@ function BankFormBody({
           color: color || null,
           cardType,
           expirationDate: expiration || null,
+          holderUserId: holderUserId ? Number(holderUserId) : null,
           startingBalance: nextStartingBalance,
           ...(asksSetAside ? { transferKind: transferKind || null } : {}),
           includeInNetWorth,
@@ -559,6 +566,7 @@ function BankFormBody({
           color: color || null,
           cardType,
           expirationDate: expiration || null,
+          holderUserId: holderUserId ? Number(holderUserId) : null,
           startingBalance: startingBalance == null ? null : ledgerBalance(startingBalance, cardType),
           startingDate: startingDate || null,
           transferKind: transferKind || null,
@@ -640,6 +648,20 @@ function BankFormBody({
       )}
 
       <MatchNamesField names={matchNames} onChange={setMatchNames} label={t("names.label")} hint={t("bank.namesHint")} />
+
+      <div className="flex flex-col gap-1.5">
+        <span id={`${ids}-holder`} className={FIELD_LABEL}>{t("bank.holder")}</span>
+        <ClearSelect
+          value={holderUserId}
+          onChange={setHolderUserId}
+          ariaLabelledBy={`${ids}-holder`}
+          options={[
+            { value: "", label: t("bank.holderJoint") },
+            ...members.map((member) => ({ value: String(member.id), label: member.name })),
+          ]}
+        />
+        <span className="text-[13px] text-clear-muted">{t("bank.holderHint")}</span>
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <span className={FIELD_LABEL} aria-hidden>{t("bank.type")}</span>

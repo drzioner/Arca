@@ -75,6 +75,8 @@ interface Props {
   suggestions: AccountSuggestion[];
   /** The bank's latest figure beside Arca's, for the accounts that have one. */
   compared: ComparedBalance[];
+  /** Household members, for the account holder picker and label. */
+  members: { id: number; name: string }[];
 }
 
 /**
@@ -85,7 +87,7 @@ interface Props {
  * accounts found in the transactions. The old /settings/accounts/{banks,vermogen}/add
  * routes redirect here with ?add=bank|asset, which opens the matching add dialog.
  */
-export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions, compared }: Props) {
+export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions, compared, members }: Props) {
   const t = useTranslations("accountForms");
   const tSettings = useTranslations("settings");
   const locale = useLocale();
@@ -181,6 +183,11 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   }
 
   const tail = (number: string | null) => (number && !number.startsWith("CUSTOM-") ? `••${number.replace(/\s/g, "").slice(-4)}` : null);
+  const holderLabel = (b: BankBalance): string | null => {
+    if (b.holderUserId == null) return t("panel.joint");
+    const holder = members.find((m) => m.id === b.holderUserId);
+    return holder ? t("panel.holderName", { name: holder.name }) : null;
+  };
 
   function renderRow(r: Row) {
     if (r.kind === "bank") {
@@ -194,6 +201,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           icon={<AccountGlyph icon={b.icon} color={b.color ?? DEFAULT_BANK_COLOR} fallback={IconBuildingBank} />}
           title={name}
           meta={[
+            holderLabel(b),
             tail(b.accountNumber),
             imported ? t("panel.imported") : t("panel.fromTransactions"),
             owesOnCard(b) ? t("panel.owed", { amount: formatEur(-b.balance) }) : null,
@@ -318,6 +326,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         <SetBalancesDialog open={settingBalances} onOpenChange={(v) => !v && closeBalances()} />
         <BankFormDialog
           bank={editingBank}
+          members={members}
           open={editingBank !== null}
           onOpenChange={(v) => !v && setEditingBank(null)}
           onSaved={(updated) => setBanks((list) => list.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)))}
@@ -325,6 +334,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         />
         <BankFormDialog
           bank={null}
+          members={members}
           open={adding === "bank"}
           onOpenChange={(v) => !v && closeAdd()}
           onSaved={(bank) => setBanks((list) => [...list, { ...bank, balance: bank.startingBalance ?? 0 }])}

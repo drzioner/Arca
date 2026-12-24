@@ -642,6 +642,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
   addDebtTermAndCardColumns(sqlite);
   addBalanceColumns(sqlite);
+  addBankHolderColumn(sqlite);
   addDebtLoanColumns(sqlite);
   // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
   try {
@@ -718,6 +719,18 @@ export function addBalanceColumns(sqlite: Database.Database): void {
       UNIQUE(goal_id, month)
     )`);
   })();
+}
+
+/**
+ * 1.25.0: the optional holder of a bank account (one household member, or NULL for a
+ * joint account). Additive only, idempotent, and leaves the closed-month triggers in
+ * place (ALTER TABLE banks never rebuilds transactions or DROP/CREATEs a trigger).
+ */
+export function addBankHolderColumn(sqlite: Database.Database): void {
+  const existing = (sqlite.prepare("PRAGMA table_info(banks)").all() as { name: string }[]).map((c) => c.name);
+  if (existing.length > 0 && !existing.includes("holder_user_id")) {
+    sqlite.exec(`ALTER TABLE banks ADD COLUMN holder_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  }
 }
 
 /**

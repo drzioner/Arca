@@ -328,11 +328,12 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
           </ClearCard>
         )}
 
-        {data.accounts.map(({ bank, reconciliations }, i) => (
+        {data.accounts.map(({ bank, holderName, reconciliations }, i) => (
           <ReconciliationCard
             key={bank.id}
             first={i === 0}
             bank={bank}
+            holderName={holderName}
             reconciliations={reconciliations}
             today={today}
             monthFrom={data.from}
@@ -347,6 +348,7 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
 function ReconciliationCard({
   first,
   bank,
+  holderName,
   reconciliations,
   today,
   monthFrom,
@@ -354,6 +356,7 @@ function ReconciliationCard({
 }: {
   first: boolean;
   bank: Bank;
+  holderName: string | null;
   reconciliations: SavedReconciliationView[];
   today: string;
   monthFrom: string;
@@ -452,9 +455,14 @@ function ReconciliationCard({
     <ClearCard className="col-span-full" data-tip-anchor={first ? "monthCloseReconcile" : undefined}>
       <ClearCardHeader
         title={
-          <span className="inline-flex min-w-0 items-center gap-2">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate">{name}</span>
             {card && <ClearChip tone="lilac" icon={<IconCreditCard aria-hidden />}>{t("creditCard")}</ClearChip>}
+            {bank.holderUserId == null ? (
+              <ClearChip tone="neutral">{t("joint")}</ClearChip>
+            ) : (
+              holderName && <ClearChip tone="sky">{t("holder", { name: holderName })}</ClearChip>
+            )}
           </span>
         }
         subtitle={bank.startingBalance == null ? t("noStartingBalance") : t("appNow", { amount: formatEur(bank.startingBalance) })}

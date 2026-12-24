@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { banks } from "@/db/schema";
+import { banks, users } from "@/db/schema";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { eq, asc, sql } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
@@ -23,6 +23,15 @@ function parseMonthDay(value: unknown): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
 }
 
+/** Null/empty = joint account (no holder); otherwise a real household member id. */
+async function parseHolderUserId(value: unknown): Promise<{ ok: true; value: number | null } | { ok: false }> {
+  if (value == null || value === "" || value === 0) return { ok: true, value: null };
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) return { ok: false };
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, id)).limit(1);
+  return user ? { ok: true, value: user.id } : { ok: false };
+}
+
 export async function GET() {
   const denied = await requireAuth();
   if (denied) return denied;
@@ -39,6 +48,8 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
 
   const body = await req.json();
+  const holder = await parseHolderUserId(body.holderUserId);
+  if (!holder.ok) return NextResponse.json({ error: "invalid_holder" }, { status: 400 });
   const providedAccountNumber = normalizeAccountNumber(body.accountNumber);
   const [row] = await db
     .insert(banks)
@@ -49,6 +60,7 @@ export async function POST(req: NextRequest) {
       color: body.color || null,
       cardType: body.cardType || null,
       expirationDate: body.expirationDate || null,
+      holderUserId: holder.value,
       startingBalance: body.startingBalance != null ? Number(body.startingBalance) : null,
       ...(body.startingDate ? await balanceAnchor(body.startingDate, body.startingIncludesDay ?? true) : {}),
       transferKind: body.transferKind || null,
@@ -89,6 +101,12 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json();
   const { id, ...data } = body;
+  let holderUpdate: number | null | undefined;
+  if (data.holderUserId !== undefined) {
+    const holder = await parseHolderUserId(data.holderUserId);
+    if (!holder.ok) return NextResponse.json({ error: "invalid_holder" }, { status: 400 });
+    holderUpdate = holder.value;
+  }
   const [before] = await db.select().from(banks).where(eq(banks.id, id));
   // A balance stated for the first time without a date was read today.
   const date = data.startingDate !== undefined ? data.startingDate : data.startingBalance != null && before?.startingBalance == null ? todayStr() : undefined;
@@ -102,6 +120,7 @@ export async function PATCH(req: NextRequest) {
       color: data.color !== undefined ? (data.color || null) : undefined,
       cardType: data.cardType ?? undefined,
       expirationDate: data.expirationDate ?? undefined,
+      holderUserId: holderUpdate,
       startingBalance: data.startingBalance !== undefined ? (data.startingBalance != null ? Number(data.startingBalance) : null) : undefined,
       ...anchor,
       transferKind: data.transferKind !== undefined ? (data.transferKind || null) : undefined,

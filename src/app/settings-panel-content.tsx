@@ -94,7 +94,7 @@ async function RecurringPanel() {
 }
 
 async function AccountsPanel() {
-  const [bankBalances, assets, history, overdraftMode, suggestions, compared] = await Promise.all([
+  const [bankBalances, assets, history, overdraftMode, suggestions, compared, members] = await Promise.all([
     getBankBalances(),
     db
       .select()
@@ -105,6 +105,11 @@ async function AccountsPanel() {
     getOverdraftMode(),
     listAccountSuggestions(),
     getReportedBalances(),
+    db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(eq(users.onboardingComplete, true))
+      .orderBy(asc(users.name), asc(users.id)),
   ]);
 
   return (
@@ -115,6 +120,7 @@ async function AccountsPanel() {
       overdraftMode={overdraftMode}
       suggestions={suggestions}
       compared={compared}
+      members={members}
     />
   );
 }

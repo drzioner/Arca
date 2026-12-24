@@ -155,6 +155,11 @@ paid left the account, and a share paid back arrives as its own movement.
 `tests/lib/screens-agree.test.ts` holds net worth, the accounts page, Home, the forecast
 and Upcoming to the same figures.
 
+An account may carry an optional **holder** (`banks.holder_user_id`: one household
+member, or NULL for a joint account). It is shown as a small label in the accounts list
+and the month-close reconciliation cards and is purely informative: it changes no
+balance, filter or permission.
+
 The forecast starts from the balance as of today; a movement booked for a later day counts
 once, on that day.
 
