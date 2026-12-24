@@ -37,14 +37,19 @@ export async function DELETE(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body: unknown = await req.json().catch(() => null);
-  const { id } = (body ?? {}) as { id?: unknown };
+  const { id, removeTransaction } = (body ?? {}) as { id?: unknown; removeTransaction?: unknown };
   if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) {
     return NextResponse.json({ error: "invalid" }, { status: 422 });
   }
 
-  const deleted = await deletePayslip(user.id, id);
+  // removeTransaction: the owner's answer to "this payslip created its income
+  // movement — remove it too?". A payslip that only linked a movement never removes
+  // one, whatever the flag says (payslip-store checks incomeCreated itself).
+  const deleted = await deletePayslip(user.id, id, { removeTransaction: removeTransaction === true });
   if (!deleted) return NextResponse.json({ error: "notFound" }, { status: 404 });
 
   revalidatePath("/payslips");
+  revalidatePath("/payslips/historia");
+  revalidatePath("/", "layout");
   return NextResponse.json({ deleted: true });
 }

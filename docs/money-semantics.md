@@ -177,6 +177,17 @@ five days of a due date, only when one movement and one date fit (`bill-match.ts
 `arrived-income.ts`). An import links it once all its rows are in, and never to an expected
 payback or to a debt somebody owes the household.
 
+## Payslips register the salary
+
+A payroll statement (desprendible) saved in "Mi nómina" is a record of what the print
+says; budget and report totals read the movements, never the payslips. Since 1.22.0 one
+thing writes movements: saving a **salary** payslip can register the income for its net
+amount (Salary category, the salary recurring item, the salary account, the funds month
+the rule above computes), or LINK the movement that already recorded the same net amount
+within a few days of the period's end — never a second row for the same money. A prima,
+cesantías or another payment type stays a record only. The details (window, pay date,
+deletion rule) live in `docs/payslips.md`; the money rule is this paragraph.
+
 ## Debts: principal, term, charges and today's estimate
 
 A debt's balance in net worth, totals, forecasts and the accounts' card-debt rule is the

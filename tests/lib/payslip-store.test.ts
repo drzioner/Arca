@@ -42,6 +42,23 @@ function inputFor(periodFrom: string | null, periodTo: string | null, lines = [L
   })!;
 }
 
+/** A typed document of one kind (salary by default), one concept line worth `net`. */
+function typedInput(periodFrom: string | null, periodTo: string | null, documentType: string, net = 1_800_000) {
+  return normalizePayslipInput({
+    employer: "Industrias del Valle S.A.S.",
+    periodFrom,
+    periodTo,
+    totalEarned: net,
+    totalDeducted: 0,
+    netPaid: net,
+    documentType,
+    payDate: null,
+    source: "manual",
+    fileName: null,
+    lines: [{ name: documentType === "salary" ? "Sueldo" : documentType === "prima" ? "Prima de Servicios" : "Cesantías", quantity: null, unitValue: null, earned: net, deducted: null }],
+  })!;
+}
+
 describe("savePayslip", () => {
   it("saves a payslip and its lines, and replaces a same-period one only with confirmation", async () => {
     const userId = await makeUser("Ana");
@@ -172,5 +189,44 @@ describe("buildPayslipsView", () => {
     expect(view.series[0].net).toBe(2_000_000);
     expect(view.series[1].net).toBe(1_000_000);
     expect(view.years[0].earned).toBe(3_000_000);
+  });
+});
+
+describe("document types (1.22.0)", () => {
+  it("keeps a prima and a cesantías payment of the same period beside the salary", async () => {
+    const userId = await makeUser("Tipos");
+    const salary = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "salary"), { replace: false });
+    const prima = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "prima"), { replace: false });
+    const cesantias = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "cesantias"), { replace: false });
+    expect(salary).toMatchObject({ replaced: false });
+    expect(prima).toMatchObject({ replaced: false });
+    expect(cesantias).toMatchObject({ replaced: false });
+
+    // The same period and type again: refused without confirmation, as before.
+    const again = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "prima"), { replace: false });
+    expect("conflict" in again).toBe(true);
+    // And confirmed, it replaces only its own type.
+    const replaced = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "prima"), { replace: true });
+    expect(replaced).toMatchObject({ replaced: true });
+
+    const rows = await listPayslipsForUser(userId);
+    expect(rows.map((row) => row.documentType).sort()).toEqual(["cesantias", "prima", "salary"]);
+  });
+
+  it("totals each document type apart in the year", async () => {
+    const userId = await makeUser("Totales");
+    await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "salary", 3_574_000), { replace: false });
+    await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "prima", 2_250_000), { replace: false });
+    await savePayslip(userId, typedInput("2026-11-01", "2026-11-30", "cesantias", 1_750_000), { replace: false });
+    await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "salary", 3_400_000), { replace: false });
+
+    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    const y2026 = view.years.find((y) => y.year === "2026")!;
+    expect(y2026.net).toBe(3_574_000 + 2_250_000 + 1_750_000); // hand-computed: all three add up
+    expect(y2026.byType.salary).toMatchObject({ net: 3_574_000, count: 1 });
+    expect(y2026.byType.prima).toMatchObject({ net: 2_250_000, count: 1 });
+    expect(y2026.byType.cesantias).toMatchObject({ net: 1_750_000, count: 1 });
+    expect(y2026.byType.cesantias_interest).toMatchObject({ net: 0, count: 0 });
+    expect(view.years.find((y) => y.year === "2025")!.byType.salary.net).toBe(3_400_000);
   });
 });

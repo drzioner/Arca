@@ -981,15 +981,21 @@ export const idempotencyKeys = sqliteTable("idempotency_keys", {
 // ─── Payslips ("Mi nómina") ─────────────────────────────────────────────────
 // 1.14.0: a payroll statement (desprendible de nómina) uploaded as a PDF or typed by
 // hand (src/lib/payslip-parser.ts, src/lib/payslip-store.ts, the /payslips page). A
-// record-keeping feature only: it never creates transactions or touches income,
-// budget or reports — the salary's bank deposit is already counted there.
+// record-keeping feature at heart: the figures, concepts and totals of what each
+// desprendible says, per household member. 1.22.0 adds the income side: saving a
+// salary payslip registers (or links) the income movement for its net amount
+// (lib/payslip-income.ts), never duplicating one the bank alert, statement or the
+// owner already recorded, and the original PDF is kept (payslip_files) like the debt
+// documents are. Budget and report totals keep reading the movements, not the payslips.
 //
 // One row per payslip and per user who uploads it. `shared` is false by default: the
 // rest of the household doesn't see it until the owner turns sharing on. `periodFrom`/
-// `periodTo` are the statement's printed period; the (user, period) unique index is
-// what stops the same payslip being saved twice (a second save for the same period
-// replaces the first, only after the user confirms). No employee ID number, no account
-// number — only the employer's name, the period and the money concepts are kept.
+// `periodTo` are the statement's printed period; the (user, period, documentType) unique
+// index is what stops the same payslip being saved twice (a second save for the same
+// period and type replaces the first, only after the user confirms), while a different
+// document type of the same period (a prima beside the salary) coexists with it. No
+// employee ID number, no account number — only the employer's name, the period and the
+// money concepts are kept.
 export const payslips = sqliteTable("payslips", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1000,6 +1006,15 @@ export const payslips = sqliteTable("payslips", {
   totalEarned: real("total_earned"),
   totalDeducted: real("total_deducted"),
   netPaid: real("net_paid"),
+  // salary | prima | cesantias | cesantias_interest | other — which document of the
+  // period this is; each type is kept apart (lib/payslip-income.ts).
+  documentType: text("document_type").notNull().default("salary"),
+  /** The day the income was booked (or linked) on; asked on save, default the period's last business day. */
+  payDate: text("pay_date"),
+  /** The income movement this payslip registered (created) or linked to. */
+  incomeTransactionId: integer("income_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
+  /** true = the payslip CREATED that movement (deleting the payslip may offer to remove it); false = only linked. */
+  incomeCreated: integer("income_created", { mode: "boolean" }).notNull().default(false),
   // pdf | manual — how this row was entered
   source: text("source").notNull().default("pdf"),
   /** The uploaded file's name, for the owner's reference. Never identity data. */
@@ -1010,10 +1025,27 @@ export const payslips = sqliteTable("payslips", {
   updatedAt: text("updated_at"),
 }, (t) => [
   // NULL periods are distinct in SQLite, so manual entries without a period coexist.
-  uniqueIndex("payslips_user_period_unique").on(t.userId, t.periodFrom, t.periodTo),
+  uniqueIndex("payslips_user_period_type_unique").on(t.userId, t.periodFrom, t.periodTo, t.documentType),
 ]);
 export type Payslip = typeof payslips.$inferSelect;
 export type NewPayslip = typeof payslips.$inferInsert;
+
+// The original uploaded file of a payslip (1.22.0), under the data dir like the debt
+// documents (lib/payslip-documents.ts): only metadata here, the file on disk with a
+// generated safe name, served authenticated to the payslip's owner (or the household
+// when the payslip is shared). Several files per payslip: the first upload plus any
+// attached later ("attach the original, match by period").
+export const payslipFiles = sqliteTable("payslip_files", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  payslipId: integer("payslip_id").notNull().references(() => payslips.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type PayslipFile = typeof payslipFiles.$inferSelect;
+export type NewPayslipFile = typeof payslipFiles.$inferInsert;
 
 // One row per concept line of a payslip, in printed order ("Sueldo", "Aportes Salud…").
 export const payslipLines = sqliteTable("payslip_lines", {

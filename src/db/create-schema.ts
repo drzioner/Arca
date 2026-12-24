@@ -917,13 +917,18 @@ export const BANK_CONNECTION_TABLES_SQL = `  CREATE TABLE IF NOT EXISTS bank_con
 
 // 1.14.0: payroll statements ("Mi nómina"): a desprendible de nómina uploaded as a PDF
 // (src/lib/payslip-parser.ts) or typed by hand, shown on the /payslips page
-// (src/lib/payslip-store.ts). Record-keeping only — it never creates transactions or
-// touches income, budget or reports. One payslip per user per printed period (the
-// unique index; a second save for the same period replaces the first, after
-// confirmation), with its concept lines as printed. `shared` is false by default: the
-// household doesn't see a payslip until its owner turns sharing on. No employee ID
-// number and no account number are stored — only the employer's name, the period and
-// the money concepts. Shared with the runtime auto-migrate in src/db/index.ts.
+// (src/lib/payslip-store.ts). One payslip per user per printed period per document type
+// (the unique index; a second save for the same period and type replaces the first,
+// after confirmation — a prima of the same period as the salary coexists with it, 1.22.0),
+// with its concept lines as printed. `shared` is false by default: the household doesn't
+// see a payslip until its owner turns sharing on. No employee ID number and no account
+// number are stored — only the employer's name, the period and the money concepts.
+// 1.22.0 adds the document type, the pay date the income was booked on, the income
+// movement this payslip registered or linked (income_created says whether it CREATED the
+// movement, so deleting the payslip can offer to remove it — a merely linked movement is
+// never touched), and payslip_files: the original PDF (and later attachments) under the
+// data dir, served authenticated like the debt documents. Shared with the runtime
+// auto-migrate in src/db/index.ts.
 export const PAYSLIP_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS payslips (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -934,13 +939,17 @@ export const PAYSLIP_TABLES_SQL = `
     total_earned    REAL,
     total_deducted  REAL,
     net_paid        REAL,
+    document_type   TEXT    NOT NULL DEFAULT 'salary',
+    pay_date        TEXT,
+    income_transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    income_created  INTEGER NOT NULL DEFAULT 0,
     source          TEXT    NOT NULL DEFAULT 'pdf',
     file_name       TEXT,
     shared          INTEGER NOT NULL DEFAULT 0,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
     updated_at      TEXT
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_unique ON payslips(user_id, period_from, period_to);
+  CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_type_unique ON payslips(user_id, period_from, period_to, document_type);
   CREATE INDEX IF NOT EXISTS idx_payslips_user ON payslips(user_id);
   CREATE TABLE IF NOT EXISTS payslip_lines (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -953,4 +962,14 @@ export const PAYSLIP_TABLES_SQL = `
     deducted    REAL
   );
   CREATE INDEX IF NOT EXISTS idx_payslip_lines_payslip ON payslip_lines(payslip_id);
+  CREATE TABLE IF NOT EXISTS payslip_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    payslip_id    INTEGER NOT NULL REFERENCES payslips(id) ON DELETE CASCADE,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_payslip_files_payslip ON payslip_files(payslip_id);
 `;

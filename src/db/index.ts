@@ -735,6 +735,25 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // exists is touched, no column is added to them.
   sqlite.exec(PAYSLIP_TABLES_SQL);
 
+  // Auto-migrate: payslip document types and the original file (1.22.0). The per-period
+  // unique index becomes per-period-and-type, so a prima of the same period as the
+  // salary (or cesantías, or another payment) coexists with it instead of being
+  // refused: index only, no column or row is rewritten — the old index is dropped after
+  // the new one is in place, so a failure in between never leaves the table without
+  // either protection. payslip_files holds the metadata of the original upload (the
+  // file lives under the data dir, lib/payslip-documents.ts), like debt_documents does.
+  {
+    const cols = sqlite.prepare("PRAGMA table_info(payslips)").all() as Array<{ name: string }>;
+    if (cols.length > 0) {
+      addColumnIfMissing("payslips", "document_type", "TEXT NOT NULL DEFAULT 'salary'");
+      addColumnIfMissing("payslips", "pay_date", "TEXT");
+      addColumnIfMissing("payslips", "income_transaction_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
+      addColumnIfMissing("payslips", "income_created", "INTEGER NOT NULL DEFAULT 0");
+      sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_type_unique ON payslips(user_id, period_from, period_to, document_type)`);
+      sqlite.exec(`DROP INDEX IF EXISTS payslips_user_period_unique`);
+    }
+  }
+
   return drizzle(sqlite, { schema });
 }
 

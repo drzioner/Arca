@@ -26,6 +26,64 @@ import { roundToCents } from "@/lib/transaction-splits";
 
 export type PayslipConceptKind = "pension" | "health" | "withholding" | "other";
 
+/**
+ * Which document of the payroll this statement is (1.22.0). A monthly salary, the
+ * prima, cesantías and their interest, or any other payment: each type is one record
+ * per period, so a prima beside the salary never overwrites it. The names a Colombian
+ * print uses (folded, accents gone) decide; "other" is the fallback for anything that
+ * carries none of the keywords.
+ */
+export type PayslipDocumentType = "salary" | "prima" | "cesantias" | "cesantias_interest" | "other";
+
+export const PAYSLIP_DOCUMENT_TYPES: readonly PayslipDocumentType[] = ["salary", "prima", "cesantias", "cesantias_interest", "other"];
+
+export function isPayslipDocumentType(value: unknown): value is PayslipDocumentType {
+  return typeof value === "string" && (PAYSLIP_DOCUMENT_TYPES as readonly string[]).includes(value);
+}
+
+/** The document type of a statement, from its text (prima → cesantías interest → cesantías → salary). */
+export function detectPayslipDocumentType(text: string): PayslipDocumentType {
+  const f = fold(text);
+  if (/CESANTIA/.test(f)) return /INTERES/.test(f) ? "cesantias_interest" : "cesantias";
+  if (/PRIMA\b|PRIMA DE SERVICIOS|PRIMA DE NAVIDAD/.test(f)) return "prima";
+  return "salary";
+}
+
+/** The figures a cesantías/prima/vacation card shows, read from the concept lines (1.22.0). */
+export interface PayslipExtraFigures {
+  cesantias?: number;
+  cesantiasInterest?: number;
+  prima?: number;
+  vacaciones?: number;
+}
+
+/**
+ * The cesantías/pension/vacation figures a document carries: the earned amounts of the
+ * concept lines whose name says which benefit they are. Pure, so the review screen and
+ * the saved row's card read the same.
+ */
+export function payslipExtraFigures(concepts: Array<Pick<PayslipConcept, "name" | "earned" | "deducted">>): PayslipExtraFigures {
+  const figures: PayslipExtraFigures = {};
+  let cesantiasInterest = 0;
+  let cesantias = 0;
+  let prima = 0;
+  let vacaciones = 0;
+  for (const concept of concepts) {
+    const f = fold(concept.name);
+    const value = concept.earned ?? 0;
+    if (!/CESANTIA|PRIMA|VACACION/.test(f)) continue;
+    if (/VACACION/.test(f)) vacaciones = roundToCents(vacaciones + value);
+    else if (/CESANTIA/.test(f) && /INTERES/.test(f)) cesantiasInterest = roundToCents(cesantiasInterest + value);
+    else if (/CESANTIA/.test(f)) cesantias = roundToCents(cesantias + value);
+    else if (/PRIMA/.test(f)) prima = roundToCents(prima + value);
+  }
+  if (cesantias) figures.cesantias = cesantias;
+  if (cesantiasInterest) figures.cesantiasInterest = cesantiasInterest;
+  if (prima) figures.prima = prima;
+  if (vacaciones) figures.vacaciones = vacaciones;
+  return figures;
+}
+
 export interface PayslipConcept {
   /** The concept's name, verbatim from the statement ("Sueldo", "Aportes Salud …"). */
   name: string;

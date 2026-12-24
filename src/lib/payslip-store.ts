@@ -10,8 +10,11 @@
 
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { payslipLines, payslips, users } from "@/db/schema";
-import { classifyConcept, type PayslipConceptKind } from "@/lib/payslip-parser";
+import { payslipFiles, payslipLines, payslips, users } from "@/db/schema";
+import { classifyConcept, isPayslipDocumentType, type PayslipConceptKind, type PayslipDocumentType, type PayslipExtraFigures } from "@/lib/payslip-parser";
+import { payslipExtraFigures } from "@/lib/payslip-parser";
+import { payslipFileUrl, removePayslipFiles } from "@/lib/payslip-documents";
+import { removePayslipCreatedIncome } from "@/lib/payslip-income";
 import { isValidISODate } from "@/lib/date-valid";
 
 export interface PayslipInputLine {
@@ -29,9 +32,21 @@ export interface PayslipInput {
   totalEarned: number | null;
   totalDeducted: number | null;
   netPaid: number | null;
+  /** Which document of the period this is (salary by default; a prima, cesantías… kept apart). */
+  documentType: PayslipDocumentType;
+  /** The pay date the income was booked (or linked) on, when asked on save. */
+  payDate: string | null;
   source: "pdf" | "manual";
   fileName: string | null;
   lines: PayslipInputLine[];
+}
+
+export interface PayslipFileView {
+  id: number;
+  url: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
 }
 
 export interface PayslipRowView {
@@ -47,19 +62,22 @@ export interface PayslipRowView {
   totalEarned: number | null;
   totalDeducted: number | null;
   netPaid: number | null;
+  documentType: PayslipDocumentType;
+  payDate: string | null;
+  /** The income movement this payslip registered or linked to; incomeCreated says whether it created it. */
+  incomeTransactionId: number | null;
+  incomeCreated: boolean;
   source: "pdf" | "manual";
   fileName: string | null;
   shared: boolean;
+  /** The original PDF (and later attachments): viewable and downloadable from the row. */
+  files: PayslipFileView[];
+  /** The cesantías/prima/vacation figures the document carries, for the benefit card. */
+  extraFigures: PayslipExtraFigures;
   lines: PayslipInputLine[];
 }
 
-export interface EvolutionPoint {
-  month: string; // YYYY-MM
-  net: number | null;
-  pension: number | null;
-  health: number | null;
-  withholding: number | null;
-}
+export type DocumentTypeTotals = Record<PayslipDocumentType, { net: number; earned: number; count: number }>;
 
 export interface YearToDate {
   year: string; // YYYY
@@ -69,6 +87,16 @@ export interface YearToDate {
   pension: number;
   health: number;
   withholding: number;
+  /** Totals per document type: a prima or a cesantías payment never mixes with the salary. */
+  byType: DocumentTypeTotals;
+}
+
+export interface EvolutionPoint {
+  month: string; // YYYY-MM
+  net: number | null;
+  pension: number | null;
+  health: number | null;
+  withholding: number | null;
 }
 
 export interface PayslipsViewData {
@@ -133,6 +161,8 @@ export function normalizePayslipInput(body: unknown): PayslipInput | null {
     totalEarned: numberOrNull(b.totalEarned),
     totalDeducted: numberOrNull(b.totalDeducted),
     netPaid: numberOrNull(b.netPaid),
+    documentType: isPayslipDocumentType(b.documentType) ? b.documentType : "salary",
+    payDate: dateOrNull(b.payDate),
     source,
     fileName: textOrNull(b.fileName),
     lines,
@@ -143,13 +173,17 @@ export function normalizePayslipInput(body: unknown): PayslipInput | null {
 
 export type SaveResult = { id: number; replaced: boolean } | { conflict: { id: number; netPaid: number | null } };
 
-/** The user's own payslip for exactly this period, if one is already saved. */
-export async function findSamePeriod(userId: number, periodFrom: string | null, periodTo: string | null): Promise<{ id: number; netPaid: number | null } | null> {
+/** The user's own payslip for exactly this period and document type, if one is already saved. */
+export async function findSamePeriod(userId: number, periodFrom: string | null, periodTo: string | null, documentType: PayslipDocumentType = "salary"): Promise<{ id: number; netPaid: number | null } | null> {
   const rows = await db
     .select({ id: payslips.id, netPaid: payslips.netPaid })
     .from(payslips)
     // `IS` so a manual payslip without one of the dates still matches its own NULL.
-    .where(and(eq(payslips.userId, userId), sql`${payslips.periodFrom} IS ${periodFrom} AND ${payslips.periodTo} IS ${periodTo}`))
+    .where(and(
+      eq(payslips.userId, userId),
+      eq(payslips.documentType, documentType),
+      sql`${payslips.periodFrom} IS ${periodFrom} AND ${payslips.periodTo} IS ${periodTo}`,
+    ))
     .limit(1);
   const row = rows[0];
   return row ? { id: row.id, netPaid: row.netPaid } : null;
@@ -157,8 +191,10 @@ export async function findSamePeriod(userId: number, periodFrom: string | null, 
 
 /**
  * Saves a payslip for the user. With `id` it replaces that row (edit); otherwise a
- * same-period row is replaced only when `replace` carries the user's confirmation —
- * without it a conflict is returned instead of writing anything.
+ * same-period, same-type row is replaced only when `replace` carries the user's
+ * confirmation — without it a conflict is returned instead of writing anything. A
+ * different document type of the same period (a prima beside the salary) is its own
+ * record and never conflicts.
  */
 export async function savePayslip(userId: number, input: PayslipInput, opts: { replace: boolean; id?: number }): Promise<SaveResult> {
   if (opts.id != null) {
@@ -168,7 +204,7 @@ export async function savePayslip(userId: number, input: PayslipInput, opts: { r
     return { id, replaced: true };
   }
 
-  const existing = await findSamePeriod(userId, input.periodFrom, input.periodTo);
+  const existing = await findSamePeriod(userId, input.periodFrom, input.periodTo, input.documentType);
   if (existing && !opts.replace) return { conflict: existing };
   const id = await writePayslip(userId, input, existing?.id);
   return { id, replaced: existing != null };
@@ -183,6 +219,8 @@ async function writePayslip(userId: number, input: PayslipInput, id: number | un
     totalEarned: input.totalEarned,
     totalDeducted: input.totalDeducted,
     netPaid: input.netPaid,
+    documentType: input.documentType,
+    payDate: input.payDate,
     source: input.source,
     fileName: input.fileName,
     updatedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
@@ -223,7 +261,13 @@ export async function setEmployerForUser(userId: number, employer: string | null
   return result.changes;
 }
 
-export async function deletePayslip(userId: number, id: number): Promise<boolean> {
+export async function deletePayslip(userId: number, id: number, opts: { removeTransaction?: boolean } = {}): Promise<boolean> {
+  const owned = await db.select({ id: payslips.id }).from(payslips).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).limit(1);
+  if (owned.length === 0) return false;
+  // The movement the payslip CREATED goes with it when the owner asks (the confirm
+  // dialog asks); one it only linked is the owner's own record and never moves.
+  if (opts.removeTransaction === true) await removePayslipCreatedIncome(id);
+  await removePayslipFiles(id);
   const result = await db.delete(payslips).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).run();
   return result.changes > 0;
 }
@@ -243,6 +287,10 @@ export async function listPayslipsForUser(userId: number): Promise<PayslipRowVie
       totalEarned: payslips.totalEarned,
       totalDeducted: payslips.totalDeducted,
       netPaid: payslips.netPaid,
+      documentType: payslips.documentType,
+      payDate: payslips.payDate,
+      incomeTransactionId: payslips.incomeTransactionId,
+      incomeCreated: payslips.incomeCreated,
       source: payslips.source,
       fileName: payslips.fileName,
       shared: payslips.shared,
@@ -256,26 +304,44 @@ export async function listPayslipsForUser(userId: number): Promise<PayslipRowVie
   const lines = ids.length > 0
     ? await db.select().from(payslipLines).where(inArray(payslipLines.payslipId, ids)).orderBy(asc(payslipLines.payslipId), asc(payslipLines.position))
     : [];
+  const files = ids.length > 0
+    ? await db
+        .select({ id: payslipFiles.id, payslipId: payslipFiles.payslipId, originalName: payslipFiles.originalName, mimeType: payslipFiles.mimeType, size: payslipFiles.size })
+        .from(payslipFiles)
+        .where(inArray(payslipFiles.payslipId, ids))
+        .orderBy(asc(payslipFiles.id))
+    : [];
 
   return rows
-    .map((row) => ({
-      id: row.id,
-      mine: row.userId === userId,
-      ownerName: row.ownerName,
-      employer: row.employer,
-      periodFrom: row.periodFrom,
-      periodTo: row.periodTo,
-      month: row.periodTo?.slice(0, 7) ?? row.periodFrom?.slice(0, 7) ?? null,
-      totalEarned: row.totalEarned,
-      totalDeducted: row.totalDeducted,
-      netPaid: row.netPaid,
-      source: row.source === "manual" ? ("manual" as const) : ("pdf" as const),
-      fileName: row.fileName,
-      shared: row.shared,
-      lines: lines
+    .map((row) => {
+      const rowLines = lines
         .filter((l) => l.payslipId === row.id)
-        .map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted })),
-    }))
+        .map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted }));
+      return {
+        id: row.id,
+        mine: row.userId === userId,
+        ownerName: row.ownerName,
+        employer: row.employer,
+        periodFrom: row.periodFrom,
+        periodTo: row.periodTo,
+        month: row.periodTo?.slice(0, 7) ?? row.periodFrom?.slice(0, 7) ?? null,
+        totalEarned: row.totalEarned,
+        totalDeducted: row.totalDeducted,
+        netPaid: row.netPaid,
+        documentType: isPayslipDocumentType(row.documentType) ? row.documentType : "salary",
+        payDate: row.payDate,
+        incomeTransactionId: row.incomeTransactionId,
+        incomeCreated: row.incomeCreated,
+        source: row.source === "manual" ? ("manual" as const) : ("pdf" as const),
+        fileName: row.fileName,
+        shared: row.shared,
+        files: files
+          .filter((f) => f.payslipId === row.id)
+          .map((f) => ({ id: f.id, url: payslipFileUrl(f.id), originalName: f.originalName, mimeType: f.mimeType, size: f.size })),
+        extraFigures: payslipExtraFigures(rowLines),
+        lines: rowLines,
+      };
+    })
     .sort(byPeriod);
 }
 
@@ -290,11 +356,29 @@ function byPeriod(a: PayslipRowView, b: PayslipRowView): number {
 /**
  * The evolution series and the year-to-date totals, month by month: net paid and the
  * three tracked deductions (pension, health, withholding) that the income tax return
- * asks about. Two payslips for one month (two employers) add up.
+ * asks about, plus the totals per document type (a prima or a cesantías payment never
+ * mixes with the salary's figures). Two payslips for one month (two employers) add up.
  */
 export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
   const byMonth = new Map<string, { net: number; pension: number; health: number; withholding: number }>();
-  const byYear = new Map<string, { earned: number; deducted: number; net: number; pension: number; health: number; withholding: number }>();
+  const byYear = new Map<string, YearToDate>();
+
+  const emptyYear = (): YearToDate => ({
+    year: "",
+    earned: 0,
+    deducted: 0,
+    net: 0,
+    pension: 0,
+    health: 0,
+    withholding: 0,
+    byType: {
+      salary: { net: 0, earned: 0, count: 0 },
+      prima: { net: 0, earned: 0, count: 0 },
+      cesantias: { net: 0, earned: 0, count: 0 },
+      cesantias_interest: { net: 0, earned: 0, count: 0 },
+      other: { net: 0, earned: 0, count: 0 },
+    },
+  });
 
   for (const row of rows) {
     const month = row.month;
@@ -314,7 +398,8 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
     }
 
     if (year != null) {
-      const totals = byYear.get(year) ?? { earned: 0, deducted: 0, net: 0, pension: 0, health: 0, withholding: 0 };
+      const totals = byYear.get(year) ?? emptyYear();
+      totals.year = year;
       totals.earned = roundToCents(totals.earned + (row.totalEarned ?? sumLines(row.lines, "earned")));
       totals.deducted = roundToCents(totals.deducted + (row.totalDeducted ?? sumLines(row.lines, "deducted")));
       if (net != null) totals.net = roundToCents(totals.net + net);
@@ -324,6 +409,10 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
         if (kind === "health") totals.health = roundToCents(totals.health + (line.deducted ?? 0));
         if (kind === "withholding") totals.withholding = roundToCents(totals.withholding + (line.deducted ?? 0));
       }
+      const byType = totals.byType[row.documentType];
+      byType.count += 1;
+      byType.earned = roundToCents(byType.earned + (row.totalEarned ?? sumLines(row.lines, "earned")));
+      if (net != null) byType.net = roundToCents(byType.net + net);
       byYear.set(year, totals);
     }
   }
@@ -333,10 +422,19 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
     .sort((a, b) => a.month.localeCompare(b.month));
 
   const years: YearToDate[] = [...byYear.entries()]
-    .map(([year, totals]) => ({ year, ...totals }))
+    .map(([, totals]) => totals)
     .sort((a, b) => b.year.localeCompare(a.year));
 
   return { rows, series, years };
+}
+
+/**
+ * The payslips of one year (the period's end year, else the start's): what the main
+ * view shows — previous years are browsed in the history view. A payslip without a
+ * period belongs to no year and stays out of both.
+ */
+export function rowsForYear(rows: PayslipRowView[], year: string): PayslipRowView[] {
+  return rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === year);
 }
 
 function sumLines(lines: PayslipInputLine[], field: "earned" | "deducted"): number {
@@ -347,4 +445,4 @@ function roundToCents(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export type { PayslipConceptKind };
+export type { PayslipConceptKind, PayslipDocumentType };
