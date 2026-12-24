@@ -139,6 +139,22 @@ describe("transaction API under the lock", () => {
   });
 });
 
+describe("closing the current month", () => {
+  it("answers 409 month_not_ended before writing a closure, while reconciliation stays available", async () => {
+    const route = await import("@/app/api/month-close/close/route");
+    const res = await route.POST(jsonReq("/api/month-close/close", "POST", { month: "2026-12" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "month_not_ended", closesFrom: "2027-01-01" });
+    expect(await db.select().from(s.monthClosures)).toHaveLength(0);
+
+    const [bank] = await db.select().from(s.banks);
+    const recRoute = await import("@/app/api/month-close/reconciliations/route");
+    const preview = await recRoute.GET(new NextRequest(`http://arca.test/api/month-close/reconciliations?bankId=${bank.id}&date=2026-12-31&bankBalance=100`));
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({ date: "2026-12-31", bankBalance: 100 });
+  });
+});
+
 describe("server actions and payslips under the lock", () => {
   it("resolveMovementAction answers month_closed on a locked movement without changing it", async () => {
     const row = await addTx("2026-11-15");

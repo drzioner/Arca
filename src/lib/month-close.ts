@@ -20,7 +20,7 @@ import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBalanceOn } from "@/lib/account-balances";
 import { getBillStatuses } from "@/lib/bill-status";
 import { ledgerBalance } from "@/lib/account-names";
-import { currentFinancialMonth, financialMonthRangeByMonth, isValidFinancialMonth as isValidMonth, offsetFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, isValidFinancialMonth as isValidMonth, offsetFinancialMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { isValidISODate } from "@/lib/date-valid";
 import { getMoneyTotals } from "@/lib/money-flow";
 import type { MoneyTotals } from "@/lib/money-kind";
@@ -235,7 +235,8 @@ export interface MonthClosureView {
 
 export type CloseMonthResult =
   | { ok: true; closure: MonthClosureView; alreadyClosed: boolean }
-  | { ok: false; error: "invalid_month" };
+  | { ok: false; error: "invalid_month" }
+  | { ok: false; error: "month_not_ended"; closesFrom: string };
 
 export type ReopenMonthResult =
   | { ok: true; month: string }
@@ -267,8 +268,10 @@ export async function getMonthClosure(month: string): Promise<MonthClosureView |
 
 /**
  * Closes a financial month: records its real date range, who closed it, when, and the
- * snapshot of its income, expense and account balances. Closing is allowed with open
- * checklist items (the UI confirms listing them); the caller decides whether to close.
+ * snapshot of its income, expense and account balances. A month whose period has not
+ * ended (period_to >= today) cannot be closed: the page disables the action and the
+ * server refuses with month_not_ended. Closing is allowed with open checklist items
+ * (the UI confirms listing them); the caller decides whether to close.
  */
 export async function closeMonth(month: string, userId: number | null): Promise<CloseMonthResult> {
   if (!isValidMonth(month)) return { ok: false, error: "invalid_month" };
@@ -277,6 +280,7 @@ export async function closeMonth(month: string, userId: number | null): Promise<
 
   const config = await getFinancialMonthConfig();
   const { from, to } = financialMonthRangeByMonth(month, config);
+  if (to >= todayStr()) return { ok: false, error: "month_not_ended", closesFrom: shiftDate(to, 1) };
   const snapshot = await buildMonthSnapshot(month, config);
   const inserted = await db
     .insert(monthClosures)

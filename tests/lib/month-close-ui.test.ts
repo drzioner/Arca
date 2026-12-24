@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const page = fs.readFileSync("src/app/month-close/page.tsx", "utf8");
 const view = fs.readFileSync("src/app/month-close/month-close-view.tsx", "utf8");
 const es = JSON.parse(fs.readFileSync("messages/es.json", "utf8")) as {
-  monthClose: { locked: string; status: { closeWithOpen: string } };
+  monthClose: { locked: string; status: { closeWithOpen: string; notEnded: string } };
 };
 
 describe("Cierre de mes screen", () => {
@@ -36,5 +36,12 @@ describe("Cierre de mes screen", () => {
     expect(view).toContain("openItems");
     expect(es.monthClose.locked).toBe("Ese mes está cerrado. Reábrelo en Cierre de mes.");
     expect(es.monthClose.status.closeWithOpen).toContain("{items}");
+  });
+
+  it("disables closing an unfinished month and explains from which day it can close", () => {
+    expect(view).toContain("const ended = data.to !== \"\" && data.to < today;");
+    expect(view).toContain("disabled={busy !== null || !ended}");
+    expect(view).toContain('t("status.notEnded"');
+    expect(es.monthClose.status.notEnded).toBe("Podrás cerrarlo cuando termine, desde el {date}.");
   });
 });

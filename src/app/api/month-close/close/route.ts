@@ -14,7 +14,12 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as { month?: unknown } | null;
   if (!isValidFinancialMonth(body?.month)) return NextResponse.json({ error: "invalid_month" }, { status: 400 });
   const result = await closeMonth(body.month, user.id);
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+  if (!result.ok) {
+    if (result.error === "month_not_ended") {
+      return NextResponse.json({ error: result.error, closesFrom: result.closesFrom }, { status: 409 });
+    }
+    return NextResponse.json({ error: result.error }, { status: 400 });
+  }
   revalidatePath("/", "layout");
   revalidatePath("/month-close");
   return NextResponse.json({ closure: result.closure, alreadyClosed: result.alreadyClosed });

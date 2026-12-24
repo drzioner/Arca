@@ -33,6 +33,7 @@ import { DatePicker } from "@/components/date-picker";
 import { PageTour } from "@/components/page-tour";
 import { DATE_TRIGGER } from "@/app/settings/account-edit-dialogs";
 import { formatEur } from "@/lib/format";
+import { shiftDate } from "@/lib/date-range";
 import { parseMoneyInput } from "@/lib/money-input";
 import type { ChecklistItem, MonthClosePageData, ReconciliationPreview, SavedReconciliationView } from "@/lib/month-close";
 import type { Bank } from "@/db/schema";
@@ -65,6 +66,9 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
   const label = monthLabel(data.month, locale);
   const period = `${dayLabel(data.from, locale)} – ${dayLabel(data.to, locale)}`;
   const closed = data.closure != null;
+  // A month whose period end is today or later has not finished yet and cannot close.
+  const ended = data.to !== "" && data.to < today;
+  const closesFrom = data.to !== "" ? shiftDate(data.to, 1) : "";
   const index = data.monthOptions.indexOf(data.month);
   const older = index >= 0 && index < data.monthOptions.length - 1 ? data.monthOptions[index + 1] : null;
   const newer = index > 0 ? data.monthOptions[index - 1] : null;
@@ -94,7 +98,14 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ month: data.month }),
       });
-      if (!res.ok) throw new Error("close");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string; closesFrom?: string };
+        if (body.error === "month_not_ended" && body.closesFrom) {
+          setFailed(t("status.notEnded", { date: dayLabel(body.closesFrom, locale) }));
+          return;
+        }
+        throw new Error("close");
+      }
       router.refresh();
     } catch {
       setFailed(t("status.actionFailed"));
@@ -282,12 +293,17 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
                 {t("status.reopen")}
               </button>
             ) : (
-              <button type="button" onClick={close} disabled={busy !== null} className={clearButtonVariants({ variant: "ember" })}>
+              <button type="button" onClick={close} disabled={busy !== null || !ended} className={clearButtonVariants({ variant: "ember" })}>
                 <IconLock aria-hidden />
                 {t("status.close")}
               </button>
             )}
             {closed && <span className="text-[13px] text-clear-hero-ink-2">{t("status.lockedHint")}</span>}
+            {!closed && !ended && closesFrom && (
+              <span className="text-[13px] font-semibold text-clear-hero-ink-2">
+                {t("status.notEnded", { date: dayLabel(closesFrom, locale) })}
+              </span>
+            )}
           </div>
         </ClearCard>
 

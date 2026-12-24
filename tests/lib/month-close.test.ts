@@ -213,6 +213,33 @@ describe("close, snapshot and reopen", () => {
   });
 });
 
+describe("closing an unfinished month", () => {
+  it("refuses to close when period_end >= today, keeps reconciliation available, and lets the next day close", async () => {
+    const user = await addUser();
+    const savings = await addBank("A1", { displayName: "Ahorros", startingBalance: 1000, startingDate: "2026-12-01", startingIncludesDay: true });
+
+    // Today is 2026-12-31 (fake clock): December's period_to is today, so it has not ended.
+    const blocked = await monthClose.closeMonth("2026-12", user.id);
+    expect(blocked).toEqual({ ok: false, error: "month_not_ended", closesFrom: "2027-01-01" });
+    expect(await db.select().from(s.monthClosures)).toHaveLength(0);
+
+    // Reconciliation of the same month still works.
+    const preview = await monthClose.previewReconciliation(savings.id, "2026-12-31", 1000);
+    expect(preview).toMatchObject({ appBalance: 1000, difference: 0 });
+    const saved = await monthClose.saveReconciliation({ bankId: savings.id, date: "2026-12-31", bankBalance: 1000, userId: user.id });
+    expect(saved.ok).toBe(true);
+
+    // On the next day the month has ended and can be closed.
+    try {
+      vi.setSystemTime(new Date(2027, 0, 1, 12));
+      const closed = await monthClose.closeMonth("2026-12", user.id);
+      expect(closed).toMatchObject({ ok: true, alreadyClosed: false });
+    } finally {
+      vi.setSystemTime(new Date(2026, 11, 31, 12));
+    }
+  });
+});
+
 describe("the month checklist", () => {
   it("counts each pending item and keeps the payslip item private per user", async () => {
     const user = await addUser("ana@example.test");
@@ -305,7 +332,7 @@ describe("the month checklist", () => {
 describe("reconciliation", () => {
   it("compares against getBalanceOn, converts a credit card's owed figure, and lists movements since the previous one", async () => {
     const user = await addUser();
-    const savings = await addBank("A1", { displayName: "Ahorros", startingBalance: 1000, startingDate: "2026-11-01", startingIncludesDay: true });
+    const savings = await addBank("A1", { displayName: "Ahorros", holderUserId: user.id, startingBalance: 1000, startingDate: "2026-11-01", startingIncludesDay: true });
     const card = await addBank("TC1", { displayName: "Visa", cardType: "creditcard", startingBalance: -500, startingDate: "2026-11-01", startingIncludesDay: true });
     const spend = await addCategory("Gastos");
 
@@ -357,7 +384,9 @@ describe("reconciliation", () => {
     const page = await monthClose.getMonthClosePageData("2026-11", user.id);
     const account = page.accounts.find((a) => a.bank.id === savings.id);
     expect(account?.reconciliations[0].date).toBe("2026-11-25");
+    expect(account?.holderName).toBe("Ana Ejemplo");
     expect(page.accounts.some((a) => a.bank.id === card.id && a.reconciliations[0].bankBalance === -600)).toBe(true);
+    expect(page.accounts.find((a) => a.bank.id === card.id)?.holderName).toBeNull();
     const remaining = await db
       .select({ n: sql<number>`count(*)` })
       .from(s.transactions)

@@ -314,8 +314,12 @@ month. The screens say so, and the totals put it there.
 ingresos, gastos y saldo por cuenta al final del periodo. Los ingresos y gastos salen de
 `getMoneyTotals` (la regla de arriba) y los saldos por cuenta de `getBalanceOn` (la
 misma regla de saldos). Si los totales en vivo dejan de coincidir con la foto (por
-ejemplo un cambio de tipo de categoría o de saldo inicial), la página lo dice. Reabrir
-borra la fila y deja un asiento `monthReopened` en el registro de cambios.
+ejemplo un cambio de tipo de categoría o de saldo inicial), la página lo dice. Un mes
+cuyo `period_to` es hoy o posterior todavía no ha terminado: `closeMonth` devuelve
+`month_not_ended` (la API responde 409 con `closesFrom`) y la página desactiva «Cerrar
+mes» con el aviso «Podrás cerrarlo cuando termine, desde el `<date>`»; la conciliación
+por cuenta sigue disponible. Reabrir borra la fila y deja un asiento `monthReopened` en
+el registro de cambios.
 
 El candado vive en la base: los disparadores de `src/lib/month-lock-sql.ts` leen los
 rangos cerrados y rechazan con el mensaje `month_closed`:
