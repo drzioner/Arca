@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.22.2 — 2026-12-24
+Elegir varios desprendibles vuelve a funcionar
+
+Al elegir archivos en "Subir desprendible" o "Adjuntar originales" no pasaba nada.
+
+### 🐛 Correcciones
+- La selección de archivos ya no se pierde antes de leerla.
+- "Adjuntar originales" muestra el avance y cuántos quedaron adjuntados; una selección vacía avisa.
+- La pantalla vacía de "Mi nómina" explica que un sueldo guardado registra o vincula el ingreso.
+
 ## 1.22.1 — 2026-12-24
 Nómina y presupuesto sin textos cortados
 

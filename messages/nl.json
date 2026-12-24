@@ -6054,7 +6054,7 @@
     "cancel": "Annuleren",
     "close": "Sluiten",
     "emptyTitle": "Bewaar je eerste salarisstrook",
-    "emptyBody": "Upload de PDF van je salarisstrook of vul hem handmatig in. Hier blijft maand na maand staan wat je verdiende, wat er ingehouden werd (pensioen, zorg en loonbelasting) en je netto. Het raakt je transacties niet: het salaris staat al op je rekening.",
+    "emptyBody": "Upload de pdf van je loonstrook of vul die met de hand in. Hier staat per maand wat je verdiende, wat er is ingehouden (pensioen, zorg en loonheffing) en je nettoloon. Bij het opslaan van een salaris wordt de inkomst geboekt, of gekoppeld aan de bestaande, zonder dubbeling.",
     "evolutionTitle": "Ontwikkeling",
     "evolutionSubtitle": "Pensioen, zorg, loonbelasting en netto, maand na maand",
     "evolutionEmpty": "De grafiek begint met twee stroken uit verschillende maanden.",
@@ -6131,7 +6131,8 @@
       "fileAttachFailed": "De loonstrook is opgeslagen, maar het originele bestand kon niet worden bewaard. Probeer het opnieuw bij te voegen.",
       "incomeUnknownAccount": "De loonstrook is opgeslagen, maar de salarisrekening is niet een van jouw rekeningen: het inkomen is niet geboekt.",
       "incomeInvalidNet": "De loonstrook is opgeslagen, maar het netto is niet positief: er is geen inkomen geboekt.",
-      "incomeAmbiguous": "De loonstrook is opgeslagen, maar het inkomen is niet gekoppeld: kies welke vastgelegde beweging het is."
+      "incomeAmbiguous": "De loonstrook is opgeslagen, maar het inkomen is niet gekoppeld: kies welke vastgelegde beweging het is.",
+      "emptyFiles": "De gekozen bestanden zijn leeg of konden niet worden geopend."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# loonstrook} other {# loonstroken}} · {total} in totaal bewaard",
     "documentType": "Documenttype",
@@ -6191,7 +6192,9 @@
         "notPdf": "Geen PDF of afbeelding",
         "pdfUnreadable": "Kon niet gelezen worden",
         "error": "Mislukt"
-      }
+      },
+      "summary": "{attached} van {total} bijgevoegd.",
+      "working": "{total, plural, one {# bestand} other {# bestanden}} lezen…"
     },
     "bulk": {
       "title": "Loonstroken nakijken",

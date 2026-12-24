@@ -6054,7 +6054,7 @@
     "cancel": "Cancelar",
     "close": "Cerrar",
     "emptyTitle": "Guarda tu primer desprendible",
-    "emptyBody": "Sube el PDF de tu desprendible de nómina o llenalo a mano. Aquí queda mes a mes lo que devengaste, qué te dedujeron (pensión, salud y retención en la fuente) y tu neto. No cambia tus movimientos: el depósito del salario ya cuenta donde toca.",
+    "emptyBody": "Sube el PDF de tu desprendible de nómina o llénalo a mano. Aquí queda mes a mes lo que devengaste, qué te dedujeron (pensión, salud y retención en la fuente) y tu neto. Al guardar un sueldo se registra el ingreso, o se vincula al que ya tengas, sin duplicarlo.",
     "evolutionTitle": "Evolución",
     "evolutionSubtitle": "Pensión, salud, retención en la fuente y neto, mes a mes",
     "evolutionEmpty": "Con dos desprendibles de meses distintos empieza la gráfica.",
@@ -6131,7 +6131,8 @@
       "fileAttachFailed": "El desprendible se guardó, pero no se pudo guardar su archivo original. Intenta adjuntarlo de nuevo.",
       "incomeUnknownAccount": "El desprendible se guardó, pero la cuenta del salario no es una de tus cuentas: no se registró el ingreso.",
       "incomeInvalidNet": "El desprendible se guardó, pero su neto no es positivo: no se registró ningún ingreso.",
-      "incomeAmbiguous": "El desprendible se guardó, pero su ingreso no se vinculó: elige qué movimiento registrado es."
+      "incomeAmbiguous": "El desprendible se guardó, pero su ingreso no se vinculó: elige qué movimiento registrado es.",
+      "emptyFiles": "Los archivos elegidos están vacíos o no se pudieron abrir."
     },
     "yearSubtitle": "De {year}: {count, plural, one {# desprendible} other {# desprendibles}} · {total} guardados en total",
     "documentType": "Tipo de documento",
@@ -6191,7 +6192,9 @@
         "notPdf": "No es PDF ni imagen",
         "pdfUnreadable": "No se pudo leer",
         "error": "Falló"
-      }
+      },
+      "summary": "{attached} de {total} adjuntados.",
+      "working": "Leyendo {total, plural, one {# archivo} other {# archivos}}…"
     },
     "bulk": {
       "title": "Revisar desprendibles",

@@ -517,9 +517,13 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
 
   // ── The bulk upload flow ──
 
-  function onFilesPicked(files: FileList) {
-    const picked = Array.from(files).filter((f) => f.size > 0);
-    if (picked.length === 0) return;
+  function onFilesPicked(files: File[]) {
+    const picked = files.filter((f) => f.size > 0);
+    // Never silent: an empty selection says so.
+    if (picked.length === 0) {
+      setError("emptyFiles");
+      return;
+    }
     if (picked.length === 1) {
       void upload(picked[0]);
       return;
@@ -737,9 +741,10 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
         multiple
         hidden
         onChange={(e) => {
-          const files = e.target.files;
+          // Copy first: the FileList is live and clearing the input empties it.
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (files && files.length > 0) onFilesPicked(files);
+          if (files.length > 0) onFilesPicked(files);
         }}
       />
       <input

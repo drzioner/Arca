@@ -114,10 +114,10 @@ export function AttachFilesDialog({
     else setPasswordPrompt(null);
   }
 
-  function pick(files: FileList) {
-    const picked = Array.from(files).filter((f) => f.size > 0);
-    if (picked.length === 0) return;
-    const queue: AttachItem[] = picked.map((file, i) => ({ key: `${Date.now()}-${i}`, file, status: "reading" }));
+  function pick(files: File[]) {
+    // Every picked file gets a row, an empty one too: nothing is dropped silently.
+    const picked = files;
+    const queue: AttachItem[] = picked.map((file, i) => ({ key: `${Date.now()}-${i}`, file, status: file.size > 0 ? "reading" : "pdfUnreadable" }));
     setItems(queue);
     void runQueue(queue);
   }
@@ -189,9 +189,10 @@ export function AttachFilesDialog({
               multiple
               hidden
               onChange={(e) => {
-                const files = e.target.files;
+                // Copy first: the FileList is live and clearing the input empties it.
+                const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
-                if (files && files.length > 0) pick(files);
+                if (files.length > 0) pick(files);
               }}
             />
             <button type="button" onClick={() => fileRef.current?.click()} className={cn(clearButtonVariants(), "self-start")}>
@@ -201,6 +202,9 @@ export function AttachFilesDialog({
           </>
         ) : (
           <div className="flex flex-col gap-2">
+            <p role="status" aria-live="polite" className="m-0 text-sm font-bold">
+              {allDone ? t("summary", { attached: attachedCount, total: items.length }) : t("working", { total: items.length })}
+            </p>
             {items.map((item) => (
               <div key={item.key} className="flex flex-wrap items-center justify-between gap-2 rounded-clear-tile bg-clear-tile px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">

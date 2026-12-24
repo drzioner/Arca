@@ -6054,7 +6054,7 @@
     "cancel": "Cancel",
     "close": "Close",
     "emptyTitle": "Save your first payslip",
-    "emptyBody": "Upload your payroll PDF or type it in by hand. It stays here month by month: what you earned, what was withheld (pension, health and income tax) and your net pay. It never changes your transactions: the salary deposit already counts where it belongs.",
+    "emptyBody": "Upload your payslip PDF or fill it in by hand. It keeps, month by month, what you earned, what was withheld (pension, health and tax) and your net pay. Saving a salary payslip registers the income, or links the one you already have, without duplicating it.",
     "evolutionTitle": "Evolution",
     "evolutionSubtitle": "Pension, health, income tax and net pay, month by month",
     "evolutionEmpty": "The chart starts with two payslips from different months.",
@@ -6131,7 +6131,8 @@
       "fileAttachFailed": "The payslip was saved, but its original file could not be stored. Try attaching it again.",
       "incomeUnknownAccount": "The payslip was saved, but the salary account is not one of your accounts: the income was not registered.",
       "incomeInvalidNet": "The payslip was saved, but its net pay is not positive: no income was registered.",
-      "incomeAmbiguous": "The payslip was saved, but its income was not linked: choose which recorded movement it is."
+      "incomeAmbiguous": "The payslip was saved, but its income was not linked: choose which recorded movement it is.",
+      "emptyFiles": "The selected files are empty or could not be opened."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# payslip} other {# payslips}} · {total} saved in total",
     "documentType": "Document type",
@@ -6191,7 +6192,9 @@
         "notPdf": "Not a PDF or image",
         "pdfUnreadable": "Could not be read",
         "error": "Failed"
-      }
+      },
+      "summary": "{attached} of {total} attached.",
+      "working": "Reading {total, plural, one {# file} other {# files}}…"
     },
     "bulk": {
       "title": "Review payslips",
