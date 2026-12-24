@@ -2003,10 +2003,12 @@
     },
     "actions": {
       "addTransaction": "Agregar movimiento",
-      "importCsv": "Importar CSV",
       "budget": "Ir a Presupuesto",
       "insights": "Ir a Análisis",
-      "payroll": "Ir a Mi nómina"
+      "payroll": "Ir a Mi nómina",
+      "import": "Importar CSV",
+      "settings": "Ir a Ajustes",
+      "notifications": "Ir a Notificaciones"
     },
     "actionHints": {
       "budget": "Plan",

@@ -377,7 +377,9 @@ function PhoneTabBar({ pathname, hidden }: { pathname: string; hidden: boolean }
   );
 }
 
-/** A tab-bar destination: its icon only (the name is the accessible label), in a light circle while active. */
+/** A tab-bar destination: its icon only (the name is the accessible label), in a light circle while active.
+ *  `active:scale-90` is the pressed feedback: the next screen may need a server round
+ *  trip, and a tap that answers instantly never reads as "missed". */
 function PhoneTab({ item, active, label }: { item: NavItem; active: boolean; label: string }) {
   const { Icon } = item;
   return (
@@ -385,7 +387,7 @@ function PhoneTab({ item, active, label }: { item: NavItem; active: boolean; lab
       href={item.href}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center"
+      className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center transition-transform active:scale-90"
     >
       <span
         className={cn(

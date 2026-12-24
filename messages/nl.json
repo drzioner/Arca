@@ -890,9 +890,6 @@
       "scanBody": "Maak of kies een foto en winkel, bedrag en datum worden ingevuld",
       "scanReceipt": "Bon scannen",
       "alertTitle": "Een bankmelding vastleggen",
-      "alertBody": "Een screenshot van de e-mail, of de tekst ervan, en de velden worden ingevuld",
-      "captureAlert": "Melding vastleggen",
-      "alertTitle": "Een bankmelding vastleggen",
       "alertBody": "Een schermafbeelding van de e-mail, of de tekst ervan, en de velden worden ingevuld",
       "captureAlert": "Melding vastleggen",
       "calculator": "Rekenmachine",
@@ -2006,10 +2003,12 @@
     },
     "actions": {
       "addTransaction": "Transactie toevoegen",
-      "importCsv": "CSV importeren",
       "budget": "Naar Budget",
       "insights": "Naar Inzichten",
-      "payroll": "Salarisstroken openen"
+      "payroll": "Salarisstroken openen",
+      "import": "CSV importeren",
+      "settings": "Naar instellingen",
+      "notifications": "Naar meldingen"
     },
     "actionHints": {
       "budget": "Plan",

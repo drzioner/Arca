@@ -2003,10 +2003,12 @@
     },
     "actions": {
       "addTransaction": "Add transaction",
-      "importCsv": "Import CSV",
       "budget": "Go to Budget",
       "insights": "Go to Insights",
-      "payroll": "Open Payslips"
+      "payroll": "Open Payslips",
+      "import": "Import CSV",
+      "settings": "Open settings",
+      "notifications": "Open notifications"
     },
     "actionHints": {
       "budget": "Plan",
