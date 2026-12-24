@@ -1266,29 +1266,29 @@ function CardDebtsCard({ cards, className }: { cards: CardDebtObligation[]; clas
           <li key={c.bankId} className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-3.5">
             <div className="flex flex-wrap items-center gap-3">
               <DebtIcon icon={c.icon ?? "IconCreditCard"} color={c.color} />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-[15px] font-bold">{c.name}</span>
+              <span className="flex min-w-[9rem] flex-1 flex-col gap-0.5">
+                <span className="break-words text-[15px] font-bold">{c.name}</span>
                 <span className="flex flex-wrap gap-x-2 text-[13px] text-clear-muted">
                   {c.statementDay != null && <span><MoneyText>{t("statementDay", { day: c.statementDay })}</MoneyText></span>}
                   {c.dueDate != null && <span><MoneyText>{t("dueDate", { date: fmtDate(c.dueDate) })}</MoneyText></span>}
                   {c.dueDate == null && c.dueDay != null && <span><MoneyText>{t("dueDay", { day: c.dueDay })}</MoneyText></span>}
                 </span>
               </span>
-              <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <span className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
                 <span className="text-xs text-clear-muted">{t("owed")}</span>
                 <Amount value={c.owed} whole splitCents={false} sign="none" className="text-[22px] leading-none font-bold!" />
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
               <div className={stat}>
-                <span className="truncate text-xs text-clear-muted">{t("limit")}</span>
-                <span className="truncate text-sm font-bold tabular-nums">
+                <span className="break-words text-xs text-clear-muted">{t("limit")}</span>
+                <span className="break-words text-sm font-bold tabular-nums">
                   <MoneyText>{c.creditLimit != null ? formatEur(c.creditLimit) : "—"}</MoneyText>
                 </span>
               </div>
               <div className={stat}>
-                <span className="truncate text-xs text-clear-muted">{t("available")}</span>
-                <span className="truncate text-sm font-bold tabular-nums">
+                <span className="break-words text-xs text-clear-muted">{t("available")}</span>
+                <span className="break-words text-sm font-bold tabular-nums">
                   <MoneyText>{c.available != null ? formatEur(c.available) : "—"}</MoneyText>
                 </span>
               </div>
@@ -1336,7 +1336,7 @@ function CardStatementFigures({ statement }: { statement: NonNullable<CardDebtOb
       {shown.length > 0 && (
         <>
           <span className="text-xs text-clear-muted">{t("future", { date })}</span>
-          <ul className={cn(columns, "m-0 list-none p-0")}>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 p-0">
             {shown.map((m) => (
               <li key={m.month} className={stat}>
                 <span className="text-xs text-clear-muted">{monthName.format(new Date(`${m.month}-01T12:00:00`))}</span>
