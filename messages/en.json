@@ -5176,7 +5176,13 @@
         "statementDay": "Statement day {day}",
         "dueDate": "Due {date}",
         "dueDay": "Due day {day}",
-        "note": "Revolving debt: it follows every purchase and payment on the account and stays out of the amortisation simulations."
+        "note": "Revolving debt: it follows every purchase and payment on the account and stays out of the amortisation simulations.",
+        "statementTitle": "Statement of {date}",
+        "totalPayment": "Total payment",
+        "minimumPayment": "Minimum payment",
+        "payBy": "Pay by",
+        "future": "Instalments still to come, per the statement of {date}",
+        "later": "Later: {count, plural, one {# month} other {# months}}, {amount}"
       },
       "bank": {
         "title": "Balance per the bank",

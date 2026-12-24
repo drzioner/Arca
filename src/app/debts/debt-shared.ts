@@ -538,6 +538,15 @@ export interface CardDebtObligation {
   dueDay: number | null;
   /** Next payment due date on or after today (YYYY-MM-DD), when a due day is set. */
   dueDate: string | null;
+  /** The card's latest imported statement, when there is one. */
+  statement?: {
+    cutDate: string;
+    payByDate: string;
+    totalPayment: number;
+    minimumPayment: number | null;
+    /** Instalments of deferred purchases still to come, per month (YYYY-MM). */
+    future: { month: string; amount: number }[];
+  };
 }
 
 /** What the Debts page loads (see load-debts.ts). */

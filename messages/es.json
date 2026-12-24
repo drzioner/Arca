@@ -5176,7 +5176,13 @@
         "statementDay": "Corte el día {day}",
         "dueDate": "Pago el {date}",
         "dueDay": "Pago el día {day}",
-        "note": "Deuda revolvente: se actualiza con cada compra y pago de la cuenta; no entra en las simulaciones de amortización."
+        "note": "Deuda revolvente: se actualiza con cada compra y pago de la cuenta; no entra en las simulaciones de amortización.",
+        "statementTitle": "Extracto del {date}",
+        "totalPayment": "Pago total",
+        "minimumPayment": "Pago mínimo",
+        "payBy": "Pagar antes del",
+        "future": "Cuotas diferidas por venir, según el extracto del {date}",
+        "later": "Después: {count, plural, one {# mes} other {# meses}}, {amount}"
       },
       "bank": {
         "title": "Saldo según el banco",

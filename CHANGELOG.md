@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.29.0 — 2026-12-24
+El extracto de la tarjeta, bien aprovechado
+
+Al importar el extracto de la tarjeta, Arca guarda su resumen y te dice lo que el banco dice que debes pagar.
+
+### ✨ Novedades
+- El pago de la tarjeta usa el extracto: pago total menos lo que hayas pagado desde el corte, en su fecha límite, con el pago mínimo a la vista. Sin extracto de ese ciclo, sigue la estimación de siempre.
+- Plan › Deudas muestra en cada tarjeta el pago total, el pago mínimo, la fecha límite y las cuotas diferidas que vienen cada mes, con la fecha del extracto.
+- Las compras en otra moneda guardan su valor original («VR MONEDA ORIG») y se emparejan con la alerta en dólares que ya tenías, conservando los pesos del extracto.
+
 ## 1.28.0 — 2026-12-24
 El saldo de un préstamo como lo muestra el banco
 

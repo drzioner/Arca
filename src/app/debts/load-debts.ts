@@ -1,12 +1,13 @@
 import { db } from "@/db";
-import { billPayments, categories, debtPayments, debts, recurringItems, transactions } from "@/db/schema";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { billPayments, categories, cardStatements, debtPayments, debts, recurringItems, transactions } from "@/db/schema";
+import { desc, and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { RecurringItem } from "@/db/schema";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBankBalances } from "@/lib/account-balances";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { nextCardDueDate } from "@/lib/card-obligation";
 import { cardDebtsOnce } from "@/lib/card-debts";
+import { futureInstalments } from "@/lib/card-obligation";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 import { getBillStatuses } from "@/lib/bill-status";
@@ -65,6 +66,14 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const cardAccounts = bankBalances.filter((b) => b.cardType === "creditcard");
   const once = cardDebtsOnce(cardAccounts, rows.map((d) => ({ id: d.id, name: d.name, direction: d.direction, bankId: d.bankId })));
   const today = todayStr();
+  const statements = await db.select().from(cardStatements).orderBy(desc(cardStatements.cutDate));
+  const statementOf = (bankId: number): CardDebtObligation["statement"] => {
+    const row = statements.find((s) => s.bankId === bankId);
+    if (!row) return undefined;
+    const { cutDate, payByDate, totalPayment, minimumPayment } = row;
+    const future = futureInstalments(JSON.parse(row.instalments), payByDate, today.slice(0, 7));
+    return { cutDate, payByDate, totalPayment, minimumPayment, future };
+  };
   const cardDebts: CardDebtObligation[] = cardAccounts
     .filter((b) => !once.skipAccounts.has(b.id) && b.startingBalance != null)
     .map((b) => {
@@ -81,6 +90,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
         statementDay: b.statementDay ?? null,
         dueDay: b.paymentDueDay ?? null,
         dueDate: nextCardDueDate(today, b.paymentDueDay),
+        statement: statementOf(b.id),
       };
     });
 

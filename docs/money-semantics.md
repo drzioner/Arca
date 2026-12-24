@@ -406,6 +406,24 @@ patrimonio neto e Inicio) es una estimación (`src/lib/debt-bank-value.ts`), mar
   capital deja de mostrarse cuando hay valor del banco.
 - El cierre de mes no bloquea estos valores: no son movimientos.
 
+## A card's statement
+
+Importing a card statement stores its summary (`card_statements`, one per card and cut
+date; a re-import replaces it): billed period, pay-by date, total and minimum payment,
+credit limit, available, and the purchases with instalments left.
+
+- **What to pay.** The latest statement's total payment, less the card payments dated after
+  its cut date, due on its pay-by date; the minimum, less the same payments, is shown with
+  it. It stands for the cycle whose statement day is within 14 days of its cut date, so the
+  estimate from the balance is not listed for that cycle. Cycles without a statement keep
+  the estimate. A card paid by a linked bill or by a typed debt keeps that instead.
+- **Instalments to come.** For each charge billed `n` of `m` with `n < m` and a pending
+  balance other than zero: its instalment value in each of the `m - n` months after the
+  pay-by month. The printed value only; no interest is computed.
+- **Foreign currency.** `VR MONEDA ORIG` belongs to the row before it. The same original
+  amount and currency, within 2 days, matches a recorded alert whatever its name; the row
+  keeps the statement's amount in pesos (not inside a closed month).
+
 ## Known limits
 
 - An alert that arrives late, for a purchase made before a balance was read that same day,

@@ -5176,7 +5176,13 @@
         "statementDay": "Afschrift op dag {day}",
         "dueDate": "Vervalt {date}",
         "dueDay": "Vervaldag {day}",
-        "note": "Revolerende schuld: volgt elke aankoop en betaling op de rekening en blijft buiten de aflossingssimulaties."
+        "note": "Revolerende schuld: volgt elke aankoop en betaling op de rekening en blijft buiten de aflossingssimulaties.",
+        "statementTitle": "Afschrift van {date}",
+        "totalPayment": "Totaal te betalen",
+        "minimumPayment": "Minimaal te betalen",
+        "payBy": "Betalen vóór",
+        "future": "Nog komende termijnen, volgens het afschrift van {date}",
+        "later": "Daarna: {count, plural, one {# maand} other {# maanden}}, {amount}"
       },
       "bank": {
         "title": "Saldo volgens de bank",

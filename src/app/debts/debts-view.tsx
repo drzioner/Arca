@@ -1293,11 +1293,65 @@ function CardDebtsCard({ cards, className }: { cards: CardDebtObligation[]; clas
                 </span>
               </div>
             </div>
+            {c.statement && <CardStatementFigures statement={c.statement} />}
           </li>
         ))}
       </ul>
       <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">{t("note")}</p>
     </ClearCard>
+  );
+}
+
+/** Months of instalments listed one by one; the rest are summed up. */
+const INSTALMENT_MONTHS_SHOWN = 6;
+
+/** What the card's last statement says to pay, and the instalments it leaves for later. */
+function CardStatementFigures({ statement }: { statement: NonNullable<CardDebtObligation["statement"]> }) {
+  const t = useTranslations("plan.debts.cardDebts");
+  const locale = useLocale();
+  const long = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const monthName = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
+  const date = long.format(new Date(`${statement.cutDate}T12:00:00`));
+  const shown = statement.future.slice(0, INSTALMENT_MONTHS_SHOWN);
+  const later = statement.future.slice(INSTALMENT_MONTHS_SHOWN);
+  const stat = "flex min-w-0 flex-col gap-0.5 rounded-clear-icon bg-clear-card px-2.5 py-2";
+  // As many columns as the card holds; the labels and figures wrap, never clip.
+  const columns = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2";
+  const figures: [string, string][] = [
+    [t("totalPayment"), formatEur(statement.totalPayment)],
+    [t("minimumPayment"), statement.minimumPayment != null ? formatEur(statement.minimumPayment) : "—"],
+    [t("payBy"), long.format(new Date(`${statement.payByDate}T12:00:00`))],
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px] font-bold">{t("statementTitle", { date })}</span>
+      <div className={columns}>
+        {figures.map(([label, value]) => (
+          <div key={label} className={stat}>
+            <span className="text-xs break-words text-clear-muted">{label}</span>
+            <span className="text-sm font-bold break-words tabular-nums"><MoneyText>{value}</MoneyText></span>
+          </div>
+        ))}
+      </div>
+      {shown.length > 0 && (
+        <>
+          <span className="text-xs text-clear-muted">{t("future", { date })}</span>
+          <ul className={cn(columns, "m-0 list-none p-0")}>
+            {shown.map((m) => (
+              <li key={m.month} className={stat}>
+                <span className="text-xs text-clear-muted">{monthName.format(new Date(`${m.month}-01T12:00:00`))}</span>
+                <span className="text-sm font-bold break-words tabular-nums"><MoneyText>{formatEur(m.amount)}</MoneyText></span>
+              </li>
+            ))}
+          </ul>
+          {later.length > 0 && (
+            <span className="text-xs text-clear-muted">
+              <MoneyText>{t("later", { count: later.length, amount: formatEur(later.reduce((sum, m) => sum + m.amount, 0)) })}</MoneyText>
+            </span>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
