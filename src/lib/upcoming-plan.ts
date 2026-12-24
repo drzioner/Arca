@@ -163,6 +163,8 @@ export interface PreviewItem {
   amount: number | null;
   dueDate: string | null;
   isIncome: boolean;
+  /** Already paid (or received): it moved money before this month started. */
+  paid?: boolean;
   /** A payment plan's part on this date, and how many parts it has. */
   part: number | null;
   parts: number | null;
