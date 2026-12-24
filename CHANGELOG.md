@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.22.1 — 2026-12-24
+Nómina y presupuesto sin textos cortados
+
+Correcciones de pantalla en teléfono, tablet y portátil.
+
+### 🐛 Correcciones
+- Las tarjetas de detalle de "Mi nómina" se reparten según su propio ancho: ya no quedan cifras invisibles en tablet horizontal ni en portátil.
+- "Subir desprendible" muestra su texto en teléfono y tablet, y "A mano" tiene nombre accesible.
+- El aviso de gastos sin presupuesto ya no corta el título ni la frase en el teléfono.
+
 ## 1.22.0 — 2026-12-24
 Nómina con historial, archivos y el ingreso del salario registrado desde el desprendible
 

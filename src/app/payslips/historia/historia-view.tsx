@@ -111,7 +111,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
               className="self-start"
             />
             {yearData && (
-              <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
                 <YearRow label={tPayroll("net")} value={yearData.net} strong />
                 <YearRow label={tPayroll("totalEarned")} value={yearData.earned} />
                 <YearRow label={tPayroll("totalDeducted")} value={yearData.deducted} />

@@ -766,7 +766,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {hasOlderYears && (
             <Link
               href="/payslips/historia"
@@ -793,14 +793,16 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={uploading}
-            className={cn(clearButtonVariants(), "max-lg:size-12 max-lg:px-0")}
+            className={clearButtonVariants()}
           >
             {uploading ? <IconLoader2 className="animate-spin" aria-hidden /> : <IconFileUpload aria-hidden />}
-            <span className="max-lg:hidden">{uploading ? t("uploading") : t("upload")}</span>
+            <span>{uploading ? t("uploading") : t("upload")}</span>
           </button>
           <button
             type="button"
             onClick={() => setForm({ edit: null })}
+            aria-label={t("manual")}
+            title={t("manual")}
             className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
           >
             <IconPencil aria-hidden />
@@ -866,7 +868,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
               <ClearCardHeader title={t("ytdTitle")} />
               {/* One column on the narrowest phones: two columns truncate the Spanish
                   labels ("Total devengado"…) before their figures. */}
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
                 <YtdRow label={t("net")} value={yearData.net} strong />
                 <YtdRow label={t("totalEarned")} value={yearData.earned} />
                 <YtdRow label={t("totalDeducted")} value={yearData.deducted} />

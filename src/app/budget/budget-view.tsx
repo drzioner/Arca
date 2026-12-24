@@ -731,14 +731,16 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
             <IconTag size={20} stroke={1.9} />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[15px] font-bold">{t("unbudgeted.title")}</span>
-            {/* Two lines, not one truncated: the sentence carries a money figure and a
-                clipped one reads as a wrong number (phones). */}
-            <span className="line-clamp-2 text-[13px] text-clear-muted">
+            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-[15px] font-bold">{t("unbudgeted.title")}</span>
+              <Amount value={data.unbudgeted} sign="none" className="text-[17px]" splitCents={false} />
+            </span>
+            {/* Never clipped: the sentence carries a money figure and a cut one reads as
+                a wrong number (phones). */}
+            <span className="text-[13px] text-clear-muted">
               <MoneyText>{data.hasOverall ? t("unbudgeted.bodyFree", { amount: formatEurWhole(Math.max(0, free)) }) : t("unbudgeted.body")}</MoneyText>
             </span>
           </span>
-          <Amount value={data.unbudgeted} sign="none" className="text-[17px]" splitCents={false} />
           <IconChevronRight aria-hidden size={18} stroke={2.2} className="shrink-0 text-clear-muted" />
         </Link>
       )}
