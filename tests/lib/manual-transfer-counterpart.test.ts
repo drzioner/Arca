@@ -125,6 +125,101 @@ describe("picking the other account of a transfer", () => {
     expect((await stored(original.id)).isManualTransfer).toBe(false);
   });
 
+  it("does not capture a categorised refund that doesn't point at the source account, and never clears its category", async () => {
+    const { resolveMovement } = await import("@/lib/resolve-movement");
+    const { db, s } = await dbTools();
+    const [refundCat] = await db.insert(s.categories).values({ name: "Reembolsos", group: "income" }).returning();
+    const original = await addRow({ direction: "expense", amount: 100_000, description: "PAGO TARJETA CREDITO VISA", account: SAVINGS, date: "2026-12-10" });
+    const refund = await addRow({
+      direction: "income",
+      amount: 100_000,
+      description: "DEVOLUCION TIENDA",
+      account: CARD,
+      date: "2026-12-11",
+      categoryId: refundCat.id,
+    });
+    await db.update(s.transactions).set({ manuallyCategorized: true }).where(eq(s.transactions.id, refund.id));
+
+    expect(await resolveMovement({ id: original.id, choice: "credit_card_payment", account: CARD })).toEqual({});
+    const savedOriginal = await stored(original.id);
+    expect(savedOriginal.transferPairId).not.toBe(refund.id);
+    expect((await stored(savedOriginal.transferPairId!)).source).toBe("manual_counterpart");
+    expect(await stored(refund.id)).toMatchObject({
+      categoryId: refundCat.id,
+      manuallyCategorized: true,
+      transferPairId: null,
+      isManualTransfer: false,
+    });
+    const { getMoneyTotals } = await import("@/lib/money-flow");
+    expect((await getMoneyTotals({ from: "2026-12-01", to: "2026-12-31" })).income).toBe(100_000);
+  });
+
+  it("pairs a candidate that points at the source account beyond two days only when within the pairer's window", async () => {
+    const { resolveMovement } = await import("@/lib/resolve-movement");
+    const { db, s } = await dbTools();
+    const [refundCat] = await db.insert(s.categories).values({ name: "Reembolsos", group: "income" }).returning();
+    const original = await addRow({ direction: "expense", amount: 100_000, description: "PAGO TARJETA CREDITO VISA", account: SAVINGS, date: "2026-12-10" });
+    const far = await addRow({
+      direction: "income",
+      amount: 100_000,
+      description: "ABONO DESDE AHORROS",
+      account: CARD,
+      date: "2026-12-13",
+      categoryId: refundCat.id,
+    });
+    await db.update(s.transactions).set({ counterAccount: SAVINGS }).where(eq(s.transactions.id, far.id));
+    expect(await resolveMovement({ id: original.id, choice: "credit_card_payment", account: CARD })).toEqual({});
+    expect((await stored(original.id)).transferPairId).not.toBe(far.id);
+    expect((await stored(original.id)).transferPairId).not.toBeNull();
+  });
+
+  it("pairs a real leg that points at the source account and keeps a user-set category", async () => {
+    const { resolveMovement } = await import("@/lib/resolve-movement");
+    const { db, s } = await dbTools();
+    const [refundCat] = await db.insert(s.categories).values({ name: "Reembolsos", group: "income" }).returning();
+    const original = await addRow({ direction: "expense", amount: 100_000, description: "PAGO TARJETA CREDITO VISA", account: SAVINGS, date: "2026-12-10" });
+    const real = await addRow({
+      direction: "income",
+      amount: 100_000,
+      description: "ABONO TARJETA",
+      account: CARD,
+      date: "2026-12-11",
+      categoryId: refundCat.id,
+    });
+    await db.update(s.transactions).set({ counterAccount: SAVINGS }).where(eq(s.transactions.id, real.id));
+    expect(await resolveMovement({ id: original.id, choice: "credit_card_payment", account: CARD })).toEqual({});
+    expect((await stored(original.id)).transferPairId).toBe(real.id);
+    expect(await stored(real.id)).toMatchObject({ transferPairId: original.id, categoryId: refundCat.id });
+  });
+
+  it("normalises the picked account and keeps the counterpart in step with account changes", async () => {
+    const { linkManualTransferCounterpart } = await import("@/lib/manual-transfer-counterpart");
+    const { PATCH } = await import("@/app/api/transactions/route");
+    const { NextRequest } = await import("next/server");
+    const original = await addRow({ direction: "expense", amount: 100_000, description: "PAGO TARJETA CREDITO VISA", account: SAVINGS });
+    const result = await linkManualTransferCounterpart({ transactionId: original.id, account: ` ${CARD.toLowerCase()} `, transferType: "credit_card_payment" });
+    expect(result.error).toBeUndefined();
+    const linked = await stored(original.id);
+    expect(linked.counterAccount).toBe(CARD);
+    const syntheticId = linked.transferPairId!;
+    expect((await stored(syntheticId)).counterAccount).toBe(SAVINGS);
+
+    const res = await PATCH(new NextRequest("http://arca.test/api/transactions", { method: "PATCH", body: JSON.stringify({ id: original.id, account: WALLET }) }));
+    expect(res.status).toBe(200);
+    expect(await stored(syntheticId)).toMatchObject({ counterAccount: WALLET });
+  });
+
+  it("removes the generated counterpart when the original is re-resolved to another choice", async () => {
+    const { resolveMovement } = await import("@/lib/resolve-movement");
+    const original = await addRow({ direction: "expense", amount: 100_000, description: "PAGO TARJETA CREDITO VISA", account: SAVINGS });
+    expect(await resolveMovement({ id: original.id, choice: "credit_card_payment", account: CARD })).toEqual({});
+    const syntheticId = (await stored(original.id)).transferPairId!;
+    expect(await stored(syntheticId)).toBeDefined();
+    expect(await resolveMovement({ id: original.id, choice: "own_account" })).toEqual({});
+    expect(await stored(syntheticId)).toBeUndefined();
+    expect(await stored(original.id)).toMatchObject({ transferPairId: null, isManualTransfer: true, transferType: null });
+  });
+
   it("replaces the generated counterpart when the real card leg arrives by alert, with no double count", async () => {
     const { resolveMovement } = await import("@/lib/resolve-movement");
     const { importParsedRows } = await import("@/lib/import-rows");

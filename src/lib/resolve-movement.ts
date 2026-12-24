@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, categories, debts, transactionSplits, transactions } from "@/db/schema";
-import { breakTransferPair } from "@/lib/internal-transfers";
+import { breakTransferPair, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { linkManualTransferCounterpart, removeCounterpartForOriginal } from "@/lib/manual-transfer-counterpart";
 import { MOVEMENT_NOTE_MAX, choiceTakesDebt, isMoneyChoice, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
 
@@ -38,11 +38,12 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
     .where(eq(transactions.id, input.id));
   if (!row) return { error: "notFound" };
   if (!moneyChoicesFor(row.direction).includes(input.choice)) return { error: "wrongDirection" };
-  const linkAccount = (input.choice === "own_account" || input.choice === "credit_card_payment") && input.account ? input.account : null;
+  const rawLinkAccount = (input.choice === "own_account" || input.choice === "credit_card_payment") && input.account ? input.account : null;
+  const linkAccount = rawLinkAccount ? normalizeAccountNumber(rawLinkAccount) : null;
   if (linkAccount) {
-    if (linkAccount === row.account) return { error: "sameAccount" };
-    const [bank] = await db.select({ id: banks.id }).from(banks).where(eq(banks.accountNumber, linkAccount));
-    if (!bank) return { error: "accountNotFound" };
+    if (linkAccount === normalizeAccountNumber(row.account)) return { error: "sameAccount" };
+    const bankRows = await db.select({ accountNumber: banks.accountNumber }).from(banks);
+    if (!bankRows.some((b) => normalizeAccountNumber(b.accountNumber) === linkAccount)) return { error: "accountNotFound" };
   }
 
   const debtId = choiceTakesDebt(input.choice) ? (input.debtId ?? null) : null;
@@ -53,9 +54,11 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
 
   const shared = { debtId, aiSuggestedCategoryId: null, isReimbursement: false, ...(note !== undefined ? { notes: note } : {}) };
   await db.delete(transactionSplits).where(eq(transactionSplits.transactionId, row.id));
+  // Re-resolving the movement to any choice drops a generated counterpart it used to
+  // have; a non-transfer choice also breaks a real pair.
+  await removeCounterpartForOriginal(row.id);
+  if (input.choice === "debt_repayment" || input.choice === "loan_received") breakTransferPair(row.id);
   if (input.choice === "debt_repayment") {
-    await removeCounterpartForOriginal(row.id);
-    breakTransferPair(row.id);
     await db
       .update(transactions)
       .set({
@@ -78,8 +81,6 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
       isManualTransfer: true,
       notTransfer: false,
       transferType,
-      categoryId: null,
-      merchantId: null,
     })
     .where(eq(transactions.id, row.id));
   if (linkAccount) {

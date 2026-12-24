@@ -2,6 +2,8 @@ import { and, between, eq, inArray, isNull, isNotNull, ne, or } from "drizzle-or
 import { db } from "@/db";
 import { banks, transactions } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
+import { normalizeAccountNumber } from "@/lib/internal-transfers";
+import { PAIR_WINDOW_DAYS } from "@/lib/transfer-pairs";
 
 // A manual transfer marked on one leg (card payment or between own accounts) can name the
 // other account. We then keep both balances right: if the other account's real movement
@@ -11,8 +13,8 @@ import { shiftDate } from "@/lib/date-range";
 // the money is never counted twice.
 
 export const COUNTERPART_SOURCE = "manual_counterpart";
-/** How far a real leg may be from the chosen leg's date and still be its other side. */
-export const COUNTERPART_WINDOW_DAYS = 7;
+/** Same window as the automatic pairer (lib/transfer-pairs.ts): a real leg close to its mate. */
+export const COUNTERPART_WINDOW_DAYS = PAIR_WINDOW_DAYS;
 
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T12:00:00Z`) / DAY_MS);
@@ -37,14 +39,17 @@ export async function linkManualTransferCounterpart(input: {
   /** The transfer type the owner picked (credit_card_payment); undefined keeps it. */
   transferType?: string | null;
 }): Promise<CounterpartLinkResult> {
-  if (!Number.isInteger(input.transactionId) || input.transactionId <= 0 || typeof input.account !== "string" || !input.account) {
+  if (!Number.isInteger(input.transactionId) || input.transactionId <= 0 || typeof input.account !== "string") {
     return { error: "invalid" };
   }
+  const account = normalizeAccountNumber(input.account);
+  if (!account) return { error: "invalid" };
   const [original] = await db.select().from(transactions).where(eq(transactions.id, input.transactionId));
   if (!original) return { error: "notFound" };
-  const [bank] = await db.select({ id: banks.id }).from(banks).where(eq(banks.accountNumber, input.account));
-  if (!bank) return { error: "accountNotFound" };
-  if (original.account === input.account) return { error: "sameAccount" };
+  const bankRows = await db.select({ accountNumber: banks.accountNumber }).from(banks);
+  if (!bankRows.some((b) => normalizeAccountNumber(b.accountNumber) === account)) return { error: "accountNotFound" };
+  const sourceAccount = normalizeAccountNumber(original.account);
+  if (sourceAccount === account) return { error: "sameAccount" };
 
   // Drop an earlier counterpart/pair of this row before linking it again.
   if (original.transferPairId != null) {
@@ -65,7 +70,7 @@ export async function linkManualTransferCounterpart(input: {
     .from(transactions)
     .where(
       and(
-        eq(transactions.account, input.account),
+        eq(transactions.account, account),
         eq(transactions.direction, opposite),
         ne(transactions.source, COUNTERPART_SOURCE),
         eq(transactions.notTransfer, false),
@@ -74,17 +79,23 @@ export async function linkManualTransferCounterpart(input: {
         between(transactions.date, from, to),
       ),
     );
+  // A real movement is the other leg only when it points at this source account, or when
+  // it is plain uncategorised money nobody has decided about. A categorised refund with
+  // the same amount is not a transfer and must keep its category and merchant.
   const existing = candidates
-    .filter((c) => c.id !== original.id && cents(c.amount) === cents(original.amount))
+    .filter((c) => {
+      if (c.id === original.id || cents(c.amount) !== cents(original.amount)) return false;
+      const pointsAtSource = sourceAccount != null && normalizeAccountNumber(c.counterAccount) === sourceAccount;
+      const plain = c.categoryId == null && !c.manuallyCategorized;
+      return pointsAtSource || plain;
+    })
     .sort((a, b) => dayDiff(a.date, original.date) - dayDiff(b.date, original.date) || a.id - b.id)[0];
 
   const originalType = input.transferType !== undefined ? input.transferType : original.transferType;
   const originalPatch = {
     isManualTransfer: true,
     notTransfer: false,
-    categoryId: null,
-    merchantId: null,
-    counterAccount: input.account,
+    counterAccount: account,
     ...(input.transferType !== undefined ? { transferType: input.transferType } : {}),
   };
 
@@ -96,8 +107,6 @@ export async function linkManualTransferCounterpart(input: {
         transferPairId: original.id,
         isManualTransfer: true,
         notTransfer: false,
-        categoryId: null,
-        merchantId: null,
         ...(originalType != null ? { transferType: originalType } : {}),
       })
       .where(eq(transactions.id, existing.id));
@@ -120,7 +129,7 @@ export async function linkManualTransferCounterpart(input: {
       notTransfer: false,
       transferType: originalType ?? null,
       transferPairId: original.id,
-      account: input.account,
+      account,
       counterAccount: original.account ?? null,
     })
     .returning({ id: transactions.id });
@@ -162,6 +171,8 @@ export async function syncManualCounterpart(row: {
   amount: number;
   transferType: string | null;
   source: string;
+  account: string | null;
+  counterAccount: string | null;
 }): Promise<void> {
   if (row.source === COUNTERPART_SOURCE) return;
   const [synthetic] = await db
@@ -178,6 +189,9 @@ export async function syncManualCounterpart(row: {
       type: opposite === "income" ? "inkomen" : "variabel",
       amount: row.amount,
       transferType: row.transferType,
+      // The counterpart lives on the original's counter account and points back at its account.
+      ...(row.counterAccount !== undefined ? { account: row.counterAccount } : {}),
+      counterAccount: row.account,
     })
     .where(eq(transactions.id, synthetic.id));
 }
@@ -230,8 +244,6 @@ export async function mergeManualCounterpart(input: {
       transferPairId: original.id,
       isManualTransfer: true,
       notTransfer: false,
-      categoryId: null,
-      merchantId: null,
       manuallyCategorized: true,
       ...(transferType != null ? { transferType } : {}),
     })
