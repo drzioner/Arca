@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { IconBell, IconDeviceDesktop, IconFileText, IconFileUpload, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
+import { IconBell, IconDeviceDesktop, IconFileText, IconFileUpload, IconLock, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { logoutAction } from "@/app/actions/auth";
 import { useNavHidden } from "@/lib/nav-visibility";
@@ -275,6 +275,14 @@ function DesktopSidebar({
         >
           <IconFileText size={20} stroke={1.9} aria-hidden />
           <span className="flex-1">{t("payroll")}</span>
+        </Link>
+        <Link
+          href="/month-close"
+          aria-current={pathname.startsWith("/month-close") ? "page" : undefined}
+          className={cn(row, pathname.startsWith("/month-close") ? "bg-clear-primary font-bold text-clear-primary-ink" : idle)}
+        >
+          <IconLock size={20} stroke={1.9} aria-hidden />
+          <span className="flex-1">{t("monthClose")}</span>
         </Link>
       </nav>
 

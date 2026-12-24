@@ -32,7 +32,7 @@ export function MoneyHealthCard({ health }: { health: MoneyHealth }) {
     setNotice(null);
     startTransition(async () => {
       const result = await rereadOwnMoneyAction().catch(() => ({ error: "failed" as const }));
-      if ("error" in result) setNotice({ tone: "error", text: t("error") });
+      if ("error" in result) setNotice({ tone: "error", text: result.error === "month_closed" ? t("monthClosed") : t("error") });
       else setNotice({ tone: result.changed > 0 ? "success" : "info", text: t("misfiled.done", { count: result.changed }) });
       router.refresh();
     });

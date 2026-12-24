@@ -14,6 +14,9 @@ import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
 import { removeCounterpartForOriginal, removeManualCounterparts, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
+import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
 // can never touch `id`, `importHash`, `reportedBalance` or `createdAt`.
@@ -112,6 +115,22 @@ async function accountProblem(data: TransactionPatch): Promise<string | null> {
   return bank ? null : "Unknown account.";
 }
 
+type ProtectedRow = { date: string; amount: number; direction: string; account: string | null; categoryId: number | null };
+
+function changesProtected(row: ProtectedRow, data: TransactionPatch): boolean {
+  if (data.date !== undefined && data.date !== row.date) return true;
+  if (data.amount !== undefined && data.amount !== row.amount) return true;
+  if (data.direction !== undefined && data.direction !== row.direction) return true;
+  if (data.account !== undefined && data.account !== row.account) return true;
+  if (data.categoryId !== undefined && data.categoryId !== row.categoryId) return true;
+  return false;
+}
+
+async function anyProtectedChange(ids: number[], data: TransactionPatch): Promise<boolean> {
+  const rows = await db.select().from(transactions).where(inArray(transactions.id, ids));
+  return rows.some((row) => changesProtected(row, data));
+}
+
 /** A row that gets a category no longer needs the AI pick Needs a category kept for it. */
 const clearAiPick = (categoryId: unknown) => (categoryId != null ? { aiSuggestedCategoryId: null } : {});
 
@@ -168,6 +187,15 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
 }
 
 export async function PATCH(req: NextRequest) {
+  try {
+    return await handlePatch(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePatch(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
@@ -199,6 +227,7 @@ export async function PATCH(req: NextRequest) {
     if (!transaction) {
       return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
     }
+    if (await isTransactionMonthClosed(id)) return monthClosedResponse();
 
     let parsed;
     try {
@@ -244,6 +273,15 @@ export async function PATCH(req: NextRequest) {
     const byRule = body.byRule;
     if (ids.length === 0) return NextResponse.json({ updated: 0 });
     if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+    // A closed row may still take automatic/derived updates (notes, merchant, recurring
+    // link, flags), but a category move deletes its splits and changes the category; a
+    // changed protected field is refused with the clear 409 before any other write.
+    const lockedIds = await getLockedTransactionIds(ids);
+    if (lockedIds.length > 0) {
+      if (data.categoryId !== undefined) return monthClosedResponse();
+      const protectedChange = await anyProtectedChange(lockedIds, data);
+      if (protectedChange) return monthClosedResponse();
+    }
     // A category move goes in the change log: each row's previous category and manual
     // flag, and the splits the move removes.
     let moveEntry: ActivityEntryInput | null = null;
@@ -284,6 +322,7 @@ export async function PATCH(req: NextRequest) {
       .where(whereClause);
     const ids = matchingRows.map((row) => row.id);
     if (ids.length > 0) {
+      if ((await getLockedTransactionIds(ids)).length > 0) return monthClosedResponse();
       await db.delete(transactionSplits).where(inArray(transactionSplits.transactionId, ids));
     }
     const result = await db
@@ -300,6 +339,16 @@ export async function PATCH(req: NextRequest) {
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+  const [lockedRow] = await getLockedTransactionIds([id]);
+  if (lockedRow != null) {
+    const [current] = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+    if (data.categoryId !== undefined) {
+      if (!current || current.categoryId !== data.categoryId) return monthClosedResponse();
+      const [split] = await db.select({ id: transactionSplits.id }).from(transactionSplits).where(eq(transactionSplits.transactionId, id)).limit(1);
+      if (split) return monthClosedResponse();
+    }
+    if (current && changesProtected(current, data)) return monthClosedResponse();
+  }
   if (data.categoryId !== undefined) {
     data.manuallyCategorized = true;
     await db.delete(transactionSplits).where(eq(transactionSplits.transactionId, id));
@@ -416,6 +465,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  try {
+    return await handlePost(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePost(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -452,6 +510,7 @@ export async function POST(req: NextRequest) {
   }
   const badAccount = await accountProblem(data);
   if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
+  if (await isDateMonthClosed(data.date)) return monthClosedResponse();
   if (data.direction !== "expense" && data.direction !== "income") {
     return NextResponse.json({ error: "direction must be expense or income." }, { status: 400 });
   }
@@ -497,6 +556,15 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  try {
+    return await handleDelete(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handleDelete(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
@@ -523,6 +591,7 @@ export async function DELETE(req: NextRequest) {
     const ids = parseIds(body.ids);
     if (ids === null) return NextResponse.json({ error: "Invalid ids." }, { status: 400 });
     if (ids.length === 0) return NextResponse.json({ ok: true });
+    if ((await getLockedTransactionIds(ids)).length > 0) return monthClosedResponse();
     await removeManualCounterparts(ids);
     await reverseGoalContributions(ids);
     await db.delete(transactions).where(inArray(transactions.id, ids));
@@ -531,6 +600,7 @@ export async function DELETE(req: NextRequest) {
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+  if ((await getLockedTransactionIds([id])).length > 0) return monthClosedResponse();
   await removeManualCounterparts([id]);
   await reverseGoalContributions([id]);
   await db.delete(transactions).where(eq(transactions.id, id));

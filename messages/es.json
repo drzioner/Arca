@@ -908,7 +908,8 @@
       "done": "Listo",
       "close": "Cerrar",
       "fallbackDescription": "Movimiento",
-      "fallbackAccount": "Cuenta"
+      "fallbackAccount": "Cuenta",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
     },
     "scan": {
       "title": "Escanear un recibo",
@@ -1014,7 +1015,8 @@
         "sumMismatch": "Las partes juntas deben sumar el total del movimiento.",
         "saveFailed": "No se pudo guardar la división.",
         "removeFailed": "No se pudo quitar la división.",
-        "share": "Tu parte debe ser mayor que 0 y no mayor que el total."
+        "share": "Tu parte debe ser mayor que 0 y no mayor que el total.",
+        "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
       }
     },
     "link": {
@@ -1052,7 +1054,8 @@
       "prev-month": "Mes anterior",
       "half-year": "Medio año",
       "year": "Año"
-    }
+    },
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
   },
   "goals": {
     "recurrence": {
@@ -1680,6 +1683,28 @@
           "body": "Tus comercios más grandes de este periodo, con cuántas visitas formaron cada total."
         }
       }
+    },
+    "monthClose": {
+      "page": "Cierre de mes",
+      "title": "Cierre de mes",
+      "steps": {
+        "month": {
+          "title": "Elige el mes",
+          "body": "Revisa un mes financiero a la vez; empieza en el anterior."
+        },
+        "status": {
+          "title": "Estado y cierre",
+          "body": "Aquí ves si está abierto o cerrado. Al cerrar se guardan los totales y el mes queda bloqueado; puedes reabrirlo con confirmación."
+        },
+        "checklist": {
+          "title": "Pendientes",
+          "body": "Cada punto pendiente lleva al lugar donde se arregla."
+        },
+        "reconcile": {
+          "title": "Conciliación por cuenta",
+          "body": "Escribe el saldo que muestra el banco en una fecha: Arca compara con su propio saldo y te muestra la diferencia y los movimientos desde la conciliación anterior."
+        }
+      }
     }
   },
   "categoryPicker": {
@@ -1710,7 +1735,8 @@
     "apply": "Aplicar a {count, plural, one {# movimiento} other {# movimientos}}",
     "applying": "Aplicando…",
     "applyFailed": "No se pudo poner la categoría. Inténtalo de nuevo.",
-    "transfer": "Transferencia interna"
+    "transfer": "Transferencia interna",
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
   },
   "datePicker": {
     "chooseDate": "Elige una fecha",
@@ -2008,7 +2034,8 @@
       "payroll": "Ir a Mi nómina",
       "import": "Importar CSV",
       "settings": "Ir a Ajustes",
-      "notifications": "Ir a Notificaciones"
+      "notifications": "Ir a Notificaciones",
+      "monthClose": "Ir a Cierre de mes"
     },
     "actionHints": {
       "budget": "Plan",
@@ -2158,7 +2185,8 @@
       "skipped": "Duplicados omitidos",
       "importAnother": "Importar otro archivo",
       "openActivity": "Abrir Actividad",
-      "review": "Categorizar {count, plural, one {# movimiento} other {# movimientos}}"
+      "review": "Categorizar {count, plural, one {# movimiento} other {# movimientos}}",
+      "lockedBody": "{count, plural, one {# fila de un mes cerrado no se importó. Reábrelo en Cierre de mes.} other {# filas de un mes cerrado no se importaron. Reábrelo en Cierre de mes.}}"
     },
     "errors": {
       "title": "La importación falló",
@@ -2324,9 +2352,12 @@
         "unknown": "Un cambio",
         "recurringMigrated": "Se revisaron los recibos detectados automáticamente: {review, plural, =0 {todos siguen regulares} one {# parece gasto común} other {# parecen gastos comunes}}",
         "ownMoneyReclassified": "{count, plural, one {Se releyó # movimiento guardado} other {Se releyeron # movimientos guardados}}: el dinero entre tus cuentas, los pagos de tarjeta y los avances ya no cuentan",
-        "fundsMonthChanged": "El dinero de {count, plural, one {# movimiento} other {# movimientos}} pasó a otro mes"
+        "fundsMonthChanged": "El dinero de {count, plural, one {# movimiento} other {# movimientos}} pasó a otro mes",
+        "monthClosed": "Cerró el mes {month}",
+        "monthReopened": "Reabrió el mes {month}"
       },
-      "someBank": "un banco"
+      "someBank": "un banco",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
     },
     "regularPayments": {
       "title": "Pagos regulares",
@@ -2400,7 +2431,8 @@
       },
       "open": "Abrir {name}",
       "more": "y {count} más",
-      "error": "No funcionó. Intenta de nuevo."
+      "error": "No funcionó. Intenta de nuevo.",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
     }
   },
   "importProfiles": {
@@ -3301,7 +3333,8 @@
     },
     "notifications": "Notificaciones",
     "notificationsBadge": "{count, plural, one {# notificación sin leer} other {# notificaciones sin leer}}",
-    "payroll": "Mi nómina"
+    "payroll": "Mi nómina",
+    "monthClose": "Cierre de mes"
   },
   "insights": {
     "title": "Análisis",
@@ -4284,7 +4317,8 @@
       "body": "Ningún movimiento lo muestra todavía: sus {amount} siguen apartados y no cuentan como gastados. Registrarlo agrega un movimiento del {date}{account, select, none {} other { desde {account}}}. Si tu banco lo reporta después, no se duplica.",
       "confirm": "Registrarlo",
       "cancel": "Ahora no"
-    }
+    },
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
   },
   "activity": {
     "title": "Actividad",
@@ -4499,7 +4533,9 @@
       "incomeDown": "El ingreso bajó {amount} en {month}",
       "receivedInYear": "Se recibieron {amount} en {year}",
       "chooseDebt": "¿A qué deuda pertenece?",
-      "fundsAutomaticInline": "automático"
+      "fundsAutomaticInline": "automático",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
+      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo."
     },
     "rule": {
       "titleCreate": "Crear una regla",
@@ -5589,7 +5625,8 @@
       "title": "Editar regla",
       "subtitle": "Ajusta la regla antes de crearla. Se crea cuando guardas este movimiento.",
       "submit": "Usar esta regla"
-    }
+    },
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
   },
   "categoryList": {
     "title": "Gastos por categoría",
@@ -6132,7 +6169,8 @@
       "incomeUnknownAccount": "El desprendible se guardó, pero la cuenta del salario no es una de tus cuentas: no se registró el ingreso.",
       "incomeInvalidNet": "El desprendible se guardó, pero su neto no es positivo: no se registró ningún ingreso.",
       "incomeAmbiguous": "El desprendible se guardó, pero su ingreso no se vinculó: elige qué movimiento registrado es.",
-      "emptyFiles": "Los archivos elegidos están vacíos o no se pudieron abrir."
+      "emptyFiles": "Los archivos elegidos están vacíos o no se pudieron abrir.",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
     },
     "yearSubtitle": "De {year}: {count, plural, one {# desprendible} other {# desprendibles}} · {total} guardados en total",
     "documentType": "Tipo de documento",
@@ -6292,5 +6330,86 @@
     "failed": "No se pudieron guardar los saldos. Inténtalo de nuevo.",
     "cancel": "Cancelar",
     "save": "{count, plural, =0 {Guardar} one {Guardar # saldo} other {Guardar # saldos}}"
+  },
+  "monthClose": {
+    "title": "Cierre de mes",
+    "subtitle": "Revisa el mes {period} y ciérralo cuando todo cuadre.",
+    "month": "Mes",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "cancel": "Cancelar",
+    "periodLabel": "Periodo del mes",
+    "locked": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
+    "status": {
+      "closed": "Cerrado",
+      "open": "Abierto",
+      "closedBy": "Cerrado por {name} el {date}.",
+      "someone": "Alguien del hogar",
+      "close": "Cerrar mes",
+      "closeTitle": "¿Cerrar {month}?",
+      "closeWithOpen": "Aún queda pendiente: {items}. ¿Cerrar el mes de todos modos?",
+      "closeBody": "Se guardará una foto de los totales y el mes quedará bloqueado para cambios.",
+      "reopen": "Reabrir mes",
+      "reopenTitle": "¿Reabrir {month}?",
+      "reopenBody": "Podrás editar sus movimientos otra vez. La reapertura queda en el registro de cambios.",
+      "lockedHint": "Los movimientos de este mes no se pueden crear, editar ni borrar mientras esté cerrado.",
+      "snapshotDiffers": "Los totales actuales ya no coinciden con el cierre:",
+      "snapshotMatches": "Los totales actuales coinciden con el cierre.",
+      "incomeDiff": "Ingresos: cierre {closed}, ahora {live}",
+      "expenseDiff": "Gastos: cierre {closed}, ahora {live}",
+      "accountDiff": "{name}: cierre {closed}, ahora {live}",
+      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo."
+    },
+    "snapshot": {
+      "income": "Ingresos",
+      "expense": "Gastos",
+      "accounts": "Cuentas"
+    },
+    "checklist": {
+      "title": "Pendientes del mes",
+      "subtitle": "Lo que conviene resolver antes de cerrar.",
+      "lockedNote": "El mes está cerrado: reábrelo para resolver estos pendientes.",
+      "items": {
+        "needsReview": "Movimientos sin categoría o por revisar",
+        "unrecordedBills": "Facturas marcadas como pagadas sin movimiento",
+        "expectedIncome": "Ingresos esperados que no llegaron",
+        "unpairedTransfers": "Transferencias propias o pagos de tarjeta sin contraparte",
+        "payslip": "Falta el desprendible de nómina del mes"
+      },
+      "hints": {
+        "needsReview": "Revisa y asigna categoría a los movimientos.",
+        "unrecordedBills": "Registra el movimiento del pago o corrige la marca.",
+        "expectedIncome": "Registra el ingreso o corrige la fecha del recurrente.",
+        "unpairedTransfers": "Revisa la otra pata o marca que no es transferencia.",
+        "payslip": "Sube o guarda el desprendible de salario del periodo."
+      }
+    },
+    "reconciliation": {
+      "title": "Conciliación por cuenta",
+      "noAccounts": "Aún no hay cuentas para conciliar.",
+      "accountsLink": "Ir a cuentas",
+      "creditCard": "Tarjeta de crédito",
+      "noStartingBalance": "Sin saldo inicial definido: el saldo de la app en una fecha puede quedar vacío.",
+      "appNow": "Saldo inicial: {amount}",
+      "date": "Fecha",
+      "owed": "Lo que debes",
+      "bankBalance": "Saldo que muestra el banco",
+      "owedHint": "Escribe lo que debes; se guarda en negativo y se compara con Arca.",
+      "save": "Guardar conciliación",
+      "saving": "Guardando…",
+      "saved": "Conciliación guardada.",
+      "checking": "Calculando…",
+      "previewFailed": "No se pudo calcular la diferencia.",
+      "saveFailed": "No se pudo guardar la conciliación. Inténtalo de nuevo.",
+      "bank": "Banco",
+      "app": "Arca",
+      "difference": "Diferencia",
+      "noAppBalance": "Arca no tiene saldo para esa fecha: define un saldo inicial en Ajustes › Cuentas.",
+      "movements": "Movimientos desde la conciliación anterior ({count})",
+      "noMovements": "No hay movimientos posteriores a la conciliación anterior.",
+      "lastTitle": "Últimas conciliaciones",
+      "rowMeta": "Banco {bank} · Arca {app}",
+      "unnamed": "Cuenta sin nombre"
+    }
   }
 }

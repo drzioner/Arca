@@ -79,11 +79,14 @@ export function TransactionBulkBar({ selectedIds, categories, allExcluded, onDon
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: selectedIds, ...data }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error === "month_closed" ? t("monthClosed") : await res.text().catch(() => ""));
+      }
       router.refresh();
       onDone();
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -106,12 +109,15 @@ export function TransactionBulkBar({ selectedIds, categories, allExcluded, onDon
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: selectedIds }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error === "month_closed" ? t("monthClosed") : await res.text().catch(() => ""));
+      }
       await refreshLayoutAction();
       router.refresh();
       onDone();
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

@@ -155,7 +155,7 @@ export function SplitTransactionDialog({
     setSaving(false);
     if (!response.ok) {
       const result = await response.json().catch(() => null);
-      setError(result?.error ?? failure);
+      setError(result?.error === "month_closed" ? t("errors.monthClosed") : result?.error ?? failure);
       return;
     }
     onOpenChange(false);

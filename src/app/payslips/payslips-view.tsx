@@ -148,6 +148,7 @@ function incomeErrorKey(code: string): string {
     case "unknownAccount": return "incomeUnknownAccount";
     case "invalidNet": return "incomeInvalidNet";
     case "ambiguous": return "incomeAmbiguous";
+    case "month_closed": return "monthClosed";
     default: return "unknown";
   }
 }
@@ -350,7 +351,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
         return persist({ ...payload, replace: true }, opts);
       }
       if (!res.ok) {
-        setError(json.error ?? "unknown");
+        setError(json.error === "month_closed" ? "monthClosed" : json.error ?? "unknown");
         return false;
       }
 
@@ -432,7 +433,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
       }
       setIncomePrompt(null);
       if (res.ok && json.income?.error) setError(incomeErrorKey(json.income.error));
-      else if (!res.ok) setError(json.error ?? "unknown");
+      else if (!res.ok) setError(json.error === "month_closed" ? "monthClosed" : json.error ?? "unknown");
       else setError(null);
       router.refresh();
     } catch {
@@ -486,12 +487,18 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
   }
 
   async function remove(row: PayslipRowView, removeTransaction: boolean) {
+    setError(null);
     const res = await fetch("/api/payslips", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: row.id, removeTransaction }),
     });
-    if (res.ok) router.refresh();
+    if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(json.error === "month_closed" ? "monthClosed" : "unknown");
+      return;
+    }
+    router.refresh();
   }
 
   async function setEmployerEverywhere(employer: string): Promise<boolean> {

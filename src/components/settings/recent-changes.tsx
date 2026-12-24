@@ -14,6 +14,8 @@ import {
   IconFileImport,
   IconFolderX,
   IconHistory,
+  IconLock,
+  IconLockOpen,
   IconRepeat,
   IconTransfer,
   IconWand,
@@ -44,6 +46,8 @@ const KIND_LOOK: Record<ActivityKind, { icon: React.ComponentType<{ stroke?: num
   recurringMigrated: { icon: IconRepeat, tone: "butter" },
   ownMoneyReclassified: { icon: IconTransfer, tone: "sky" },
   fundsMonthChanged: { icon: IconCalendarMonth, tone: "butter" },
+  monthClosed: { icon: IconLock, tone: "sky" },
+  monthReopened: { icon: IconLockOpen, tone: "butter" },
 };
 
 /** Entries shown before "Show all". */
@@ -102,6 +106,8 @@ export function RecentChanges({ changes }: { changes: ActivityItem[] }) {
         router.refresh();
       } else if (body?.error === "conflict" && body.conflict) {
         setNotice({ tone: "error", text: t("conflict", { change: summary(body.conflict.kind, body.conflict.params ?? {}) }) });
+      } else if (body?.error === "month_closed") {
+        setNotice({ tone: "error", text: t("monthClosed") });
       } else if (body?.error === "alreadyUndone") {
         setNotice({ tone: "error", text: t("alreadyUndone") });
         router.refresh();

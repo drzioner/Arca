@@ -16,7 +16,7 @@ export type { OutboxEntry, OutboxStatus, OutboxStore } from "./offline-outbox-st
 export type OutboxPostResult =
   | { outcome: "sent" }
   | { outcome: "queued"; key: string }
-  | { outcome: "failed"; status: number };
+  | { outcome: "failed"; status: number; reason?: string };
 
 export interface OutboxDeps {
   store: OutboxStore;
@@ -101,7 +101,15 @@ export async function postWithOutbox(url: string, body: unknown, deps: OutboxDep
     return { outcome: "queued", key };
   }
   // A 4xx is a rejected request (validation, auth…): resending would fail the same way.
-  return { outcome: "failed", status: response.status };
+  // The server's error code (e.g. month_closed) lets the screen show the right message.
+  let reason: string | undefined;
+  try {
+    const parsed = (await response.clone().json()) as { error?: unknown };
+    if (typeof parsed?.error === "string") reason = parsed.error;
+  } catch {
+    // No JSON body: the screen falls back to its generic failure message.
+  }
+  return reason ? { outcome: "failed", status: response.status, reason } : { outcome: "failed", status: response.status };
 }
 
 async function queueEntry(store: OutboxStore, key: string, url: string, body: unknown, lastError: string | null) {

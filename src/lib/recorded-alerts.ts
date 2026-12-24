@@ -6,6 +6,7 @@ import type { ParsedRow } from "@/lib/bank-parsers";
 import { isBankWord } from "@/lib/own-money";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { payslipIncomeMatchStrength } from "@/lib/payslip-dates";
+import { isDateMonthClosed } from "@/lib/month-lock";
 
 /** A statement posts a movement on its own day or up to this many days later. */
 const STATEMENT_DAYS = 2;
@@ -93,9 +94,12 @@ export async function claimRecorded(row: ParsedRow, account: string | null, know
   };
   const claimed = candidates.find((c) => answer(c) === "named") ?? candidates.find((c) => answer(c) === "near");
   if (claimed) {
+    // Account is a locked column in a closed month; the fingerprint is not, so the
+    // alert is still claimed without touching the closed row's account.
+    const fillAccount = claimed.account == null && !(await isDateMonthClosed(claimed.date));
     await db
       .update(transactions)
-      .set({ alertFingerprint: row.hash, ...(claimed.account == null ? { account } : {}) })
+      .set({ alertFingerprint: row.hash, ...(fillAccount ? { account } : {}) })
       .where(eq(transactions.id, claimed.id));
     return true;
   }
@@ -141,9 +145,10 @@ async function claimPayslipIncome(row: ParsedRow, account: string | null): Promi
     return strength === "exact";
   });
   if (!match) return false;
+  const fillAccount = match.account == null && !(await isDateMonthClosed(match.date));
   await db
     .update(transactions)
-    .set({ alertFingerprint: row.hash, ...(match.account == null ? { account } : {}) })
+    .set({ alertFingerprint: row.hash, ...(fillAccount ? { account } : {}) })
     .where(eq(transactions.id, match.id));
   return true;
 }

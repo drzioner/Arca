@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { payslips, transactions } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { normalizePayslipInput, savePayslip } from "@/lib/payslip-store";
+import { findSamePeriod, normalizePayslipInput, savePayslip } from "@/lib/payslip-store";
+import { isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
+import { roundToCents } from "@/lib/transaction-splits";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 import {
   clearPayslipIncomeForNonSalary,
+  findIncomeMatchesForPayslip,
   lastBusinessDayOfPeriod,
   registerPayslipIncome,
   syncPayslipCreatedIncome,
@@ -31,6 +39,15 @@ type IncomeResponse =
  * can say what happened (or show the error instead of saving silently).
  */
 export async function POST(req: NextRequest) {
+  try {
+    return await handlePost(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePost(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -54,6 +71,45 @@ export async function POST(req: NextRequest) {
       ? record.linkTransactionId
       : undefined;
   const createNewIncome = record.createNewIncome === true;
+
+  // A payslip that created a movement in a closed month cannot move or remove that
+  // movement: answer 409 before the payslip row itself is replaced.
+  const existing = id != null
+    ? (await db.select({ id: payslips.id, incomeTransactionId: payslips.incomeTransactionId, incomeCreated: payslips.incomeCreated })
+        .from(payslips).where(and(eq(payslips.id, id), eq(payslips.userId, user.id))).limit(1))[0]
+    : await (async () => {
+        const same = await findSamePeriod(user.id, input.periodFrom, input.periodTo, input.documentType);
+        if (!same) return undefined;
+        return (await db.select({ id: payslips.id, incomeTransactionId: payslips.incomeTransactionId, incomeCreated: payslips.incomeCreated })
+          .from(payslips).where(eq(payslips.id, same.id)).limit(1))[0];
+      })();
+  if (existing?.incomeTransactionId && existing.incomeCreated && (await isTransactionMonthClosed(existing.incomeTransactionId))) {
+    if (input.documentType !== "salary") return monthClosedResponse();
+    const [movement] = await db
+      .select({ amount: transactions.amount, date: transactions.date })
+      .from(transactions)
+      .where(eq(transactions.id, existing.incomeTransactionId))
+      .limit(1);
+    const payDate = input.payDate ?? lastBusinessDayOfPeriod(input.periodTo);
+    const amount = input.netPaid != null && Number.isFinite(input.netPaid) && input.netPaid > 0 ? roundToCents(input.netPaid) : null;
+    if (movement && ((amount != null && Math.abs(roundToCents(movement.amount) - amount) >= 0.01) || (payDate != null && payDate !== movement.date))) {
+      return monthClosedResponse();
+    }
+  }
+
+  // A salary payslip that would register a NEW income movement cannot do so inside a
+  // closed month. Check before saving the payslip row, so a refusal leaves no partial
+  // payslip behind; linking/ambiguous matches never write a movement and stay allowed.
+  if (registerIncome && input.documentType === "salary" && input.netPaid != null && input.netPaid > 0 && !existing?.incomeTransactionId) {
+    const payDate = input.payDate ?? lastBusinessDayOfPeriod(input.periodTo);
+    if (payDate != null && (await isDateMonthClosed(payDate))) {
+      const wouldCreate = linkTransactionId == null && (
+        createNewIncome ||
+        (await findIncomeMatchesForPayslip(input.netPaid, input.periodTo, { account, exceptPayslipId: id })).length === 0
+      );
+      if (wouldCreate) return monthClosedResponse();
+    }
+  }
 
   const result = await savePayslip(user.id, input, { replace, id });
   if ("conflict" in result) return NextResponse.json({ conflict: result.conflict });

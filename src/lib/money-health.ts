@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { banks, debts, transactions, vermogenAccounts } from "@/db/schema";
+import { banks, debts, vermogenAccounts } from "@/db/schema";
 import { hasNoBalance } from "@/lib/account-names";
 import { untiedCardDebts } from "@/lib/card-debts";
 import { getReportedBalances, type ComparedBalance } from "@/lib/reported-balances";
@@ -9,11 +9,9 @@ import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, offsetFinancialMonth, shiftDate, todayStr } from "@/lib/date-range";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { loadHousehold } from "@/lib/household";
-import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
-import { ownMoneyKind } from "@/lib/own-money";
 import { getUnrecordedBills, type UnrecordedBill } from "@/lib/record-bill-payment";
-import { PAIR_WINDOW_DAYS } from "@/lib/transfer-pairs";
+import { isUnpairedOwnMoney, loadImportedOwnCandidates, withOwnMoneyKind } from "@/lib/unpaired-own-money";
 
 // Settings › Data health: the money the figures can't be sure about right now. Read when
 // the panel opens; nothing here changes a row.
@@ -75,35 +73,7 @@ export async function getMoneyHealth(): Promise<MoneyHealth> {
   const month = currentFinancialMonth(await getFinancialMonthConfig());
   const [waiting, imported, thisMonth, lastMonth, accounts, assets, debtRows, compared] = await Promise.all([
     getNeedsReviewTransactions(),
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        description: transactions.description,
-        rawDescription: transactions.rawDescription,
-        customName: transactions.customName,
-        account: transactions.account,
-        counterAccount: transactions.counterAccount,
-        bankName: banks.displayName,
-        pairId: transactions.transferPairId,
-        manuallyCategorized: transactions.manuallyCategorized,
-        isInternalTransfer: isInternalTransferExpr,
-      })
-      .from(transactions)
-      .leftJoin(banks, eq(transactions.account, banks.accountNumber))
-      .where(
-        and(
-          inArray(transactions.source, ["csv_import", "bank"]),
-          eq(transactions.notTransfer, false),
-          eq(transactions.excludeFromReports, false),
-          eq(transactions.isReimbursement, false),
-          gte(transactions.date, shiftDate(today, -LOOK_BACK_DAYS)),
-        ),
-      )
-      .orderBy(desc(transactions.date), desc(transactions.id)),
+    loadImportedOwnCandidates({ from: shiftDate(today, -LOOK_BACK_DAYS) }),
     getUnrecordedBills(month),
     getUnrecordedBills(offsetFinancialMonth(month, -1)),
     db.select().from(banks).orderBy(banks.displayName),
@@ -113,14 +83,11 @@ export async function getMoneyHealth(): Promise<MoneyHealth> {
   ]);
 
   const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
-  const own = imported.flatMap((r) => {
-    const kind = ownMoneyKind(r, household);
-    return kind ? [{ ...r, kind }] : [];
-  });
+  const own = withOwnMoneyKind(imported, household);
   return {
     unresolved: finding(waiting),
     // A lender's payout has no other leg here, and a leg this recent may still get its own.
-    unpaired: finding(own.filter((r) => r.isInternalTransfer && r.pairId == null && r.kind !== "loan_received" && r.date < shiftDate(today, -PAIR_WINDOW_DAYS))),
+    unpaired: finding(own.filter((r) => isUnpairedOwnMoney(r, today))),
     misfiled: finding(own.filter((r) => !r.isInternalTransfer && !r.manuallyCategorized)),
     unrecordedBills: [...thisMonth, ...lastMonth],
     noBalance: [

@@ -31,6 +31,11 @@ describe("every desktop destination has a phone entry", () => {
     expect(home).toMatch(/<nav [^>]*lg:hidden[^>]*>\s*<Link href="\/payslips"/);
   });
 
+  it("Cierre de mes is one visible tap away on a phone or tablet too", () => {
+    const home = fs.readFileSync("src/app/page.tsx", "utf8");
+    expect(home).toMatch(/<nav [^>]*lg:hidden[^>]*>[\s\S]*<Link href="\/month-close"/);
+  });
+
   it("the search shortcuts cover every secondary destination", () => {
     const shortcutHrefs = PHONE_SHORTCUTS.map((s) => s.href);
     for (const { href } of SECONDARY_DESTINATIONS) {

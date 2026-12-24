@@ -48,6 +48,11 @@ export type TipAnchor =
   // Plan › Goals: a goal and the contributions
   | "goalsDetail"
   | "goalsContributions"
+  // Cierre de mes: month switch, status/close, checklist and first reconciliation
+  | "monthCloseMonth"
+  | "monthCloseStatus"
+  | "monthCloseChecklist"
+  | "monthCloseReconcile"
   // Insights › Overview: the tab row, the summary, the running total, Where it went, merchants
   | "insightsTabs"
   | "insightsSummary"

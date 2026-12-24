@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inArray } from "drizzle-orm";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
+import { getLockedTransactionIds } from "@/lib/month-lock";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { applyRulePass, planRulePass, withoutCategoryFor } from "@/lib/apply-rules";
@@ -17,14 +20,21 @@ export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
-  const body = await req.json().catch(() => null);
-  const raw: unknown[] = Array.isArray(body?.exclude) ? body.exclude : [];
-  const exclude = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  try {
+    const body = await req.json().catch(() => null);
+    const raw: unknown[] = Array.isArray(body?.exclude) ? body.exclude : [];
+    const exclude = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 
-  if (exclude.length > 0) await db.update(transactions).set({ manuallyCategorized: true }).where(inArray(transactions.id, exclude));
-  const changes = withoutCategoryFor(await planRulePass(), new Set(exclude));
-  const updated = await applyRulePass(changes);
-  // A run that changed rows goes in the change log, with what each row had before.
-  const activityId = await recordActivity(rulePassEntry(changes));
-  return NextResponse.json({ updated, activityId });
+    const changes = withoutCategoryFor(await planRulePass(), new Set(exclude));
+    const categoryIds = changes.filter((c) => c.patch.categoryId !== undefined).map((c) => c.id);
+    if ((await getLockedTransactionIds(categoryIds)).length > 0) return monthClosedResponse();
+    if (exclude.length > 0) await db.update(transactions).set({ manuallyCategorized: true }).where(inArray(transactions.id, exclude));
+    const updated = await applyRulePass(changes);
+    // A run that changed rows goes in the change log, with what each row had before.
+    const activityId = await recordActivity(rulePassEntry(changes));
+    return NextResponse.json({ updated, activityId });
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
 }

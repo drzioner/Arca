@@ -57,7 +57,18 @@ export function reclassifyOwnMoney(sqlite: Database.Database): number {
       unpairTransfer(sqlite, id);
       notTransfer.run(id);
     }
-    const file = sqlite.prepare(`UPDATE transactions SET category_id = ? WHERE id = ?`);
+    // A closed month keeps its categories even if a stale flag makes this pass run;
+    // the rest of the reclassification (allowed fields) still applies.
+    const hasClosures = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'month_closures'").get();
+    const file = hasClosures
+      ? sqlite.prepare(
+          `UPDATE transactions SET category_id = ?
+            WHERE id = ? AND NOT EXISTS (
+              SELECT 1 FROM month_closures c
+               WHERE transactions.date >= c.period_from AND transactions.date <= c.period_to
+            )`,
+        )
+      : sqlite.prepare(`UPDATE transactions SET category_id = ? WHERE id = ?`);
     for (const { id, categoryId } of income) file.run(categoryId, id);
     // Asked for on purpose, so also what an earlier undo gave back.
     pairTransfers(sqlite, { undone: true });

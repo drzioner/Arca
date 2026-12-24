@@ -59,6 +59,7 @@ export const SECONDARY_DESTINATIONS = [
   { key: "import", href: "/settings?panel=import" },
   { key: "notifications", href: "/notifications" },
   { key: "settings", href: "/settings" },
+  { key: "monthClose", href: "/month-close" },
 ] as const;
 
 export type SecondaryKey = (typeof SECONDARY_DESTINATIONS)[number]["key"];
@@ -70,6 +71,7 @@ export const PHONE_SHORTCUTS = [
   { key: "addTransaction" as const, href: "/transactions/add" },
   SECONDARY_DESTINATIONS[1], // import
   SECONDARY_DESTINATIONS[0], // payroll
+  SECONDARY_DESTINATIONS[4], // month close
   { key: "budget" as const, href: "/budget" },
   { key: "insights" as const, href: "/reports" },
   SECONDARY_DESTINATIONS[3], // settings

@@ -104,12 +104,15 @@ const BUDGET_KEY: Record<string, "needs" | "commitments" | "wants" | "save"> = {
 type ReimbursementLink = { amount: number; reimbursementTransactionId: number; originalTransactionId: number };
 type Charge = { date: string; amount: number; correctedAmount: number | null };
 
-async function patchTransaction(body: Record<string, unknown>) {
-  await fetch("/api/transactions", {
+async function patchTransaction(body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error?: string }> {
+  const res = await fetch("/api/transactions", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (res.ok) return { ok: true };
+  const payload = await res.json().catch(() => null);
+  return { ok: false, error: typeof payload?.error === "string" ? payload.error : undefined };
 }
 
 function isoToday() {
@@ -200,6 +203,17 @@ export function TransactionDetailPanel({
   const [fundsMonth, setFundsMonth] = useState<string | null>(row.fundsMonth ?? null);
   const [fundsMonthManual, setFundsMonthManual] = useState(!!row.fundsMonthManual);
   const [fundsOpen, setFundsOpen] = useState(false);
+  const [actionError, setActionError] = useState<"failed" | "month_closed" | null>(null);
+
+  async function patch(body: Record<string, unknown>): Promise<boolean> {
+    setActionError(null);
+    const result = await patchTransaction(body);
+    if (!result.ok) {
+      setActionError(result.error === "month_closed" ? "month_closed" : "failed");
+      return false;
+    }
+    return true;
+  }
   // Just filed without a rule: the teach strip offers to file the merchant this way always.
   const [teach, setTeach] = useState<TeachMoment | null>(null);
 
@@ -397,22 +411,26 @@ export function TransactionDetailPanel({
 
   async function saveBudgetType(value: string | null) {
     setBudgetTypeOpen(false);
+    if (!(await patch({ id: row.id, budgetTypeOverride: value }))) return;
     setBudgetTypeOverride(value);
-    await patchTransaction({ id: row.id, budgetTypeOverride: value });
     router.refresh();
   }
 
   async function saveTransferType(value: string | null) {
     setTransferOpen(false);
+    if (!(await patch({ id: row.id, transferType: value }))) return;
     setTransferType(value);
-    await patchTransaction({ id: row.id, transferType: value });
     router.refresh();
   }
 
   async function applyOtherAccount(account: string) {
     setOtherAccountOpen(false);
+    setActionError(null);
     const result = await setTransferAccountAction(row.id, account, transferType);
-    if (result.error) return;
+    if (result.error) {
+      setActionError(result.error === "month_closed" ? "month_closed" : "failed");
+      return;
+    }
     setCounterAccount(account);
     await refreshLayoutAction();
     router.refresh();
@@ -421,35 +439,35 @@ export function TransactionDetailPanel({
   // null = back to automatic: the server recalculates, a pick is never touched again.
   async function saveFundsMonth(value: string | null) {
     setFundsOpen(false);
+    if (!(await patch({ id: row.id, fundsMonth: value, fundsMonthManual: value != null }))) return;
     setFundsMonth(value);
     setFundsMonthManual(value != null);
-    await patchTransaction({ id: row.id, fundsMonth: value, fundsMonthManual: value != null });
     router.refresh();
   }
 
   async function applyGoal(value: number | null) {
     setGoalOpen(false);
+    if (!(await patch({ id: row.id, goalId: value }))) return;
     setGoalId(value);
-    await patchTransaction({ id: row.id, goalId: value });
     router.refresh();
   }
 
   async function applyDebt(value: number | null) {
     setDebtOpen(false);
+    if (!(await patch({ id: row.id, debtId: value }))) return;
     setDebtId(value);
-    await patchTransaction({ id: row.id, debtId: value });
     router.refresh();
   }
 
   async function toggleExcluded() {
     const next = !excluded;
+    if (!(await patch({ id: row.id, excludeFromReports: next }))) return;
     setExcluded(next);
-    await patchTransaction({ id: row.id, excludeFromReports: next });
     router.refresh();
   }
 
   async function toggleFlag(field: "isReimbursement", value: boolean) {
-    await patchTransaction({ id: row.id, [field]: value });
+    if (!(await patch({ id: row.id, [field]: value }))) return;
     await refreshLayoutAction();
     router.refresh();
   }
@@ -458,7 +476,7 @@ export function TransactionDetailPanel({
   // overrides an own-account match or a pair; anything else is marked by hand.
   async function toggleTransfer() {
     const transfer = !!row.isInternalTransfer;
-    await patchTransaction({ id: row.id, isManualTransfer: !transfer, notTransfer: transfer });
+    if (!(await patch({ id: row.id, isManualTransfer: !transfer, notTransfer: transfer }))) return;
     await refreshLayoutAction();
     router.refresh();
   }
@@ -472,7 +490,7 @@ export function TransactionDetailPanel({
     if (!created.ok) return;
     const next: Merchant = await created.json();
     setMerchantPickerOpen(false);
-    await patchTransaction({ id: row.id, merchantId: next.id });
+    if (!(await patch({ id: row.id, merchantId: next.id }))) return;
     setMerchantVersion((v) => v + 1);
     setOpenMerchant((current) => (current ? { id: next.id, name: next.name } : null));
     router.refresh();
@@ -511,11 +529,17 @@ export function TransactionDetailPanel({
       destructive: true,
     });
     if (!ok) return;
-    await fetch("/api/transactions", {
+    setActionError(null);
+    const res = await fetch("/api/transactions", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: row.id }),
     });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      setActionError(payload?.error === "month_closed" ? "month_closed" : "failed");
+      return;
+    }
     await refreshLayoutAction();
     onDeleted();
     router.refresh();
@@ -1064,6 +1088,11 @@ export function TransactionDetailPanel({
   const body = (
     <>
       {header}
+      {actionError && (
+        <p role="alert" className="m-0 rounded-clear-tile bg-clear-peach px-3.5 py-2.5 text-[13px] font-semibold text-clear-peach-ink">
+          {actionError === "month_closed" ? t("monthClosed") : t("actionFailed")}
+        </p>
+      )}
       {tab === "summary" ? summary : details}
     </>
   );
@@ -1180,7 +1209,7 @@ export function TransactionDetailPanel({
         initial={notes ?? ""}
         onSave={async (value) => {
           const next = value.trim() || null;
-          await patchTransaction({ id: row.id, notes: next });
+          if (!(await patch({ id: row.id, notes: next }))) return;
           setNotes(next);
           setNoteOpen(false);
           router.refresh();
@@ -1196,7 +1225,7 @@ export function TransactionDetailPanel({
         initial={row.correctedAmount}
         budget={correctBudget}
         onSave={async (value) => {
-          await patchTransaction({ id: row.id, correctedAmount: value });
+          if (!(await patch({ id: row.id, correctedAmount: value }))) return;
           setCorrectOpen(false);
           router.refresh();
         }}
@@ -1211,7 +1240,7 @@ export function TransactionDetailPanel({
         renderPreview={(c) => brandPreview(c.icon)}
         noneLabel={t("brand.useDefault")}
         onApply={async (c) => {
-          await patchTransaction({ id: row.id, brandIcon: c.icon, brandIconColor: null, brandIconBgColor: null });
+          if (!(await patch({ id: row.id, brandIcon: c.icon, brandIconColor: null, brandIconBgColor: null }))) return;
           router.refresh();
         }}
       />

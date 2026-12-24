@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { isMonthClosedError } from "@/lib/month-closed";
 import { db } from "@/db";
 import {
   bankSyncEntry,
@@ -251,7 +252,7 @@ export function listActivity(limit = 100): ActivityItem[] {
 
 export type UndoResult =
   | { ok: true; restored: number; kept: number }
-  | { ok: false; reason: "notFound" | "notReversible" | "alreadyUndone" | "failed" }
+  | { ok: false; reason: "notFound" | "notReversible" | "alreadyUndone" | "failed" | "monthClosed" }
   | { ok: false; reason: "conflict"; conflict: { id: number; kind: string; params: ActivityParams } };
 
 /** Loose equality for stored values: 1 == "1", 0 == false. */
@@ -372,6 +373,7 @@ export async function undoActivity(id: number): Promise<UndoResult> {
   try {
     result = run();
   } catch (e) {
+    if (isMonthClosedError(e)) return { ok: false, reason: "monthClosed" };
     console.error("[activity-log] undo failed", id, e);
     return { ok: false, reason: "failed" };
   }

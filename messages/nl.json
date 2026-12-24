@@ -908,7 +908,8 @@
       "done": "Klaar",
       "close": "Sluiten",
       "fallbackDescription": "Transactie",
-      "fallbackAccount": "Rekening"
+      "fallbackAccount": "Rekening",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     },
     "scan": {
       "title": "Bon scannen",
@@ -1014,7 +1015,8 @@
         "sumMismatch": "De delen samen moeten precies het totaal van de transactie zijn.",
         "saveFailed": "De splitsing kon niet worden opgeslagen.",
         "removeFailed": "De splitsing kon niet worden verwijderd.",
-        "share": "Jouw deel moet meer dan 0 zijn en niet meer dan het totaal."
+        "share": "Jouw deel moet meer dan 0 zijn en niet meer dan het totaal.",
+        "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
       }
     },
     "link": {
@@ -1052,7 +1054,8 @@
       "prev-month": "Vorige maand",
       "half-year": "Half jaar",
       "year": "Jaar"
-    }
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "goals": {
     "recurrence": {
@@ -1680,6 +1683,28 @@
           "body": "Je grootste winkels deze periode, met hoeveel bezoeken elk totaal vormden."
         }
       }
+    },
+    "monthClose": {
+      "page": "Maandafsluiting",
+      "title": "Maandafsluiting",
+      "steps": {
+        "month": {
+          "title": "Kies de maand",
+          "body": "Bekijk één financiële maand tegelijk; hij begint op de vorige."
+        },
+        "status": {
+          "title": "Status en afsluiten",
+          "body": "Zie of de maand open of gesloten is. Bij sluiten worden de totalen bewaard en de maand vergrendeld; je kunt hem met bevestiging heropenen."
+        },
+        "checklist": {
+          "title": "Openstaande punten",
+          "body": "Elk openstaand punt linkt naar waar je het oplost."
+        },
+        "reconcile": {
+          "title": "Afstemming per rekening",
+          "body": "Vul het saldo in dat de bank op een datum toont: Arca vergelijkt het met zijn eigen saldo en toont het verschil en de bewegingen sinds de vorige afstemming."
+        }
+      }
     }
   },
   "categoryPicker": {
@@ -1710,7 +1735,8 @@
     "apply": "Toepassen op {count, plural, one {# transactie} other {# transacties}}",
     "applying": "Bezig…",
     "applyFailed": "De categorie kon niet worden ingesteld. Probeer het opnieuw.",
-    "transfer": "Eigen overboeking"
+    "transfer": "Eigen overboeking",
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "datePicker": {
     "chooseDate": "Kies een datum",
@@ -2008,7 +2034,8 @@
       "payroll": "Salarisstroken openen",
       "import": "CSV importeren",
       "settings": "Naar instellingen",
-      "notifications": "Naar meldingen"
+      "notifications": "Naar meldingen",
+      "monthClose": "Ga naar Maandafsluiting"
     },
     "actionHints": {
       "budget": "Plan",
@@ -2158,7 +2185,8 @@
       "skipped": "Dubbele overgeslagen",
       "importAnother": "Nog een bestand importeren",
       "openActivity": "Naar Activiteit",
-      "review": "{count, plural, one {# transactie} other {# transacties}} categoriseren"
+      "review": "{count, plural, one {# transactie} other {# transacties}} categoriseren",
+      "lockedBody": "{count, plural, one {# rij uit een gesloten maand is niet geïmporteerd. Heropen hem bij Maandafsluiting.} other {# rijen uit een gesloten maand zijn niet geïmporteerd. Heropen hem bij Maandafsluiting.}}"
     },
     "errors": {
       "title": "Importeren mislukt",
@@ -2324,9 +2352,12 @@
         "unknown": "Een wijziging",
         "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}",
         "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee",
-        "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand"
+        "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand",
+        "monthClosed": "Sloot de maand {month}",
+        "monthReopened": "Heropende de maand {month}"
       },
-      "someBank": "een bank"
+      "someBank": "een bank",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     },
     "regularPayments": {
       "title": "Vaste betalingen",
@@ -2400,7 +2431,8 @@
       },
       "open": "{name} openen",
       "more": "en nog {count}",
-      "error": "Dat lukte niet. Probeer het opnieuw."
+      "error": "Dat lukte niet. Probeer het opnieuw.",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     }
   },
   "importProfiles": {
@@ -3301,7 +3333,8 @@
     },
     "notifications": "Meldingen",
     "notificationsBadge": "{count, plural, one {# ongelezen melding} other {# ongelezen meldingen}}",
-    "payroll": "Salarisstroken"
+    "payroll": "Salarisstroken",
+    "monthClose": "Maandafsluiting"
   },
   "insights": {
     "title": "Inzichten",
@@ -4284,7 +4317,8 @@
       "body": "Er is nog geen transactie van, dus {amount} blijft gereserveerd en telt niet als uitgegeven. Vastleggen voegt een transactie toe op {date}{account, select, none {} other { van {account}}}. Meldt je bank het later, dan komt het er niet dubbel bij.",
       "confirm": "Vastleggen",
       "cancel": "Niet nu"
-    }
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "activity": {
     "title": "Activiteit",
@@ -4499,7 +4533,9 @@
       "incomeDown": "Inkomen ging {amount} omlaag in {month}",
       "receivedInYear": "{amount} ontvangen in {year}",
       "chooseDebt": "Bij welke schuld hoort het?",
-      "fundsAutomaticInline": "automatisch"
+      "fundsAutomaticInline": "automatisch",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw."
     },
     "rule": {
       "titleCreate": "Regel maken",
@@ -5589,7 +5625,8 @@
       "title": "Regel aanpassen",
       "subtitle": "Pas de regel aan voordat hij wordt gemaakt. Hij wordt gemaakt als je deze transactie opslaat.",
       "submit": "Deze regel gebruiken"
-    }
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "categoryList": {
     "title": "Uitgaven per categorie",
@@ -6132,7 +6169,8 @@
       "incomeUnknownAccount": "De loonstrook is opgeslagen, maar de salarisrekening is niet een van jouw rekeningen: het inkomen is niet geboekt.",
       "incomeInvalidNet": "De loonstrook is opgeslagen, maar het netto is niet positief: er is geen inkomen geboekt.",
       "incomeAmbiguous": "De loonstrook is opgeslagen, maar het inkomen is niet gekoppeld: kies welke vastgelegde beweging het is.",
-      "emptyFiles": "De gekozen bestanden zijn leeg of konden niet worden geopend."
+      "emptyFiles": "De gekozen bestanden zijn leeg of konden niet worden geopend.",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# loonstrook} other {# loonstroken}} · {total} in totaal bewaard",
     "documentType": "Documenttype",
@@ -6292,5 +6330,86 @@
     "failed": "De saldi konden niet worden opgeslagen. Probeer het opnieuw.",
     "cancel": "Annuleren",
     "save": "{count, plural, =0 {Opslaan} one {# saldo opslaan} other {# saldi opslaan}}"
+  },
+  "monthClose": {
+    "title": "Maandafsluiting",
+    "subtitle": "Controleer {period} en sluit de maand als alles klopt.",
+    "month": "Maand",
+    "previousMonth": "Vorige maand",
+    "nextMonth": "Volgende maand",
+    "cancel": "Annuleren",
+    "periodLabel": "Maandperiode",
+    "locked": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+    "status": {
+      "closed": "Gesloten",
+      "open": "Open",
+      "closedBy": "Gesloten door {name} op {date}.",
+      "someone": "Iemand uit het huishouden",
+      "close": "Maand sluiten",
+      "closeTitle": "{month} sluiten?",
+      "closeWithOpen": "Nog open: {items}. De maand toch sluiten?",
+      "closeBody": "Er wordt een momentopname van de totalen bewaard en de maand wordt vergrendeld voor wijzigingen.",
+      "reopen": "Maand heropenen",
+      "reopenTitle": "{month} heropenen?",
+      "reopenBody": "Je kunt de bewegingen weer aanpassen. Het heropenen komt in het wijzigingslogboek.",
+      "lockedHint": "Bewegingen in deze maand kunnen niet worden aangemaakt, aangepast of verwijderd zolang hij gesloten is.",
+      "snapshotDiffers": "De actuele totalen wijken af van de afsluiting:",
+      "snapshotMatches": "De actuele totalen komen overeen met de afsluiting.",
+      "incomeDiff": "Inkomsten: afgesloten op {closed}, nu {live}",
+      "expenseDiff": "Uitgaven: afgesloten op {closed}, nu {live}",
+      "accountDiff": "{name}: afgesloten op {closed}, nu {live}",
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw."
+    },
+    "snapshot": {
+      "income": "Inkomsten",
+      "expense": "Uitgaven",
+      "accounts": "Rekeningen"
+    },
+    "checklist": {
+      "title": "Openstaand voor de maand",
+      "subtitle": "Wat je nog wilt afronden voordat je sluit.",
+      "lockedNote": "De maand is gesloten: heropen hem om deze punten af te ronden.",
+      "items": {
+        "needsReview": "Bewegingen zonder categorie of nog te controleren",
+        "unrecordedBills": "Rekeningen als betaald gemarkeerd zonder beweging",
+        "expectedIncome": "Verwacht inkomen dat niet is aangekomen",
+        "unpairedTransfers": "Eigen overboekingen of kaartbetalingen zonder tegenhanger",
+        "payslip": "Loonstrook van de maand ontbreekt"
+      },
+      "hints": {
+        "needsReview": "Controleer en geef de bewegingen een categorie.",
+        "unrecordedBills": "Registreer de betaling of corrigeer de markering.",
+        "expectedIncome": "Registreer het inkomen of pas de terugkerende datum aan.",
+        "unpairedTransfers": "Zoek de andere kant of markeer dat het geen overboeking is.",
+        "payslip": "Upload of bewaar de loonstrook van de periode."
+      }
+    },
+    "reconciliation": {
+      "title": "Afstemming per rekening",
+      "noAccounts": "Er zijn nog geen rekeningen om af te stemmen.",
+      "accountsLink": "Naar rekeningen",
+      "creditCard": "Creditcard",
+      "noStartingBalance": "Geen beginsaldo ingesteld: het saldo van de app op een datum kan leeg zijn.",
+      "appNow": "Beginsaldo: {amount}",
+      "date": "Datum",
+      "owed": "Wat je verschuldigd bent",
+      "bankBalance": "Saldo dat de bank toont",
+      "owedHint": "Vul in wat je verschuldigd bent; het wordt negatief opgeslagen en met Arca vergeleken.",
+      "save": "Afstemming opslaan",
+      "saving": "Opslaan…",
+      "saved": "Afstemming opgeslagen.",
+      "checking": "Berekenen…",
+      "previewFailed": "Het verschil kon niet worden berekend.",
+      "saveFailed": "De afstemming kon niet worden opgeslagen. Probeer het opnieuw.",
+      "bank": "Bank",
+      "app": "Arca",
+      "difference": "Verschil",
+      "noAppBalance": "Arca heeft geen saldo voor die datum: stel een beginsaldo in bij Instellingen › Rekeningen.",
+      "movements": "Bewegingen sinds de vorige afstemming ({count})",
+      "noMovements": "Er zijn geen bewegingen na de vorige afstemming.",
+      "lastTitle": "Laatste afstemmingen",
+      "rowMeta": "Bank {bank} · Arca {app}",
+      "unnamed": "Naamloze rekening"
+    }
   }
 }

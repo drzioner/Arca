@@ -908,7 +908,8 @@
       "done": "Done",
       "close": "Close",
       "fallbackDescription": "Transaction",
-      "fallbackAccount": "Account"
+      "fallbackAccount": "Account",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     },
     "scan": {
       "title": "Scan a receipt",
@@ -1014,7 +1015,8 @@
         "sumMismatch": "The parts together must add up to the transaction total.",
         "saveFailed": "The split couldn't be saved.",
         "removeFailed": "The split couldn't be removed.",
-        "share": "Your share must be more than 0 and no more than the total."
+        "share": "Your share must be more than 0 and no more than the total.",
+        "monthClosed": "That month is closed. Reopen it in Month close."
       }
     },
     "link": {
@@ -1052,7 +1054,8 @@
       "prev-month": "Previous month",
       "half-year": "Half a year",
       "year": "Year"
-    }
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "goals": {
     "recurrence": {
@@ -1680,6 +1683,28 @@
           "body": "Your biggest merchants this period, with how many visits made up each total."
         }
       }
+    },
+    "monthClose": {
+      "page": "Month close",
+      "title": "Month close",
+      "steps": {
+        "month": {
+          "title": "Pick the month",
+          "body": "Review one financial month at a time; it starts on the previous one."
+        },
+        "status": {
+          "title": "Status and close",
+          "body": "See whether the month is open or closed. Closing saves the totals and locks the month; you can reopen it with confirmation."
+        },
+        "checklist": {
+          "title": "Pending items",
+          "body": "Every pending item links to where it is fixed."
+        },
+        "reconcile": {
+          "title": "Account reconciliation",
+          "body": "Enter the balance the bank shows on a date: Arca compares it with its own balance and shows the difference and the movements since the previous reconciliation."
+        }
+      }
     }
   },
   "categoryPicker": {
@@ -1710,7 +1735,8 @@
     "apply": "Apply to {count, plural, one {# transaction} other {# transactions}}",
     "applying": "Applying…",
     "applyFailed": "Couldn't set the category. Try again.",
-    "transfer": "Internal transfer"
+    "transfer": "Internal transfer",
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "datePicker": {
     "chooseDate": "Choose a date",
@@ -2008,7 +2034,8 @@
       "payroll": "Open Payslips",
       "import": "Import CSV",
       "settings": "Open settings",
-      "notifications": "Open notifications"
+      "notifications": "Open notifications",
+      "monthClose": "Go to Month close"
     },
     "actionHints": {
       "budget": "Plan",
@@ -2158,7 +2185,8 @@
       "skipped": "Duplicates skipped",
       "importAnother": "Import another file",
       "openActivity": "Open Activity",
-      "review": "Categorise {count, plural, one {# transaction} other {# transactions}}"
+      "review": "Categorise {count, plural, one {# transaction} other {# transactions}}",
+      "lockedBody": "{count, plural, one {# row from a closed month was not imported. Reopen it in Month close.} other {# rows from a closed month were not imported. Reopen it in Month close.}}"
     },
     "errors": {
       "title": "Import failed",
@@ -2324,9 +2352,12 @@
         "unknown": "A change",
         "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}",
         "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count",
-        "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month"
+        "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month",
+        "monthClosed": "Closed the month {month}",
+        "monthReopened": "Reopened the month {month}"
       },
-      "someBank": "a bank"
+      "someBank": "a bank",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     },
     "regularPayments": {
       "title": "Regular payments",
@@ -2400,7 +2431,8 @@
       },
       "open": "Open {name}",
       "more": "and {count} more",
-      "error": "That didn't work. Try again."
+      "error": "That didn't work. Try again.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     }
   },
   "importProfiles": {
@@ -3301,7 +3333,8 @@
     },
     "notifications": "Notifications",
     "notificationsBadge": "{count, plural, one {# unread notification} other {# unread notifications}}",
-    "payroll": "Payslips"
+    "payroll": "Payslips",
+    "monthClose": "Month close"
   },
   "insights": {
     "title": "Insights",
@@ -4284,7 +4317,8 @@
       "body": "No movement shows it yet, so its {amount} stay set aside and don't count as spent. Recording it adds a movement on {date}{account, select, none {} other { from {account}}}. If your bank reports it later, it isn't added twice.",
       "confirm": "Record it",
       "cancel": "Not now"
-    }
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "activity": {
     "title": "Activity",
@@ -4499,7 +4533,9 @@
       "incomeDown": "Income went down {amount} in {month}",
       "receivedInYear": "{amount} received in {year}",
       "chooseDebt": "Which debt does it belong to?",
-      "fundsAutomaticInline": "automatic"
+      "fundsAutomaticInline": "automatic",
+      "monthClosed": "That month is closed. Reopen it in Month close.",
+      "actionFailed": "That action did not go through. Try again."
     },
     "rule": {
       "titleCreate": "Create a rule",
@@ -5589,7 +5625,8 @@
       "title": "Edit rule",
       "subtitle": "Adjust the rule before it is made. It is created when you save this transaction.",
       "submit": "Use this rule"
-    }
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "categoryList": {
     "title": "Spending by category",
@@ -6132,7 +6169,8 @@
       "incomeUnknownAccount": "The payslip was saved, but the salary account is not one of your accounts: the income was not registered.",
       "incomeInvalidNet": "The payslip was saved, but its net pay is not positive: no income was registered.",
       "incomeAmbiguous": "The payslip was saved, but its income was not linked: choose which recorded movement it is.",
-      "emptyFiles": "The selected files are empty or could not be opened."
+      "emptyFiles": "The selected files are empty or could not be opened.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# payslip} other {# payslips}} · {total} saved in total",
     "documentType": "Document type",
@@ -6292,5 +6330,86 @@
     "failed": "The balances could not be saved. Try again.",
     "cancel": "Cancel",
     "save": "{count, plural, =0 {Save} one {Save # balance} other {Save # balances}}"
+  },
+  "monthClose": {
+    "title": "Month close",
+    "subtitle": "Review {period} and close it when everything lines up.",
+    "month": "Month",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "cancel": "Cancel",
+    "periodLabel": "Month period",
+    "locked": "That month is closed. Reopen it in Month close.",
+    "status": {
+      "closed": "Closed",
+      "open": "Open",
+      "closedBy": "Closed by {name} on {date}.",
+      "someone": "Someone in the household",
+      "close": "Close month",
+      "closeTitle": "Close {month}?",
+      "closeWithOpen": "Still pending: {items}. Close the month anyway?",
+      "closeBody": "A snapshot of the totals is saved and the month is locked against changes.",
+      "reopen": "Reopen month",
+      "reopenTitle": "Reopen {month}?",
+      "reopenBody": "You will be able to edit its movements again. Reopening is recorded in the change log.",
+      "lockedHint": "Movements in this month cannot be created, edited or deleted while it is closed.",
+      "snapshotDiffers": "The live totals no longer match the close snapshot:",
+      "snapshotMatches": "The live totals match the close snapshot.",
+      "incomeDiff": "Income: closed at {closed}, now {live}",
+      "expenseDiff": "Expense: closed at {closed}, now {live}",
+      "accountDiff": "{name}: closed at {closed}, now {live}",
+      "actionFailed": "That action did not go through. Try again."
+    },
+    "snapshot": {
+      "income": "Income",
+      "expense": "Expense",
+      "accounts": "Accounts"
+    },
+    "checklist": {
+      "title": "Pending for the month",
+      "subtitle": "What is worth settling before closing.",
+      "lockedNote": "The month is closed: reopen it to settle these items.",
+      "items": {
+        "needsReview": "Uncategorised or unreviewed transactions",
+        "unrecordedBills": "Bills marked paid with no movement",
+        "expectedIncome": "Expected income that did not arrive",
+        "unpairedTransfers": "Own transfers or card payments without their counterpart",
+        "payslip": "Salary payslip for the month is missing"
+      },
+      "hints": {
+        "needsReview": "Review and categorise the movements.",
+        "unrecordedBills": "Record the payment or correct the mark.",
+        "expectedIncome": "Record the income or fix the recurring date.",
+        "unpairedTransfers": "Find the other leg or mark it as not a transfer.",
+        "payslip": "Upload or save the period salary payslip."
+      }
+    },
+    "reconciliation": {
+      "title": "Account reconciliation",
+      "noAccounts": "There are no accounts to reconcile yet.",
+      "accountsLink": "Go to accounts",
+      "creditCard": "Credit card",
+      "noStartingBalance": "No starting balance set: the app’s balance on a date may be empty.",
+      "appNow": "Starting balance: {amount}",
+      "date": "Date",
+      "owed": "What you owe",
+      "bankBalance": "Balance the bank shows",
+      "owedHint": "Enter what you owe; it is stored negative and compared with Arca.",
+      "save": "Save reconciliation",
+      "saving": "Saving…",
+      "saved": "Reconciliation saved.",
+      "checking": "Calculating…",
+      "previewFailed": "Could not calculate the difference.",
+      "saveFailed": "Could not save the reconciliation. Try again.",
+      "bank": "Bank",
+      "app": "Arca",
+      "difference": "Difference",
+      "noAppBalance": "Arca has no balance for that date: set a starting balance in Settings › Accounts.",
+      "movements": "Movements since the previous reconciliation ({count})",
+      "noMovements": "There are no movements after the previous reconciliation.",
+      "lastTitle": "Latest reconciliations",
+      "rowMeta": "Bank {bank} · Arca {app}",
+      "unnamed": "Unnamed account"
+    }
   }
 }

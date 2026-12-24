@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { IconFileText } from "@tabler/icons-react";
+import { IconFileText, IconLock } from "@tabler/icons-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDateRange, financialMonthRange, currentFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
 import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
@@ -188,6 +188,10 @@ export default async function HomePage({
         <Link href="/payslips" className="inline-flex h-11 items-center gap-2 rounded-full bg-clear-card px-4 text-sm font-bold">
           <IconFileText size={20} stroke={1.9} aria-hidden />
           {tNav("payroll")}
+        </Link>
+        <Link href="/month-close" className="inline-flex h-11 items-center gap-2 rounded-full bg-clear-card px-4 text-sm font-bold">
+          <IconLock size={20} stroke={1.9} aria-hidden />
+          {tNav("monthClose")}
         </Link>
       </nav>
 

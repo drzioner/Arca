@@ -4,6 +4,7 @@ import { eq, gte, isNotNull } from "drizzle-orm";
 import type { CategoryRule, Bank } from "@/db/schema";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
+import { dateInRanges, listClosedRanges } from "@/lib/month-lock";
 
 /** |amount| in whole cents. */
 function cents(amount: number): number {
@@ -240,18 +241,30 @@ export function withoutCategoryFor(changes: RulePassChange[], exclude: Set<numbe
 
 /** Writes the changes planRulePass worked out. Returns how many transactions changed. */
 export async function applyRulePass(changes: RulePassChange[]): Promise<number> {
-  // A row the pass files no longer needs the AI pick Needs a category kept for it.
+  // A closed month keeps its categories. The automatic recurring link, reimbursements
+  // and other non-locked fields may still settle, so only the category change is dropped
+  // there; an explicit rules run through /api/apply-rules refuses with 409 instead.
+  const closed = changes.length > 0 ? await listClosedRanges() : [];
+  let updated = 0;
   for (const c of changes) {
-    const set = c.patch.categoryId != null ? { ...c.patch, aiSuggestedCategoryId: null } : c.patch;
+    let patch = c.patch;
+    if (dateInRanges(c.date, closed) && patch.categoryId !== undefined) {
+      const { categoryId: _lockedCategory, ...allowed } = patch;
+      patch = allowed;
+    }
+    if (Object.keys(patch).length === 0) continue;
+    // A row the pass files no longer needs the AI pick Needs a category kept for it.
+    const set = patch.categoryId != null ? { ...patch, aiSuggestedCategoryId: null } : patch;
     await db.update(transactions).set(set).where(eq(transactions.id, c.id));
+    updated++;
   }
-  if (changes.length > 0) {
+  if (updated > 0) {
     // A category or recurring link the pass just set changes where income counts
     // (lib/funding-month.ts): the one recalculation runs after every pass.
     const { recalculateAllIncomeFundsMonths } = await import("@/lib/funding-month");
     await recalculateAllIncomeFundsMonths();
   }
-  return changes.length;
+  return updated;
 }
 
 /**

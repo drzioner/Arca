@@ -9,6 +9,8 @@ import { filedByRule, findRuleMatches } from "@/lib/rule-matches";
 import { recordActivity, selectRowsByIds, snapshotDelete } from "@/lib/activity-log";
 import { ruleCreatedEntry, ruleDeletedEntry } from "@/lib/activity-log-entries";
 import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 
 async function categoryName(id: unknown): Promise<string | null> {
   if (typeof id !== "number") return null;
@@ -103,6 +105,15 @@ export async function PATCH(req: NextRequest) {
  * to Needs review (no category). Hand-categorised rows are never touched.
  */
 export async function DELETE(req: NextRequest) {
+  try {
+    return await handleDelete(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handleDelete(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 

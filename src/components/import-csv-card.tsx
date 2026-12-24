@@ -599,6 +599,13 @@ function DoneCard({ importer, result, variant }: { importer: CsvImporter; result
         <StatTile label={t("skipped")} value={figure(result.skipped)} className="col-span-2 sm:col-span-1" />
       </div>
 
+      {result.locked > 0 && (
+        <div className="flex items-start gap-3 rounded-clear-tile bg-clear-butter p-4 text-clear-butter-ink">
+          <IconAlertTriangle className="mt-0.5 size-[18px] shrink-0" stroke={2.2} aria-hidden />
+          <span className="text-sm font-semibold">{t("lockedBody", { count: result.locked })}</span>
+        </div>
+      )}
+
       {/* Only a built-in bank parser can get this far with an unreadable date; the
           mapping dialog rejects such files before anything is written. */}
       {result.invalidDates > 0 && (

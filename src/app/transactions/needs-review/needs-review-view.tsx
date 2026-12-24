@@ -57,7 +57,12 @@ function signedValue(row: TransactionDetail) {
 
 async function send(url: string, method: string, body: unknown) {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${method} ${url} failed`);
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    const error = new Error(`${method} ${url} failed`) as Error & { code?: string };
+    error.code = typeof payload?.error === "string" ? payload.error : undefined;
+    throw error;
+  }
   return res;
 }
 
@@ -126,7 +131,7 @@ export function NeedsReviewView({
   // Matches of the rule unticked in "Show the N transactions", per row: left out when it runs.
   const [excludedFor, setExcludedFor] = useState<{ id: number; ids: Set<number> } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"failed" | "month_closed" | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // The row just filed without a rule: offer to file its merchant that way always.
   const [teach, setTeach] = useState<TeachMoment | null>(null);
@@ -254,7 +259,7 @@ export function NeedsReviewView({
     setDone((d) => d + queue.filter((r) => gone.has(r.id)).length);
     setSorted((prev) => new Set([...prev, ...ids]));
     setCurrentId(after?.id ?? null);
-    setFailed(false);
+    setFailed(null);
   }
 
   async function refresh() {
@@ -265,7 +270,7 @@ export function NeedsReviewView({
   function skip() {
     if (queue.length < 2 || index < 0) return;
     setCurrentId(queue[(index + 1) % queue.length].id);
-    setFailed(false);
+    setFailed(null);
   }
 
   const sendRule = useSaveRule();
@@ -277,7 +282,7 @@ export function NeedsReviewView({
     // Unticked matches ("Show the N transactions") stay out of the rule's first run.
     const ids = withRule ? [...new Set([current.id, ...ruleSimilarIds.filter((id) => !excluded.has(id))])] : [current.id];
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await send("/api/transactions", "PATCH", { ids, categoryId: stagedId });
       if (note.trim() !== (current.notes ?? "")) await send("/api/transactions", "PATCH", { id: current.id, notes: note.trim() || null });
@@ -297,8 +302,8 @@ export function NeedsReviewView({
       setTeach(withRule || current.recurringItemId != null ? null : { transactionId: current.id, categoryId: stagedId });
       markSorted(ids);
       await refresh();
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof Error && (error as Error & { code?: string }).code === "month_closed" ? "month_closed" : "failed");
     } finally {
       setBusy(false);
     }
@@ -308,7 +313,7 @@ export function NeedsReviewView({
   async function saveMove(choice: MoneyChoice) {
     if (!current || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const result = await resolveMovementAction({
         id: current.id,
@@ -321,8 +326,8 @@ export function NeedsReviewView({
       setTeach(null);
       markSorted([current.id]);
       await refresh();
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof Error && (error as Error & { code?: string }).code === "month_closed" ? "month_closed" : "failed");
     } finally {
       setBusy(false);
     }
@@ -657,7 +662,7 @@ export function NeedsReviewView({
             <div className={cn("flex-wrap items-center gap-2.5 border-t border-clear-ground pt-4", failed ? "flex" : "hidden lg:flex")}>
               {failed ? (
                 <p role="alert" className="m-0 min-w-0 flex-[1_1_200px] text-[13px] font-semibold text-clear-negative">
-                  {t("failed")}
+                  {failed === "month_closed" ? t("monthClosed") : t("failed")}
                 </p>
               ) : (
                 <span className="hidden min-w-0 flex-[1_1_200px] text-[13px] text-clear-muted lg:inline">{t("keys")}</span>

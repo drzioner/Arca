@@ -4,6 +4,7 @@ import { banks, transactions } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { PAIR_WINDOW_DAYS } from "@/lib/transfer-pairs";
+import { isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
 
 // A manual transfer marked on one leg (card payment or between own accounts) can name the
 // other account. We then keep both balances right: if the other account's real movement
@@ -21,7 +22,7 @@ const dayNumber = (date: string) => Math.round(Date.parse(`${date}T12:00:00Z`) /
 const cents = (amount: number) => Math.round(Math.abs(amount) * 100);
 const dayDiff = (a: string, b: string) => Math.abs(dayNumber(a) - dayNumber(b));
 
-export type CounterpartLinkError = "invalid" | "notFound" | "accountNotFound" | "sameAccount";
+export type CounterpartLinkError = "invalid" | "notFound" | "accountNotFound" | "sameAccount" | "month_closed";
 
 export interface CounterpartLinkResult {
   error?: CounterpartLinkError;
@@ -46,6 +47,7 @@ export async function linkManualTransferCounterpart(input: {
   if (!account) return { error: "invalid" };
   const [original] = await db.select().from(transactions).where(eq(transactions.id, input.transactionId));
   if (!original) return { error: "notFound" };
+  if (await isTransactionMonthClosed(original.id)) return { error: "month_closed" };
   const bankRows = await db.select({ accountNumber: banks.accountNumber }).from(banks);
   if (!bankRows.some((b) => normalizeAccountNumber(b.accountNumber) === account)) return { error: "accountNotFound" };
   const sourceAccount = normalizeAccountNumber(original.account);
@@ -230,9 +232,13 @@ export async function mergeManualCounterpart(input: {
 
   const [original] = await db.select().from(transactions).where(eq(transactions.id, synthetic.transferPairId));
   if (!original || original.source === COUNTERPART_SOURCE || !original.isManualTransfer || original.notTransfer) {
+    if (await isDateMonthClosed(synthetic.date)) return false;
     await db.delete(transactions).where(eq(transactions.id, synthetic.id));
     return false;
   }
+  // A closed month keeps its generated counterpart: merging would delete a row dated
+  // inside it. Skipping keeps the import moving instead of failing the whole batch.
+  if (await isDateMonthClosed(synthetic.date)) return false;
   const [incoming] = await db.select().from(transactions).where(eq(transactions.id, input.id));
   if (!incoming) return false;
   const transferType = incoming.transferType ?? original.transferType ?? null;

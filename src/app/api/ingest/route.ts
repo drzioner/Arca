@@ -9,6 +9,7 @@ import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { ledgerBalance, parseMatchNames } from "@/lib/account-names";
 import { recordReportedBalance } from "@/lib/reported-balances";
 import { isValidISODate } from "@/lib/date-valid";
+import { isMonthClosedError } from "@/lib/month-closed";
 import type { ParsedRow } from "@/lib/bank-parsers";
 
 /**
@@ -121,7 +122,18 @@ export async function POST(req: NextRequest) {
     hash: (b.fingerprint as string).toLowerCase(),
     salaryAlert: b.incomeType === "salary",
   };
-  const result = await importParsedRows([row], { source: "bank", alert: true });
+  let result;
+  try {
+    result = await importParsedRows([row], { source: "bank", alert: true });
+  } catch (error) {
+    if (isMonthClosedError(error)) {
+      return NextResponse.json({ status: "rejected", reason: "month_closed" }, { status: 409 });
+    }
+    throw error;
+  }
+  // A closed month is a distinct rejection (not a duplicate and not an invalid alert):
+  // the forwarder keeps the alert pending instead of losing it.
+  if (result.locked > 0) return NextResponse.json({ status: "rejected", reason: "month_closed" }, { status: 409 });
   if (result.imported > 0) {
     if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType), b.occurredAt as string);
     revalidatePath("/", "layout");

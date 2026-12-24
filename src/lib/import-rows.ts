@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { transactions, categories, categoryRules, banks, vermogenAccounts, transactionSplits, type Bank } from "@/db/schema";
+import { transactions, categories, categoryRules, banks, vermogenAccounts, transactionSplits, monthClosures, type Bank } from "@/db/schema";
 import { matchRules, applyAllRules } from "@/lib/apply-rules";
 import { detectRecurringSuggestions } from "@/lib/recurring-suggestions";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
@@ -20,6 +20,7 @@ import { isValidISODate } from "@/lib/date-valid";
 import { recalculateFundsMonths } from "@/lib/funding-month";
 import { withImportLock } from "@/lib/import-lock";
 import { mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { isMonthClosedError } from "@/lib/month-closed";
 
 export interface ImportResult {
   imported: number;
@@ -29,6 +30,8 @@ export interface ImportResult {
    *  dialog rejects such files up front — but the built-in bank parsers pass unmatched
    *  date cells straight through, so this is the last line of defence. */
   invalidDates: number;
+  /** Rows skipped because their date is in a closed month: never a failed batch. */
+  locked: number;
   total: number;
   newAccounts: Bank[];
   /** The transactions this import inserted — for the change log, not for the client. */
@@ -118,9 +121,13 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     return knownIncomeCategoryId({ direction, account, description: name, rawDescription }, household, cats);
   }
 
+  const closedRanges = await db.select({ from: monthClosures.periodFrom, to: monthClosures.periodTo }).from(monthClosures);
+  const inClosedRange = (date: string) => closedRanges.some((range) => date >= range.from && date <= range.to);
+
   let imported = 0;
   let skipped = 0;
   let invalidDates = 0;
+  let locked = 0;
   // Ids of the rows this import inserted — the auto-categorised count is read back from
   // them after the closing rule pass, so it reports what actually stayed categorised.
   const insertedIds: number[] = [];
@@ -131,6 +138,13 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // stored silently and then crash every screen that formats it. Drop it here instead.
     if (!isValidISODate(row.date)) {
       invalidDates++;
+      continue;
+    }
+    // A closed month never accepts a new movement: skip the row and report it instead
+    // of letting the trigger fail the whole batch.
+    if (inClosedRange(row.date)) {
+      skipped++;
+      locked++;
       continue;
     }
 
@@ -223,28 +237,38 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
         amount: row.amount,
         account: normalizeAccountNumber(row.account),
       });
-    } catch {
+    } catch (error) {
+      if (isMonthClosedError(error)) {
+        skipped++;
+        locked++;
+        continue;
+      }
       // Transaction already exists — backfill bank metadata for existing pre-feature imports.
       const account = normalizeAccountNumber(row.account);
       const counterAccount = normalizeAccountNumber(row.counterAccount);
-      if (account || counterAccount) {
-        const patch: { account?: string; counterAccount?: string } = {};
-        if (account) patch.account = account;
-        if (counterAccount) patch.counterAccount = counterAccount;
-        await db
-          .update(transactions)
-          .set(patch)
-          .where(eq(transactions.importHash, row.hash));
-      }
-      // Same idea for the bank-reported balance: a row imported before the balance
-      // column was mapped can still learn it from a re-import. Guarded by IS NULL so a
-      // balance already on record is never overwritten — it's the bank's number, and
-      // the first import of it wins.
-      if (row.reportedBalance != null) {
-        await db
-          .update(transactions)
-          .set({ reportedBalance: row.reportedBalance })
-          .where(and(eq(transactions.importHash, row.hash), isNull(transactions.reportedBalance)));
+      try {
+        if (account || counterAccount) {
+          const patch: { account?: string; counterAccount?: string } = {};
+          if (account) patch.account = account;
+          if (counterAccount) patch.counterAccount = counterAccount;
+          await db
+            .update(transactions)
+            .set(patch)
+            .where(eq(transactions.importHash, row.hash));
+        }
+        // Same idea for the bank-reported balance: a row imported before the balance
+        // column was mapped can still learn it from a re-import. Guarded by IS NULL so a
+        // balance already on record is never overwritten — it's the bank's number, and
+        // the first import of it wins.
+        if (row.reportedBalance != null) {
+          await db
+            .update(transactions)
+            .set({ reportedBalance: row.reportedBalance })
+            .where(and(eq(transactions.importHash, row.hash), isNull(transactions.reportedBalance)));
+        }
+      } catch (patchError) {
+        // A duplicate in a closed month can still skip quietly; the batch must go on.
+        if (!isMonthClosedError(patchError)) throw patchError;
       }
       skipped++;
     }
@@ -321,5 +345,5 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   }
 
   // insertedIds is for the change log (recordImport) — callers strip it from responses.
-  return { imported, skipped, autoCategorised, invalidDates, total: rows.length, newAccounts, insertedIds };
+  return { imported, skipped, autoCategorised, invalidDates, locked, total: rows.length, newAccounts, insertedIds };
 }

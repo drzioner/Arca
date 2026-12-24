@@ -8,6 +8,8 @@ import { findNameConflict, type NameConflict, type NameConflictResponse } from "
 import { recordActivity, snapshotDelete, type ReferencingEdge } from "@/lib/activity-log";
 import { categoryDeletedEntry } from "@/lib/activity-log-entries";
 import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 
 // What DELETE removes or clears by hand (older databases may lack the cascading keys),
 // so the change log's snapshot matches it whatever the database's foreign keys say.
@@ -172,6 +174,15 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  try {
+    return await handleDelete(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handleDelete(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 

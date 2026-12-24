@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { deletePayslip, setEmployerForUser, setPayslipShared } from "@/lib/payslip-store";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 
 /**
  * The owner's controls on their payslips: `PATCH` turns household sharing on or off for
@@ -49,6 +51,7 @@ export async function DELETE(req: NextRequest) {
     const deleted = await deletePayslip(user.id, id, { removeTransaction: removeTransaction === true });
     if (!deleted) return NextResponse.json({ error: "notFound" }, { status: 404 });
   } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
     console.error("payslip: delete failed before removing the row", { id, error });
     return NextResponse.json({ error: "Could not delete file" }, { status: 500 });
   }

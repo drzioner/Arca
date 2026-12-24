@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/auth";
 import { undoActivity } from "@/lib/activity-log";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 
 const STATUS = { notFound: 404, notReversible: 400, alreadyUndone: 409, conflict: 409, failed: 500 } as const;
 
@@ -18,6 +19,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
   const result = await undoActivity(entryId);
   if (!result.ok) {
+    if (result.reason === "monthClosed") return monthClosedResponse();
     return NextResponse.json(
       { error: result.reason, ...(result.reason === "conflict" ? { conflict: result.conflict } : {}) },
       { status: STATUS[result.reason] },

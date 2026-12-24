@@ -4,6 +4,7 @@ import { banks, categories, debts, transactionSplits, transactions } from "@/db/
 import { breakTransferPair, normalizeAccountNumber } from "@/lib/internal-transfers";
 import { linkManualTransferCounterpart, removeCounterpartForOriginal } from "@/lib/manual-transfer-counterpart";
 import { MOVEMENT_NOTE_MAX, choiceTakesDebt, isMoneyChoice, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
+import { isTransactionMonthClosed } from "@/lib/month-lock";
 
 export interface MovementDecision {
   id: number;
@@ -16,7 +17,7 @@ export interface MovementDecision {
   account?: string | null;
 }
 
-export type MovementDecisionError = "invalid" | "notFound" | "wrongDirection" | "debtNotFound" | "accountNotFound" | "sameAccount";
+export type MovementDecisionError = "invalid" | "notFound" | "wrongDirection" | "debtNotFound" | "accountNotFound" | "sameAccount" | "month_closed";
 
 /** What a repayment is filed under: the Loans default (renamed or not), when there is one. */
 async function repaymentCategoryId(): Promise<number | null> {
@@ -37,6 +38,7 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
     .from(transactions)
     .where(eq(transactions.id, input.id));
   if (!row) return { error: "notFound" };
+  if (await isTransactionMonthClosed(row.id)) return { error: "month_closed" };
   if (!moneyChoicesFor(row.direction).includes(input.choice)) return { error: "wrongDirection" };
   const rawLinkAccount = (input.choice === "own_account" || input.choice === "credit_card_payment") && input.account ? input.account : null;
   const linkAccount = rawLinkAccount ? normalizeAccountNumber(rawLinkAccount) : null;

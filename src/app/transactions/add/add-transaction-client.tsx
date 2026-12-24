@@ -147,7 +147,7 @@ export function AddTransactionClient({
   const [merchantOpen, setMerchantOpen] = useState(false);
   const [calcEnabled, setCalcEnabled] = useState(initialCalculatorEnabled);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"failed" | "month_closed" | null>(null);
   const [savedOne, setSavedOne] = useState(false);
   // A leg went to the offline outbox instead of the server: it is safe on this phone
   // and OutboxSync sends it when the connection returns.
@@ -315,11 +315,12 @@ export function AddTransactionClient({
   async function save(another = false) {
     if (!canSave || result === null) return;
     setLoading(true);
-    setError(false);
+    setError(null);
     setSavedOne(false);
     setQueuedSaved(false);
     let failed = false;
     let queued = false;
+    let failureKind: "failed" | "month_closed" = "failed";
     if (mode === "transfer") {
       // A transfer needs a row on each side to keep both balances right — the same
       // shape as imported transfers, where each bank reports its own side.
@@ -331,7 +332,9 @@ export function AddTransactionClient({
         post({ ...base, description: desc, direction: "expense", account: transferFrom, counterAccount: transferTo }),
         post({ ...base, description: desc, direction: "income", account: transferTo, counterAccount: transferFrom }),
       ]);
-      failed = sides.some((side) => side.outcome === "failed");
+      const sideFailure = sides.find((side) => side.outcome === "failed");
+      failed = sideFailure != null;
+      if (sideFailure?.outcome === "failed" && sideFailure.reason === "month_closed") failureKind = "month_closed";
       queued = sides.some((side) => side.outcome === "queued");
     } else {
       const outcome = await post({
@@ -349,6 +352,7 @@ export function AddTransactionClient({
         ...(direction === "income" && fundsOverride != null ? { fundsMonth: fundsOverride, fundsMonthManual: true } : {}),
       });
       failed = outcome.outcome === "failed";
+      if (outcome.outcome === "failed" && outcome.reason === "month_closed") failureKind = "month_closed";
       queued = outcome.outcome === "queued";
     }
     // Balances changed: refresh the layout (the sidebar's accounts) too. A queued save
@@ -356,7 +360,7 @@ export function AddTransactionClient({
     if (!queued) await refreshLayoutAction();
     setLoading(false);
     if (failed) {
-      setError(true);
+      setError(failureKind);
       return;
     }
     // Clear the form in both remaining paths: pressing Save again after a queued save
@@ -394,7 +398,7 @@ export function AddTransactionClient({
 
   const status = (error || savedOne || queuedSaved) && (
     <p role="status" className={cn("m-0 text-[13px] font-semibold", error ? "text-clear-negative" : "text-clear-positive")}>
-      {error ? t("saveFailed") : queuedSaved ? t("queuedSaved") : t("savedAnother")}
+      {error ? (error === "month_closed" ? t("monthClosed") : t("saveFailed")) : queuedSaved ? t("queuedSaved") : t("savedAnother")}
     </p>
   );
 

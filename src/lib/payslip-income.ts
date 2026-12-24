@@ -21,6 +21,7 @@ import { notInternalTransferCondition, normalizeAccountNumber } from "@/lib/inte
 import { removeManualCounterparts, COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
 import { roundToCents } from "@/lib/transaction-splits";
 import { payslipIncomeMatchStrength, payslipIncomeWindow, type PayslipIncomeMatchStrength } from "@/lib/payslip-dates";
+import { isTransactionMonthClosed } from "@/lib/month-lock";
 
 export {
   addDays,
@@ -410,6 +411,9 @@ export async function syncPayslipCreatedIncome(payslipId: number, netPaid: numbe
   if (amount != null && Math.abs(roundToCents(movement.amount) - amount) >= 0.01) patch.amount = amount;
   if (date != null && date !== movement.date) patch.date = date;
   if (Object.keys(patch).length === 0) return;
+  // A figure/date change is blocked inside a closed month; refuse before the goal
+  // contribution is touched so the failed save leaves no partial change.
+  if (await isTransactionMonthClosed(movement.id)) throw new Error("month_closed");
 
   // The movement stays the household's; only its figures move with the payslip.
   if (movement.goalId) await adjustGoalAmount(movement.goalId, -goalDeltaForTransaction("income", movement.amount));
@@ -436,6 +440,7 @@ export async function removePayslipCreatedIncome(payslipId: number): Promise<num
     .from(transactions)
     .where(eq(transactions.id, id))
     .limit(1);
+  if (await isTransactionMonthClosed(id)) throw new Error("month_closed");
   if (movement?.goalId) {
     await adjustGoalAmount(movement.goalId, -goalDeltaForTransaction("income", movement.correctedAmount ?? movement.amount));
   }

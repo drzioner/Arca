@@ -216,6 +216,15 @@ export const TOURS = {
       { key: "merchants", anchor: "insightsMerchants" },
     ],
   },
+  monthClose: {
+    href: "/month-close",
+    steps: [
+      { key: "month", anchor: "monthCloseMonth" },
+      { key: "status", anchor: "monthCloseStatus" },
+      { key: "checklist", anchor: "monthCloseChecklist" },
+      { key: "reconcile", anchor: "monthCloseReconcile" },
+    ],
+  },
 } as const satisfies Record<string, TourDef>;
 
 export type TourId = keyof typeof TOURS;
