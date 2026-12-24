@@ -4,6 +4,7 @@ import { transactions, banks, categories } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
+import type { TransactionDetail } from "@/app/transactions/transaction-types";
 
 // Recent transactions linked to a recurring item (transactions.recurringItemId is set
 // by src/lib/recurring-match.ts when a transaction matches the item's pattern). Powers
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Missing or invalid itemId" }, { status: 400 });
   }
 
-  const rows = await db
+  // Typed as the sheet's shape so a missing field (bankCardType included) fails here.
+  const rows: (TransactionDetail & { account: string | null })[] = await db
     .select({
       id: transactions.id,
       date: transactions.date,

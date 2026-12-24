@@ -3714,7 +3714,7 @@
         "metaBank": "{kind} · sincronizada desde importaciones · {suffix}",
         "metaBankNoNumber": "{kind} · sincronizada desde importaciones",
         "types": {
-          "spaarrekening": "Ahorros",
+          "spaarrekening": "Cuenta de ahorros",
           "beleggingen": "Inversiones",
           "betaalrekening": "Cuenta corriente",
           "gezamenlijk": "Cuenta conjunta",

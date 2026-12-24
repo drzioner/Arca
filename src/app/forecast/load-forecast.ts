@@ -454,7 +454,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     today: cashFlow.from,
     cashFlow,
     comingUp: {
-      transactions: cashFlowTxRows as TransactionDetail[],
+      transactions: cashFlowTxRows,
       categories: allCategories,
       savingsGoals: savings,
       recurringItems: itemsRaw,
