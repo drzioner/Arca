@@ -21,6 +21,12 @@ Arca 1.25.0 junta las nóminas de todo el hogar sin perder la vista por persona,
 ### 🔒 Cierre de mes
 - Un mes que aún no ha terminado (su fin de periodo es hoy o posterior) no se puede cerrar: la página desactiva «Cerrar mes» y muestra desde qué día podrá cerrarse; la API responde 409 `month_not_ended`. La conciliación por cuenta sigue disponible.
 
+## 1.24.1 — 2026-12-24
+El PIN es de cada persona
+
+### 🔒 Correcciones
+- El código de bloqueo y su activación eran de toda la casa: ahora cada cuenta tiene el suyo. El que existía pasa al administrador; las demás cuentas empiezan sin código y lo ponen en Ajustes.
+
 ## 1.24.0 — 2026-12-24
 Cierre de mes, conciliación por cuenta y bloqueo de meses cerrados
 

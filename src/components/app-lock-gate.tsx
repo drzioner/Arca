@@ -26,6 +26,8 @@ function bufToB64(buf: ArrayBuffer): string {
 }
 
 interface AppLockGateProps {
+  /** Whose lock this is: unlocking is remembered per person, not per browser tab. */
+  userId: number | null;
   enabled: boolean;
   hasWebAuthn: boolean;
   webAuthnCredentialId: string | null;
@@ -35,7 +37,7 @@ interface AppLockGateProps {
   children: React.ReactNode;
 }
 
-export function AppLockGate({ enabled, hasWebAuthn, webAuthnCredentialId, pinLength, userName, children }: AppLockGateProps) {
+export function AppLockGate({ userId, enabled, hasWebAuthn, webAuthnCredentialId, pinLength, userName, children }: AppLockGateProps) {
   const [locked, setLocked] = useState(true);
   const [mounted, setMounted] = useState(false);
 
@@ -49,14 +51,13 @@ export function AppLockGate({ enabled, hasWebAuthn, webAuthnCredentialId, pinLen
       return;
     }
     // Unlocked flag lives in sessionStorage — clears when the tab/browser closes.
-    const unlocked = sessionStorage.getItem(UNLOCK_KEY) === "1";
-    if (unlocked) setLocked(false);
-  }, [enabled]);
+    setLocked(sessionStorage.getItem(`${UNLOCK_KEY}:${userId}`) !== "1");
+  }, [enabled, userId]);
 
   const handleUnlock = useCallback(() => {
-    sessionStorage.setItem(UNLOCK_KEY, "1");
+    sessionStorage.setItem(`${UNLOCK_KEY}:${userId}`, "1");
     setLocked(false);
-  }, []);
+  }, [userId]);
 
   // Don't render anything until we've checked sessionStorage (avoids flash).
   if (!mounted) return null;
