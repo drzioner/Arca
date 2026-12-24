@@ -260,6 +260,7 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
         amount: transactions.amount,
         description: transactions.description,
         originalCurrency: transactions.originalCurrency,
+        originalAmount: transactions.originalAmount,
       })
       .from(transactions)
       .where(
@@ -285,7 +286,7 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
         amount: f.amount,
         description: f.description,
         name: f.description,
-        ...(f.originalCurrency ? { originalCurrency: f.originalCurrency } : {}),
+        ...(f.originalCurrency ? { originalCurrency: f.originalCurrency, originalAmount: f.originalAmount } : {}),
         ...(window ? { dateFrom: window.from, dateTo: window.to, amountTolerance: 1 } : {}),
       };
     });

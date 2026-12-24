@@ -27,6 +27,7 @@ import { roundToCents } from "@/lib/transaction-splits";
 import { isValidISODate } from "@/lib/date-valid";
 import { parseLocaleAmount, type ParsedRow } from "@/lib/bank-parsers/types";
 import { ownMoneyKind, type Household } from "@/lib/own-money";
+import { parseCardSummary, type CardStatementSummary } from "@/lib/card-statement-summary";
 
 export type StatementRowKind =
   | "purchase"
@@ -50,6 +51,11 @@ export interface StatementRow {
   amount: number;
   /** "Número cuotas", e.g. { current: 2, total: 24 }, when printed. */
   instalment: { current: number; total: number } | null;
+  /** "Valor cuota/abono", card statements only. */
+  instalmentValue?: number | null;
+  /** The purchase in its own currency ("VR MONEDA ORIG"), positive. */
+  originalAmount?: number | null;
+  originalCurrency?: string | null;
   /** Percentages as printed ("9,9999 %" → 9.9999), null when the row has none. */
   monthlyRate: number | null;
   annualRate: number | null;
@@ -75,6 +81,8 @@ export interface CardStatement {
   to: string | null;
   /** "Saldo total a pagar", what is owed at the cut-off; null when not printed. */
   totalToPay: number | null;
+  /** The page-1 summary; null when its period, pay-by date or total can't be read. */
+  summary: CardStatementSummary | null;
 }
 
 // ─── Line shapes ─────────────────────────────────────────────────────────────
@@ -238,12 +246,28 @@ function parseRowLine(line: string): StatementRow | null {
     // is the opposite (money out is negative), so the sign flips here once.
     amount: -amount,
     instalment,
+    instalmentValue: rates.length > 0 ? (amountsBeforeRates > 0 ? restAmounts[0] : null) : (restAmounts[0] ?? null),
     monthlyRate,
     annualRate,
     pendingBalance,
     kind: cardRowKind(name, -amount),
     notes: buildRowNotes(instalment, rates),
   };
+}
+
+// Follows its purchase's row, even across a page break.
+const ORIGINAL_CURRENCY_LINE = /VR\s+MONEDA\s+ORIG\s+(\d[\d.,]*)\s*([A-Z]{2,3})\b/i;
+
+/** Attach "VR MONEDA ORIG 9,99 USD" to the row before it; false for any other line. */
+function readOriginalCurrency(line: string, row: StatementRow | undefined): boolean {
+  const m = line.match(ORIGINAL_CURRENCY_LINE);
+  if (!m) return false;
+  const amount = parseLocaleAmount(m[1]);
+  if (row && amount > 0) {
+    row.originalAmount = amount;
+    row.originalCurrency = m[2].toUpperCase() === "US" ? "USD" : m[2].toUpperCase();
+  }
+  return true;
 }
 
 /** Interest lines from the page-1 blocks: "+ Intereses de mora $ 9,99". */
@@ -332,6 +356,7 @@ export function parseCardStatement(text: string): CardStatement | null {
   const lines = text.split(/\r?\n/);
   const rows: StatementRow[] = [];
   for (const line of lines) {
+    if (readOriginalCurrency(line, rows.at(-1))) continue;
     const row = parseRowLine(line);
     if (row) rows.push(row);
   }
@@ -352,7 +377,7 @@ export function parseCardStatement(text: string): CardStatement | null {
   const all = [...rows, ...interest];
   const from = all.reduce((min, row) => (row.date < min ? row.date : min), all[0].date);
   const to = all.reduce((max, row) => (row.date > max ? row.date : max), all[0].date);
-  return { cardDigits: parseCardDigits(lines), rows: all, from, to, totalToPay: parseTotalToPay(lines) };
+  return { cardDigits: parseCardDigits(lines), rows: all, from, to, totalToPay: parseTotalToPay(lines), summary: parseCardSummary(lines) };
 }
 
 // ─── Import rows ─────────────────────────────────────────────────────────────
@@ -392,6 +417,8 @@ export function buildStatementParsedRows(rows: StatementRow[], accountNumber: st
         description: row.name,
         hash,
         reportedBalance: row.balance ?? null,
+        originalAmount: row.originalAmount ?? null,
+        originalCurrency: row.originalCurrency ?? null,
       },
       kind: row.kind,
       notes: row.notes,
@@ -418,6 +445,16 @@ export interface StatementMatchCandidate {
   /** Set only on a row recorded from a foreign-currency alert (lib/fx-trm.ts): its COP
    *  amount is an estimate at that day's TRM, so a statement row may differ slightly. */
   originalCurrency?: string | null;
+  originalAmount?: number | null;
+}
+
+/** The same money in the purchase's own currency; null when either side has none. */
+function sameOriginal(
+  row: { originalAmount?: number | null; originalCurrency?: string | null },
+  other: { originalAmount?: number | null; originalCurrency?: string | null },
+): boolean | null {
+  if (row.originalAmount == null || other.originalAmount == null) return null;
+  return row.originalCurrency === other.originalCurrency && Math.abs(row.originalAmount - other.originalAmount) < 0.005;
 }
 
 /** Words of a shop name for the FX rules: accents and punctuation gone, so
@@ -460,12 +497,30 @@ export function dayDiff(a: string, b: string): number | null {
  * first, ties to the earliest date then the lowest id. Returns row index → id.
  */
 export function matchStatementRows(
-  rows: ReadonlyArray<{ date: string; amount: number; name?: string }>,
+  rows: ReadonlyArray<{ date: string; amount: number; name?: string; originalAmount?: number | null; originalCurrency?: string | null }>,
   candidates: readonly StatementMatchCandidate[],
   toleranceDays = 2,
 ): Map<number, number> {
   const claimed = new Set<number>();
   const matches = new Map<number, number>();
+  // First, the same amount in the original currency: the strongest evidence there is,
+  // whatever each side estimated or printed in pesos.
+  const original: { rowIndex: number; candidate: number; id: number; named: number; dateDiff: number }[] = [];
+  for (const [rowIndex, row] of rows.entries()) {
+    for (const [candidateIndex, candidate] of candidates.entries()) {
+      if (!sameOriginal(row, candidate) || (candidate.direction === "income") !== (row.amount > 0)) continue;
+      const diff = dayDiff(row.date, candidate.date);
+      if (diff == null || Math.abs(diff) > toleranceDays) continue;
+      original.push({ rowIndex, candidate: candidateIndex, id: candidate.id, named: fxNamesMatch(row.name, candidate.name) ? 0 : 1, dateDiff: Math.abs(diff) });
+    }
+  }
+  original.sort((a, b) => a.named - b.named || a.dateDiff - b.dateDiff || a.id - b.id || a.rowIndex - b.rowIndex);
+  for (const pair of original) {
+    if (matches.has(pair.rowIndex) || claimed.has(pair.candidate)) continue;
+    claimed.add(pair.candidate);
+    matches.set(pair.rowIndex, pair.id);
+  }
+
   const exactPass = () => {
   for (const [rowIndex, row] of rows.entries()) {
     if (matches.has(rowIndex)) continue;
@@ -514,7 +569,7 @@ export function matchStatementRows(
     if (matches.has(rowIndex)) continue;
     for (const [candidateIndex, candidate] of candidates.entries()) {
       if (claimed.has(candidateIndex) || !candidate.originalCurrency) continue;
-      if (!fxNamesMatch(row.name, candidate.name)) continue;
+      if (!fxNamesMatch(row.name, candidate.name) || sameOriginal(row, candidate) === false) continue;
       const signed = candidate.direction === "income" ? candidate.amount : -candidate.amount;
       const scale = Math.max(Math.abs(row.amount), Math.abs(signed), 1);
       const relDiff = Math.abs(signed - row.amount) / scale;

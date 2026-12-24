@@ -116,32 +116,41 @@ export async function claimRecorded(row: ParsedRow, account: string | null, know
   return false;
 }
 
-/** The statement imported before a foreign-currency alert arrived: the same account,
- *  ±2 days, ±5 % and a compatible name. The row keeps the bank's own amount and gains
- *  what the alert knew: its fingerprint and the original currency. */
+/** The statement imported before a foreign-currency alert arrived: the same account and
+ *  ±2 days, then either the same original-currency amount (the statement's "VR MONEDA
+ *  ORIG") or ±5 % in pesos with a compatible name. The row keeps the bank's own amount
+ *  and gains what the alert knew: its fingerprint and the original currency. */
 async function claimFxStatementRow(row: ParsedRow, account: string | null): Promise<boolean> {
   if (account == null) return false;
-  const margin = row.amount * FX_AMOUNT_TOLERANCE;
   const rows = await db
-    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount, description: transactions.description })
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      description: transactions.description,
+      originalAmount: transactions.originalAmount,
+      originalCurrency: transactions.originalCurrency,
+    })
     .from(transactions)
     .where(
       and(
         eq(transactions.source, "csv_import"),
         eq(transactions.account, account),
         eq(transactions.direction, row.direction),
-        between(transactions.amount, row.amount - margin, row.amount + margin),
         between(transactions.date, shiftDate(row.date, -STATEMENT_DAYS), shiftDate(row.date, STATEMENT_DAYS)),
         isNull(transactions.alertFingerprint),
-        isNull(transactions.originalCurrency),
       ),
     );
-  const distance = (c: (typeof rows)[number]) => [Math.abs(c.amount - row.amount), Math.abs(dayDiff(row.date, c.date) ?? 0), c.id];
+  const sameOriginal = (c: (typeof rows)[number]) =>
+    c.originalCurrency === row.originalCurrency && c.originalAmount != null && row.originalAmount != null && Math.abs(c.originalAmount - row.originalAmount) < 0.005;
+  const near = (c: (typeof rows)[number]) =>
+    c.originalCurrency == null && Math.abs(c.amount - row.amount) <= row.amount * FX_AMOUNT_TOLERANCE && fxNamesMatch(row.name, c.description);
+  const distance = (c: (typeof rows)[number]) => [sameOriginal(c) ? 0 : 1, Math.abs(c.amount - row.amount), Math.abs(dayDiff(row.date, c.date) ?? 0), c.id];
   const [match] = rows
-    .filter((c) => fxNamesMatch(row.name, c.description))
+    .filter((c) => sameOriginal(c) || near(c))
     .sort((a, b) => {
       const [left, right] = [distance(a), distance(b)];
-      return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+      return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || left[3] - right[3];
     });
   if (!match) return false;
   // A closed month's row only takes the fingerprint.

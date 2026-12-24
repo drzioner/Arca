@@ -25,18 +25,19 @@ export async function explainMatchedRows({ rowsMeta, matchMap, accountNumber }: 
   let marked = 0;
   // A matched row recorded from a foreign-currency alert carries an estimated COP
   // amount (that day's TRM); the statement's COP amount is the bank's own, so it
-  // replaces the estimate. Only within the same 5 % the matcher allowed, and never
+  // replaces the estimate. Only within the same 5 % the matcher allowed, or when the
+  // original-currency amount is the same, and never
   // inside a closed month (the lock subquery keeps the estimate there).
   const adoptStatementAmount = sqlite.prepare(
     `UPDATE transactions SET amount = ? WHERE id = ? AND original_currency IS NOT NULL
-       AND ABS(amount - ?) <= 0.05 * MAX(amount, ?, 1)
+       AND (ABS(amount - ?) <= 0.05 * MAX(amount, ?, 1) OR (original_currency = ? AND ABS(original_amount - ?) < 0.005))
        AND NOT EXISTS (SELECT 1 FROM month_closures c WHERE transactions.date >= c.period_from AND transactions.date <= c.period_to)`,
   );
   for (const [index, id] of matchMap) {
     const { parsed } = rowsMeta[index];
     file.run(accountNumber, id);
     const statementAmount = Math.abs(parsed.amount);
-    adoptStatementAmount.run(statementAmount, id, statementAmount, statementAmount);
+    adoptStatementAmount.run(statementAmount, id, statementAmount, statementAmount, parsed.originalCurrency ?? null, parsed.originalAmount ?? null);
     const kind = ownMoneyKind({ direction: parsed.direction, account: parsed.account, description: parsed.name }, household);
     if (kind) marked += mark.run(OWN_MONEY_TRANSFER_TYPE[kind], id).changes;
   }
