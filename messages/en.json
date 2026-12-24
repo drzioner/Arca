@@ -3790,7 +3790,8 @@
         "groups": {
           "debts": "Debt paid down",
           "manual": "Market and manual",
-          "cash": "Cash"
+          "cash": "Cash",
+          "revaluation": "Basis change (bank payoff value)"
         },
         "metaPaidDown": "{amount} off the balance",
         "metaDebtUp": "Balance went up",
@@ -3799,7 +3800,8 @@
         "metaUpdated": "You updated it on {date}",
         "metaChanged": "Value changed",
         "metaSpending": "Bills and spending this month",
-        "metaIncome": "Income and transfers this month"
+        "metaIncome": "Income and transfers this month",
+        "metaBankBasis": "Now counted at the bank's payoff value ({date}), not the schedule's capital"
       },
       "update": {
         "title": "Update balances",

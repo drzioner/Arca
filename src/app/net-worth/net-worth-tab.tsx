@@ -391,7 +391,7 @@ function AccountsCard({
   );
 }
 
-const GROUP_LABEL: Record<ChangeGroup, string> = { debts: "debts", manual: "manual", cash: "cash" };
+const GROUP_LABEL: Record<ChangeGroup, string> = { debts: "debts", revaluation: "revaluation", manual: "manual", cash: "cash" };
 
 function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; Month: string; dayMonth: (d: string) => string }) {
   const byKey = new Map(data.accounts.map((a) => [a.key, a]));
@@ -437,7 +437,13 @@ function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; M
                 <li key={r.key} className="flex items-center gap-2.5 py-[5px]">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-semibold">{byKey.get(r.key)?.name}</span>
-                    <span className="truncate text-xs text-clear-muted"><MoneyText>{meta(r.key, r.delta)}</MoneyText></span>
+                    <span className="truncate text-xs text-clear-muted">
+                    <MoneyText>
+                      {g.group === "revaluation"
+                        ? t("changes.metaBankBasis", { date: dayMonth(byKey.get(r.key)?.bankDate ?? data.today) })
+                        : meta(r.key, r.delta)}
+                    </MoneyText>
+                  </span>
                   </span>
                   <span className={cn("shrink-0 text-[13px] font-bold tabular-nums", tone(r.delta))}><MoneyText>{signed(r.delta)}</MoneyText></span>
                 </li>

@@ -3790,7 +3790,8 @@
         "groups": {
           "debts": "Schuld afgelost",
           "manual": "Markt en handmatig",
-          "cash": "Geld"
+          "cash": "Geld",
+          "revaluation": "Grondslagwijziging (afwaarde bedrag bank)"
         },
         "metaPaidDown": "{amount} van het saldo af",
         "metaDebtUp": "Saldo is gestegen",
@@ -3799,7 +3800,8 @@
         "metaUpdated": "Door jou bijgewerkt op {date}",
         "metaChanged": "Waarde veranderd",
         "metaSpending": "Rekeningen en uitgaven deze maand",
-        "metaIncome": "Inkomen en overboekingen deze maand"
+        "metaIncome": "Inkomen en overboekingen deze maand",
+        "metaBankBasis": "Nu geteld tegen het afwaarde bedrag van de bank ({date}), niet het kapitaal van het schema"
       },
       "update": {
         "title": "Saldi bijwerken",

@@ -276,9 +276,25 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   const debts = stacked.debts.at(-1) ?? 0;
   const netWorth = stacked.net.at(-1) ?? 0;
 
-  const changes = whatChanged(
-    accounts.map((a) => ({ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: a.side === "debt" })),
-  );
+  // A debt is compared like with like. If the bank's payoff value first appears during
+  // the month, its starting figure was the schedule's capital: the payment is capital to
+  // capital, and the restating to the bank's value gets its own line, never "paid".
+  const computedById = new Map(debtsData.computed.map((c) => [c.debt.id, c]));
+  const debtChange = (a: NetWorthAccount) => {
+    const c = computedById.get(Number(a.key.slice("debt-".length)));
+    if (!c) return [{ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: true }];
+    const capitalAt = (d: string) =>
+      Math.max(0, debtBalance(c.debt, links.paidFor(c.debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(c.debt.id)).currentBalance);
+    const capitalStart = capitalAt(monthBase);
+    const capitalEnd = capitalAt(today);
+    const bankStart = bankEstimate(c.debt, capitalStart, monthBase)?.amount ?? null;
+    const bankEnd = bankEstimate(c.debt, capitalEnd, today)?.amount ?? null;
+    if (bankStart != null && bankEnd != null) return [{ key: a.key, group: a.group, start: bankStart, end: bankEnd, owed: true }];
+    const payment = { key: a.key, group: "debts" as ChangeGroup, start: capitalStart, end: capitalEnd, owed: true };
+    if (bankEnd == null || Math.abs(bankEnd - capitalEnd) < 0.5) return [payment];
+    return [payment, { key: a.key, group: "revaluation" as ChangeGroup, start: capitalEnd, end: bankEnd, owed: true }];
+  };
+  const changes = whatChanged(accounts.flatMap((a) => (a.type === "debt" ? debtChange(a) : [{ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: a.side === "debt" }])));
 
   const [forecast, incomeStatuses] = await Promise.all([
     getNetWorthForecast(netWorth, today),

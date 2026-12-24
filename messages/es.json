@@ -3790,7 +3790,8 @@
         "groups": {
           "debts": "Deuda pagada",
           "manual": "Mercado y manual",
-          "cash": "Efectivo"
+          "cash": "Efectivo",
+          "revaluation": "Cambio de base (saldo según el banco)"
         },
         "metaPaidDown": "{amount} menos de saldo",
         "metaDebtUp": "El saldo subió",
@@ -3799,7 +3800,8 @@
         "metaUpdated": "Lo actualizaste el {date}",
         "metaChanged": "El valor cambió",
         "metaSpending": "Recibos y gastos de este mes",
-        "metaIncome": "Ingresos y transferencias de este mes"
+        "metaIncome": "Ingresos y transferencias de este mes",
+        "metaBankBasis": "Ahora se cuenta el saldo según el banco ({date}), no el capital del plan"
       },
       "update": {
         "title": "Actualizar saldos",

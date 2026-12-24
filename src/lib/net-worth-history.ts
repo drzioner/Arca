@@ -189,7 +189,7 @@ export function stackSeries(accounts: SeriesAccount[], length: number): StackedS
 
 // ── What changed this month ─────────────────────────────────────────────────
 
-export const CHANGE_GROUPS = ["debts", "manual", "cash"] as const;
+export const CHANGE_GROUPS = ["debts", "revaluation", "manual", "cash"] as const;
 export type ChangeGroup = (typeof CHANGE_GROUPS)[number];
 
 export interface ChangeInput {
