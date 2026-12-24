@@ -139,13 +139,15 @@ rate in force is the one whose `vigenciadesde`–`vigenciahasta` range covers th
 date (weekends and holidays are covered by the range), rates are cached per date,
 and the fetch has a timeout. The movement stores COP in `amount` and keeps
 `original_amount`, `original_currency`, `fx_rate` and `fx_rate_date`; the detail
-panel shows the conversion as an estimate. If the rate cannot be obtained, nothing
+panel shows the conversion, marked as an estimate until a statement amount replaces
+it. If the rate cannot be obtained, nothing
 is stored and the alert is rejected `503 {reason: "fx_rate_unavailable"}` (a
 distinct, retryable reason) so the ingest service keeps it pending — never a
 guessed rate. A statement row for the same purchase carries the bank's own COP
 amount, slightly different: statement matching claims the FX row by card account,
 name and date within 5 % (only rows with an original currency, one-to-one), and
-then takes the statement's COP amount.
+then takes the statement's COP amount. When the statement came first, the alert claims
+its row instead (same account, ±2 days, ±5 %, compatible name), leaving the amount.
 
 ## The same money twice
 

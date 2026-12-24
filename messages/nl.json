@@ -443,7 +443,7 @@
     },
     "financialMonth": {
       "title": "Je maand begint op",
-      "subtitle": "Budgetten, inzichten en vrij te besteden volgen allemaal deze periode.",
+      "subtitle": "Budgetten, inzichten en beschikbaar om uit te geven volgen allemaal deze periode.",
       "startDay": "Startdag",
       "startDayValue": "De {day}e",
       "dayLabel": "Dag {day}",
@@ -4517,7 +4517,8 @@
         "copy": "{label} kopiëren",
         "copied": "Gekopieerd",
         "fxLabel": "In vreemde valuta",
-        "fx": "{original} naar {converted} (TRM van {date}), geschatte waarde"
+        "fx": "{original} naar {converted} (TRM van {date}), geschatte waarde",
+        "fxStatement": "{original} naar {converted} (TRM van {date})"
       },
       "left": "{amount} over",
       "nextCharge": "Volgende afschrijving",

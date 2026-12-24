@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { fxLine } from "@/lib/fx-line";
 import {
   IconArrowUp,
   IconArrowDown,
@@ -1016,6 +1017,7 @@ export function TransactionDetailPanel({
   const bankRows: { key: string; label: string; value: string; copy?: boolean }[] = [
     ...infoFields.map((f) => ({ key: f.key, label: f.label, value: f.value, copy: /iban|ref|kenmerk|id/i.test(`${f.key} ${f.label}`) })),
   ];
+  const fx = fxLine(row, locale);
   const transactionRows: { key: string; label: string; value: string; copy?: boolean }[] = [
     { key: "date", label: t("bank.date"), value: dateLabel },
     // The account and what it is ("Nequi · Depósito de bajo monto"); "Sin tipo" for one
@@ -1024,15 +1026,11 @@ export function TransactionDetailPanel({
       ? [{ key: "account", label: t("bank.account"), value: [row.bankName, typeLabels.bankType(row.bankCardType)].filter(Boolean).join(" · ") }]
       : []),
     { key: "amount", label: t("bank.amount"), value: formatEur(row.amount) },
-    ...(row.originalCurrency && row.originalAmount != null && row.fxRate != null
+    ...(fx
       ? [{
           key: "fx",
           label: t("bank.fxLabel"),
-          value: t("bank.fx", {
-            original: `${row.originalCurrency === "USD" ? "US$" : row.originalCurrency} ${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(row.originalAmount)}`,
-            converted: formatEur(row.amount),
-            date: row.fxRateDate ?? row.date,
-          }),
+          value: t(fx.estimated ? "bank.fx" : "bank.fxStatement", { original: fx.original, converted: formatEur(row.amount), date: fx.date }),
         }]
       : []),
     ...(row.correctedAmount != null ? [{ key: "corrected", label: t("bank.corrected"), value: formatEur(row.correctedAmount) }] : []),

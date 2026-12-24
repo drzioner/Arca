@@ -4517,7 +4517,8 @@
         "copy": "Copy {label}",
         "copied": "Copied",
         "fxLabel": "In foreign currency",
-        "fx": "{original} to {converted} (TRM of {date}), estimated value"
+        "fx": "{original} to {converted} (TRM of {date}), estimated value",
+        "fxStatement": "{original} to {converted} (TRM of {date})"
       },
       "left": "{amount} left",
       "nextCharge": "Next charge",

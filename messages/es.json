@@ -4517,7 +4517,8 @@
         "copy": "Copiar {label}",
         "copied": "Copiado",
         "fxLabel": "En moneda extranjera",
-        "fx": "{original} a {converted} (TRM del {date}), valor estimado"
+        "fx": "{original} a {converted} (TRM del {date}), valor estimado",
+        "fxStatement": "{original} a {converted} (TRM del {date})"
       },
       "left": "Quedan {amount}",
       "nextCharge": "Próximo cobro",
