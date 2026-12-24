@@ -164,7 +164,7 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
         nextDate: r.kind === "skips" ? (r.item.nextDate ?? null) : null,
       })),
       // What is left once next month's bills and income are through, from where this one ends.
-      leftAfter: series && isCurrent ? series.end + preview.income - preview.bills : null,
+      leftAfter: series && isCurrent ? series.end + preview.stillToReceive - preview.stillToPay : null,
     },
     suggestions,
     migration,

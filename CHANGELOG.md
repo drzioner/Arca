@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.27.1 — 2026-12-24
+Lo pagado por adelantado no se resta dos veces
+
+### 🐛 Correcciones
+- En «Vista del mes siguiente», lo que quedará ya no vuelve a restar una cuota o un recibo pagados antes de tiempo.
+
 ## 1.27.0 — 2026-12-24
 Compras en dólares registradas desde la alerta del banco y textos consistentes
 

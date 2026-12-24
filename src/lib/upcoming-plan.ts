@@ -207,6 +207,10 @@ export function previewNextMonth<T extends PreviewItem>(current: readonly T[], n
     bills: billsNext,
     billCount: nextOut.length,
     income: next.filter((b) => b.isIncome).reduce((s, b) => s + (b.amount ?? 0), 0),
+    // What still moves money: a bill paid (or income received) ahead of its month already
+    // left (or entered) the balance this month ends with, so it must not count twice.
+    stillToPay: billsTotal(nextOut.filter((b) => !b.paid)),
+    stillToReceive: next.filter((b) => b.isIncome && !b.paid).reduce((s, b) => s + (b.amount ?? 0), 0),
     diff: billsNext - billsTotal(current),
   };
 }
