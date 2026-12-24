@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { transactions, categories, transactionSplits, idempotencyKeys } from "@/db/schema";
+import { transactions, categories, transactionSplits, idempotencyKeys, banks } from "@/db/schema";
 import { eq, desc, and, gte, lte, inArray, like, lt, sql } from "drizzle-orm";
 import { amountsMatch, getTransactionSplitTotal, roundToCents } from "@/lib/transaction-splits";
 import { requireAuth, getCurrentUser } from "@/lib/auth";
@@ -99,6 +99,18 @@ function pickWritable(body: unknown): TransactionPatch | null {
   return data as TransactionPatch;
 }
 
+/**
+ * An account written on a movement must be an existing account number: the balances match
+ * transactions.account = banks.accountNumber, so a display name (or a typo) silently left
+ * the balance untouched. Null/absent means no account and stays allowed.
+ */
+async function accountProblem(data: TransactionPatch): Promise<string | null> {
+  if (data.account === undefined || data.account === null) return null;
+  if (typeof data.account !== "string" || !data.account) return "Unknown account.";
+  const [bank] = await db.select({ id: banks.id }).from(banks).where(eq(banks.accountNumber, data.account)).limit(1);
+  return bank ? null : "Unknown account.";
+}
+
 /** A row that gets a category no longer needs the AI pick Needs a category kept for it. */
 const clearAiPick = (categoryId: unknown) => (categoryId != null ? { aiSuggestedCategoryId: null } : {});
 
@@ -167,6 +179,8 @@ export async function PATCH(req: NextRequest) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid body." }, { status: 400 });
   }
+  const badAccount = await accountProblem(data);
+  if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
 
   if (body.id !== undefined && body.splits !== undefined) {
     const id = parseId(body.id);
@@ -429,6 +443,8 @@ export async function POST(req: NextRequest) {
   if (!data || !isValidISODate(data.date) || typeof data.description !== "string" || typeof data.amount !== "number" || !Number.isFinite(data.amount)) {
     return NextResponse.json({ error: "date, description and amount are required." }, { status: 400 });
   }
+  const badAccount = await accountProblem(data);
+  if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
   if (data.direction !== "expense" && data.direction !== "income") {
     return NextResponse.json({ error: "direction must be expense or income." }, { status: 400 });
   }
