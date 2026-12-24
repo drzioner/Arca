@@ -2,13 +2,17 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import {
   IconBuilding,
   IconChevronDown,
+  IconDownload,
   IconFileText,
   IconFileUpload,
+  IconHistory,
   IconLoader2,
+  IconPaperclip,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -21,7 +25,6 @@ import { ClearCard, ClearCardHeader } from "@/components/clear/card";
 import { ClearDialogFooter, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, CLEAR_INPUT_CLASS } from "@/components/clear/field";
 import { MoneyClearInput } from "@/components/clear/money-input";
-import { Segmented } from "@/components/clear/segmented";
 import { ListRow } from "@/components/clear/list-row";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
@@ -30,16 +33,31 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatEur } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
-import type { EvolutionPoint, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
-import type { PayslipWarning, ParsedPayslip } from "@/lib/payslip-parser";
+import type { SalaryIncomeContext } from "@/lib/payslip-income";
+import { lastBusinessDayOfPeriod, incomeRegistrationDisabledBefore } from "@/lib/payslip-dates";
+import { payslipExtraFigures } from "@/lib/payslip-parser";
+import type { EvolutionPoint, PayslipFileView, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
+import type { PayslipDocumentType, PayslipExtraFigures, PayslipWarning, ParsedPayslip } from "@/lib/payslip-parser";
 
 interface Props {
+  /** Only the current year: previous years are browsed in the history view. */
   data: PayslipsViewData;
+  year: string;
+  totalCount: number;
+  hasOlderYears: boolean;
+  /** The funds-month setting's start: a pay date before it registers no movement unless the user asks. */
+  incomeFundingSince: string | null;
+  accounts: { accountNumber: string; displayName: string | null }[];
+  salary: SalaryIncomeContext;
 }
 
 interface Review {
   payslip: ParsedPayslip;
   fileName: string;
+  documentType: PayslipDocumentType;
+  payDate: string;
+  registerIncome: boolean;
+  account: string | null;
 }
 
 /** A concept row being typed by hand; every money cell is text until it is read back. */
@@ -53,7 +71,35 @@ interface DraftLine {
 
 const emptyDraftLine = (): DraftLine => ({ name: "", quantity: "", unitValue: "", earned: "", deducted: "" });
 
-export function PayslipsView({ data }: Props) {
+// ─── The bulk review (several files at once) ────────────────────────────────
+
+type BulkStatus =
+  | "reading"
+  | "ok"
+  | "needsPassword"
+  | "wrongPassword"
+  | "notRecognised"
+  | "tooLarge"
+  | "pdfUnreadable"
+  | "notPdf"
+  | "duplicate"
+  | "saving"
+  | "saved"
+  | "error";
+
+interface BulkItem {
+  key: string;
+  file: File;
+  status: BulkStatus;
+  payslip?: ParsedPayslip;
+  documentType: PayslipDocumentType;
+  payDate: string;
+  registerIncome: boolean;
+  account: string | null;
+  income?: { linked: boolean; transactionId: number } | null;
+}
+
+export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFundingSince, accounts, salary }: Props) {
   const t = useTranslations("payroll");
   const tWarn = useTranslations("payroll.warnings");
   const tPassword = useTranslations("pdfPassword");
@@ -62,7 +108,9 @@ export function PayslipsView({ data }: Props) {
   const confirm = useConfirm();
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const attachRef = useRef<HTMLInputElement>(null);
   const pendingPdf = useRef<File | null>(null);
+  const pendingAttachRow = useRef<number | null>(null);
   const passwordBusy = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,9 +120,14 @@ export function PayslipsView({ data }: Props) {
   // The manual form: null = closed; `edit` null = a fresh entry, else editing that row.
   const [form, setForm] = useState<{ edit: PayslipRowView | null; preset?: PayslipInputLine[]; presetEmployer?: string | null; presetPeriod?: [string | null, string | null] } | null>(null);
 
-  const [year, setYear] = useState<string>(data.years[0]?.year ?? "");
   const [expanded, setExpanded] = useState<number | null>(null);
   const [bulkEmployerOpen, setBulkEmployerOpen] = useState(false);
+  const [bulk, setBulk] = useState<BulkItem[] | null>(null);
+  // The one password prompt of a bulk upload: asked once, applied to every protected
+  // file of the batch. The password lives only in the form while it is open.
+  const [bulkPassword, setBulkPassword] = useState<{ wrong: boolean; busy: boolean; fileName: string | null } | null>(null);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
 
   const monthFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const dayFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
@@ -92,6 +145,18 @@ export function PayslipsView({ data }: Props) {
     return (row.periodFrom ?? row.periodTo) ? monthFmt.format(asDate((row.periodFrom ?? row.periodTo)!)) : t("noPeriod");
   };
 
+  /** Whether one of MY payslips already covers this period and document type. */
+  const findDuplicate = (payslip: ParsedPayslip, documentType: PayslipDocumentType): PayslipRowView | undefined =>
+    data.rows.find(
+      (row) =>
+        row.mine &&
+        row.documentType === documentType &&
+        (row.periodTo ?? null) === (payslip.periodTo ?? null) &&
+        (row.periodFrom ?? null) === (payslip.periodFrom ?? null),
+    );
+
+  // ── Single-file flow (the original review dialog) ──
+
   async function sendPdf(file: File, password?: string) {
     setUploading(true);
     setError(null);
@@ -100,7 +165,7 @@ export function PayslipsView({ data }: Props) {
     if (password !== undefined) body.append("password", password);
     try {
       const res = await fetch("/api/payslips/preview", { method: "POST", body });
-      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; error?: string };
+      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; type?: PayslipDocumentType; error?: string };
       if (!res.ok) {
         if (json.error === "pdfPassword" || json.error === "pdfWrongPassword") {
           pendingPdf.current = file;
@@ -121,7 +186,16 @@ export function PayslipsView({ data }: Props) {
         setError("unknown");
         return;
       }
-      setReview({ payslip: json.payslip, fileName: file.name });
+      const documentType = json.type ?? "salary";
+      const payDate = lastBusinessDayOfPeriod(json.payslip.periodTo) ?? "";
+      setReview({
+        payslip: json.payslip,
+        fileName: file.name,
+        documentType,
+        payDate,
+        registerIncome: documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+        account: salary.salaryAccount,
+      });
     } catch {
       pendingPdf.current = null;
       setPasswordPrompt(null);
@@ -154,7 +228,29 @@ export function PayslipsView({ data }: Props) {
     setPasswordPrompt(null);
   }
 
-  /** POSTs a payslip; on a same-period conflict asks, then repeats with replace. */
+  // ── The files: attach, view, download, delete ──
+
+  async function attachFile(rowId: number, file: File) {
+    const body = new FormData();
+    body.append("payslipId", String(rowId));
+    body.append("file", file);
+    const res = await fetch("/api/payslips/files", { method: "POST", body });
+    if (res.ok) {
+      router.refresh();
+    } else {
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(json.error === "File is too large (max 10 MB)" ? "tooLarge" : json.error === "Only PDF, PNG, JPG and WEBP are allowed" ? "notPdf" : "unknown");
+    }
+  }
+
+  async function removeFile(fileId: number) {
+    const res = await fetch(`/api/payslips/files/${fileId}`, { method: "DELETE" });
+    if (res.ok) router.refresh();
+  }
+
+  // ── Saving ──
+
+  /** POSTs a payslip; on a same-period, same-type conflict asks, then repeats with replace. */
   async function persist(payload: Record<string, unknown>): Promise<boolean> {
     setSaving(true);
     setError(null);
@@ -184,17 +280,28 @@ export function PayslipsView({ data }: Props) {
     return false;
   }
 
-  function reviewPayload(payslip: ParsedPayslip, fileName: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  function saveExtras(documentType: PayslipDocumentType, payDate: string, registerIncome: boolean, account: string | null): Record<string, unknown> {
+    const canRegister = documentType === "salary" && payDate !== "" && registerIncome;
     return {
-      employer: payslip.employer,
-      periodFrom: payslip.periodFrom,
-      periodTo: payslip.periodTo,
-      totalEarned: payslip.totalEarned,
-      totalDeducted: payslip.totalDeducted,
-      netPaid: payslip.netPaid,
+      documentType,
+      payDate: payDate || null,
+      registerIncome: canRegister,
+      account: canRegister ? account : undefined,
+    };
+  }
+
+  function reviewPayload(review: Review, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      employer: review.payslip.employer,
+      periodFrom: review.payslip.periodFrom,
+      periodTo: review.payslip.periodTo,
+      totalEarned: review.payslip.totalEarned,
+      totalDeducted: review.payslip.totalDeducted,
+      netPaid: review.payslip.netPaid,
       source: "pdf",
-      fileName,
-      lines: payslip.concepts.map((c) => ({ name: c.name, quantity: c.quantity, unitValue: c.unitValue, earned: c.earned, deducted: c.deducted })),
+      fileName: review.fileName,
+      lines: review.payslip.concepts.map((c) => ({ name: c.name, quantity: c.quantity, unitValue: c.unitValue, earned: c.earned, deducted: c.deducted })),
+      ...saveExtras(review.documentType, review.payDate, review.registerIncome, review.account),
       ...extra,
     };
   }
@@ -208,13 +315,11 @@ export function PayslipsView({ data }: Props) {
     if (res.ok) router.refresh();
   }
 
-  async function remove(row: PayslipRowView) {
-    const ok = await confirm({ title: t("deleteTitle"), body: t("deleteBody"), confirmLabel: t("delete"), destructive: true });
-    if (!ok) return;
+  async function remove(row: PayslipRowView, removeTransaction: boolean) {
     const res = await fetch("/api/payslips", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: row.id }),
+      body: JSON.stringify({ id: row.id, removeTransaction }),
     });
     if (res.ok) router.refresh();
   }
@@ -240,8 +345,166 @@ export function PayslipsView({ data }: Props) {
     setForm({ edit: row });
   }
 
+  // ── The bulk upload flow ──
+
+  function onFilesPicked(files: FileList) {
+    const picked = Array.from(files).filter((f) => f.size > 0);
+    if (picked.length === 0) return;
+    if (picked.length === 1) {
+      void upload(picked[0]);
+      return;
+    }
+    setError(null);
+    const items: BulkItem[] = picked.map((file, i) => ({
+      key: `${Date.now()}-${i}`,
+      file,
+      status: "reading",
+      documentType: "salary",
+      payDate: "",
+      registerIncome: false,
+      account: salary.salaryAccount,
+    }));
+    setBulk(items);
+    void runBulkQueue(items);
+  }
+
+  /** Reads every file through the preview endpoint; a password is asked once for the batch. */
+  async function runBulkQueue(items: BulkItem[], password?: string) {
+    const updated = [...items];
+    let needsPasswordFile: string | null = null;
+    for (let i = 0; i < updated.length; i++) {
+      const item = updated[i];
+      if (!["reading", "needsPassword", "wrongPassword"].includes(item.status)) continue;
+      const result = await previewBulkFile(item, password);
+      updated[i] = result.item;
+      if (result.needsPassword) needsPasswordFile = item.file.name;
+      setBulk((cur) => (cur ? [...cur] : null));
+      if (result.item.status === "ok") {
+        // Two files of the same period and type in one batch: the later one is a duplicate.
+        const twin = updated.find(
+          (other, j) =>
+            j < i &&
+            other.status === "ok" &&
+            other.documentType === result.item.documentType &&
+            (other.payslip?.periodTo ?? null) === (result.item.payslip?.periodTo ?? null) &&
+            (other.payslip?.periodFrom ?? null) === (result.item.payslip?.periodFrom ?? null),
+        );
+        if (twin) {
+          updated[i].status = "duplicate";
+          setBulk((cur) => (cur ? [...cur] : null));
+        }
+      }
+    }
+    setBulk((cur) => (cur ? updated : null));
+    if (needsPasswordFile != null) {
+      setBulkPassword({ wrong: password != null, busy: false, fileName: needsPasswordFile });
+    } else if (password != null) {
+      setBulkPassword(null);
+    }
+  }
+
+  async function previewBulkFile(item: BulkItem, password?: string): Promise<{ item: BulkItem; needsPassword: boolean }> {
+    const body = new FormData();
+    body.append("file", item.file);
+    if (password !== undefined) body.append("password", password);
+    try {
+      const res = await fetch("/api/payslips/preview", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; type?: PayslipDocumentType; error?: string };
+      if (json.error === "pdfPassword") return { item: { ...item, status: "needsPassword" }, needsPassword: true };
+      if (json.error === "pdfWrongPassword") return { item: { ...item, status: "wrongPassword" }, needsPassword: true };
+      if (json.error != null || !json.payslip) {
+        return { item: { ...item, status: json.error === "tooLarge" ? "tooLarge" : json.error === "notPdf" ? "notPdf" : json.error === "pdfUnreadable" ? "pdfUnreadable" : "notRecognised" }, needsPassword: false };
+      }
+      const documentType = json.type ?? "salary";
+      const payDate = lastBusinessDayOfPeriod(json.payslip.periodTo) ?? "";
+      const known = findDuplicate(json.payslip, documentType);
+      if (known) return { item: { ...item, status: "duplicate", payslip: json.payslip, documentType, payDate }, needsPassword: false };
+      return {
+        item: {
+          ...item,
+          status: "ok",
+          payslip: json.payslip,
+          documentType,
+          payDate,
+          registerIncome: documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+        },
+        needsPassword: false,
+      };
+    } catch {
+      return { item: { ...item, status: "error" }, needsPassword: false };
+    }
+  }
+
+  async function submitBulkPassword(password: string) {
+    if (!bulk || bulkPassword?.busy) return;
+    setBulkPassword((p) => (p ? { ...p, busy: true } : p));
+    try {
+      await runBulkQueue(bulk, password);
+    } finally {
+      passwordBusy.current = false;
+    }
+  }
+
+  /** Saves every ready item; a server conflict marks it a duplicate instead of replacing. */
+  async function saveBulk() {
+    if (!bulk) return;
+    setBulkSaving(true);
+    setError(null);
+    const updated = [...bulk];
+    let saved = 0;
+    for (let i = 0; i < updated.length; i++) {
+      const item = updated[i];
+      if (item.status !== "ok") continue;
+      updated[i] = { ...item, status: "saving" };
+      setBulk([...updated]);
+      const payload: Record<string, unknown> = item.payslip
+        ? {
+            employer: item.payslip.employer,
+            periodFrom: item.payslip.periodFrom,
+            periodTo: item.payslip.periodTo,
+            totalEarned: item.payslip.totalEarned,
+            totalDeducted: item.payslip.totalDeducted,
+            netPaid: item.payslip.netPaid,
+            source: "pdf",
+            fileName: item.file.name,
+            lines: item.payslip.concepts.map((c) => ({ name: c.name, quantity: c.quantity, unitValue: c.unitValue, earned: c.earned, deducted: c.deducted })),
+            ...saveExtras(item.documentType, item.payDate, item.registerIncome, item.account),
+          }
+        : {};
+      try {
+        const res = await fetch("/api/payslips/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const json = (await res.json().catch(() => ({}))) as { conflict?: unknown; income?: { linked: boolean; transactionId: number }; error?: string };
+        if (res.ok) {
+          updated[i] = { ...item, status: "saved", income: json.income ?? null };
+          saved++;
+        } else if (json.conflict) {
+          // In bulk nothing replaces silently: a repeated period and type is a duplicate.
+          updated[i] = { ...item, status: "duplicate" };
+        } else {
+          updated[i] = { ...item, status: "error" };
+        }
+      } catch {
+        updated[i] = { ...item, status: "error" };
+      }
+      setBulk([...updated]);
+    }
+    setBulkSaving(false);
+    if (saved > 0) {
+      setBulk(null);
+      setBulkPassword(null);
+      router.refresh();
+    }
+  }
+
   const empty = data.rows.length === 0;
   const yearData = data.years.find((y) => y.year === year);
+  const ownAttachable = data.rows.some((row) => row.mine && row.files.length === 0);
+  const bulkReady = bulk?.filter((item) => item.status === "ok").length ?? 0;
+  const bulkPending = bulk?.some((item) => item.status === "reading" || item.status === "needsPassword" || item.status === "wrongPassword") ?? false;
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -249,11 +512,25 @@ export function PayslipsView({ data }: Props) {
         ref={fileRef}
         type="file"
         accept="application/pdf,.pdf"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = e.target.files;
+          e.target.value = "";
+          if (files && files.length > 0) onFilesPicked(files);
+        }}
+      />
+      <input
+        ref={attachRef}
+        type="file"
+        accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
+          const rowId = pendingAttachRow.current;
           e.target.value = "";
-          if (file) void upload(file);
+          pendingAttachRow.current = null;
+          if (file && rowId != null) void attachFile(rowId, file);
         }}
       />
 
@@ -262,10 +539,22 @@ export function PayslipsView({ data }: Props) {
         <div className="flex min-w-0 flex-col gap-1.5">
           <h1 className="m-0 text-[26px] font-extrabold tracking-[-0.03em] lg:text-[40px]">{t("title")}</h1>
           {!empty && (
-            <span className="hidden text-base text-clear-ink-2 lg:inline">{t("subtitle", { count: data.rows.length })}</span>
+            <span className="hidden text-base text-clear-ink-2 lg:inline">
+              {t("yearSubtitle", { year, count: data.rows.length, total: totalCount })}
+            </span>
           )}
         </div>
         <div className="flex items-center gap-2.5">
+          {hasOlderYears && (
+            <Link
+              href="/payslips/historia"
+              className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
+              aria-label={t("history.link")}
+            >
+              <IconHistory aria-hidden />
+              <span className="max-lg:hidden">{t("history.link")}</span>
+            </Link>
+          )}
           {!empty && (
             <button
               type="button"
@@ -336,7 +625,7 @@ export function PayslipsView({ data }: Props) {
         <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {/* Evolution: pension, health, withholding and net, month by month. */}
           <ClearCard className="xl:col-span-2" aria-label={t("evolutionTitle")}>
-            <ClearCardHeader title={t("evolutionTitle")} subtitle={t("evolutionSubtitle")} />
+            <ClearCardHeader title={t("evolutionTitle")} subtitle={t("evolutionSubtitle", { year })} />
             {data.series.length >= 2 ? (
               <EvolutionChart series={data.series} />
             ) : (
@@ -344,19 +633,10 @@ export function PayslipsView({ data }: Props) {
             )}
           </ClearCard>
 
-          {/* Year to date: what the income tax return asks about. */}
+          {/* Year to date: what the income tax return asks about, plus each document type's part. */}
           {yearData && (
             <ClearCard aria-label={t("ytdTitle")}>
               <ClearCardHeader title={t("ytdTitle")} />
-              {data.years.length > 1 && (
-                <Segmented
-                  label={t("ytdTitle")}
-                  value={year}
-                  onChange={setYear}
-                  items={data.years.map((y) => ({ value: y.year, label: y.year }))}
-                  className="self-start"
-                />
-              )}
               {/* One column on the narrowest phones: two columns truncate the Spanish
                   labels ("Total devengado"…) before their figures. */}
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -366,6 +646,11 @@ export function PayslipsView({ data }: Props) {
                 <YtdRow label={t("pension")} value={yearData.pension} />
                 <YtdRow label={t("health")} value={yearData.health} />
                 <YtdRow label={t("withholding")} value={yearData.withholding} />
+                {(Object.keys(yearData.byType) as PayslipDocumentType[])
+                  .filter((type) => yearData.byType[type].count > 0 && type !== "salary")
+                  .map((type) => (
+                    <YtdRow key={type} label={t(`type.${type}`)} value={yearData.byType[type].net} />
+                  ))}
               </div>
             </ClearCard>
           )}
@@ -382,13 +667,29 @@ export function PayslipsView({ data }: Props) {
                   onToggle={() => setExpanded((cur) => (cur === row.id ? null : row.id))}
                   onShare={(shared) => void toggleShare(row, shared)}
                   onEdit={() => editManually(row)}
-                  onDelete={() => void remove(row)}
+                  onAttach={() => {
+                    pendingAttachRow.current = row.id;
+                    attachRef.current?.click();
+                  }}
+                  onDeleteFile={(fileId) => void removeFile(fileId)}
+                  onDelete={() => void remove}
                   periodLabel={periodLabel(row)}
                   monthName={row.month ? monthLabel(row.month) : null}
                 />
               ))}
             </div>
           </ClearCard>
+
+          {ownAttachable && (
+            <button
+              type="button"
+              onClick={() => setAttachOpen(true)}
+              className={cn(clearButtonVariants({ variant: "surface" }), "self-start")}
+            >
+              <IconPaperclip aria-hidden />
+              {t("attach.title")}
+            </button>
+          )}
         </div>
       )}
 
@@ -406,7 +707,7 @@ export function PayslipsView({ data }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => review && void persist(reviewPayload(review.payslip, review.fileName))}
+                onClick={() => review && void persist(reviewPayload(review))}
                 disabled={saving}
                 className={clearButtonVariants()}
               >
@@ -421,7 +722,41 @@ export function PayslipsView({ data }: Props) {
             onClose={() => setReview(null)}
             closeLabel={t("close")}
           />
-          {review && <PayslipTable payslip={review.payslip} locale={locale} />}
+          {review && (
+            <>
+              <DocumentTypeSelect
+                value={review.documentType}
+                onChange={(documentType) =>
+                  setReview((cur) =>
+                    cur
+                      ? { ...cur, documentType, registerIncome: documentType === "salary" ? cur.registerIncome : false }
+                      : cur,
+                  )
+                }
+              />
+              <PayslipTable payslip={review.payslip} locale={locale} />
+              <IncomeOptions
+                payDate={review.payDate}
+                onPayDate={(payDate) =>
+                  setReview((cur) =>
+                    cur
+                      ? {
+                          ...cur,
+                          payDate,
+                          registerIncome: cur.documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+                        }
+                      : cur,
+                  )
+                }
+                account={review.account}
+                onAccount={(account) => setReview((cur) => (cur ? { ...cur, account } : cur))}
+                registerIncome={review.registerIncome}
+                onRegisterIncome={(registerIncome) => setReview((cur) => (cur ? { ...cur, registerIncome } : cur))}
+                incomeFundingSince={incomeFundingSince}
+                accounts={accounts}
+              />
+            </>
+          )}
           {review && review.payslip.warnings.length > 0 && (
             <div className="flex flex-col gap-2 rounded-clear-tile bg-clear-warning-fill p-4 text-sm font-semibold text-clear-ink">
               {review.payslip.warnings.map((warning, i) => (
@@ -449,10 +784,54 @@ export function PayslipsView({ data }: Props) {
         </DialogContent>
       </Dialog>
 
+      {/* The bulk review: one row per file, saved together. */}
+      {bulk && (
+        <BulkReviewDialog
+          items={bulk}
+          password={bulkPassword}
+          readyCount={bulkReady}
+          pending={bulkPending}
+          saving={bulkSaving}
+          incomeFundingSince={incomeFundingSince}
+          accounts={accounts}
+          onClose={() => {
+            if (bulkSaving) return;
+            setBulk(null);
+            setBulkPassword(null);
+          }}
+          onPatch={(key, patch) =>
+            setBulk((cur) => (cur ? cur.map((item) => (item.key === key ? { ...item, ...patch } : item)) : cur))
+          }
+          onRetryFile={(key) => {
+            if (!bulk) return;
+            const item = bulk.find((i) => i.key === key);
+            if (item) void runBulkQueue([item]);
+          }}
+          onSubmitPassword={submitBulkPassword}
+          onCancelPassword={() => setBulkPassword(null)}
+          onSaveAll={() => void saveBulk()}
+        />
+      )}
+
+      {/* Attach originals to saved payslips that have none, matched by period. */}
+      {attachOpen && (
+        <AttachFilesDialog
+          rows={data.rows.filter((row) => row.mine && row.files.length === 0)}
+          onClose={() => setAttachOpen(false)}
+          onDone={() => {
+            setAttachOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
       {form && (
         <ManualPayslipDialog
           form={form}
           saving={saving}
+          incomeFundingSince={incomeFundingSince}
+          accounts={accounts}
+          salary={salary}
           onClose={() => setForm(null)}
           onSave={(payload) => void persist(payload)}
         />
@@ -480,6 +859,136 @@ function MoneyInline({ value }: { value: number }) {
   return <span className="whitespace-nowrap">{formatEur(value)}</span>;
 }
 
+/** The document type's label, short for chips. */
+function useTypeLabel(): (type: PayslipDocumentType) => string {
+  const t = useTranslations("payroll.type");
+  return (type: PayslipDocumentType) => t(type);
+}
+
+/** A document type chip on a payslip row. */
+function TypeChip({ type }: { type: PayslipDocumentType }) {
+  const label = useTypeLabel();
+  return (
+    <ClearChip tone={type === "salary" ? "neutral" : "butter"} className="max-lg:hidden">
+      {label(type)}
+    </ClearChip>
+  );
+}
+
+/** The document type picker of the review screen and the manual form. */
+function DocumentTypeSelect({ value, onChange, idPrefix = "payslip-type" }: { value: PayslipDocumentType; onChange: (type: PayslipDocumentType) => void; idPrefix?: string }) {
+  const t = useTranslations("payroll");
+  const label = useTypeLabel();
+  const id = `${idPrefix}-select`;
+  return (
+    <ClearField label={t("documentType")} htmlFor={id}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as PayslipDocumentType)} className={CLEAR_INPUT_CLASS}>
+        {(["salary", "prima", "cesantias", "cesantias_interest", "other"] as PayslipDocumentType[]).map((type) => (
+          <option key={type} value={type}>
+            {label(type)}
+          </option>
+        ))}
+      </select>
+    </ClearField>
+  );
+}
+
+/** The pay date, the salary account and the register-income switch of one salary document. */
+function IncomeOptions({
+  payDate,
+  onPayDate,
+  account,
+  onAccount,
+  registerIncome,
+  onRegisterIncome,
+  incomeFundingSince,
+  accounts,
+  compact = false,
+  idPrefix = "income",
+}: {
+  payDate: string;
+  onPayDate: (payDate: string) => void;
+  account: string | null;
+  onAccount: (account: string | null) => void;
+  registerIncome: boolean;
+  onRegisterIncome: (register: boolean) => void;
+  incomeFundingSince: string | null;
+  accounts: { accountNumber: string; displayName: string | null }[];
+  compact?: boolean;
+  idPrefix?: string;
+}) {
+  const t = useTranslations("payroll.income");
+  const beforeSince = incomeRegistrationDisabledBefore(incomeFundingSince, payDate || null);
+  const className = compact ? "flex flex-wrap items-end gap-3" : "grid gap-4 sm:grid-cols-3";
+  return (
+    <div className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-4">
+      <div className={className}>
+        <ClearField label={t("payDate")} htmlFor={`${idPrefix}-pay-date`}>
+          <input
+            id={`${idPrefix}-pay-date`}
+            type="date"
+            value={payDate}
+            onChange={(e) => onPayDate(e.target.value)}
+            className={CLEAR_INPUT_CLASS}
+          />
+        </ClearField>
+        <ClearField label={t("account")} htmlFor={`${idPrefix}-account`}>
+          <select
+            id={`${idPrefix}-account`}
+            value={account ?? ""}
+            onChange={(e) => onAccount(e.target.value || null)}
+            className={CLEAR_INPUT_CLASS}
+          >
+            <option value="">{t("accountNone")}</option>
+            {accounts.map((option) => (
+              <option key={option.accountNumber} value={option.accountNumber}>
+                {option.displayName ?? option.accountNumber}
+              </option>
+            ))}
+          </select>
+        </ClearField>
+        <label className="flex items-center gap-2 self-end pb-1 text-sm font-semibold text-clear-ink">
+          <ClearSwitch checked={registerIncome} onCheckedChange={onRegisterIncome} label={t("register")} />
+          {t("register")}
+        </label>
+      </div>
+      <p className="m-0 text-[13px] leading-relaxed text-clear-ink-2">
+        {beforeSince ? t("beforeSinceNote") : t("registerNote")}
+      </p>
+    </div>
+  );
+}
+
+/** The cesantías/prima/vacation figures a document carries, when it has any. */
+function ExtraFiguresRow({ figures }: { figures: PayslipExtraFigures }) {
+  const entries: Array<[keyof PayslipExtraFigures, number | undefined]> = [
+    ["cesantias", figures.cesantias],
+    ["cesantiasInterest", figures.cesantiasInterest],
+    ["prima", figures.prima],
+    ["vacaciones", figures.vacaciones],
+  ];
+  const present = entries.filter(([, value]) => value != null && value !== 0);
+  if (present.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-clear-tile bg-clear-butter-fill p-3 text-sm font-semibold text-clear-ink">
+      {present.map(([key, value]) => (
+        <span key={key}>
+          {benefitLabel(key)}: <MoneyInline value={value!} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function benefitLabel(key: keyof PayslipExtraFigures): string {
+  switch (key) {
+    case "cesantias": return "Cesantías";
+    case "cesantiasInterest": return "Intereses de cesantías";
+    case "prima": return "Prima";
+    case "vacaciones": return "Vacaciones";
+  }
+}
+
 /** One payslip row in the month list, expanding into its printed concept lines. */
 function PayslipRow({
   row,
@@ -487,6 +996,8 @@ function PayslipRow({
   onToggle,
   onShare,
   onEdit,
+  onAttach,
+  onDeleteFile,
   onDelete,
   periodLabel,
   monthName,
@@ -496,14 +1007,18 @@ function PayslipRow({
   onToggle: () => void;
   onShare: (shared: boolean) => void;
   onEdit: () => void;
-  onDelete: () => void;
+  onAttach: () => void;
+  onDeleteFile: (fileId: number) => void;
+  onDelete: (removeTransaction: boolean) => void;
   periodLabel: string;
   monthName: string | null;
 }) {
   const t = useTranslations("payroll");
+  const tFiles = useTranslations("payroll.files");
   const isMine = row.mine;
   const earned = row.lines.filter((l) => l.earned != null);
   const deducted = row.lines.filter((l) => l.deducted != null);
+  const createdIncome = row.incomeTransactionId != null && row.incomeCreated;
 
   return (
     <div>
@@ -513,6 +1028,7 @@ function PayslipRow({
         title={
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{row.employer ?? t("noEmployer")}</span>
+            <TypeChip type={row.documentType} />
             {!row.shared && isMine && <ClearChip tone="neutral" className="max-lg:hidden">{t("private")}</ClearChip>}
             {!isMine && (
               <ClearChip tone="sky" className="max-lg:hidden">
@@ -551,9 +1067,7 @@ function PayslipRow({
               <button type="button" onClick={onEdit} aria-label={t("edit")} className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}>
                 <IconPencil aria-hidden />
               </button>
-              <button type="button" onClick={onDelete} aria-label={t("delete")} className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}>
-                <IconTrash aria-hidden />
-              </button>
+              <DeletePayslipButton row={row} onDelete={onDelete} />
             </div>
           ) : (
             <ClearChip tone="sky" className="self-start">
@@ -561,7 +1075,48 @@ function PayslipRow({
             </ClearChip>
           )}
 
+          <ExtraFiguresRow figures={row.extraFigures} />
+
+          {row.incomeTransactionId != null && (
+            <ClearChip tone={createdIncome ? "mint" : "sky"} className="self-start">
+              {createdIncome ? t("income.created") : t("income.linked")}
+            </ClearChip>
+          )}
+
           <ConceptTable lines={row.lines} />
+
+          {/* The original PDF: view, download, attach later, delete. It carries the
+              employee's ID number — only the owner (or the household, when shared) sees it. */}
+          {isMine && (
+            <div className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-3">
+              <p className="m-0 text-[13px] text-clear-ink-2">{tFiles("warning")}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {row.files.map((file) => (
+                  <FileChip key={file.id} file={file} onDelete={() => onDeleteFile(file.id)} />
+                ))}
+                <button
+                  type="button"
+                  onClick={onAttach}
+                  className={cn(clearButtonVariants({ variant: "surface", size: "sm" }))}
+                >
+                  <IconPaperclip aria-hidden />
+                  {row.files.length === 0 ? tFiles("attach") : tFiles("attachAnother")}
+                </button>
+              </div>
+              {row.payDate && (
+                <p className="m-0 text-[13px] text-clear-ink-2">
+                  {t("income.payDateShort")}: {periodDate(row.payDate)}
+                </p>
+              )}
+            </div>
+          )}
+          {!isMine && row.files.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {row.files.map((file) => (
+                <FileChip key={file.id} file={file} onDelete={null} />
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm font-semibold">
             {row.totalEarned != null && (
@@ -586,6 +1141,75 @@ function PayslipRow({
         </div>
       )}
     </div>
+  );
+
+  function periodDate(iso: string) {
+    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`));
+  }
+}
+
+/** One attached file: its name, view and download links, and the owner's delete. */
+function FileChip({ file, onDelete }: { file: PayslipFileView; onDelete: (() => void) | null }) {
+  const tFiles = useTranslations("payroll.files");
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-clear-card px-3 py-1.5 text-[13px] font-semibold text-clear-ink shadow-none ring-1 ring-clear-line">
+      <IconFileText size={14} aria-hidden className="text-clear-ink-2" />
+      <a href={file.url} target="_blank" rel="noreferrer" className="max-w-40 truncate underline-offset-2 hover:underline" title={tFiles("view")}>
+        {file.originalName}
+      </a>
+      <a href={`${file.url}?download=1`} aria-label={tFiles("download")} title={tFiles("download")} className="text-clear-ink-2 hover:text-clear-ink">
+        <IconDownload size={15} aria-hidden />
+      </a>
+      {onDelete && (
+        <button type="button" onClick={onDelete} aria-label={tFiles("delete")} title={tFiles("delete")} className="text-clear-ink-2 hover:text-clear-ink">
+          <IconTrash size={15} aria-hidden />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** The delete control of a payslip row: asks about the movement it created, when it did. */
+function DeletePayslipButton({ row, onDelete }: { row: PayslipRowView; onDelete: (removeTransaction: boolean) => void }) {
+  const t = useTranslations("payroll");
+  const [open, setOpen] = useState(false);
+  const [removeTransaction, setRemoveTransaction] = useState(false);
+  const created = row.incomeTransactionId != null && row.incomeCreated;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={t("delete")} className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}>
+        <IconTrash aria-hidden />
+      </button>
+      {open && (
+        <Dialog open onOpenChange={(value) => !value && setOpen(false)}>
+          <DialogContent hideHeaderRow title={t("deleteTitle")} className="gap-5 pt-7">
+            <ClearDialogHeader title={t("deleteTitle")} subtitle={row.employer ?? undefined} onClose={() => setOpen(false)} closeLabel={t("close")} />
+            <p className="m-0 text-sm text-clear-ink-2">{t("deleteBody")}</p>
+            {created && (
+              <label className="flex items-start gap-3 rounded-clear-tile bg-clear-tile p-3 text-sm font-semibold text-clear-ink">
+                <ClearSwitch checked={removeTransaction} onCheckedChange={setRemoveTransaction} label={t("deleteIncomeQuestion")} />
+                <span className="min-w-0">{t("deleteIncomeQuestion")}</span>
+              </label>
+            )}
+            <ClearDialogFooter>
+              <button type="button" onClick={() => setOpen(false)} className={clearButtonVariants({ variant: "secondary" })}>
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onDelete(removeTransaction);
+                }}
+                className={clearButtonVariants({ variant: "danger" })}
+              >
+                {t("delete")}
+              </button>
+            </ClearDialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -644,6 +1268,7 @@ function PayslipTable({ payslip, locale }: { payslip: ParsedPayslip; locale: str
         <span className="text-sm text-clear-muted">{period}</span>
       </div>
       <ConceptTable lines={payslip.concepts} />
+      <ExtraFiguresRow figures={payslipExtraFigures(payslip.concepts)} />
       <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-clear-line pt-3 text-sm font-semibold">
         {payslip.totalEarned != null && (
           <span>
@@ -663,6 +1288,9 @@ function PayslipTable({ payslip, locale }: { payslip: ParsedPayslip; locale: str
   );
 }
 
+// payslipExtraFigures is imported at the top; pure, so the review screen and the saved
+// row read the same figures.
+
 /** The translated text of one parse warning. */
 function warningText(t: ReturnType<typeof useTranslations<"payroll.warnings">>, warning: PayslipWarning): string {
   const money = (value: number | undefined) => (value == null ? "" : formatEur(value));
@@ -678,6 +1306,627 @@ function warningText(t: ReturnType<typeof useTranslations<"payroll.warnings">>, 
     case "netMismatch":
       return t("netMismatch", { expected: money(warning.expected), actual: money(warning.actual) });
   }
+}
+
+// ─── The bulk review dialog (several files at once) ─────────────────────────
+
+function BulkReviewDialog({
+  items,
+  password,
+  readyCount,
+  pending,
+  saving,
+  incomeFundingSince,
+  accounts,
+  onClose,
+  onPatch,
+  onRetryFile,
+  onSubmitPassword,
+  onCancelPassword,
+  onSaveAll,
+}: {
+  items: BulkItem[];
+  password: { wrong: boolean; busy: boolean; fileName: string | null } | null;
+  readyCount: number;
+  pending: boolean;
+  saving: boolean;
+  incomeFundingSince: string | null;
+  accounts: { accountNumber: string; displayName: string | null }[];
+  onClose: () => void;
+  onPatch: (key: string, patch: Partial<BulkItem>) => void;
+  onRetryFile: (key: string) => void;
+  onSubmitPassword: (password: string) => void;
+  onCancelPassword: () => void;
+  onSaveAll: () => void;
+}) {
+  const t = useTranslations("payroll");
+  const tPassword = useTranslations("pdfPassword");
+  const locale = useLocale();
+  const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent
+        hideHeaderRow
+        title={t("bulk.title")}
+        className="gap-5 pt-7"
+        sheetClassName="lg:w-[min(94vw,860px)]"
+        footer={
+          <ClearDialogFooter>
+            <button type="button" onClick={onClose} disabled={saving} className={clearButtonVariants({ variant: "secondary" })}>
+              {t("cancel")}
+            </button>
+            <button type="button" onClick={onSaveAll} disabled={readyCount === 0 || pending || saving} className={clearButtonVariants()}>
+              {saving ? t("bulk.saving") : t("bulk.saveAll", { count: readyCount })}
+            </button>
+          </ClearDialogFooter>
+        }
+      >
+        <ClearDialogHeader title={t("bulk.title")} subtitle={t("bulk.subtitle")} onClose={onClose} closeLabel={t("close")} />
+        {password && (
+          <PdfPasswordForm
+            fileName={password.fileName ?? ""}
+            wrong={password.wrong}
+            busy={password.busy}
+            className="rounded-clear-tile bg-clear-tile p-4"
+            labels={{
+              title: tPassword("bulkTitle"),
+              body: tPassword("bulkBody"),
+              label: tPassword("label"),
+              show: tPassword("show"),
+              hide: tPassword("hide"),
+              submit: tPassword("submit"),
+              submitting: tPassword("submitting"),
+              cancel: tPassword("cancel"),
+              wrong: tPassword("wrong"),
+            }}
+            onSubmit={onSubmitPassword}
+            onCancel={onCancelPassword}
+          />
+        )}
+        <div className="flex flex-col gap-3">
+          {items.map((item) => (
+            <div key={item.key} className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
+                  <IconFileText size={16} aria-hidden className="shrink-0 text-clear-ink-2" />
+                  <span className="truncate">{item.file.name}</span>
+                </span>
+                <BulkStatusChip status={item.status} income={item.income ?? null} />
+              </div>
+              {item.status === "ok" && item.payslip && (
+                <div className="flex flex-col gap-3">
+                  <span className="text-[13px] text-clear-ink-2">
+                    {item.payslip.employer ?? t("noEmployer")} ·{" "}
+                    {item.payslip.periodFrom && item.payslip.periodTo
+                      ? `${dateFmt.format(new Date(`${item.payslip.periodFrom}T12:00:00`))} – ${dateFmt.format(new Date(`${item.payslip.periodTo}T12:00:00`))}`
+                      : t("noPeriod")}
+                    {item.payslip.netPaid != null && <> · {t("net")}: <MoneyInline value={item.payslip.netPaid} /></>}
+                  </span>
+                  <DocumentTypeSelect
+                    idPrefix={`bulk-${item.key}`}
+                    value={item.documentType}
+                    onChange={(documentType) =>
+                      onPatch(item.key, { documentType, registerIncome: documentType === "salary" ? item.registerIncome : false })
+                    }
+                  />
+                  <IncomeOptions
+                    idPrefix={`bulk-${item.key}`}
+                    compact
+                    payDate={item.payDate}
+                    onPayDate={(payDate) =>
+                      onPatch(item.key, {
+                        payDate,
+                        registerIncome: item.documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+                      })
+                    }
+                    account={item.account}
+                    onAccount={(account) => onPatch(item.key, { account })}
+                    registerIncome={item.registerIncome}
+                    onRegisterIncome={(registerIncome) => onPatch(item.key, { registerIncome })}
+                    incomeFundingSince={incomeFundingSince}
+                    accounts={accounts}
+                  />
+                </div>
+              )}
+              {(item.status === "needsPassword" || item.status === "wrongPassword") && (
+                <button type="button" onClick={() => onRetryFile(item.key)} className={cn(clearButtonVariants({ variant: "ghost", size: "sm" }), "self-start")}>
+                  {t("bulk.retry")}
+                </button>
+              )}
+              {item.status === "error" && <p className="m-0 text-[13px] text-clear-negative">{t("errors.unknown")}</p>}
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BulkStatusChip({ status, income }: { status: BulkStatus; income: { linked: boolean } | null }) {
+  const t = useTranslations("payroll.bulk");
+  if (status === "reading" || status === "saving") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-clear-ink-2">
+        <IconLoader2 size={15} className="animate-spin" aria-hidden />
+        {t(`status.${status}`)}
+      </span>
+    );
+  }
+  if (status === "saved") {
+    return <ClearChip tone={income?.linked ? "sky" : "mint"}>{income?.linked ? t("status.linked") : t("status.saved")}</ClearChip>;
+  }
+  const tone = status === "ok" ? "mint" : status === "duplicate" ? "sky" : "rose";
+  return <ClearChip tone={tone}>{t(`status.${status}`)}</ClearChip>;
+}
+
+// ─── Attach originals to saved payslips (match by period) ───────────────────
+
+type AttachStatus = "reading" | "attached" | "noMatch" | "needsPassword" | "wrongPassword" | "notRecognised" | "tooLarge" | "notPdf" | "pdfUnreadable" | "error";
+
+interface AttachItem {
+  key: string;
+  file: File;
+  status: AttachStatus;
+  matchId?: number;
+}
+
+function AttachFilesDialog({
+  rows,
+  onClose,
+  onDone,
+}: {
+  rows: PayslipRowView[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useTranslations("payroll.attach");
+  const tPassword = useTranslations("pdfPassword");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [items, setItems] = useState<AttachItem[] | null>(null);
+  const [passwordPrompt, setPasswordPrompt] = useState<{ wrong: boolean; busy: boolean; fileName: string | null } | null>(null);
+  const busy = useRef(false);
+
+  async function previewAndAttach(item: AttachItem, password?: string): Promise<AttachItem> {
+    const body = new FormData();
+    body.append("file", item.file);
+    if (password !== undefined) body.append("password", password);
+    try {
+      const res = await fetch("/api/payslips/preview", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; error?: string };
+      if (json.error === "pdfPassword") return { ...item, status: "needsPassword" };
+      if (json.error === "pdfWrongPassword") return { ...item, status: "wrongPassword" };
+      if (!json.payslip) {
+        return { ...item, status: json.error === "tooLarge" ? "tooLarge" : json.error === "notPdf" ? "notPdf" : json.error === "pdfUnreadable" ? "pdfUnreadable" : "notRecognised" };
+      }
+      const match = rows.find(
+        (row) => (row.periodFrom ?? null) === (json.payslip!.periodFrom ?? null) && (row.periodTo ?? null) === (json.payslip!.periodTo ?? null),
+      );
+      if (!match) return { ...item, status: "noMatch" };
+      const form = new FormData();
+      form.append("payslipId", String(match.id));
+      form.append("file", item.file);
+      const attach = await fetch("/api/payslips/files", { method: "POST", body: form });
+      return attach.ok ? { ...item, status: "attached", matchId: match.id } : { ...item, status: "error" };
+    } catch {
+      return { ...item, status: "error" };
+    }
+  }
+
+  async function runQueue(queue: AttachItem[], password?: string) {
+    const updated = [...queue];
+    let needsPasswordFile: string | null = null;
+    for (let i = 0; i < updated.length; i++) {
+      const item = updated[i];
+      if (!["reading", "needsPassword", "wrongPassword"].includes(item.status)) continue;
+      updated[i] = await previewAndAttach(item, password);
+      if (updated[i].status === "needsPassword" || updated[i].status === "wrongPassword") needsPasswordFile = item.file.name;
+      setItems([...updated]);
+    }
+    if (needsPasswordFile != null) setPasswordPrompt({ wrong: password != null, busy: false, fileName: needsPasswordFile });
+    else setPasswordPrompt(null);
+  }
+
+  function pick(files: FileList) {
+    const picked = Array.from(files).filter((f) => f.size > 0);
+    if (picked.length === 0) return;
+    const queue: AttachItem[] = picked.map((file, i) => ({ key: `${Date.now()}-${i}`, file, status: "reading" }));
+    setItems(queue);
+    void runQueue(queue);
+  }
+
+  async function submitPassword(password: string) {
+    if (!items || busy.current) return;
+    busy.current = true;
+    setPasswordPrompt((p) => (p ? { ...p, busy: true } : p));
+    try {
+      await runQueue(items, password);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  const allDone = items != null && items.every((item) => ["attached", "noMatch", "notRecognised", "tooLarge", "notPdf", "pdfUnreadable", "error"].includes(item.status));
+  const attachedCount = items?.filter((item) => item.status === "attached").length ?? 0;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        hideHeaderRow
+        title={t("title")}
+        className="gap-5 pt-7"
+        footer={
+          <ClearDialogFooter>
+            <button
+              type="button"
+              onClick={() => {
+                if (attachedCount > 0) onDone();
+                else onClose();
+              }}
+              className={clearButtonVariants()}
+            >
+              {allDone && attachedCount > 0 ? t("done") : t("close")}
+            </button>
+          </ClearDialogFooter>
+        }
+      >
+        <ClearDialogHeader title={t("title")} subtitle={t("subtitle")} onClose={onClose} closeLabel={t("close")} />
+        {passwordPrompt && (
+          <PdfPasswordForm
+            fileName={passwordPrompt.fileName ?? ""}
+            wrong={passwordPrompt.wrong}
+            busy={passwordPrompt.busy}
+            className="rounded-clear-tile bg-clear-tile p-4"
+            labels={{
+              title: tPassword("bulkTitle"),
+              body: tPassword("bulkBody"),
+              label: tPassword("label"),
+              show: tPassword("show"),
+              hide: tPassword("hide"),
+              submit: tPassword("submit"),
+              submitting: tPassword("submitting"),
+              cancel: tPassword("cancel"),
+              wrong: tPassword("wrong"),
+            }}
+            onSubmit={submitPassword}
+            onCancel={() => setPasswordPrompt(null)}
+          />
+        )}
+        {items == null ? (
+          <>
+            <p className="m-0 text-sm text-clear-ink-2">{t("pickBody")}</p>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = e.target.files;
+                e.target.value = "";
+                if (files && files.length > 0) pick(files);
+              }}
+            />
+            <button type="button" onClick={() => fileRef.current?.click()} className={cn(clearButtonVariants(), "self-start")}>
+              <IconPaperclip aria-hidden />
+              {t("pick")}
+            </button>
+          </>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {items.map((item) => (
+              <div key={item.key} className="flex flex-wrap items-center justify-between gap-2 rounded-clear-tile bg-clear-tile px-3 py-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                  <IconFileText size={15} aria-hidden className="shrink-0 text-clear-ink-2" />
+                  <span className="truncate">{item.file.name}</span>
+                </span>
+                {item.status === "reading" ? (
+                  <IconLoader2 size={15} className="animate-spin text-clear-ink-2" aria-hidden />
+                ) : (
+                  <ClearChip tone={item.status === "attached" ? "mint" : item.status === "noMatch" ? "sky" : "rose"}>{t(`status.${item.status}`)}</ClearChip>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── The manual entry / edit form ───────────────────────────────────────────
+
+type FormState = {
+  edit: PayslipRowView | null;
+  preset?: PayslipInputLine[];
+  presetEmployer?: string | null;
+  presetPeriod?: [string | null, string | null];
+};
+
+function ManualPayslipDialog({
+  form,
+  saving,
+  incomeFundingSince,
+  accounts,
+  salary,
+  onClose,
+  onSave,
+}: {
+  form: FormState;
+  saving: boolean;
+  incomeFundingSince: string | null;
+  accounts: { accountNumber: string; displayName: string | null }[];
+  salary: SalaryIncomeContext;
+  onClose: () => void;
+  onSave: (payload: Record<string, unknown>) => void;
+}) {
+  const t = useTranslations("payroll.form");
+  const parent = useTranslations("payroll");
+  const [employer, setEmployer] = useState(form.presetEmployer ?? form.edit?.employer ?? "");
+  const [from, setFrom] = useState(form.presetPeriod?.[0] ?? form.edit?.periodFrom ?? "");
+  const [to, setTo] = useState(form.presetPeriod?.[1] ?? form.edit?.periodTo ?? "");
+  const [documentType, setDocumentType] = useState<PayslipDocumentType>(form.edit?.documentType ?? "salary");
+  const [payDate, setPayDate] = useState(form.edit?.payDate ?? "");
+  const [registerIncome, setRegisterIncome] = useState(documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate));
+  const [account, setAccount] = useState<string | null>(salary.salaryAccount);
+  const [lines, setLines] = useState<DraftLine[]>(() =>
+    (form.preset ?? form.edit?.lines ?? []).map((l) => ({
+      name: l.name,
+      quantity: l.quantity != null ? String(l.quantity) : "",
+      unitValue: l.unitValue != null ? String(l.unitValue) : "",
+      earned: l.earned != null ? String(l.earned) : "",
+      deducted: l.deducted != null ? String(l.deducted) : "",
+    })),
+  );
+
+  const parsed = useMemo(
+    () =>
+      lines.map((line) => ({
+        name: line.name.trim(),
+        quantity: numberFrom(line.quantity),
+        unitValue: numberFrom(line.unitValue),
+        earned: numberFrom(line.earned),
+        deducted: numberFrom(line.deducted),
+      })),
+    [lines],
+  );
+  const totalEarned = roundSum(parsed.map((l) => l.earned));
+  const totalDeducted = roundSum(parsed.map((l) => l.deducted));
+  const net = Math.round((totalEarned - totalDeducted) * 100) / 100;
+  const complete = parsed.length > 0 && parsed.every((l) => l.name) && (from || to);
+
+  function setLine(index: number, patch: Partial<DraftLine>) {
+    setLines((cur) => cur.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+  }
+
+  function save() {
+    if (!complete) return;
+    const canRegister = documentType === "salary" && payDate !== "" && registerIncome;
+    onSave({
+      id: form.edit?.id,
+      employer: employer.trim() || null,
+      periodFrom: from || null,
+      periodTo: to || null,
+      totalEarned,
+      totalDeducted,
+      netPaid: net,
+      documentType,
+      payDate: payDate || null,
+      registerIncome: canRegister,
+      account: canRegister ? account : undefined,
+      source: "manual",
+      fileName: form.edit?.fileName ?? null,
+      lines: parsed.map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted })),
+    });
+  }
+
+  const ids = `payslip-form-${form.edit?.id ?? "new"}`;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        hideHeaderRow
+        title={form.edit ? parent("editTitle") : parent("form.title")}
+        className="gap-5 pt-7"
+        sheetClassName="lg:w-[min(94vw,860px)]"
+        footer={
+          <ClearDialogFooter>
+            <button type="button" onClick={onClose} className={clearButtonVariants({ variant: "secondary" })}>
+              {parent("cancel")}
+            </button>
+            <button type="button" form={ids} disabled={!complete || saving} className={clearButtonVariants()}>
+              {saving ? parent("saving") : t("save")}
+            </button>
+          </ClearDialogFooter>
+        }
+      >
+        <ClearDialogHeader
+          title={form.edit ? parent("editTitle") : parent("form.title")}
+          subtitle={form.edit ? t("editSubtitle") : t("subtitle")}
+          onClose={onClose}
+          closeLabel={parent("close")}
+        />
+        <form
+          id={ids}
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+          className="flex flex-col gap-5 font-clear text-clear-ink"
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <ClearField label={t("employer")} htmlFor={`${ids}-employer`}>
+              <input id={`${ids}-employer`} value={employer} onChange={(e) => setEmployer(e.target.value)} className={CLEAR_INPUT_CLASS} autoComplete="off" />
+            </ClearField>
+            <ClearField label={t("from")} htmlFor={`${ids}-from`}>
+              <input id={`${ids}-from`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={CLEAR_INPUT_CLASS} />
+            </ClearField>
+            <ClearField label={t("to")} htmlFor={`${ids}-to`}>
+              <input
+                id={`${ids}-to`}
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTo(next);
+                  if (!payDate) setPayDate(lastBusinessDayOfPeriod(next || null) ?? "");
+                }}
+                className={CLEAR_INPUT_CLASS}
+              />
+            </ClearField>
+          </div>
+
+          <DocumentTypeSelect
+            idPrefix={ids}
+            value={documentType}
+            onChange={(next) => {
+              setDocumentType(next);
+              if (next !== "salary") setRegisterIncome(false);
+            }}
+          />
+
+          {documentType === "salary" && (
+            <IncomeOptions
+              idPrefix={ids}
+              payDate={payDate}
+              onPayDate={(next) => {
+                setPayDate(next);
+                setRegisterIncome(next !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, next));
+              }}
+              account={account}
+              onAccount={setAccount}
+              registerIncome={registerIncome}
+              onRegisterIncome={setRegisterIncome}
+              incomeFundingSince={incomeFundingSince}
+              accounts={accounts}
+            />
+          )}
+
+          <div className="flex flex-col gap-2">
+            <div className="hidden items-end gap-2 px-1 text-[13px] font-bold text-clear-ink-2 sm:flex">
+              <span className="flex-1">{t("lineName")}</span>
+              <span className="w-20">{parent("quantity")}</span>
+              <span className="w-32">{parent("unitValue")}</span>
+              <span className="w-32">{parent("earned")}</span>
+              <span className="w-32">{parent("deducted")}</span>
+              <span className="size-9" aria-hidden />
+            </div>
+            {lines.map((line, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <input
+                  value={line.name}
+                  onChange={(e) => setLine(i, { name: e.target.value })}
+                  aria-label={t("lineName")}
+                  placeholder={t("lineName")}
+                  className={cn(CLEAR_INPUT_CLASS, "min-w-0 flex-1")}
+                  autoComplete="off"
+                />
+                <input
+                  value={line.quantity}
+                  onChange={(e) => setLine(i, { quantity: e.target.value })}
+                  inputMode="decimal"
+                  aria-label={parent("quantity")}
+                  className={cn(CLEAR_INPUT_CLASS, "w-20 shrink-0 text-right")}
+                  autoComplete="off"
+                />
+                <MoneyCell id={`${ids}-unit-${i}`} value={line.unitValue} onChange={(value) => setLine(i, { unitValue: value })} label={parent("unitValue")} />
+                <MoneyCell id={`${ids}-earned-${i}`} value={line.earned} onChange={(value) => setLine(i, { earned: value })} label={parent("earned")} />
+                <MoneyCell id={`${ids}-deducted-${i}`} value={line.deducted} onChange={(value) => setLine(i, { deducted: value })} label={parent("deducted")} />
+                <button
+                  type="button"
+                  aria-label={t("removeLine")}
+                  onClick={() => setLines((cur) => (cur.length > 1 ? cur.filter((_, j) => j !== i) : cur))}
+                  disabled={lines.length <= 1}
+                  className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}
+                >
+                  <IconTrash aria-hidden />
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setLines((cur) => [...cur, emptyDraftLine()])} className={cn(clearButtonVariants({ variant: "surface", size: "sm" }), "self-start")}>
+              <IconPlus aria-hidden />
+              {t("addLine")}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-clear-line pt-3 text-sm font-semibold">
+            <span>
+              {parent("totalEarned")}: <MoneyInline value={totalEarned} />
+            </span>
+            <span>
+              {parent("totalDeducted")}: <MoneyInline value={totalDeducted} />
+            </span>
+            <span className="text-base font-extrabold">
+              {parent("net")}: <MoneyInline value={net} />
+            </span>
+          </div>
+          <p className="m-0 text-[13px] text-clear-muted">{documentType === "salary" ? t("totalsNoteSalary") : t("totalsNote")}</p>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A money cell of the manual form: the shared formatting, read back by parseMoneyInput. */
+function MoneyCell({ id, value, onChange, label }: { id: string; value: string; onChange: (value: string) => void; label: string }) {
+  return (
+    <div className="w-32 shrink-0" aria-hidden>
+      <MoneyClearInput id={id} aria-label={label} value={value} onChange={onChange} allowNegative={false} className="h-12 text-right" />
+    </div>
+  );
+}
+
+function numberFrom(raw: string): number | null {
+  const value = parseMoneyInput(raw, { allowExpressions: false, allowNegative: false });
+  return value == null ? null : Math.round(value * 100) / 100;
+}
+
+function roundSum(values: Array<number | null>): number {
+  const sum = values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+  return Math.round(sum * 100) / 100;
+}
+
+function BulkEmployerDialog({ onClose, onSave }: { onClose: () => void; onSave: (employer: string) => Promise<boolean> }) {
+  const t = useTranslations("payroll");
+  const [employer, setEmployer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = "payslip-bulk-employer";
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent hideHeaderRow title={t("fixEmployer")} className="gap-5 pt-7">
+        <ClearDialogHeader title={t("fixEmployerTitle")} subtitle={t("fixEmployerSubtitle")} onClose={onClose} closeLabel={t("close")} />
+        <form
+          id={id}
+          className="flex flex-col gap-4 font-clear text-clear-ink"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = employer.trim();
+            if (!name || busy) return;
+            setBusy(true);
+            void onSave(name).finally(() => setBusy(false));
+          }}
+        >
+          <ClearField label={t("form.employer")} htmlFor={`${id}-input`}>
+            <input
+              id={`${id}-input`}
+              value={employer}
+              onChange={(e) => setEmployer(e.target.value)}
+              className={CLEAR_INPUT_CLASS}
+              autoComplete="off"
+              autoFocus
+            />
+          </ClearField>
+        </form>
+        <ClearDialogFooter>
+          <button type="button" onClick={onClose} disabled={busy} className={clearButtonVariants({ variant: "secondary" })}>
+            {t("cancel")}
+          </button>
+          <button type="submit" form={id} disabled={!employer.trim() || busy} className={clearButtonVariants()}>
+            {busy ? t("saving") : t("form.save")}
+          </button>
+        </ClearDialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // ─── The evolution chart (Clear style, like the net-worth trend) ────────────
@@ -813,249 +2062,4 @@ function seriesDot(key: "net" | "pension" | "health" | "withholding"): string {
     case "health": return "bg-clear-sky-ink";
     case "withholding": return "bg-clear-ember";
   }
-}
-
-function BulkEmployerDialog({ onClose, onSave }: { onClose: () => void; onSave: (employer: string) => Promise<boolean> }) {
-  const t = useTranslations("payroll");
-  const [employer, setEmployer] = useState("");
-  const [busy, setBusy] = useState(false);
-  const id = "payslip-bulk-employer";
-  return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent hideHeaderRow title={t("fixEmployer")} className="gap-5 pt-7">
-        <ClearDialogHeader title={t("fixEmployerTitle")} subtitle={t("fixEmployerSubtitle")} onClose={onClose} closeLabel={t("close")} />
-        <form
-          id={id}
-          className="flex flex-col gap-4 font-clear text-clear-ink"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = employer.trim();
-            if (!name || busy) return;
-            setBusy(true);
-            void onSave(name).finally(() => setBusy(false));
-          }}
-        >
-          <ClearField label={t("form.employer")} htmlFor={`${id}-input`}>
-            <input
-              id={`${id}-input`}
-              value={employer}
-              onChange={(e) => setEmployer(e.target.value)}
-              className={CLEAR_INPUT_CLASS}
-              autoComplete="off"
-              autoFocus
-            />
-          </ClearField>
-        </form>
-        <ClearDialogFooter>
-          <button type="button" onClick={onClose} disabled={busy} className={clearButtonVariants({ variant: "secondary" })}>
-            {t("cancel")}
-          </button>
-          <button type="submit" form={id} disabled={!employer.trim() || busy} className={clearButtonVariants()}>
-            {busy ? t("saving") : t("form.save")}
-          </button>
-        </ClearDialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── The manual entry / edit form ───────────────────────────────────────────
-
-type FormState = {
-  edit: PayslipRowView | null;
-  preset?: PayslipInputLine[];
-  presetEmployer?: string | null;
-  presetPeriod?: [string | null, string | null];
-};
-
-function ManualPayslipDialog({
-  form,
-  saving,
-  onClose,
-  onSave,
-}: {
-  form: FormState;
-  saving: boolean;
-  onClose: () => void;
-  onSave: (payload: Record<string, unknown>) => void;
-}) {
-  const t = useTranslations("payroll.form");
-  const parent = useTranslations("payroll");
-  const [employer, setEmployer] = useState(form.presetEmployer ?? form.edit?.employer ?? "");
-  const [from, setFrom] = useState(form.presetPeriod?.[0] ?? form.edit?.periodFrom ?? "");
-  const [to, setTo] = useState(form.presetPeriod?.[1] ?? form.edit?.periodTo ?? "");
-  const [lines, setLines] = useState<DraftLine[]>(() =>
-    (form.preset ?? form.edit?.lines ?? []).map((l) => ({
-      name: l.name,
-      quantity: l.quantity != null ? String(l.quantity) : "",
-      unitValue: l.unitValue != null ? String(l.unitValue) : "",
-      earned: l.earned != null ? String(l.earned) : "",
-      deducted: l.deducted != null ? String(l.deducted) : "",
-    })),
-  );
-
-  const parsed = useMemo(
-    () =>
-      lines.map((line) => ({
-        name: line.name.trim(),
-        quantity: numberFrom(line.quantity),
-        unitValue: numberFrom(line.unitValue),
-        earned: numberFrom(line.earned),
-        deducted: numberFrom(line.deducted),
-      })),
-    [lines],
-  );
-  const totalEarned = roundSum(parsed.map((l) => l.earned));
-  const totalDeducted = roundSum(parsed.map((l) => l.deducted));
-  const net = Math.round((totalEarned - totalDeducted) * 100) / 100;
-  const complete = parsed.length > 0 && parsed.every((l) => l.name) && (from || to);
-
-  function setLine(index: number, patch: Partial<DraftLine>) {
-    setLines((cur) => cur.map((line, i) => (i === index ? { ...line, ...patch } : line)));
-  }
-
-  function save() {
-    if (!complete) return;
-    onSave({
-      id: form.edit?.id,
-      employer: employer.trim() || null,
-      periodFrom: from || null,
-      periodTo: to || null,
-      totalEarned,
-      totalDeducted,
-      netPaid: net,
-      source: "manual",
-      fileName: null,
-      lines: parsed.map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted })),
-    });
-  }
-
-  const ids = `payslip-form-${form.edit?.id ?? "new"}`;
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        hideHeaderRow
-        title={form.edit ? parent("editTitle") : parent("form.title")}
-        className="gap-5 pt-7"
-        sheetClassName="lg:w-[min(94vw,860px)]"
-        footer={
-          <ClearDialogFooter>
-            <button type="button" onClick={onClose} className={clearButtonVariants({ variant: "secondary" })}>
-              {parent("cancel")}
-            </button>
-            <button type="button" form={ids} disabled={!complete || saving} className={clearButtonVariants()}>
-              {saving ? parent("saving") : t("save")}
-            </button>
-          </ClearDialogFooter>
-        }
-      >
-        <ClearDialogHeader
-          title={form.edit ? parent("editTitle") : parent("form.title")}
-          subtitle={form.edit ? t("editSubtitle") : t("subtitle")}
-          onClose={onClose}
-          closeLabel={parent("close")}
-        />
-        <form
-          id={ids}
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-          className="flex flex-col gap-5 font-clear text-clear-ink"
-        >
-          <div className="grid gap-4 sm:grid-cols-3">
-            <ClearField label={t("employer")} htmlFor={`${ids}-employer`}>
-              <input id={`${ids}-employer`} value={employer} onChange={(e) => setEmployer(e.target.value)} className={CLEAR_INPUT_CLASS} autoComplete="off" />
-            </ClearField>
-            <ClearField label={t("from")} htmlFor={`${ids}-from`}>
-              <input id={`${ids}-from`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={CLEAR_INPUT_CLASS} />
-            </ClearField>
-            <ClearField label={t("to")} htmlFor={`${ids}-to`}>
-              <input id={`${ids}-to`} type="date" value={to} onChange={(e) => setTo(e.target.value)} className={CLEAR_INPUT_CLASS} />
-            </ClearField>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="hidden items-end gap-2 px-1 text-[13px] font-bold text-clear-ink-2 sm:flex">
-              <span className="flex-1">{t("lineName")}</span>
-              <span className="w-20">{parent("quantity")}</span>
-              <span className="w-32">{parent("unitValue")}</span>
-              <span className="w-32">{parent("earned")}</span>
-              <span className="w-32">{parent("deducted")}</span>
-              <span className="size-9" aria-hidden />
-            </div>
-            {lines.map((line, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                <input
-                  value={line.name}
-                  onChange={(e) => setLine(i, { name: e.target.value })}
-                  aria-label={t("lineName")}
-                  placeholder={t("lineName")}
-                  className={cn(CLEAR_INPUT_CLASS, "min-w-0 flex-1")}
-                  autoComplete="off"
-                />
-                <input
-                  value={line.quantity}
-                  onChange={(e) => setLine(i, { quantity: e.target.value })}
-                  inputMode="decimal"
-                  aria-label={parent("quantity")}
-                  className={cn(CLEAR_INPUT_CLASS, "w-20 shrink-0 text-right")}
-                  autoComplete="off"
-                />
-                <MoneyCell id={`${ids}-unit-${i}`} value={line.unitValue} onChange={(value) => setLine(i, { unitValue: value })} label={parent("unitValue")} />
-                <MoneyCell id={`${ids}-earned-${i}`} value={line.earned} onChange={(value) => setLine(i, { earned: value })} label={parent("earned")} />
-                <MoneyCell id={`${ids}-deducted-${i}`} value={line.deducted} onChange={(value) => setLine(i, { deducted: value })} label={parent("deducted")} />
-                <button
-                  type="button"
-                  aria-label={t("removeLine")}
-                  onClick={() => setLines((cur) => (cur.length > 1 ? cur.filter((_, j) => j !== i) : cur))}
-                  disabled={lines.length <= 1}
-                  className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}
-                >
-                  <IconTrash aria-hidden />
-                </button>
-              </div>
-            ))}
-            <button type="button" onClick={() => setLines((cur) => [...cur, emptyDraftLine()])} className={cn(clearButtonVariants({ variant: "surface", size: "sm" }), "self-start")}>
-              <IconPlus aria-hidden />
-              {t("addLine")}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-clear-line pt-3 text-sm font-semibold">
-            <span>
-              {parent("totalEarned")}: <MoneyInline value={totalEarned} />
-            </span>
-            <span>
-              {parent("totalDeducted")}: <MoneyInline value={totalDeducted} />
-            </span>
-            <span className="text-base font-extrabold">
-              {parent("net")}: <MoneyInline value={net} />
-            </span>
-          </div>
-          <p className="m-0 text-[13px] text-clear-muted">{t("totalsNote")}</p>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** A money cell of the manual form: the shared formatting, read back by parseMoneyInput. */
-function MoneyCell({ id, value, onChange, label }: { id: string; value: string; onChange: (value: string) => void; label: string }) {
-  return (
-    <div className="w-32 shrink-0" aria-hidden>
-      <MoneyClearInput id={id} aria-label={label} value={value} onChange={onChange} allowNegative={false} className="h-12 text-right" />
-    </div>
-  );
-}
-
-function numberFrom(raw: string): number | null {
-  const value = parseMoneyInput(raw, { allowExpressions: false, allowNegative: false });
-  return value == null ? null : Math.round(value * 100) / 100;
-}
-
-function roundSum(values: Array<number | null>): number {
-  const sum = values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
-  return Math.round(sum * 100) / 100;
 }

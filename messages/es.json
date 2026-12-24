@@ -6040,7 +6040,9 @@
     "submit": "Abrir PDF",
     "submitting": "Abriendo…",
     "cancel": "Cancelar",
-    "wrong": "La contraseña no es correcta. Inténtalo de nuevo."
+    "wrong": "La contraseña no es correcta. Inténtalo de nuevo.",
+    "bulkTitle": "Contraseña de los PDF",
+    "bulkBody": "Algunos desprendibles de la selección están protegidos. La misma contraseña se prueba en todos; nunca se guarda."
   },
   "payroll": {
     "title": "Mi nómina",
@@ -6108,7 +6110,8 @@
       "addLine": "Agregar concepto",
       "removeLine": "Quitar concepto",
       "editSubtitle": "Cambia lo que necesites y guarda: se reemplaza el desprendible.",
-      "totalsNote": "Los totales y el neto se calculan con lo que escribes. Guardar no toca tus movimientos."
+      "totalsNote": "Los totales y el neto se calculan con lo que escribes. Guardar no toca tus movimientos.",
+      "totalsNoteSalary": "Los totales y el neto se calculan con lo que escribes. Al guardar, el ingreso del salario se puede registrar (o vincular) con la fecha y la cuenta de arriba."
     },
     "warnings": {
       "periodMissing": "El PDF no deja leer el periodo del desprendible; completalo al guardarlo.",
@@ -6125,6 +6128,95 @@
       "notPayslip": "El PDF no parece un desprendible de nómina.",
       "invalid": "Faltan datos para guardar el desprendible.",
       "unknown": "Algo falló. Intenta de nuevo."
+    },
+    "yearSubtitle": "De {year}: {count, plural, one {# desprendible} other {# desprendibles}} · {total} guardados en total",
+    "documentType": "Tipo de documento",
+    "type": {
+      "salary": "Nómina mensual",
+      "prima": "Prima",
+      "cesantias": "Cesantías",
+      "cesantias_interest": "Intereses de cesantías",
+      "other": "Otro pago"
+    },
+    "income": {
+      "payDate": "Fecha de pago",
+      "payDateShort": "Pagado el",
+      "account": "Cuenta del salario",
+      "accountNone": "Sin cuenta",
+      "register": "Registrar el ingreso",
+      "registerNote": "Guardar crea (o vincula) el movimiento de ingreso por el neto: categoría Salario, el ingreso recurrente del salario y esta cuenta. Si el dinero ya llegó (una alerta del banco, el extracto o lo pusiste a mano), se vincula y no se duplica.",
+      "beforeSinceNote": "Este periodo es anterior al inicio de la regla del mes disponible: por defecto no se crea ningún movimiento. Marca la casilla solo si quieres registrarlo igual.",
+      "created": "Ingreso creado por este desprendible",
+      "linked": "Ingreso vinculado (ya estaba registrado)"
+    },
+    "deleteIncomeQuestion": "Quitar también el movimiento que este desprendible creó",
+    "deleteIncomeNote": "El desprendible solo está vinculado a un movimiento que ya existía: ese no se toca.",
+    "files": {
+      "warning": "El archivo contiene tu número de cédula. Solo tú lo ves; si compartes el desprendible, también el hogar. Se guarda dentro de la carpeta de datos de la app y se borra con el desprendible.",
+      "attach": "Adjuntar el PDF original",
+      "attachAnother": "Adjuntar otro archivo",
+      "view": "Ver el archivo",
+      "download": "Descargar",
+      "delete": "Quitar el archivo"
+    },
+    "attach": {
+      "title": "Adjuntar originales",
+      "subtitle": "Elige los desprendibles que guardaste sin archivo: cada uno se adjunta al desprendible que coincida por periodo.",
+      "pickBody": "Puedes elegir varios a la vez. Si algún PDF pide contraseña, se pregunta una vez para toda la selección; nunca se guarda.",
+      "pick": "Elegir archivos",
+      "done": "Listo",
+      "close": "Cerrar",
+      "status": {
+        "attached": "Adjuntado",
+        "noMatch": "Sin coincidencia de periodo",
+        "notRecognised": "No reconocido",
+        "needsPassword": "Pide contraseña",
+        "wrongPassword": "Contraseña errada",
+        "tooLarge": "Demasiado grande",
+        "notPdf": "No es PDF ni imagen",
+        "pdfUnreadable": "No se pudo leer",
+        "error": "Falló"
+      }
+    },
+    "bulk": {
+      "title": "Revisar desprendibles",
+      "subtitle": "Un archivo por fila; se guardan juntos al confirmar. Los que ya tengas del mismo periodo y tipo quedan marcados y no se tocan.",
+      "saveAll": "Guardar {count, plural, one {# desprendible} other {# desprendibles}}",
+      "saving": "Guardando…",
+      "retry": "Pedir otra contraseña",
+      "status": {
+        "reading": "Leyendo…",
+        "ok": "Listo para guardar",
+        "needsPassword": "Pide contraseña",
+        "wrongPassword": "Contraseña errada",
+        "notRecognised": "No reconocido",
+        "tooLarge": "Demasiado grande",
+        "pdfUnreadable": "No se pudo leer",
+        "notPdf": "No es PDF",
+        "duplicate": "Ya guardado",
+        "saved": "Guardado",
+        "linked": "Guardado · ingreso vinculado",
+        "error": "Falló"
+      }
+    },
+    "history": {
+      "link": "Historial",
+      "title": "Historial de nómina",
+      "back": "Mi nómina",
+      "yearTitle": "El año",
+      "monthsTitle": "Mes a mes",
+      "monthsSubtitle": "Los meses de {year}",
+      "compareTitle": "Comparar años",
+      "compareSubtitle": "Neto, deducciones, pensión, salud y retención, año con año",
+      "year": "Año",
+      "month": "Mes",
+      "docs": "{count, plural, one {# documento} other {# documentos}}",
+      "typesTitle": "Por tipo de documento",
+      "typesSubtitle": "Lo que guarda cada tipo en el año elegido",
+      "noTypes": "Sin documentos por tipo en este año.",
+      "noMonths": "Sin desprendibles de este año.",
+      "emptyTitle": "Aún no hay historial",
+      "emptyBody": "Cuando guardes desprendibles de más de un año, aquí se ven año por año y se comparan."
     }
   },
   "moneyMoves": {

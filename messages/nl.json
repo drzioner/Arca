@@ -6040,7 +6040,9 @@
     "submit": "PDF openen",
     "submitting": "Openen…",
     "cancel": "Annuleren",
-    "wrong": "Dat wachtwoord is niet juist. Probeer het opnieuw."
+    "wrong": "Dat wachtwoord is niet juist. Probeer het opnieuw.",
+    "bulkTitle": "Wachtwoord van de PDF's",
+    "bulkBody": "Enkele loonstroken van de selectie zijn beveiligd. Hetzelfde wachtwoord wordt bij alle geprobeerd; het wordt nooit bewaard."
   },
   "payroll": {
     "title": "Salarisstroken",
@@ -6108,7 +6110,8 @@
       "addLine": "Regel toevoegen",
       "removeLine": "Regel verwijderen",
       "editSubtitle": "Pas aan wat nodig is en sla op: de strook wordt vervangen.",
-      "totalsNote": "Totalen en netto komen uit wat je typt. Opslaan raakt je transacties nooit."
+      "totalsNote": "Totalen en netto komen uit wat je typt. Opslaan raakt je transacties nooit.",
+      "totalsNoteSalary": "De totalen en het netto komen uit wat je typt. Bij het opslaan kan het salarisinkomen worden geboekt (of gekoppeld), met de datum en de rekening hierboven."
     },
     "warnings": {
       "periodMissing": "De periode was niet leesbaar in de PDF; vul die aan bij het opslaan.",
@@ -6125,6 +6128,95 @@
       "notPayslip": "De PDF lijkt geen salarisstrook.",
       "invalid": "Er ontbreken gegevens om de strook op te slaan.",
       "unknown": "Er ging iets mis. Probeer het opnieuw."
+    },
+    "yearSubtitle": "In {year}: {count, plural, one {# loonstrook} other {# loonstroken}} · {total} in totaal bewaard",
+    "documentType": "Documenttype",
+    "type": {
+      "salary": "Maandsalaris",
+      "prima": "Prima (bonus)",
+      "cesantias": "Cesantías (ontslaguitkering)",
+      "cesantias_interest": "Cesantías-rente",
+      "other": "Andere betaling"
+    },
+    "income": {
+      "payDate": "Betaaldatum",
+      "payDateShort": "Betaald op",
+      "account": "Salarisrekening",
+      "accountNone": "Geen rekening",
+      "register": "Het inkomen boeken",
+      "registerNote": "Opslaan maakt (of koppelt) de inkomstenbeweging voor het netto: de categorie Salaris, het terugkerende salaris en deze rekening. Staat het geld er al (een bankmelding, het afschrift, of met de hand), dan wordt het gekoppeld en nooit dubbel geteld.",
+      "beforeSinceNote": "Deze periode is ouder dan het begin van de beschikbare-maandregel: standaard wordt geen beweging gemaakt. Vink het vak alleen aan als je het toch wilt boeken.",
+      "created": "Inkomsten aangemaakt door deze loonstrook",
+      "linked": "Inkomsten gekoppeld (stond al genoteerd)"
+    },
+    "deleteIncomeQuestion": "Ook de beweging verwijderen die deze loonstrook maakte",
+    "deleteIncomeNote": "Deze loonstrook is alleen gekoppeld aan een beweging die al bestond: die wordt nooit aangepast.",
+    "files": {
+      "warning": "Het bestand bevat je identiteitsnummer. Alleen jij ziet het; deel je de loonstrook, dan het hele huishouden. Het staat in de datamap van de app en verdwijnt met de loonstrook.",
+      "attach": "De originele PDF bijvoegen",
+      "attachAnother": "Nog een bestand bijvoegen",
+      "view": "Bestand bekijken",
+      "download": "Downloaden",
+      "delete": "Bestand verwijderen"
+    },
+    "attach": {
+      "title": "Originalen bijvoegen",
+      "subtitle": "Kies de loonstroken die je zonder bestand bewaarde: elk wordt bijgevoegd bij de loonstrook waarvan de periode past.",
+      "pickBody": "Je kunt er meerdere tegelijk kiezen. Vraagt een PDF om een wachtwoord, dan wordt dat één keer gesteld voor de hele selectie; het wordt nooit bewaard.",
+      "pick": "Bestanden kiezen",
+      "done": "Klaar",
+      "close": "Sluiten",
+      "status": {
+        "attached": "Bijgevoegd",
+        "noMatch": "Geen passende periode",
+        "notRecognised": "Niet herkend",
+        "needsPassword": "Vraagt wachtwoord",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "tooLarge": "Te groot",
+        "notPdf": "Geen PDF of afbeelding",
+        "pdfUnreadable": "Kon niet gelezen worden",
+        "error": "Mislukt"
+      }
+    },
+    "bulk": {
+      "title": "Loonstroken nakijken",
+      "subtitle": "Eén bestand per regel; ze worden samen opgeslagen als je bevestigt. Stroken die je al hebt voor dezelfde periode en hetzelfde type worden gemarkeerd en met rust gelaten.",
+      "saveAll": "{count, plural, one {# loonstrook opslaan} other {# loonstroken opslaan}}",
+      "saving": "Opslaan…",
+      "retry": "Ander wachtwoord proberen",
+      "status": {
+        "reading": "Lezen…",
+        "ok": "Klaar om op te slaan",
+        "needsPassword": "Vraagt wachtwoord",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "notRecognised": "Niet herkend",
+        "tooLarge": "Te groot",
+        "pdfUnreadable": "Kon niet gelezen worden",
+        "notPdf": "Geen PDF",
+        "duplicate": "Al opgeslagen",
+        "saved": "Opgeslagen",
+        "linked": "Opgeslagen · inkomen gekoppeld",
+        "error": "Mislukt"
+      }
+    },
+    "history": {
+      "link": "Historie",
+      "title": "Salarishistorie",
+      "back": "Mijn loonstroken",
+      "yearTitle": "Het jaar",
+      "monthsTitle": "Maand voor maand",
+      "monthsSubtitle": "De maanden van {year}",
+      "compareTitle": "Jaren vergelijken",
+      "compareSubtitle": "Netto, inhoudingen, pensioen, zorg en loonheffing, jaar na jaar",
+      "year": "Jaar",
+      "month": "Maand",
+      "docs": "{count, plural, one {# document} other {# documenten}}",
+      "typesTitle": "Per documenttype",
+      "typesSubtitle": "Wat elk type in het gekozen jaar bevat",
+      "noTypes": "Geen documenten per type in dit jaar.",
+      "noMonths": "Geen loonstroken van dit jaar.",
+      "emptyTitle": "Nog geen historie",
+      "emptyBody": "Zodra je loonstroken van meer dan één jaar bewaart, kun je ze hier jaar voor jaar bekijken en vergelijken."
     }
   },
   "moneyMoves": {

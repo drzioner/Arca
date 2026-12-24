@@ -6040,7 +6040,9 @@
     "submit": "Open PDF",
     "submitting": "Opening…",
     "cancel": "Cancel",
-    "wrong": "That password is not correct. Try again."
+    "wrong": "That password is not correct. Try again.",
+    "bulkTitle": "The PDFs' password",
+    "bulkBody": "Some of the selected payslips are protected. The same password is tried on all of them; it is never stored."
   },
   "payroll": {
     "title": "Payslips",
@@ -6108,7 +6110,8 @@
       "addLine": "Add a line",
       "removeLine": "Remove the line",
       "editSubtitle": "Change what you need and save: the payslip is replaced.",
-      "totalsNote": "Totals and net come from what you type. Saving never touches your transactions."
+      "totalsNote": "Totals and net come from what you type. Saving never touches your transactions.",
+      "totalsNoteSalary": "The totals and the net come from what you type. On save, the salary's income can be registered (or linked), with the date and account above."
     },
     "warnings": {
       "periodMissing": "The PDF's period was unreadable; complete it when saving.",
@@ -6125,6 +6128,95 @@
       "notPayslip": "The PDF does not look like a payslip.",
       "invalid": "Some data is missing to save the payslip.",
       "unknown": "Something went wrong. Try again."
+    },
+    "yearSubtitle": "In {year}: {count, plural, one {# payslip} other {# payslips}} · {total} saved in total",
+    "documentType": "Document type",
+    "type": {
+      "salary": "Monthly salary",
+      "prima": "Prima (bonus)",
+      "cesantias": "Cesantías (severance)",
+      "cesantias_interest": "Cesantías interest",
+      "other": "Other payment"
+    },
+    "income": {
+      "payDate": "Pay date",
+      "payDateShort": "Paid on",
+      "account": "Salary account",
+      "accountNone": "No account",
+      "register": "Register the income",
+      "registerNote": "Saving creates (or links) the income movement for the net amount: the Salary category, the salary recurring item and this account. If the money is already recorded (a bank alert, the statement, or typed by hand), it links instead of duplicating.",
+      "beforeSinceNote": "This period is older than the funds-month rule's start: by default no movement is created. Only tick the box if you want it registered anyway.",
+      "created": "Income created by this payslip",
+      "linked": "Income linked (already recorded)"
+    },
+    "deleteIncomeQuestion": "Also remove the movement this payslip created",
+    "deleteIncomeNote": "This payslip only links a movement that already existed: that one is never touched.",
+    "files": {
+      "warning": "The file carries your national ID number. Only you see it; if you share the payslip, the household does too. It is stored inside the app's data folder and deleted with the payslip.",
+      "attach": "Attach the original PDF",
+      "attachAnother": "Attach another file",
+      "view": "View the file",
+      "download": "Download",
+      "delete": "Remove the file"
+    },
+    "attach": {
+      "title": "Attach originals",
+      "subtitle": "Pick the payslips you saved without a file: each one attaches to the payslip whose period matches.",
+      "pickBody": "You can pick several at once. If a PDF asks for a password, it is asked once for the whole selection; it is never stored.",
+      "pick": "Pick files",
+      "done": "Done",
+      "close": "Close",
+      "status": {
+        "attached": "Attached",
+        "noMatch": "No period match",
+        "notRecognised": "Not recognised",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "tooLarge": "Too large",
+        "notPdf": "Not a PDF or image",
+        "pdfUnreadable": "Could not be read",
+        "error": "Failed"
+      }
+    },
+    "bulk": {
+      "title": "Review payslips",
+      "subtitle": "One file per row; they are saved together when you confirm. Ones you already have for the same period and type are marked and left alone.",
+      "saveAll": "Save {count, plural, one {# payslip} other {# payslips}}",
+      "saving": "Saving…",
+      "retry": "Try another password",
+      "status": {
+        "reading": "Reading…",
+        "ok": "Ready to save",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "notRecognised": "Not recognised",
+        "tooLarge": "Too large",
+        "pdfUnreadable": "Could not be read",
+        "notPdf": "Not a PDF",
+        "duplicate": "Already saved",
+        "saved": "Saved",
+        "linked": "Saved · income linked",
+        "error": "Failed"
+      }
+    },
+    "history": {
+      "link": "History",
+      "title": "Payslip history",
+      "back": "My payslips",
+      "yearTitle": "The year",
+      "monthsTitle": "Month by month",
+      "monthsSubtitle": "The months of {year}",
+      "compareTitle": "Compare years",
+      "compareSubtitle": "Net, deductions, pension, health and withholding, year by year",
+      "year": "Year",
+      "month": "Month",
+      "docs": "{count, plural, one {# document} other {# documents}}",
+      "typesTitle": "By document type",
+      "typesSubtitle": "What each type holds in the picked year",
+      "noTypes": "No per-type documents in this year.",
+      "noMonths": "No payslips of this year.",
+      "emptyTitle": "No history yet",
+      "emptyBody": "When you keep payslips from more than one year, they are browsed and compared here year by year."
     }
   },
   "moneyMoves": {
