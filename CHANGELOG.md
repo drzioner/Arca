@@ -4,6 +4,35 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.21.0 — 2026-12-24
+Loans with a contracted term, debt documents, and transfers that move both accounts
+
+Arca 1.21.0 makes Plan › Debts match the loan the bank actually gave you: a contracted
+term, insurance and other charges inside the instalment, an estimated balance for today
+and documents stored on the debt. A one-leg transfer can now name its other account
+without counting twice when the bank's leg arrives, and two small bugs are fixed in Home's
+money flow and transaction account validation.
+
+### 🏦 Debts
+- **Contracted term and charges:** a debt can store a term in months and a fixed monthly amount for insurance and other charges ("seguros y otros cargos"). Only the payment minus those charges services interest and principal; charges never lower the balance. When a term is set, months remaining, payoff date, schedule, forecast and simulator all respect it, and the last instalment absorbs the rounding remainder. Debts without the new fields keep their previous figures.
+- **Saldo a hoy (estimado):** the debt detail sheet shows an estimated balance today: principal plus interest accrued since the last payment date (or the balance date) at a daily rate derived from the effective annual rate. The principal is still shown, and net worth and totals keep using principal.
+- **Bank payment for reconciliation:** an optional "pago total según el banco" field is shown beside the computed instalment and its difference.
+- **Documents on a debt:** upload, list, view, download and delete contracts, insurance policies and statements (PDF, PNG, JPG or WEBP; up to 10 MB each; several per debt). They live under the data dir next to receipts, are served only to signed-in users with generated safe filenames, and the screen warns that they may contain ID numbers. Deleting a debt deletes its files.
+- **Migration:** additive only (`term_months`, `monthly_charges`, `reported_payment` on debts and the `debt_documents` table); existing debts keep their behaviour.
+
+### 🏠 Home money flow
+- A salary received at the end of a month that funds the next one now appears on its real arrival day in the Home "Flujo de dinero" daily cash curve. Period totals still keep the funding month.
+
+### 🔁 Transfers between own accounts
+- When a card payment or transfer between own accounts has only one leg, Needs review and the transaction detail panel can pick the other account. An existing unpaired leg is paired; otherwise a generated counterpart moves the other balance. When the bank's real leg arrives by e-mail alert, CSV or statement, it replaces the counterpart and pairs the two real rows, so nothing counts twice. Marking it "not a transfer" or deleting the leg removes the counterpart.
+
+### 🛡️ Transaction API
+- `POST` and `PATCH /api/transactions` now reject an `account` that is not an existing account number (a display name used to be stored and the balance never moved). `null` stays allowed for movements without an account.
+
+### ⚙️ Under the hood
+- Shared debt maths in `src/lib/debt-terms.ts` and `src/lib/debt-rate.ts`; the counter-transfer logic lives in `src/lib/manual-transfer-counterpart.ts`.
+- `docs/money-semantics.md` documents the principal-versus-estimated-balance choice, the daily accrual formula, charges and the data-dir backup rule; `README.md` and `DOCKER.md` list `debt-documents/` as part of `/data`.
+
 ## 1.20.0 — 2026-12-24
 The whole app, readable at every width — and the phone answers on the spot
 

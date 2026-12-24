@@ -53,7 +53,7 @@ Everything persistent is bind-mounted from `./data` on the host to `/data` in th
 container:
 
 - `./data/finance.db` (+ `-wal`/`-shm`) — the SQLite database.
-- `./data/brand-icons/`, `avatars/`, `receipts/` — uploads.
+- `./data/brand-icons/`, `avatars/`, `receipts/`, `debt-documents/` — uploads.
 - `./data/backups/` — the copies Arca makes before the first start on a new version
   (the newest five are kept) and the manual backups from Settings › Data health.
 - `./data/.arca-version` — the version that last ran, so the next start knows whether to

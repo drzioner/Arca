@@ -88,6 +88,14 @@ is read by what it is stored as. Rows the owner decided about never pair
 (`undecided-rows.ts`): filed by hand, paid back, left out, split, a goal's, a debt's or a
 recurring income's.
 
+When the owner picks the other account for a one-leg card payment or own-account transfer
+(Needs review or the detail panel), an unpaired real leg already on that account is paired
+with it; otherwise a generated counterpart (`source = 'manual_counterpart'`) moves that
+account's balance and is paired with the original. When the bank's real leg later arrives
+by alert, CSV or statement, it replaces the generated counterpart and pairs with the
+original, so the move is counted once; statement matching never matches a generated
+counterpart. "Not a transfer" and deleting the leg remove the counterpart.
+
 Rows stored before 1.17 are read again once at boot, before the pairing pass, and logged
 as one change. Undoing it holds: later starts and imports skip those rows. Only asking for it
 in Settings › Data health takes them up again.
@@ -165,6 +173,33 @@ A recurring income without a match pattern takes money in of about its amount (5
 five days of a due date, only when one movement and one date fit (`bill-match.ts`,
 `arrived-income.ts`). An import links it once all its rows are in, and never to an expected
 payback or to a debt somebody owes the household.
+
+## Debts: principal, term, charges and today's estimate
+
+A debt's balance in net worth, totals, forecasts and the accounts' card-debt rule is the
+principal (`currentBalance`, computed by `app/debts/debt-shared.ts`). The detail sheet
+also shows **Saldo a hoy (estimado)**: principal plus interest accrued since the last
+payment date (or the balance/disbursement date) at a simple daily rate derived from the
+effective annual rate:
+
+- `EA = (1 + nominal/12)^12 - 1`, `daily = (1 + EA)^(1/365) - 1`
+- `accrued = principal × daily × days`, `estimated balance = principal + accrued`
+
+It is clearly labelled as an estimate and is never added to net worth, totals or the
+forecast.
+
+- **Term:** `term_months` (or `end_month` for rows from before it) is respected by months
+  remaining, payoff date, schedule, forecast, simulator and the payment notice. The last
+  instalment absorbs the rounding remainder.
+- **Insurance and other charges:** `monthly_charges` is a fixed part of the monthly
+  payment. Only `payment − charges` services interest and principal; charges never lower
+  the balance. A debt with 0 charges and no term keeps the old maths.
+- **Bank reconciliation:** `reported_payment` is the bank's own "pago total", shown beside
+  the computed instalment for comparison only; it never drives a calculation.
+- **Documents:** files live in `<data dir>/debt-documents/` next to receipts, with only
+  metadata in `debt_documents`. They are served behind authentication. The app's SQLite
+  backup copies only the database, so as with receipts, back up the whole `/data` folder
+  to include them.
 
 ## When the salary is available (funds month)
 

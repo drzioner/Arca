@@ -72,7 +72,7 @@
 - **Recurring**: bills, subscriptions, income and savings, matched to transactions automatically (also under a payee's old and new name), suggested from your history for you to accept, with an **Upcoming** calendar and an archive for paused and ended ones.
 - **Notifications**: a bill due or overdue, the forecast running low, the payday check-in, bank consent and sync trouble, new transactions and new versions, in the app and as push to your phone or computer, each kind with its own switch.
 - **Payment plans**: pay one cost in parts (the dentist in three instalments); each part counts in the month it's due.
-- **Debts**: what you owe and what you're owed, with a payoff simulator.
+- **Debts**: what you owe and what you're owed, with a payoff simulator, contracted terms, insurance and other charges inside the instalment, an estimated balance for today and attached documents (contracts, policies, statements).
 - **Goals**: savings goals with contributions and suggestions.
 - **Overdraft limits** per bank account; you choose whether the overdraft counts as money you can spend.
 
@@ -128,7 +128,7 @@ Map `/data` to `/mnt/user/appdata/arca`.
 
 ### Your data
 
-Everything lives in `/data`: the SQLite database (`finance.db`), uploaded logos, avatars and receipts, and the `backups/` folder with the copies Arca makes before updates. Back up that folder; nothing else needs to persist.
+Everything lives in `/data`: the SQLite database (`finance.db`), uploaded logos, avatars, receipts and debt documents, and the `backups/` folder with the copies Arca makes before updates. Back up that folder; nothing else needs to persist.
 
 ## 🔄 Updating
 
