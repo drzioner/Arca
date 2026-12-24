@@ -65,7 +65,7 @@ export async function HomeHero({
     <ClearCard hero aria-labelledby="home-hero-title" className="gap-4" data-tip-anchor="homeHero">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="home-hero-title" className="m-0 text-[17px] font-bold">{t("title")}</h2>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <ClearChip tone={paceTone} className="max-w-full" icon={pace === "onPace" ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
             {t(`pace.${pace}`)}
           </ClearChip>

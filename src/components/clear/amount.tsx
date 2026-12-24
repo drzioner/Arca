@@ -46,15 +46,17 @@ export function Amount({
   let cents = splitCents && comma !== -1 ? formatted.slice(comma) : "";
   // The exact figure first; the compact form only when it would not fit. The cents
   // count as half width (they render at 0.5em), the sign and symbol as full.
-  const length = prefix.length + main.length + (cents ? cents.length / 2 : 0);
+  let length = prefix.length + main.length + (cents ? cents.length / 2 : 0);
   if (compact != null && length > compact) {
     main = formatCompactEur(Math.abs(value));
     cents = "";
+    // The box is sized for what is shown, not for the long form it replaced.
+    length = prefix.length + main.length;
   }
   const centsClass = cn("text-[0.5em] opacity-60", centsClassName);
   // 0.55em per character is the real width of Plus Jakarta's tabular digits at 800;
   // a figure that fits stays at the caller's size, a longer one scales to the box.
-  const fitStyle = fit ? { fontSize: `min(1em, calc((100cqw - 1em) / ${Math.ceil(length * 10) / 10} / 0.62))` } : undefined;
+  const fitStyle = fit ? { fontSize: `min(1em, calc(100cqw / ${Math.ceil(length * 10) / 10} / 0.62))` } : undefined;
 
   return (
     <span className={cn("clear-amount money-swap whitespace-nowrap", className)}>
