@@ -17,6 +17,7 @@ import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringClient } from "./recurring-client";
 import { RecurringCharges, useLinkedTransactions, type LinkedTx } from "./recurring-charges";
 import { TransactionPanelSheet } from "@/app/transactions/_activity/transaction-panel-sheet";
+import { skipSettled } from "@/lib/recurring-occurrence";
 import { isRecurringPaused } from "@/lib/recurring-status";
 import { formatEur, normalizeBudgetType } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
@@ -178,7 +179,8 @@ function DetailBody({
   const isIncome = item.type === "income";
   const signed = (v: number) => (isIncome ? Math.abs(v) : -Math.abs(v));
   const isPlan = item.type === "plan" && item.planTotal != null && item.planParts != null;
-  const nextPart = dueDate ? planPartNumber(item, dueDate) : null;
+  const due = skipSettled(item, dueDate ?? null, txs?.reduce<string | null>((latest, x) => (latest == null || x.date > latest ? x.date : latest), null));
+  const nextPart = due ? planPartNumber(item, due) : null;
   const altPatterns = parseAltMatchPatterns(item.altMatchPatterns);
 
   const variable = isVariableAmount(item);
@@ -219,7 +221,7 @@ function DetailBody({
     // arrived yet, since nothing is due before then.
     ...(item.startDate ? [{ label: t("startDate"), value: isFutureStart ? t("startsLater", { date: fmt(item.startDate) }) : fmt(item.startDate) }] : []),
     ...(item.dueDay != null ? [{ label: t("dueDay"), value: t("dueDayValue", { day: item.dueDay }) }] : []),
-    ...(dueDate && !paused ? [{ label: t("next"), value: fmt(dueDate) }] : []),
+    ...(due && !paused ? [{ label: t("next"), value: fmt(due) }] : []),
     ...(item.endDate ? [{ label: t("endDate"), value: fmt(item.endDate) }] : []),
     // The extra names (a renamed payee) that also link charges to this item.
     ...(altPatterns.length ? [{ label: t("alsoMatches"), value: altPatterns.join(", ") }] : []),
@@ -247,10 +249,10 @@ function DetailBody({
           )}
           {variable && item.amount != null && <span className="text-[13px] font-semibold text-clear-muted">{t("estimateNote")}</span>}
           <span className="text-[15px] text-clear-ink-2">
-            {!paused && dueDate
+            {!paused && due
               ? nextPart && item.planParts
-                ? t("planNextPart", { part: nextPart, parts: item.planParts, date: fmt(dueDate) })
-                : t("nextOn", { date: fmt(dueDate) })
+                ? t("planNextPart", { part: nextPart, parts: item.planParts, date: fmt(due) })
+                : t("nextOn", { date: fmt(due) })
               : freqLabel}
           </span>
         </div>

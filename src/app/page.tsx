@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { IconFileText } from "@tabler/icons-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { getDateRange, financialMonthRange, currentFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
+import { getDateRange, financialMonthRange, currentFinancialMonth, offsetFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
 import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
@@ -145,9 +145,18 @@ export default async function HomePage({
   const salaryCategoryIds = new Set(data.allCategories.filter((c) => c.configKey === "Salary").map((c) => c.id));
   const incomeStatuses = billStatuses.filter((s) => s.item.type === "income");
   const salaryStatuses = incomeStatuses.filter((s) => s.item.categoryId != null && salaryCategoryIds.has(s.item.categoryId));
-  const nextSalary = (salaryStatuses.length > 0 ? salaryStatuses : incomeStatuses)
-    .filter((s) => s.paid !== true && s.dueDate != null && s.dueDate >= today)
-    .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
+  const firstOpen = (statuses: typeof incomeStatuses) =>
+    statuses
+      .filter((s) => s.paid !== true && s.dueDate != null && s.dueDate >= today)
+      .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
+  let nextSalary = firstOpen(salaryStatuses.length > 0 ? salaryStatuses : incomeStatuses);
+  // This month's salary already arrived: the next payday is next month's.
+  if (!nextSalary && incomeStatuses.length > 0) {
+    const following = await getBillStatuses(offsetFinancialMonth(billMonth, 1), financialMonth, UPCOMING_TYPES);
+    const income = following.filter((s) => s.item.type === "income");
+    const salary = income.filter((s) => s.item.categoryId != null && salaryCategoryIds.has(s.item.categoryId));
+    nextSalary = firstOpen(salary.length > 0 ? salary : income);
+  }
   const hasSalary = billStatuses.some((s) => s.item.type === "income");
   const daysToPayday = nextSalary
     ? Math.max(0, daysInclusive(today, nextSalary.dueDate!) - 1)
