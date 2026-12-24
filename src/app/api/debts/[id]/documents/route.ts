@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { writeFile } from "fs/promises";
+import { unlink, writeFile } from "fs/promises";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { debtDocuments, debts } from "@/db/schema";
@@ -62,18 +62,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const filename = `${Date.now()}-${randomBytes(8).toString("hex")}.${type.ext}`;
   const originalName = sanitizeDocumentName(file.name);
   const buffer = Buffer.from(await file.arrayBuffer());
-  await writeFile(/*turbopackIgnore: true*/ `${getDebtDocumentsDir()}/${filename}`, buffer);
+  const filePath = `${getDebtDocumentsDir()}/${filename}`;
+  await writeFile(/*turbopackIgnore: true*/ filePath, buffer);
 
-  const [row] = await db
-    .insert(debtDocuments)
-    .values({ debtId, filename, originalName, mimeType: type.mime, size: buffer.length })
-    .returning({
-      id: debtDocuments.id,
-      debtId: debtDocuments.debtId,
-      originalName: debtDocuments.originalName,
-      mimeType: debtDocuments.mimeType,
-      size: debtDocuments.size,
-      createdAt: debtDocuments.createdAt,
-    });
-  return NextResponse.json({ ...row, url: debtDocumentUrl(row.id) }, { status: 201 });
+  try {
+    const [row] = await db
+      .insert(debtDocuments)
+      .values({ debtId, filename, originalName, mimeType: type.mime, size: buffer.length })
+      .returning({
+        id: debtDocuments.id,
+        debtId: debtDocuments.debtId,
+        originalName: debtDocuments.originalName,
+        mimeType: debtDocuments.mimeType,
+        size: debtDocuments.size,
+        createdAt: debtDocuments.createdAt,
+      });
+    return NextResponse.json({ ...row, url: debtDocumentUrl(row.id) }, { status: 201 });
+  } catch (error) {
+    // The DB row is the source of truth: without it, the uploaded file must not remain.
+    try {
+      await unlink(filePath);
+    } catch (cleanupError) {
+      console.error("debt document: could not remove file after failed save", { debtId, filename, cleanupError });
+    }
+    console.error("debt document: could not save row", { debtId, filename, error });
+    return NextResponse.json({ error: "Could not save document" }, { status: 500 });
+  }
 }

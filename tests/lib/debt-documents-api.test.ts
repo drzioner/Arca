@@ -130,6 +130,22 @@ describe("debt documents API", () => {
     expect((await getDoc(doc.id)).status).toBe(404);
   });
 
+  it("removes the uploaded file when saving its row fails", async () => {
+    const { db } = await import("@/db");
+    const { sql } = await import("drizzle-orm");
+    await db.run(sql.raw("CREATE TRIGGER fail_debt_document BEFORE INSERT ON debt_documents BEGIN SELECT RAISE(FAIL, 'boom'); END"));
+    const dir = path.join(tmpDir, "debt-documents");
+    const before = fs.existsSync(dir) ? fs.readdirSync(dir).length : 0;
+    try {
+      const res = await postDoc(formWith("fictional", "falla.pdf", "application/pdf"));
+      expect(res.status).toBe(500);
+    } finally {
+      await db.run(sql.raw("DROP TRIGGER IF EXISTS fail_debt_document"));
+    }
+    const after = fs.existsSync(dir) ? fs.readdirSync(dir).length : 0;
+    expect(after).toBe(before);
+  });
+
   it("removes attached files when the debt is deleted", async () => {
     const uploaded = await postDoc(formWith("fictional", "al-borrar-deuda.pdf", "application/pdf"));
     const doc = await uploaded.json();
