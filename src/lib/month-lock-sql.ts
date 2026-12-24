@@ -114,5 +114,13 @@ export const MONTH_TRIGGERS_SQL = `
 /** Creates the closure and reconciliation tables and the lock triggers, idempotently. */
 export function ensureMonthLock(sqlite: Database.Database): void {
   sqlite.exec(MONTH_TABLES_SQL);
-  sqlite.exec(MONTH_TRIGGERS_SQL);
+  // Dropped first so a changed or broken definition (a table rebuild leaves triggers
+  // pointing at a dropped table) is replaced, in one transaction.
+  // Invariant: never INSERT OR REPLACE / ON CONFLICT REPLACE on transactions or their
+  // splits — SQLite replaces the row without firing the delete trigger.
+  const names = [...MONTH_TRIGGERS_SQL.matchAll(/CREATE TRIGGER IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+  sqlite.transaction(() => {
+    for (const name of names) sqlite.exec(`DROP TRIGGER IF EXISTS ${name}`);
+    sqlite.exec(MONTH_TRIGGERS_SQL);
+  })();
 }

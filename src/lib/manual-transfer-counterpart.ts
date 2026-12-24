@@ -198,19 +198,9 @@ export async function syncManualCounterpart(row: {
     .where(eq(transactions.id, synthetic.id));
 }
 
-/**
- * Called after an imported row is inserted: if it is the real leg of a generated
- * counterpart (same account, opposite direction, same amount, close date), the real row
- * takes the counterpart's place and is paired with the original leg.
- */
-export async function mergeManualCounterpart(input: {
-  id: number;
-  date: string;
-  direction: string;
-  amount: number;
-  account: string | null;
-}): Promise<boolean> {
-  if (!input.account) return false;
+/** The generated counterpart an incoming row would be the real leg of, if any. */
+async function findSynthetic(input: { date: string; direction: string; amount: number; account: string | null }) {
+  if (!input.account) return undefined;
   const candidates = await db
     .select()
     .from(transactions)
@@ -225,9 +215,35 @@ export async function mergeManualCounterpart(input: {
         between(transactions.date, shiftDate(input.date, -COUNTERPART_WINDOW_DAYS), shiftDate(input.date, COUNTERPART_WINDOW_DAYS)),
       ),
     );
-  const synthetic = candidates
+  return candidates
     .filter((c) => cents(c.amount) === cents(input.amount))
     .sort((a, b) => dayDiff(a.date, input.date) - dayDiff(b.date, input.date) || a.id - b.id)[0];
+}
+
+/**
+ * Whether the row is the real leg of a transfer whose generated counterpart is inside a
+ * closed month: it cannot replace it, so importing it would count the money twice.
+ */
+export async function isCounterpartLocked(input: { date: string; direction: string; amount: number; account: string | null }): Promise<boolean> {
+  const synthetic = await findSynthetic(input);
+  if (!synthetic?.transferPairId || !(await isDateMonthClosed(synthetic.date))) return false;
+  const [original] = await db.select().from(transactions).where(eq(transactions.id, synthetic.transferPairId));
+  return !!original && original.source !== COUNTERPART_SOURCE && original.isManualTransfer === true && !original.notTransfer;
+}
+
+/**
+ * Called after an imported row is inserted: if it is the real leg of a generated
+ * counterpart (same account, opposite direction, same amount, close date), the real row
+ * takes the counterpart's place and is paired with the original leg.
+ */
+export async function mergeManualCounterpart(input: {
+  id: number;
+  date: string;
+  direction: string;
+  amount: number;
+  account: string | null;
+}): Promise<boolean> {
+  const synthetic = await findSynthetic(input);
   if (!synthetic?.transferPairId) return false;
 
   const [original] = await db.select().from(transactions).where(eq(transactions.id, synthetic.transferPairId));

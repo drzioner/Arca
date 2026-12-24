@@ -3,6 +3,8 @@
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { monthClosures, transactions } from "@/db/schema";
+import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { financialMonthRangeByMonth } from "@/lib/date-range";
 
 /** Whether `date` (YYYY-MM-DD) lies inside any closed financial month. */
 export async function isDateMonthClosed(date: string): Promise<boolean> {
@@ -60,4 +62,20 @@ export async function listClosedRanges(): Promise<{ month: string; from: string;
 
 export function dateInRanges(date: string, ranges: readonly { from: string; to: string }[]): boolean {
   return ranges.some((r) => date >= r.from && date <= r.to);
+}
+
+/**
+ * After the financial month settings change: widen every closed range to also cover what
+ * the month now spans. Ranges only grow, so no day shown as closed stays editable.
+ */
+export async function extendClosedRanges(): Promise<void> {
+  const config = await getFinancialMonthConfig();
+  for (const closure of await db.select().from(monthClosures)) {
+    const { from, to } = financialMonthRangeByMonth(closure.month, config);
+    if (from >= closure.periodFrom && to <= closure.periodTo) continue;
+    await db
+      .update(monthClosures)
+      .set({ periodFrom: from < closure.periodFrom ? from : closure.periodFrom, periodTo: to > closure.periodTo ? to : closure.periodTo })
+      .where(eq(monthClosures.month, closure.month));
+  }
 }

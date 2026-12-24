@@ -10,7 +10,8 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const bankId = Number(sp.get("bankId"));
   const date = sp.get("date") ?? "";
-  const bankBalance = Number(sp.get("bankBalance"));
+  // A missing figure is an error, not a balance of zero.
+  const bankBalance = sp.get("bankBalance")?.trim() ? Number(sp.get("bankBalance")) : Number.NaN;
   const result = await previewReconciliation(bankId, date, bankBalance);
   if ("error" in result) {
     return NextResponse.json({ error: result.error }, { status: result.error === "bank_not_found" ? 404 : 400 });

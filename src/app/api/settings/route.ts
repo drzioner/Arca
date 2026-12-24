@@ -6,6 +6,7 @@ import { onboardingInvitee } from "@/lib/onboarding-access";
 import { isCompleteStrategy, parseBudgetStrategy } from "@/lib/budget-parts";
 import { isSupportedCurrency } from "@/lib/format";
 import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
+import { extendClosedRanges } from "@/lib/month-lock";
 
 const householdOnly = () => NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
 
@@ -65,5 +66,6 @@ export async function POST(req: Request) {
   if (key === "income_funding_days" || key === "income_funding_weekend_rollback") {
     await recalculateAllIncomeFundsMonths();
   }
+  if (key === "month_start_day" || key === "month_start_weekend_rollback") await extendClosedRanges();
   return NextResponse.json({ ok: true });
 }

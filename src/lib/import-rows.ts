@@ -19,7 +19,7 @@ import type { ParsedRow } from "@/lib/bank-parsers";
 import { isValidISODate } from "@/lib/date-valid";
 import { recalculateFundsMonths } from "@/lib/funding-month";
 import { withImportLock } from "@/lib/import-lock";
-import { mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { isCounterpartLocked, mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
 import { isMonthClosedError } from "@/lib/month-closed";
 
 export interface ImportResult {
@@ -202,6 +202,12 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
 
     if (alert && (await claimRecorded(row, leg.account, { recurringItemId: recurringMatch?.id ?? null, ownMoney: isInternalTransfer }))) {
       skipped++;
+      continue;
+    }
+
+    if (await isCounterpartLocked({ date: row.date, direction: row.direction, amount: row.amount, account: normalizeAccountNumber(row.account) })) {
+      skipped++;
+      locked++;
       continue;
     }
 

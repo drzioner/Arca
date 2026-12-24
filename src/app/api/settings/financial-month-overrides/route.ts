@@ -3,6 +3,7 @@ import { financialMonthOverrides } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { extendClosedRanges } from "@/lib/month-lock";
 
 function parseStartDay(value: unknown) {
   const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
     target: financialMonthOverrides.month,
     set: { startDay: parsedStartDay },
   });
+  await extendClosedRanges();
 
   return NextResponse.json({ ok: true });
 }
@@ -55,5 +57,6 @@ export async function DELETE(req: Request) {
   }
 
   await db.delete(financialMonthOverrides).where(eq(financialMonthOverrides.month, monthParam));
+  await extendClosedRanges();
   return NextResponse.json({ ok: true });
 }
