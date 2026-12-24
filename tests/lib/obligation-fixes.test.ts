@@ -97,3 +97,40 @@ describe("card payment notices", () => {
     expect(await cardNotes()).toEqual([]);
   });
 });
+
+async function seedDebt(extra: Record<string, unknown> = {}) {
+  const { db } = await import("@/db");
+  const { debts } = await import("@/db/schema");
+  const [debt] = await db
+    .insert(debts)
+    .values({
+      name: "Crédito inventado",
+      direction: "owe",
+      startingBalance: 500_000,
+      minimumPayment: 100_000,
+      startMonth: "2026-01",
+      startDate: "2026-01-15",
+      balanceDate: "2026-12-24",
+      ...extra,
+    })
+    .returning();
+  return debt;
+}
+
+async function debtObligations(month: string) {
+  const { getBillStatuses, UPCOMING_TYPES } = await import("@/lib/bill-status");
+  return (await getBillStatuses(month, FM, UPCOMING_TYPES)).filter((s) => s.source === "debt");
+}
+
+describe("loan without a first payment month", () => {
+  it("starts the month after the balance date, with no overdue instalment before it", async () => {
+    await seedDebt();
+    expect(await debtObligations("2026-12")).toEqual([]);
+    expect((await debtObligations("2027-01")).map((s) => s.dueDate)).toEqual(["2027-01-15"]);
+  });
+
+  it("stays listed in the current month once later months arrive", async () => {
+    await seedDebt({ balanceDate: "2026-10-01" });
+    expect((await debtObligations("2026-12")).map((s) => s.dueDate)).toEqual(["2026-12-15"]);
+  });
+});

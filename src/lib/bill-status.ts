@@ -10,7 +10,7 @@ import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paidAmount, paymentFitsI
 import { cardPaymentDue, cardDueDatesBetween, lastStatementDate } from "@/lib/card-obligation";
 import { cardDebtsOnce, cardOfDebt } from "@/lib/card-debts";
 import { computeDebt, computeDebtPayoffSchedule } from "@/app/debts/debt-shared";
-import { paymentDateIn } from "@/lib/debt-terms";
+import { firstScheduledMonth, paymentDateIn } from "@/lib/debt-terms";
 import { financialMonthForDate, financialMonthRangeByMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { nextOccurrence, occurrencesBetween } from "@/lib/recurring-occurrence";
 import { loadRecurringEstimates } from "@/lib/recurring-estimate";
@@ -315,7 +315,9 @@ export async function getBillStatuses(
       const computed = computeDebt(debt, null, extrasByDebt.get(debt.id) ?? []);
       if (computed.currentBalance <= 0) continue;
       const firstDate = debt.firstPaymentMonth ? `${debt.firstPaymentMonth}-01` : null;
-      const firstMonth = debt.firstPaymentMonth ?? debt.startMonth;
+      // Without a first payment month, the month after the balance date: whatever fell due
+      // before that is already in the balance, never an overdue instalment.
+      const firstMonth = debt.firstPaymentMonth ?? firstScheduledMonth(debt);
       const lastMonth = computed.lastPaymentDate ? isoOf(computed.lastPaymentDate).slice(0, 7) : null;
       // Amount per month: the current schedule's prorated/constant-capital figure, else
       // this month's instalment for months outside the forward schedule.
