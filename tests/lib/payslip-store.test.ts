@@ -10,7 +10,7 @@ afterAll(() => removeTestDb());
 
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, setEmployerForUser, deletePayslip, buildPayslipsView, findAttachablePayslip } from "@/lib/payslip-store";
+import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, setEmployerForUser, deletePayslip, buildPayslipsView, buildPayslipViewSelection, findAttachablePayslip } from "@/lib/payslip-store";
 
 const LINE = (name: string, earned: number | null, deducted: number | null, quantity: number | null = null) => ({
   name,
@@ -26,6 +26,11 @@ async function makeUser(name: string): Promise<number> {
     .values({ email: `${name.toLowerCase()}@example.com`, name, passwordHash: "x" })
     .returning({ id: users.id });
   return row.id;
+}
+
+/** The household sees every payslip; assertions about one person's rows filter by owner. */
+async function ownRows(userId: number) {
+  return (await listPayslipsForUser(userId)).filter((row) => row.ownerId === userId);
 }
 
 function inputFor(periodFrom: string | null, periodTo: string | null, lines = [LINE("Sueldo", 4_500_000, null)]) {
@@ -68,14 +73,14 @@ describe("savePayslip", () => {
     // The same period again: refused, nothing written.
     const again = await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 9_999_999, null)]), { replace: false });
     expect("conflict" in again).toBe(true);
-    const rows = await listPayslipsForUser(userId);
+    const rows = await ownRows(userId);
     expect(rows).toHaveLength(1);
     expect(rows[0].netPaid).toBe(4_500_000);
 
     // Confirmed: replaced with the new figures and lines.
     const replaced = await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 9_999_999, null)]), { replace: true });
     expect(replaced).toMatchObject({ replaced: true });
-    const after = await listPayslipsForUser(userId);
+    const after = await ownRows(userId);
     expect(after).toHaveLength(1);
     expect(after[0].netPaid).toBe(9_999_999);
     expect(after[0].lines).toEqual([LINE("Sueldo", 9_999_999, null)]);
@@ -86,7 +91,7 @@ describe("savePayslip", () => {
     await savePayslip(userId, inputFor("2026-01-16", "2027-01-15"), { replace: false });
     await savePayslip(userId, inputFor("2026-12-01", "2026-12-31"), { replace: false });
     await savePayslip(userId, inputFor(null, "2026-10-31"), { replace: false });
-    const rows = await listPayslipsForUser(userId);
+    const rows = await ownRows(userId);
     expect(rows).toHaveLength(3);
   });
 
@@ -98,12 +103,12 @@ describe("savePayslip", () => {
     await savePayslip(other, inputFor("2026-12-01", "2026-12-31"), { replace: false });
 
     expect(await setEmployerForUser(owner, "Empresa Ejemplo S.A.S.")).toBe(2);
-    const mine = await listPayslipsForUser(owner);
+    const mine = await ownRows(owner);
     expect(mine.map((r) => r.employer)).toEqual(["Empresa Ejemplo S.A.S.", "Empresa Ejemplo S.A.S."]);
-    expect((await listPayslipsForUser(other)).map((r) => r.employer)).toEqual(["Industrias del Valle S.A.S."]);
+    expect((await ownRows(other)).map((r) => r.employer)).toEqual(["Industrias del Valle S.A.S."]);
     // Clearing the employer works too.
     expect(await setEmployerForUser(owner, "   ")).toBe(2);
-    expect((await listPayslipsForUser(owner)).every((r) => r.employer == null)).toBe(true);
+    expect((await ownRows(owner)).every((r) => r.employer == null)).toBe(true);
   });
 
   it("rejects an unusable body", () => {
@@ -119,7 +124,7 @@ describe("savePayslip", () => {
 });
 
 describe("household visibility", () => {
-  it("keeps a payslip private until its owner shares it, and only the owner manages it", async () => {
+  it("shows every member's payslips to the whole household, and only the owner manages them", async () => {
     const owner = await makeUser("Carla");
     const member = await makeUser("David");
 
@@ -127,22 +132,84 @@ describe("household visibility", () => {
     expect(saved).toMatchObject({ id: expect.anything() });
     const id = "id" in saved ? saved.id : 0;
 
-    // Private: the member sees nothing.
-    expect(await listPayslipsForUser(member)).toHaveLength(0);
+    // No sharing step: the other member already sees it, with its owner, even with shared = false.
+    const memberRow = (await listPayslipsForUser(member)).find((row) => row.id === id);
+    expect(memberRow).toMatchObject({ ownerId: owner, mine: false, ownerName: "Carla", shared: false });
 
-    // Shared: the member sees it, with the owner's name, and cannot manage it.
-    expect(await setPayslipShared(owner, id, true)).toBe(true);
-    const memberView = await listPayslipsForUser(member);
-    expect(memberView).toHaveLength(1);
-    expect(memberView[0]).toMatchObject({ mine: false, ownerName: "Carla", shared: true });
-
-    expect(await setPayslipShared(member, id, false)).toBe(false);
+    // Only the owner manages it: another member can neither change sharing nor delete it.
+    expect(memberRow).toBeDefined();
+    expect(await setPayslipShared(member, id, true)).toBe(false);
     expect(await deletePayslip(member, id)).toBe(false);
-    expect(await listPayslipsForUser(member)).toHaveLength(1);
+    expect((await listPayslipsForUser(member)).some((row) => row.id === id)).toBe(true);
 
-    // The owner still can.
+    // The owner can still delete it; then nobody sees it.
     expect(await deletePayslip(owner, id)).toBe(true);
-    expect(await listPayslipsForUser(member)).toHaveLength(0);
+    expect((await listPayslipsForUser(member)).some((row) => row.id === id)).toBe(false);
+  });
+
+  it("keeps totals per person and adds them only in the explicit Hogar view", async () => {
+    const ana = await makeUser("Ana Per");
+    const luis = await makeUser("Luis Per");
+    await savePayslip(ana, inputFor("2031-11-01", "2031-11-30", [LINE("Sueldo", 4_000_000, null)]), { replace: false });
+    await savePayslip(luis, inputFor("2031-11-01", "2031-11-30", [LINE("Sueldo", 2_000_000, null)]), { replace: false });
+
+    const members = [
+      { id: ana, name: "Ana Per" },
+      { id: luis, name: "Luis Per" },
+    ];
+    const rows = await listPayslipsForUser(ana);
+    const pair = rows.filter((row) => row.ownerId === ana || row.ownerId === luis);
+
+    // Per-person views never mix the two people.
+    const anaView = buildPayslipsView(pair.filter((row) => row.ownerId === ana));
+    const luisView = buildPayslipsView(pair.filter((row) => row.ownerId === luis));
+    expect(anaView.years.find((y) => y.year === "2031")?.net).toBe(4_000_000);
+    expect(luisView.years.find((y) => y.year === "2031")?.net).toBe(2_000_000);
+
+    const selection = buildPayslipViewSelection(pair, members, { id: ana, name: "Ana Per" });
+    expect(selection.showSelector).toBe(true);
+    expect(selection.defaultKey).toBe(String(ana));
+    expect(selection.views[String(ana)].years.find((y) => y.year === "2031")?.net).toBe(4_000_000);
+    expect(selection.views[String(luis)].years.find((y) => y.year === "2031")?.net).toBe(2_000_000);
+    expect(selection.views.household.years.find((y) => y.year === "2031")?.net).toBe(6_000_000);
+  });
+
+  it("hides the selector with one member or only one person having payslips", () => {
+    const members = [
+      { id: 1, name: "Ana" },
+      { id: 2, name: "Luis" },
+    ];
+    const row = (ownerId: number, ownerName: string) => ({
+      id: ownerId,
+      ownerId,
+      mine: ownerId === 1,
+      ownerName,
+      employer: "Empresa",
+      periodFrom: "2031-01-01",
+      periodTo: "2031-01-31",
+      month: "2031-01",
+      totalEarned: 100,
+      totalDeducted: 0,
+      netPaid: 100,
+      documentType: "salary" as const,
+      payDate: null,
+      incomeTransactionId: null,
+      incomeCreated: false,
+      source: "manual" as const,
+      fileName: null,
+      shared: false,
+      files: [],
+      extraFigures: {},
+      lines: [],
+    });
+    // Two members, only one with payslips: no selector, show that owner's data.
+    const one = buildPayslipViewSelection([row(2, "Luis")], members, { id: 1, name: "Ana" });
+    expect(one.showSelector).toBe(false);
+    expect(one.defaultKey).toBe("2");
+    // One member: no selector.
+    const single = buildPayslipViewSelection([row(1, "Ana")], [members[0]], { id: 1, name: "Ana" });
+    expect(single.showSelector).toBe(false);
+    expect(single.defaultKey).toBe("1");
   });
 });
 
@@ -160,7 +227,7 @@ describe("buildPayslipsView", () => {
     await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [...salary, ...deductions]), { replace: false });
     await savePayslip(userId, inputFor("2025-12-01", "2025-12-31", [LINE("Sueldo", 4_000_000, null)]), { replace: false });
 
-    const rows = await listPayslipsForUser(userId);
+    const rows = await ownRows(userId);
     const view = buildPayslipsView(rows);
 
     expect(view.series.map((p) => p.month)).toEqual(["2025-12", "2026-11", "2026-12"]);
@@ -182,7 +249,7 @@ describe("buildPayslipsView", () => {
   it("shows a net of zero as zero in the series, not as no net", async () => {
     const userId = await makeUser("Cero");
     await savePayslip(userId, inputFor("2026-12-01", "2026-12-31", [LINE("Sueldo", 100, null), LINE("Deducción", null, 100)]), { replace: false });
-    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    const view = buildPayslipsView(await ownRows(userId));
     expect(view.rows[0].netPaid).toBe(0);
     expect(view.series).toHaveLength(1);
     expect(view.series[0].net).toBe(0);
@@ -194,7 +261,7 @@ describe("buildPayslipsView", () => {
     await savePayslip(userId, inputFor("2026-09-01", "2026-09-30", [LINE("Sueldo", 2_000_000, null)]), { replace: false });
     await savePayslip(userId, inputFor("2026-09-15", "2026-10-14", [LINE("Jornal", 1_000_000, null)]), { replace: false });
     // September-October is its own month (the period's end month): both stay separate.
-    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    const view = buildPayslipsView(await ownRows(userId));
     expect(view.series.map((p) => p.month)).toEqual(["2026-09", "2026-10"]);
     expect(view.series[0].net).toBe(2_000_000);
     expect(view.series[1].net).toBe(1_000_000);
@@ -207,7 +274,7 @@ describe("attaching originals", () => {
     const userId = await makeUser("Adjuntos");
     const salary2025 = await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "salary"), { replace: false });
     const prima2025 = await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "prima"), { replace: false });
-    const rows = await listPayslipsForUser(userId);
+    const rows = await ownRows(userId);
     expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "salary")?.id).toBe("id" in salary2025 ? salary2025.id : -1);
     expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "prima")?.id).toBe("id" in prima2025 ? prima2025.id : -1);
     expect(findAttachablePayslip(rows, { periodFrom: "2025-12-01", periodTo: "2025-12-31" }, "cesantias")).toBe(null);
@@ -234,7 +301,7 @@ describe("document types (1.22.0)", () => {
     const replaced = await savePayslip(userId, typedInput("2026-12-01", "2026-12-31", "prima"), { replace: true });
     expect(replaced).toMatchObject({ replaced: true });
 
-    const rows = await listPayslipsForUser(userId);
+    const rows = await ownRows(userId);
     expect(rows.map((row) => row.documentType).sort()).toEqual(["cesantias", "prima", "salary"]);
   });
 
@@ -245,7 +312,7 @@ describe("document types (1.22.0)", () => {
     await savePayslip(userId, typedInput("2026-11-01", "2026-11-30", "cesantias", 1_750_000), { replace: false });
     await savePayslip(userId, typedInput("2025-12-01", "2025-12-31", "salary", 3_400_000), { replace: false });
 
-    const view = buildPayslipsView(await listPayslipsForUser(userId));
+    const view = buildPayslipsView(await ownRows(userId));
     const y2026 = view.years.find((y) => y.year === "2026")!;
     expect(y2026.net).toBe(3_574_000 + 2_250_000 + 1_750_000); // hand-computed: all three add up
     expect(y2026.byType.salary).toMatchObject({ net: 3_574_000, count: 1 });

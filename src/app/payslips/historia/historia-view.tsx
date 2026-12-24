@@ -11,18 +11,32 @@ import { Segmented } from "@/components/clear/segmented";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { PayslipDocumentType, PayslipsViewData, PayslipRowView } from "@/lib/payslip-store";
+import type { PayslipsViewData, PayslipPerson } from "@/lib/payslip-store";
 import { AttachFilesDialog, FileChip } from "../payslip-file-ui";
+import { PayslipPersonSelect } from "../person-select";
 import { PAYSLIP_DOCUMENT_TYPES } from "@/lib/payslip-parser";
 /** The payslip history: pick a year, see its totals and its months, and compare the
  *  years side by side (net, deductions, pension, health, withholding), with each
- *  document type's part (a prima or a cesantías payment never mixes with the salary). */
-export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: PayslipRowView[] }) {
+ *  document type's part (a prima or a cesantías payment never mixes with the salary).
+ *  Everything is per person (default: the signed-in user), with an explicit "Hogar" sum. */
+export function HistoryView({
+  views,
+  defaultKey,
+  showSelector,
+  members,
+}: {
+  views: Record<string, PayslipsViewData>;
+  defaultKey: string;
+  showSelector: boolean;
+  members: PayslipPerson[];
+}) {
   const t = useTranslations("payroll.history");
   const tPayroll = useTranslations("payroll");
   const tFiles = useTranslations("payroll.files");
   const locale = useLocale();
   const router = useRouter();
+  const [person, setPerson] = useState(defaultKey);
+  const data = views[person] ?? views[defaultKey] ?? { rows: [], series: [], years: [] };
   const [year, setYear] = useState(data.years[0]?.year ?? "");
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -38,10 +52,11 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
     return one ? dateFmt.format(new Date(`${one}T12:00:00`)) : tPayroll("noPeriod");
   };
 
-  const yearData = data.years.find((y) => y.year === year);
-  const months = data.series.filter((point) => point.month.startsWith(`${year}-`));
-  const yearRows = data.rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === year);
-  const attachable = rows.some((row) => row.mine && row.files.length === 0);
+  const effectiveYear = data.years.some((y) => y.year === year) ? year : data.years[0]?.year ?? "";
+  const yearData = data.years.find((y) => y.year === effectiveYear);
+  const months = data.series.filter((point) => point.month.startsWith(`${effectiveYear}-`));
+  const yearRows = data.rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === effectiveYear);
+  const attachable = data.rows.some((row) => row.mine && row.files.length === 0);
   const typesPresent = PAYSLIP_DOCUMENT_TYPES.filter((type) => data.years.some((y) => y.byType[type].count > 0));
 
   async function attachFile(rowId: number, file: File) {
@@ -87,6 +102,8 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
         </div>
       </div>
 
+      {showSelector && <PayslipPersonSelect members={members} value={person} onChange={setPerson} />}
+
       {attachError && (
         <p role="alert" className="m-0 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
           {tPayroll(`errors.${attachError}`)}
@@ -105,7 +122,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
             <ClearCardHeader title={t("yearTitle")} />
             <Segmented
               label={t("yearTitle")}
-              value={year}
+              value={effectiveYear}
               onChange={setYear}
               items={data.years.map((y) => ({ value: y.year, label: y.year }))}
               className="self-start"
@@ -183,7 +200,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
 
           {/* The picked year's saved payslips with their original files: view, download, attach. */}
           <ClearCard className="lg:col-span-2 xl:col-span-3" aria-label={t("documentsTitle")}>
-            <ClearCardHeader title={t("documentsTitle")} subtitle={t("documentsSubtitle", { year })} />
+            <ClearCardHeader title={t("documentsTitle")} subtitle={t("documentsSubtitle", { year: effectiveYear })} />
             {yearRows.length === 0 ? (
               <p className="m-0 text-sm text-clear-muted">{t("noMonths")}</p>
             ) : (
@@ -194,6 +211,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
                       <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
                         <span className="truncate">{row.employer ?? tPayroll("noEmployer")}</span>
                         <ClearChip tone={row.documentType === "salary" ? "neutral" : "butter"}>{tPayroll(`type.${row.documentType}`)}</ClearChip>
+                        {!row.mine && <ClearChip tone="sky">{tPayroll("ownedBy", { name: row.ownerName })}</ClearChip>}
                       </span>
                       <span className="text-[13px] text-clear-ink-2">
                         {periodLabel(row)}
@@ -217,7 +235,6 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
                           {tFiles("attach")}
                         </button>
                       )}
-                      {!row.mine && row.files.length === 0 && <span className="text-[13px] text-clear-muted">{tPayroll("sharedBy", { name: row.ownerName })}</span>}
                     </div>
                   </div>
                 ))}
@@ -249,7 +266,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
                 </thead>
                 <tbody>
                   {data.years.map((y) => (
-                    <tr key={y.year} className={cn("border-t border-clear-ground", y.year === year && "bg-clear-tile")}>
+                    <tr key={y.year} className={cn("border-t border-clear-ground", y.year === effectiveYear && "bg-clear-tile")}>
                       <td className="px-2 py-1.5 font-bold">{y.year}</td>
                       <td className="px-2 py-1.5 text-right font-bold tabular-nums">{formatEur(y.net)}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums">{formatEur(y.earned)}</td>
@@ -267,7 +284,7 @@ export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: Pays
       )}
       {attachOpen && (
         <AttachFilesDialog
-          rows={rows.filter((row) => row.mine && row.files.length === 0)}
+          rows={data.rows.filter((row) => row.mine && row.files.length === 0)}
           onClose={() => setAttachOpen(false)}
           onDone={() => {
             setAttachOpen(false);

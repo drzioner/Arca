@@ -3,12 +3,14 @@
 // transactions or touches income, budget or reports — the salary's bank deposit is
 // already counted there.
 //
-// Every payslip belongs to the user who saved it; the household sees it only when its
-// owner turns sharing on (`shared`, false by default). Saving a payslip for a period
+// Every payslip keeps the user it belongs to (who saved it), and the whole household
+// sees every member's payslips and original files. Only the owner manages a payslip:
+// editing, deleting and attaching files stay owner-only. Saving a payslip for a period
 // the user already has replaces the old one — but only through a save that explicitly
 // carries the user's confirmation (replace: true), which the review screen asks for.
+// `shared` stays in the schema for existing databases but no longer gates visibility.
 
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { payslipFiles, payslipLines, payslips, users } from "@/db/schema";
 import { classifyConcept, isPayslipDocumentType, type PayslipConceptKind, type PayslipDocumentType, type PayslipExtraFigures } from "@/lib/payslip-parser";
@@ -52,7 +54,9 @@ export interface PayslipFileView {
 
 export interface PayslipRowView {
   id: number;
-  /** true = the viewer saved it and controls sharing, editing and deleting. */
+  /** The household member this payslip belongs to; used to split views per person. */
+  ownerId: number;
+  /** true = the viewer saved it and controls editing, deleting and files. */
   mine: boolean;
   ownerName: string;
   employer: string | null;
@@ -273,6 +277,7 @@ async function writePayslip(userId: number, input: PayslipInput, id: number | un
 
 // ─── Sharing and deletion (owner only) ──────────────────────────────────────
 
+/** Kept for the existing API and column; the UI no longer offers a share toggle. */
 export async function setPayslipShared(userId: number, id: number, shared: boolean): Promise<boolean> {
   const result = await db.update(payslips).set({ shared, updatedAt: new Date().toISOString().slice(0, 19).replace("T", " ") }).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).run();
   return result.changes > 0;
@@ -304,7 +309,7 @@ export async function deletePayslip(userId: number, id: number, opts: { removeTr
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-/** The viewer's own payslips plus the ones their household members chose to share. */
+/** Every payslip of the household; `mine` marks the ones the viewer owns. */
 export async function listPayslipsForUser(userId: number): Promise<PayslipRowView[]> {
   const rows = await db
     .select({
@@ -327,7 +332,6 @@ export async function listPayslipsForUser(userId: number): Promise<PayslipRowVie
     })
     .from(payslips)
     .innerJoin(users, eq(users.id, payslips.userId))
-    .where(or(eq(payslips.userId, userId), eq(payslips.shared, true)))
     .orderBy(asc(payslips.id));
 
   const ids = rows.map((r) => r.id);
@@ -349,6 +353,7 @@ export async function listPayslipsForUser(userId: number): Promise<PayslipRowVie
         .map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted }));
       return {
         id: row.id,
+        ownerId: row.userId,
         mine: row.userId === userId,
         ownerName: row.ownerName,
         employer: row.employer,
@@ -469,6 +474,58 @@ export function buildPayslipsView(rows: PayslipRowView[]): PayslipsViewData {
  */
 export function rowsForYear(rows: PayslipRowView[], year: string): PayslipRowView[] {
   return rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === year);
+}
+
+// ─── Per-person pages (household view vs one member) ────────────────────────
+
+export interface PayslipPerson {
+  id: number;
+  name: string;
+}
+
+/** The household members who can carry payslips (finished onboarding), by name. */
+export async function listPayslipPeople(): Promise<PayslipPerson[]> {
+  return db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(eq(users.onboardingComplete, true))
+    .orderBy(asc(users.name), asc(users.id));
+}
+
+export interface PayslipViewSelection {
+  /** View data per selector key: a member id as text, or `household` for the sum. */
+  views: Record<string, PayslipsViewData>;
+  /** The selector starts on the signed-in user, or on the only owner when nobody else has payslips. */
+  defaultKey: string;
+  showSelector: boolean;
+  members: PayslipPerson[];
+}
+
+/**
+ * Builds the view data the two payslip pages switch between: one per member plus
+ * `household`, which is explicitly the sum of everyone. The selector only appears when
+ * more than one member exists and more than one of them has payslips; with one member
+ * or one owner there is nothing to choose and the page shows that person's data.
+ * Totals are never silently summed across people: each key only sees its own rows.
+ */
+export function buildPayslipViewSelection(
+  rows: PayslipRowView[],
+  membersIn: PayslipPerson[],
+  viewer: PayslipPerson,
+  year?: string,
+): PayslipViewSelection {
+  const members = membersIn.some((m) => m.id === viewer.id) ? membersIn : [...membersIn, viewer];
+  const ownerIds = new Set(rows.map((row) => row.ownerId));
+  const showSelector = members.length > 1 && ownerIds.size > 1;
+  const soleOwner = ownerIds.size === 1 ? String([...ownerIds][0]) : null;
+  const defaultKey = showSelector ? String(viewer.id) : soleOwner ?? String(viewer.id);
+  const keys = showSelector ? [...members.map((m) => String(m.id)), "household"] : [defaultKey];
+  const views: Record<string, PayslipsViewData> = {};
+  for (const key of keys) {
+    const filtered = key === "household" ? rows : rows.filter((row) => row.ownerId === Number(key));
+    views[key] = buildPayslipsView(year ? rowsForYear(filtered, year) : filtered);
+  }
+  return { views, defaultKey, showSelector, members };
 }
 
 function sumLines(lines: PayslipInputLine[], field: "earned" | "deducted"): number {

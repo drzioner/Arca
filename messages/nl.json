@@ -2529,7 +2529,10 @@
       "paymentDueDay": "Uiterste betaaldag",
       "paymentDueDayHint": "Je krijgt drie dagen ervoor een herinnering.",
       "owed": "Wat je verschuldigd bent",
-      "owedHint": "Als positief bedrag. Wijzigen corrigeert het saldo van de kaart."
+      "owedHint": "Als positief bedrag. Wijzigen corrigeert het saldo van de kaart.",
+      "holder": "Houder",
+      "holderJoint": "Gezamenlijke rekening",
+      "holderHint": "Alleen ter informatie: het verandert geen rechten of rekeningen."
     },
     "asset": {
       "addTitle": "Zelf bijgehouden rekening toevoegen",
@@ -2601,7 +2604,9 @@
       "owed": "je bent {amount} verschuldigd",
       "unconfirmed": "geen saldo ingesteld",
       "bankAgrees": "klopt met de bank op {date}",
-      "bankDiffers": "bank wijkt {amount} af op {date}"
+      "bankDiffers": "bank wijkt {amount} af op {date}",
+      "holderName": "Houder: {name}",
+      "joint": "Gezamenlijk"
     },
     "overdraftMode": {
       "title": "Rood staan meetellen als besteedbaar",
@@ -6111,9 +6116,6 @@
     "withholding": "Loonbelasting",
     "totalEarned": "Totaal vergoed",
     "totalDeducted": "Totaal ingehouden",
-    "private": "Privé",
-    "sharedBy": "Gedeeld door {name}",
-    "shareLabel": "Delen met het huishouden",
     "sourceManual": "Handmatig",
     "sourcePdf": "Uit de PDF",
     "edit": "Bewerken",
@@ -6208,7 +6210,7 @@
     "deleteIncomeQuestion": "Ook de beweging verwijderen die deze loonstrook maakte",
     "deleteIncomeNote": "Deze loonstrook is alleen gekoppeld aan een beweging die al bestond: die wordt nooit aangepast.",
     "files": {
-      "warning": "Het bestand bevat je identiteitsnummer. Alleen jij ziet het; deel je de loonstrook, dan het hele huishouden. Het staat in de datamap van de app en verdwijnt met de loonstrook.",
+      "warning": "Het bestand bevat het identiteitsnummer van de persoon op de loonstrook. Het hele huishouden kan het zien. Het staat in de datamap van de app en verdwijnt met de loonstrook.",
       "attach": "De originele PDF bijvoegen",
       "attachAnother": "Nog een bestand bijvoegen",
       "view": "Bestand bekijken",
@@ -6278,7 +6280,12 @@
       "documentsTitle": "Loonstroken van het jaar",
       "documentsSubtitle": "Elke bewaarde loonstrook van {year} met het originele bestand"
     },
-    "retryFile": "Opnieuw proberen bij te voegen"
+    "retryFile": "Opnieuw proberen bij te voegen",
+    "ownedBy": "Van {name}",
+    "people": {
+      "label": "Persoon",
+      "household": "Huishouden (som van iedereen)"
+    }
   },
   "moneyMoves": {
     "types": {
@@ -6359,7 +6366,8 @@
       "incomeDiff": "Inkomsten: afgesloten op {closed}, nu {live}",
       "expenseDiff": "Uitgaven: afgesloten op {closed}, nu {live}",
       "accountDiff": "{name}: afgesloten op {closed}, nu {live}",
-      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw."
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw.",
+      "notEnded": "Je kunt hem sluiten zodra hij voorbij is, vanaf {date}."
     },
     "snapshot": {
       "income": "Inkomsten",
@@ -6410,7 +6418,9 @@
       "noMovements": "Er zijn geen bewegingen na de vorige afstemming.",
       "lastTitle": "Laatste afstemmingen",
       "rowMeta": "Bank {bank} · Arca {app}",
-      "unnamed": "Naamloze rekening"
+      "unnamed": "Naamloze rekening",
+      "holder": "Houder: {name}",
+      "joint": "Gezamenlijk"
     }
   }
 }

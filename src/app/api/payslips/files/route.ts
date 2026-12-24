@@ -11,9 +11,9 @@ import { MAX_PAYSLIP_FILE_BYTES, matchesPayslipFileMagic, PAYSLIP_FILE_TYPES, pa
 
 /**
  * Attaches the original PDF (or a later file) to one of the caller's own payslips:
- * multipart `{ payslipId, file }`, up to 10 MB. The client picks the payslip ("attach
- * later, match by period" — the review list matches the parsed period); the server
- * only checks the payslip is the caller's and stores the file with a generated name.
+ * multipart `{ payslipId, file }`, up to 10 MB. The whole household can see every
+ * payslip, but only its owner may attach files: the server checks the payslip is the
+ * caller's and stores the file with a generated name.
  */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();

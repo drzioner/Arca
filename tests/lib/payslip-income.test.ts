@@ -94,7 +94,7 @@ describe("registerPayslipIncome — link the money already recorded", () => {
 
     // No second movement, and the payslip points at the alert's one.
     expect(await countTransactions()).toBe(1);
-    const rows = await listPayslipsForUser(userId);
+    const rows = (await listPayslipsForUser(userId)).filter((row) => row.ownerId === userId);
     expect(rows[0].incomeTransactionId).toBe(alert.id);
     expect(rows[0].incomeCreated).toBe(false);
   });
@@ -154,7 +154,7 @@ describe("registerPayslipIncome — create the salary income", () => {
     expect(movement.fundsMonth).toBe("2027-01");
     expect(movement.fundsMonthManual).toBe(false);
 
-    const rows = await listPayslipsForUser(userId);
+    const rows = (await listPayslipsForUser(userId)).filter((row) => row.ownerId === userId);
     expect(rows[0].incomeTransactionId).toBe(transactionId);
     expect(rows[0].incomeCreated).toBe(true);
 
@@ -206,7 +206,7 @@ describe("edit and delete of a payslip with income", () => {
     const created = await savePayslip(other, inputFor("2026-12-01", "2026-12-31"), { replace: false });
     await registerPayslipIncome({ payslipId: savedId(created), netPaid: NET, periodTo: "2026-12-31", payDate: "2026-12-31", employer: null });
     await syncPayslipCreatedIncome(savedId(created), 3_600_000, "2027-01-08");
-    const [linkedId] = await listPayslipsForUser(other);
+    const [linkedId] = (await listPayslipsForUser(other)).filter((row) => row.ownerId === other);
     const [afterEdit] = await db
       .select({ amount: transactions.amount, date: transactions.date, fundsMonth: transactions.fundsMonth })
       .from(transactions)

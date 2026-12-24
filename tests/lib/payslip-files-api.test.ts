@@ -150,6 +150,51 @@ describe("payslip preview upload guards", () => {
   });
 });
 
+
+describe("household visibility and owner-only management", () => {
+  it("serves another member's payslip file, but only the owner can attach or delete files or the payslip", async () => {
+    const { userId: ownerId, payslipId } = await seedPayslip();
+    const bytes = validPdfBytes();
+    const uploaded = await postFile(payslipId, bytes);
+    expect(uploaded.status).toBe(201);
+    const { id: fileId } = (await uploaded.json()) as { id: number };
+
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [member] = await db
+      .insert(s.users)
+      .values({ email: `member-${Date.now()}@example.test`, name: "Miembro", passwordHash: "x" })
+      .returning({ id: s.users.id });
+    currentUser = { id: member.id };
+
+    // A household member who does not own the payslip can open its original file.
+    const { GET } = await import("@/app/api/payslips/files/[id]/route");
+    const got = await GET(new NextRequest(`http://arca.test/api/payslips/files/${fileId}`), params(fileId));
+    expect(got.status).toBe(200);
+    expect(Buffer.from(await got.arrayBuffer())).toEqual(Buffer.from(bytes));
+
+    // But only the owner may attach or delete files, or delete the payslip itself.
+    expect((await postFile(payslipId, bytes)).status).toBe(404);
+    expect((await deleteFile(fileId)).status).toBe(404);
+    expect(await db.select().from(s.payslipFiles).where(eq(s.payslipFiles.id, fileId))).toHaveLength(1);
+
+    const { DELETE } = await import("@/app/api/payslips/route");
+    const delPayslip = await DELETE(
+      new NextRequest("http://arca.test/api/payslips", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: payslipId }),
+      }),
+    );
+    expect(delPayslip.status).toBe(404);
+    expect(await db.select().from(s.payslips).where(eq(s.payslips.id, payslipId))).toHaveLength(1);
+
+    // The owner still can delete the file.
+    currentUser = { id: ownerId };
+    expect((await deleteFile(fileId)).status).toBe(200);
+  });
+});
+
 describe("payslip file upload and delete", () => {
   it("stores a valid PDF and serves its metadata", async () => {
     const { payslipId } = await seedPayslip();

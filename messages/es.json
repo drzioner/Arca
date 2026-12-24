@@ -2529,7 +2529,10 @@
       "paymentDueDay": "Día límite de pago",
       "paymentDueDayHint": "Te avisamos tres días antes.",
       "owed": "Lo que debes",
-      "owedHint": "En positivo. Si lo cambias se corrige el saldo de la tarjeta."
+      "owedHint": "En positivo. Si lo cambias se corrige el saldo de la tarjeta.",
+      "holder": "Titular",
+      "holderJoint": "Cuenta conjunta",
+      "holderHint": "Solo informativo: no cambia permisos ni cuentas."
     },
     "asset": {
       "addTitle": "Agregar una cuenta que llevas a mano",
@@ -2601,7 +2604,9 @@
       "owed": "debes {amount}",
       "unconfirmed": "sin saldo puesto",
       "bankAgrees": "coincide con el banco al {date}",
-      "bankDiffers": "el banco difiere en {amount} al {date}"
+      "bankDiffers": "el banco difiere en {amount} al {date}",
+      "holderName": "Titular: {name}",
+      "joint": "Conjunta"
     },
     "overdraftMode": {
       "title": "Contar el sobregiro como dinero disponible",
@@ -6111,9 +6116,6 @@
     "withholding": "Retención en la fuente",
     "totalEarned": "Total devengado",
     "totalDeducted": "Total deducido",
-    "private": "Privado",
-    "sharedBy": "Compartido por {name}",
-    "shareLabel": "Compartir con el hogar",
     "sourceManual": "A mano",
     "sourcePdf": "Del PDF",
     "edit": "Editar",
@@ -6208,7 +6210,7 @@
     "deleteIncomeQuestion": "Quitar también el movimiento que este desprendible creó",
     "deleteIncomeNote": "El desprendible solo está vinculado a un movimiento que ya existía: ese no se toca.",
     "files": {
-      "warning": "El archivo contiene tu número de cédula. Solo tú lo ves; si compartes el desprendible, también el hogar. Se guarda dentro de la carpeta de datos de la app y se borra con el desprendible.",
+      "warning": "El archivo contiene el número de cédula de la persona titular. Lo ve todo el hogar. Se guarda dentro de la carpeta de datos de la app y se borra con el desprendible.",
       "attach": "Adjuntar el PDF original",
       "attachAnother": "Adjuntar otro archivo",
       "view": "Ver el archivo",
@@ -6278,7 +6280,12 @@
       "documentsTitle": "Desprendibles del año",
       "documentsSubtitle": "Cada desprendible guardado de {year} con su archivo original"
     },
-    "retryFile": "Intentar adjuntar de nuevo"
+    "retryFile": "Intentar adjuntar de nuevo",
+    "ownedBy": "De {name}",
+    "people": {
+      "label": "Persona",
+      "household": "Hogar (suma de todos)"
+    }
   },
   "moneyMoves": {
     "types": {
@@ -6359,7 +6366,8 @@
       "incomeDiff": "Ingresos: cierre {closed}, ahora {live}",
       "expenseDiff": "Gastos: cierre {closed}, ahora {live}",
       "accountDiff": "{name}: cierre {closed}, ahora {live}",
-      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo."
+      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo.",
+      "notEnded": "Podrás cerrarlo cuando termine, desde el {date}."
     },
     "snapshot": {
       "income": "Ingresos",
@@ -6410,7 +6418,9 @@
       "noMovements": "No hay movimientos posteriores a la conciliación anterior.",
       "lastTitle": "Últimas conciliaciones",
       "rowMeta": "Banco {bank} · Arca {app}",
-      "unnamed": "Cuenta sin nombre"
+      "unnamed": "Cuenta sin nombre",
+      "holder": "Titular: {name}",
+      "joint": "Conjunta"
     }
   }
 }

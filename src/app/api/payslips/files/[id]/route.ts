@@ -8,10 +8,10 @@ import { requireAuth, getCurrentUser } from "@/lib/auth";
 import { payslipFileContentType, payslipFilePath } from "@/lib/payslip-documents";
 
 /**
- * Serves one payslip file to a signed-in user: the payslip's owner, or any household
- * member when the owner shares the payslip (the same visibility the payslip itself
- * has). Inline to view, attachment to download (?download=1). The file carries the
- * employee's ID number — that is what the screens warn about; the app never reads it.
+ * Serves one payslip file to any signed-in household member: every member sees every
+ * payslip and its original files. Inline to view, attachment to download
+ * (?download=1). The file carries the employee's ID number — that is what the screens
+ * warn about; the app never reads it.
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAuth();
@@ -21,10 +21,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Invalid file" }, { status: 400 });
   const [file] = await db.select().from(payslipFiles).where(eq(payslipFiles.id, id));
   if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const [payslip] = await db.select({ userId: payslips.userId, shared: payslips.shared }).from(payslips).where(eq(payslips.id, file.payslipId));
+  const [payslip] = await db.select({ id: payslips.id }).from(payslips).where(eq(payslips.id, file.payslipId));
   const user = await getCurrentUser();
-  // Same rule as the payslip itself: the owner, or the household when it is shared.
-  if (!payslip || !user || (payslip.userId !== user.id && !payslip.shared)) {
+  // Same visibility rule as the payslip itself: the whole household sees it.
+  if (!payslip || !user) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

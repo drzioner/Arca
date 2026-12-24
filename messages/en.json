@@ -2529,7 +2529,10 @@
       "paymentDueDay": "Payment due day",
       "paymentDueDayHint": "You get a reminder three days before.",
       "owed": "What you owe",
-      "owedHint": "Typed as a positive amount. Changing it corrects the card's balance."
+      "owedHint": "Typed as a positive amount. Changing it corrects the card's balance.",
+      "holder": "Holder",
+      "holderJoint": "Joint account",
+      "holderHint": "Informational only: it changes no permissions or accounts."
     },
     "asset": {
       "addTitle": "Add an account kept by hand",
@@ -2601,7 +2604,9 @@
       "owed": "you owe {amount}",
       "unconfirmed": "no balance set",
       "bankAgrees": "matches the bank on {date}",
-      "bankDiffers": "bank differs by {amount} on {date}"
+      "bankDiffers": "bank differs by {amount} on {date}",
+      "holderName": "Holder: {name}",
+      "joint": "Joint"
     },
     "overdraftMode": {
       "title": "Count overdraft as spendable",
@@ -6111,9 +6116,6 @@
     "withholding": "Income tax withholding",
     "totalEarned": "Total earned",
     "totalDeducted": "Total deducted",
-    "private": "Private",
-    "sharedBy": "Shared by {name}",
-    "shareLabel": "Share with the household",
     "sourceManual": "Typed",
     "sourcePdf": "From the PDF",
     "edit": "Edit",
@@ -6208,7 +6210,7 @@
     "deleteIncomeQuestion": "Also remove the movement this payslip created",
     "deleteIncomeNote": "This payslip only links a movement that already existed: that one is never touched.",
     "files": {
-      "warning": "The file carries your national ID number. Only you see it; if you share the payslip, the household does too. It is stored inside the app's data folder and deleted with the payslip.",
+      "warning": "The file carries the national ID number of the person it belongs to. Everyone in the household can see it. It is stored inside the app's data folder and deleted with the payslip.",
       "attach": "Attach the original PDF",
       "attachAnother": "Attach another file",
       "view": "View the file",
@@ -6278,7 +6280,12 @@
       "documentsTitle": "Payslips of the year",
       "documentsSubtitle": "Each saved payslip of {year} with its original file"
     },
-    "retryFile": "Try attaching again"
+    "retryFile": "Try attaching again",
+    "ownedBy": "By {name}",
+    "people": {
+      "label": "Person",
+      "household": "Household (sum of everyone)"
+    }
   },
   "moneyMoves": {
     "types": {
@@ -6359,7 +6366,8 @@
       "incomeDiff": "Income: closed at {closed}, now {live}",
       "expenseDiff": "Expense: closed at {closed}, now {live}",
       "accountDiff": "{name}: closed at {closed}, now {live}",
-      "actionFailed": "That action did not go through. Try again."
+      "actionFailed": "That action did not go through. Try again.",
+      "notEnded": "You can close it once it has ended, from {date}."
     },
     "snapshot": {
       "income": "Income",
@@ -6410,7 +6418,9 @@
       "noMovements": "There are no movements after the previous reconciliation.",
       "lastTitle": "Latest reconciliations",
       "rowMeta": "Bank {bank} · Arca {app}",
-      "unnamed": "Unnamed account"
+      "unnamed": "Unnamed account",
+      "holder": "Holder: {name}",
+      "joint": "Joint"
     }
   }
 }

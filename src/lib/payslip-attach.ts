@@ -15,7 +15,9 @@ export interface AttachablePayslip {
 /**
  * The saved payslip a parsed upload attaches to: the owner's own payslip without a
  * file for the same printed period AND document type (a salary never attaches to the
- * prima of that period). Works on every year the caller loaded, not only the current one.
+ * prima of that period). Works on every year the caller loaded, not only the current
+ * one. Only the owner may attach: another member's row is never matched, even though
+ * the whole household sees it.
  */
 export function findAttachablePayslip<T extends AttachablePayslip>(
   rows: readonly T[],

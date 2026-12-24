@@ -2,10 +2,10 @@
 // (1.22.0). Same rules as the debt documents (lib/debt-documents.ts): the file lives
 // under the data dir (backing up /data backs it up), the name on disk is generated so
 // nothing on the upload can reach outside the folder, and metadata only goes in
-// payslip_files. Served behind authentication (GET /api/payslips/files/[id]) to the
-// payslip's owner — or to the household when its owner shares the payslip. The screen
-// warns that the file carries the employee's ID number (a Colombian desprendible prints
-// the cédula beside the name); the app itself never reads it (src/lib/payslip-parser.ts).
+// payslip_files. Served behind authentication (GET /api/payslips/files/[id]) to every
+// member of the household, like the payslip itself. The screen warns that the file
+// carries the employee's ID number (a Colombian desprendible prints the cédula beside
+// the name); the app itself never reads it (src/lib/payslip-parser.ts).
 import { unlink } from "fs/promises";
 import path from "path";
 import { eq } from "drizzle-orm";

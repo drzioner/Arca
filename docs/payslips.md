@@ -4,6 +4,15 @@
 de siempre: las cifras de presupuestos e informes salen de los movimientos, nunca de los
 desprendibles; el desprendible es el registro de lo que el impreso dice.
 
+Todos los miembros del hogar ven todos los desprendibles y sus archivos originales, sin
+interruptor de compartir por desprendible (la columna `shared` se conserva por
+compatibilidad). Cada desprendible conserva su dueño: solo el dueño puede editarlo,
+borrarlo o adjuntar archivos. Las cifras de las vistas (totales del año, evolución,
+totales por tipo, comparación de años y tarjetas de cesantías/prima) son por persona,
+con quien inició sesión como opción por defecto y una opción «Hogar» explícitamente
+etiquetada como la suma de todos; sin selector cuando solo hay un miembro o solo una
+persona tiene desprendibles.
+
 ## Qué guarda cada desprendible
 
 - Empleador, periodo impreso (`period_from` / `period_to`) y las líneas de conceptos tal
@@ -64,8 +73,8 @@ igual a cero nunca crea ingreso ni en el cliente ni en el servidor):
 
 El PDF original vive en `<data dir>/payslip-documents/` con nombre generado (igual que
 los documentos de las deudas; solo metadatos en `payslip_files`). Se sirve por
-`GET /api/payslips/files/[id]` solo con sesión, al dueño del desprendible o al hogar si
-lo comparte; `?download=1` lo descarga.
+`GET /api/payslips/files/[id]` solo con sesión, a cualquier miembro del hogar;
+`?download=1` lo descarga. Solo el dueño puede adjuntar o borrar archivos.
 
 - La subida normal y la subida en lote guardan el archivo original después de guardar el
   desprendible (el `File` elegido se conserva hasta entonces); si falla se reintenta una

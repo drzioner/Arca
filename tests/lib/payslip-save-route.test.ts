@@ -216,6 +216,51 @@ describe("invalid net and account choices on save", () => {
   });
 });
 
+
+describe("household members and payslip ownership", () => {
+  it("refuses an edit by a non-owner without changing the payslip", async () => {
+    const setupData = await setup();
+    const saved = (await (await post(body({ registerIncome: false }))).json()) as { id: number };
+    const { db } = await import("@/db");
+    const schema = await import("@/db/schema");
+    const [member] = await db
+      .insert(schema.users)
+      .values({ email: `member-${Date.now()}@example.test`, name: "Miembro", passwordHash: "x" })
+      .returning({ id: schema.users.id });
+    currentUser = { id: member.id };
+
+    const res = await post(body({ id: saved.id, registerIncome: false, netPaid: 9_999_999, totalEarned: 9_999_999 }));
+    expect(res.status).toBe(404);
+    const row = await payslipRow(saved.id);
+    expect(row.netPaid).toBe(3_574_000);
+    expect(row.userId).toBe(setupData.userId);
+  });
+
+  it("keeps duplicate detection per owner: two members can save the same period and net", async () => {
+    const setupData = await setup();
+    const first = await post(body({ registerIncome: false }));
+    expect(first.status).toBe(200);
+    const firstJson = (await first.json()) as { id: number };
+
+    const { db } = await import("@/db");
+    const schema = await import("@/db/schema");
+    const [member] = await db
+      .insert(schema.users)
+      .values({ email: `second-${Date.now()}@example.test`, name: "Segundo", passwordHash: "x" })
+      .returning({ id: schema.users.id });
+    currentUser = { id: member.id };
+    const second = await post(body({ registerIncome: false }));
+    expect(second.status).toBe(200);
+    const secondJson = (await second.json()) as { id?: number; conflict?: unknown };
+    expect(secondJson.id).toBeGreaterThan(0);
+    expect(secondJson.id).not.toBe(firstJson.id);
+
+    const rows = await db.select().from(schema.payslips);
+    expect(rows.filter((row) => row.userId === setupData.userId)).toHaveLength(1);
+    expect(rows.filter((row) => row.userId === member.id)).toHaveLength(1);
+  });
+});
+
 describe("concurrent save", () => {
   it("answers one controlled conflict when two equal saves race", async () => {
     await setup();

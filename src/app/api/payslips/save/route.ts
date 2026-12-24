@@ -83,6 +83,9 @@ async function handlePost(req: NextRequest) {
         return (await db.select({ id: payslips.id, incomeTransactionId: payslips.incomeTransactionId, incomeCreated: payslips.incomeCreated })
           .from(payslips).where(eq(payslips.id, same.id)).limit(1))[0];
       })();
+  // Editing is owner-only: an id that is not one of the caller's payslips is refused
+  // before anything is written, even though the household can see that payslip.
+  if (id != null && !existing) return NextResponse.json({ error: "notFound" }, { status: 404 });
   if (existing?.incomeTransactionId && existing.incomeCreated && (await isTransactionMonthClosed(existing.incomeTransactionId))) {
     if (input.documentType !== "salary") return monthClosedResponse();
     const [movement] = await db

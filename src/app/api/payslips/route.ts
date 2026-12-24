@@ -6,11 +6,11 @@ import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 
 /**
- * The owner's controls on their payslips: `PATCH` turns household sharing on or off for
- * one row (`{ id, shared }`) or corrects the employer on all their rows at once
- * (`{ employer }`); `DELETE` removes one payslip and its concept lines. Both answer 404
- * when the id is not one of the caller's own payslips — a shared payslip stays its
- * owner's to manage, so a household member who can see it still cannot change it.
+ * The owner's controls on their payslips: `PATCH` keeps the legacy per-payslip
+ * sharing flag (`{ id, shared }`, no longer exposed in the UI) or corrects the employer
+ * on all their rows at once (`{ employer }`); `DELETE` removes one payslip and its
+ * concept lines. Both answer 404 when the id is not one of the caller's own payslips:
+ * the whole household sees every payslip, but only its owner manages it.
  */
 export async function PATCH(req: NextRequest) {
   const user = await getCurrentUser();

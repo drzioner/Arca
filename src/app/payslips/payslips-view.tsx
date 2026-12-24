@@ -15,7 +15,6 @@ import {
   IconPencil,
   IconPlus,
   IconTrash,
-  IconUsersGroup,
 } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { ClearChip } from "@/components/clear/chip";
@@ -35,18 +34,20 @@ import { cn } from "@/lib/utils";
 import type { PayslipIncomeMatch, SalaryIncomeContext } from "@/lib/payslip-income";
 import { canRegisterPayslipIncome, lastBusinessDayOfPeriod, incomeRegistrationDisabledBefore } from "@/lib/payslip-dates";
 import { PAYSLIP_DOCUMENT_TYPES, payslipExtraFigures } from "@/lib/payslip-parser";
-import type { EvolutionPoint, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
+import type { EvolutionPoint, PayslipInputLine, PayslipPerson, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
 import type { PayslipDocumentType, PayslipExtraFigures, PayslipWarning, ParsedPayslip } from "@/lib/payslip-parser";
 import { AttachFilesDialog, FileChip } from "./payslip-file-ui";
+import { HOUSEHOLD_KEY, PayslipPersonSelect } from "./person-select";
 
 interface Props {
-  /** Only the current year: previous years are browsed in the history view. */
-  data: PayslipsViewData;
-  /** Every year's rows: attach-originals matches periods outside the current view. */
-  allRows: PayslipRowView[];
+  /** Current-year view data per selector key: a member id as text or `household`. */
+  views: Record<string, PayslipsViewData>;
+  defaultKey: string;
+  showSelector: boolean;
+  members: PayslipPerson[];
+  /** Every year's rows of the whole household: attach-originals matches periods outside the current view. */
+  rows: PayslipRowView[];
   year: string;
-  totalCount: number;
-  hasOlderYears: boolean;
   /** The funds-month setting's start: a pay date before it registers no movement unless the user asks. */
   incomeFundingSince: string | null;
   accounts: { accountNumber: string; displayName: string | null }[];
@@ -153,13 +154,21 @@ function incomeErrorKey(code: string): string {
   }
 }
 
-export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, incomeFundingSince, accounts, salary }: Props) {
+export function PayslipsView({ views, defaultKey, showSelector, members, rows, year, incomeFundingSince, accounts, salary }: Props) {
   const t = useTranslations("payroll");
   const tWarn = useTranslations("payroll.warnings");
   const tPassword = useTranslations("pdfPassword");
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
+  const [person, setPerson] = useState(defaultKey);
+  const data = views[person] ?? views[defaultKey] ?? { rows: [], series: [], years: [] };
+  const selectedRows = person === HOUSEHOLD_KEY ? rows : rows.filter((row) => row.ownerId === Number(person));
+  const totalCount = selectedRows.length;
+  const hasOlderYears = selectedRows.some((row) => {
+    const rowYear = (row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null;
+    return rowYear != null && rowYear !== year;
+  });
 
   const fileRef = useRef<HTMLInputElement>(null);
   const attachRef = useRef<HTMLInputElement>(null);
@@ -201,9 +210,9 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
     return (row.periodFrom ?? row.periodTo) ? monthFmt.format(asDate((row.periodFrom ?? row.periodTo)!)) : t("noPeriod");
   };
 
-  /** Whether one of MY payslips already covers this period and document type. */
+  /** Whether one of MY payslips already covers this period and document type (per owner). */
   const findDuplicate = (payslip: ParsedPayslip, documentType: PayslipDocumentType): PayslipRowView | undefined =>
-    data.rows.find(
+    rows.find(
       (row) =>
         row.mine &&
         row.documentType === documentType &&
@@ -477,15 +486,6 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
     };
   }
 
-  async function toggleShare(row: PayslipRowView, shared: boolean) {
-    const res = await fetch("/api/payslips", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: row.id, shared }),
-    });
-    if (res.ok) router.refresh();
-  }
-
   async function remove(row: PayslipRowView, removeTransaction: boolean) {
     setError(null);
     const res = await fetch("/api/payslips", {
@@ -724,7 +724,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
 
   const empty = data.rows.length === 0;
   const yearData = data.years.find((y) => y.year === year);
-  const ownAttachable = allRows.some((row) => row.mine && row.files.length === 0);
+  const ownAttachable = selectedRows.some((row) => row.mine && row.files.length === 0);
   const reviewCanRegister = review != null && canRegisterPayslipIncome({ documentType: review.documentType, netPaid: review.payslip.netPaid, payDate: review.payDate });
   const bulkReady = bulk?.filter((item) => item.status === "ok").length ?? 0;
   const bulkPending = bulk?.some((item) => item.status === "reading" || item.status === "needsPassword" || item.status === "wrongPassword") ?? false;
@@ -823,6 +823,8 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
         </div>
       </div>
 
+      {showSelector && <PayslipPersonSelect members={members} value={person} onChange={setPerson} />}
+
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
           <span>{t(`errors.${error === "unknown" ? "unknown" : error}`)}</span>
@@ -906,7 +908,6 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
                   row={row}
                   open={expanded === row.id}
                   onToggle={() => setExpanded((cur) => (cur === row.id ? null : row.id))}
-                  onShare={(shared) => void toggleShare(row, shared)}
                   onEdit={() => editManually(row)}
                   onAttach={() => {
                     pendingAttachRow.current = row.id;
@@ -1073,7 +1074,7 @@ export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, i
       {/* Attach originals to saved payslips that have none, matched by period. */}
       {attachOpen && (
         <AttachFilesDialog
-          rows={allRows.filter((row) => row.mine && row.files.length === 0)}
+          rows={selectedRows.filter((row) => row.mine && row.files.length === 0)}
           onClose={() => setAttachOpen(false)}
           onDone={() => {
             setAttachOpen(false);
@@ -1347,7 +1348,6 @@ function PayslipRow({
   row,
   open,
   onToggle,
-  onShare,
   onEdit,
   onAttach,
   onDeleteFile,
@@ -1358,7 +1358,6 @@ function PayslipRow({
   row: PayslipRowView;
   open: boolean;
   onToggle: () => void;
-  onShare: (shared: boolean) => void;
   onEdit: () => void;
   onAttach: () => void;
   onDeleteFile: (fileId: number) => void;
@@ -1382,15 +1381,10 @@ function PayslipRow({
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{row.employer ?? t("noEmployer")}</span>
             <TypeChip type={row.documentType} />
-            {!row.shared && isMine && <ClearChip tone="neutral" className="max-lg:hidden">{t("private")}</ClearChip>}
-            {!isMine && (
-              <ClearChip tone="sky" className="max-lg:hidden">
-                {t("sharedBy", { name: row.ownerName })}
-              </ClearChip>
-            )}
+            {!isMine && <ClearChip tone="sky" className="max-lg:hidden">{t("ownedBy", { name: row.ownerName })}</ClearChip>}
           </span>
         }
-        meta={monthName ? `${monthName} · ${periodLabel}` : periodLabel}
+        meta={`${isMine ? "" : `${row.ownerName} · `}${monthName ? `${monthName} · ${periodLabel}` : periodLabel}`}
         wrapMeta
         trailing={
           <span className="flex shrink-0 items-center gap-2">
@@ -1405,17 +1399,6 @@ function PayslipRow({
           {isMine ? (
             <div className="flex flex-wrap items-center gap-2">
               <ClearChip tone="neutral">{row.source === "manual" ? t("sourceManual") : t("sourcePdf")}</ClearChip>
-              {!row.shared && <ClearChip tone="neutral">{t("private")}</ClearChip>}
-              <ClearSwitch
-                checked={row.shared}
-                onCheckedChange={onShare}
-                label={t("shareLabel")}
-                className="ml-1"
-              />
-              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-clear-ink-2">
-                <IconUsersGroup size={16} aria-hidden />
-                {t("shareLabel")}
-              </span>
               <span className="flex-1" />
               <button type="button" onClick={onEdit} aria-label={t("edit")} className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}>
                 <IconPencil aria-hidden />
@@ -1424,7 +1407,7 @@ function PayslipRow({
             </div>
           ) : (
             <ClearChip tone="sky" className="self-start">
-              {t("sharedBy", { name: row.ownerName })}
+              {t("ownedBy", { name: row.ownerName })}
             </ClearChip>
           )}
 
@@ -1439,8 +1422,8 @@ function PayslipRow({
           <ConceptTable lines={row.lines} />
 
           {/* The original PDF: view, download, attach later, delete. It carries the
-              employee's ID number — only the owner (or the household, when shared) sees it. */}
-          {isMine && (
+              employee's ID number — the whole household sees it; only the owner manages it. */}
+          {isMine ? (
             <div className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-3">
               <p className="m-0 text-[13px] text-clear-ink-2">{tFiles("warning")}</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -1462,13 +1445,17 @@ function PayslipRow({
                 </p>
               )}
             </div>
-          )}
-          {!isMine && row.files.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {row.files.map((file) => (
-                <FileChip key={file.id} file={file} onDelete={null} />
-              ))}
-            </div>
+          ) : (
+            row.files.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-3">
+                <p className="m-0 text-[13px] text-clear-ink-2">{tFiles("warning")}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {row.files.map((file) => (
+                    <FileChip key={file.id} file={file} onDelete={null} />
+                  ))}
+                </div>
+              </div>
+            )
           )}
 
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm font-semibold">

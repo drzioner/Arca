@@ -301,7 +301,7 @@ describe("window, tolerance and ambiguous candidates", () => {
     });
     expect(linked).toMatchObject({ linked: true, transactionId: rounded });
     expect(await countTransactions()).toBe(1);
-    const [row] = await listPayslipsForUser(t.userId);
+    const [row] = (await listPayslipsForUser(t.userId)).filter((entry) => entry.ownerId === t.userId);
     expect(row).toMatchObject({ incomeTransactionId: rounded, incomeCreated: false });
   });
 
