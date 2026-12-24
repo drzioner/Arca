@@ -74,6 +74,7 @@ export function PayslipsView({ data }: Props) {
 
   const [year, setYear] = useState<string>(data.years[0]?.year ?? "");
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [bulkEmployerOpen, setBulkEmployerOpen] = useState(false);
 
   const monthFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const dayFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
@@ -218,6 +219,23 @@ export function PayslipsView({ data }: Props) {
     if (res.ok) router.refresh();
   }
 
+  async function setEmployerEverywhere(employer: string): Promise<boolean> {
+    setError(null);
+    const res = await fetch("/api/payslips", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employer }),
+    });
+    if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(json.error ?? "unknown");
+      return false;
+    }
+    setBulkEmployerOpen(false);
+    router.refresh();
+    return true;
+  }
+
   function editManually(row: PayslipRowView) {
     setForm({ edit: row });
   }
@@ -248,6 +266,18 @@ export function PayslipsView({ data }: Props) {
           )}
         </div>
         <div className="flex items-center gap-2.5">
+          {!empty && (
+            <button
+              type="button"
+              onClick={() => setBulkEmployerOpen(true)}
+              aria-label={t("fixEmployer")}
+              title={t("fixEmployer")}
+              className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
+            >
+              <IconBuilding aria-hidden />
+              <span className="max-lg:hidden">{t("fixEmployer")}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -427,6 +457,7 @@ export function PayslipsView({ data }: Props) {
           onSave={(payload) => void persist(payload)}
         />
       )}
+      {bulkEmployerOpen && <BulkEmployerDialog onClose={() => setBulkEmployerOpen(false)} onSave={setEmployerEverywhere} />}
     </div>
   );
 }
@@ -436,7 +467,7 @@ export function PayslipsView({ data }: Props) {
 function YtdRow({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 border-b border-clear-ground pb-2 last:border-b-0">
-      <span className={cn("min-w-0 truncate", strong ? "font-bold" : "text-clear-ink-2")}>{label}</span>
+      <span className={cn("min-w-0 whitespace-normal break-words", strong ? "font-bold" : "text-clear-ink-2")}>{label}</span>
       <span className={cn("shrink-0 tabular-nums", strong ? "text-[17px] font-extrabold" : "font-bold")}>
         <MoneyInline value={value} />
       </span>
@@ -491,6 +522,7 @@ function PayslipRow({
           </span>
         }
         meta={monthName ? `${monthName} · ${periodLabel}` : periodLabel}
+        wrapMeta
         trailing={
           <span className="flex shrink-0 items-center gap-2">
             {row.netPaid != null && <Amount value={row.netPaid} className="text-[15px]" />}
@@ -781,6 +813,50 @@ function seriesDot(key: "net" | "pension" | "health" | "withholding"): string {
     case "health": return "bg-clear-sky-ink";
     case "withholding": return "bg-clear-ember";
   }
+}
+
+function BulkEmployerDialog({ onClose, onSave }: { onClose: () => void; onSave: (employer: string) => Promise<boolean> }) {
+  const t = useTranslations("payroll");
+  const [employer, setEmployer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = "payslip-bulk-employer";
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent hideHeaderRow title={t("fixEmployer")} className="gap-5 pt-7">
+        <ClearDialogHeader title={t("fixEmployerTitle")} subtitle={t("fixEmployerSubtitle")} onClose={onClose} closeLabel={t("close")} />
+        <form
+          id={id}
+          className="flex flex-col gap-4 font-clear text-clear-ink"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = employer.trim();
+            if (!name || busy) return;
+            setBusy(true);
+            void onSave(name).finally(() => setBusy(false));
+          }}
+        >
+          <ClearField label={t("form.employer")} htmlFor={`${id}-input`}>
+            <input
+              id={`${id}-input`}
+              value={employer}
+              onChange={(e) => setEmployer(e.target.value)}
+              className={CLEAR_INPUT_CLASS}
+              autoComplete="off"
+              autoFocus
+            />
+          </ClearField>
+        </form>
+        <ClearDialogFooter>
+          <button type="button" onClick={onClose} disabled={busy} className={clearButtonVariants({ variant: "secondary" })}>
+            {t("cancel")}
+          </button>
+          <button type="submit" form={id} disabled={!employer.trim() || busy} className={clearButtonVariants()}>
+            {busy ? t("saving") : t("form.save")}
+          </button>
+        </ClearDialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // ─── The manual entry / edit form ───────────────────────────────────────────

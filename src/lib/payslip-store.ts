@@ -210,6 +210,19 @@ export async function setPayslipShared(userId: number, id: number, shared: boole
   return result.changes > 0;
 }
 
+/**
+ * Corrects the employer on every payslip this user owns (e.g. rows saved before the
+ * parser stopped reading the employee's name as the employer). Returns rows changed.
+ */
+export async function setEmployerForUser(userId: number, employer: string | null): Promise<number> {
+  const result = await db
+    .update(payslips)
+    .set({ employer: textOrNull(employer), updatedAt: new Date().toISOString().slice(0, 19).replace("T", " ") })
+    .where(eq(payslips.userId, userId))
+    .run();
+  return result.changes;
+}
+
 export async function deletePayslip(userId: number, id: number): Promise<boolean> {
   const result = await db.delete(payslips).where(and(eq(payslips.id, id), eq(payslips.userId, userId))).run();
   return result.changes > 0;

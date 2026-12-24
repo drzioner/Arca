@@ -10,7 +10,7 @@ afterAll(() => removeTestDb());
 
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, deletePayslip, buildPayslipsView } from "@/lib/payslip-store";
+import { normalizePayslipInput, savePayslip, listPayslipsForUser, setPayslipShared, setEmployerForUser, deletePayslip, buildPayslipsView } from "@/lib/payslip-store";
 
 const LINE = (name: string, earned: number | null, deducted: number | null, quantity: number | null = null) => ({
   name,
@@ -71,6 +71,22 @@ describe("savePayslip", () => {
     await savePayslip(userId, inputFor(null, "2026-10-31"), { replace: false });
     const rows = await listPayslipsForUser(userId);
     expect(rows).toHaveLength(3);
+  });
+
+  it("corrects the employer on all of a user's saved payslips at once", async () => {
+    const owner = await makeUser("Gabriela");
+    const other = await makeUser("Hernan");
+    await savePayslip(owner, inputFor("2026-11-01", "2026-11-30"), { replace: false });
+    await savePayslip(owner, inputFor("2026-12-01", "2026-12-31"), { replace: false });
+    await savePayslip(other, inputFor("2026-12-01", "2026-12-31"), { replace: false });
+
+    expect(await setEmployerForUser(owner, "Empresa Ejemplo S.A.S.")).toBe(2);
+    const mine = await listPayslipsForUser(owner);
+    expect(mine.map((r) => r.employer)).toEqual(["Empresa Ejemplo S.A.S.", "Empresa Ejemplo S.A.S."]);
+    expect((await listPayslipsForUser(other)).map((r) => r.employer)).toEqual(["Industrias del Valle S.A.S."]);
+    // Clearing the employer works too.
+    expect(await setEmployerForUser(owner, "   ")).toBe(2);
+    expect((await listPayslipsForUser(owner)).every((r) => r.employer == null)).toBe(true);
   });
 
   it("rejects an unusable body", () => {

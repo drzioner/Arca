@@ -136,6 +136,25 @@ describe("parsePayslipText", () => {
     expect(parsed.reconciled).toBe(true);
   });
 
+  it("never takes the employee's name from a payment certificate block", () => {
+    const text = [
+      "   Certificado de ingresos y retenciones",
+      "   Nombre del empleado: Ana Ejemplo   NIT: 1032456789",
+      "   C.C. 1032456789",
+      "   Cargo: Analista",
+      "   Nombre o razón social: Empresa Ejemplo S.A.S.",
+      "   NIT: 900123456-7",
+      "   Nómina # 001 al periodo del",
+      "   01/12/2026 al 31/12/2026",
+      "   Concepto     Devengado      Deducido",
+      "   Sueldo      3.000.000",
+      "   Aporte Pension         360.000",
+      "   Total   3.000.000     360.000",
+      "   Neto Pagado   2.640.000",
+    ].join("\n");
+    expect(parsePayslipText(text)!.employer).toBe("Empresa Ejemplo S.A.S.");
+  });
+
   it("returns null for a document with no payroll table", () => {
     expect(parsePayslipText("Fecha, Concepto, Valor\n2026-01-02, Cafe, 12.000")).toBe(null);
     expect(parsePayslipText("")).toBe(null);

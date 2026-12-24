@@ -1,20 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
-import { deletePayslip, setPayslipShared } from "@/lib/payslip-store";
+import { deletePayslip, setEmployerForUser, setPayslipShared } from "@/lib/payslip-store";
 
 /**
- * The owner's controls on one of their payslips: `PATCH` turns household sharing on or
- * off, `DELETE` removes the payslip and its concept lines. Both answer 404 when the id
- * is not one of the caller's own payslips — a shared payslip stays its owner's to
- * manage, so a household member who can see it still cannot change or delete it.
+ * The owner's controls on their payslips: `PATCH` turns household sharing on or off for
+ * one row (`{ id, shared }`) or corrects the employer on all their rows at once
+ * (`{ employer }`); `DELETE` removes one payslip and its concept lines. Both answer 404
+ * when the id is not one of the caller's own payslips — a shared payslip stays its
+ * owner's to manage, so a household member who can see it still cannot change it.
  */
 export async function PATCH(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body: unknown = await req.json().catch(() => null);
-  const { id, shared } = (body ?? {}) as { id?: unknown; shared?: unknown };
+  const { id, shared, employer } = (body ?? {}) as { id?: unknown; shared?: unknown; employer?: unknown };
+  if (id === undefined && shared === undefined && (typeof employer === "string" || employer === null)) {
+    const updated = await setEmployerForUser(user.id, employer === null ? null : employer.trim() || null);
+    revalidatePath("/payslips");
+    return NextResponse.json({ updated });
+  }
   if (typeof id !== "number" || !Number.isInteger(id) || id <= 0 || typeof shared !== "boolean") {
     return NextResponse.json({ error: "invalid" }, { status: 422 });
   }

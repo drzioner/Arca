@@ -159,24 +159,77 @@ function parsePeriod(lines: string[]): { from: string | null; to: string | null 
 
 // ─── The employer ────────────────────────────────────────────────────────────
 
-/** The first non-empty line, unless it is a label line rather than a name. */
+/** Words that mark the employee block of a certificate/payslip (never the employer). */
+const EMPLOYEE_BLOCK =
+  /\b(?:emplead[oa]|trabajador(?:a)?|cotizante|afiliad[oa]|c\.?\s*c\.?|cedula(?:\s+de\s+ciudadania)?|documento\s+de\s+identidad|identificacion)\b|^\s*nombres?\s*[:.]/i;
+/** Generic document titles that are never a name. */
+const DOCUMENT_TITLE = /^(?:certificado|comprobante|desprendible|nomina\b|extracto|periodo\b|concepto\b|devengado\b|deducido\b)/i;
+const EMPLOYER_LABEL = /\b(?:(?:nombre\s+o\s+)?raz[oó]n\s+social|empleador(?:a)?|empresa)\b\s*:?\s*/i;
+const NIT_LABEL = /\b(?:n\.?\s?i\.?\s?t\.?)\b\s*:?/i;
+const COMPANY_SUFFIX = /\b(?:s\.?a\.?s\.?|s\.?a\.?|ltda\.?|limitada|sociedad|corporaci[oó]n|fundaci[oó]n|cooperativa|e\.?u\.?)\b/i;
+
+function cleanEmployerName(value: string): string | null {
+  const name = value.replace(/^[\s:;–-]+/, "").replace(/[\s:;–-]+$/, "").trim();
+  if (!/\p{L}/u.test(name)) return null;
+  if (/^(?:nombre|nombre o|nombre o raz[oó]n social|raz[oó]n social|nit|n\.?i\.?t\.?|empleador(?:a)?|empresa|emplead[oa])$/i.test(name)) return null;
+  return name;
+}
+
+/**
+ * The employer's name. Prefer the employer block (razón social / empresa / NIT block),
+ * never the employee block of a payment certificate: those lines carry the employee's
+ * own name beside a "NIT/C.C." label too.
+ */
 function parseEmployer(lines: string[]): string | null {
-  // Prefer the employer block that repeats the name with its NIT: the text before the
-  // NIT label is the employer, whatever the first line of the page is.
-  for (const line of lines) {
-    const m = /\b(raz[oó]n social|n\.?i\.?t\.?)\b\s*:?/i.exec(line);
-    if (m && /\p{L}/u.test(line.slice(0, m.index))) {
-      const name = line.slice(0, m.index).trim();
+  const employerLines = lines.filter((line) => line.trim() && !EMPLOYEE_BLOCK.test(line));
+
+  // 1. An explicit employer label: "Nombre o razón social: Empresa S.A.S.", "Empleador: …".
+  for (let i = 0; i < employerLines.length; i++) {
+    const line = employerLines[i];
+    const match = EMPLOYER_LABEL.exec(line);
+    if (!match) continue;
+    const after = cleanEmployerName(line.slice(match.index + match[0].length));
+    if (after) return after;
+    const before = cleanEmployerName(line.slice(0, match.index));
+    if (before) return before;
+    // A label on its own line ("Nombre o razón social") names the next value line.
+    for (let j = i + 1; j < employerLines.length; j++) {
+      const next = employerLines[j];
+      const nit = NIT_LABEL.exec(next);
+      if (nit) {
+        const beforeNit = cleanEmployerName(next.slice(0, nit.index));
+        if (beforeNit) return beforeNit;
+        continue;
+      }
+      const name = cleanEmployerName(next);
       if (name) return name;
     }
   }
-  for (const line of lines) {
+
+  // 2. A line carrying a company suffix ("… S.A.S.", "… Ltda.") is the company, even if
+  //    it prints without a label. (The employee block is excluded above.)
+  for (const line of employerLines) {
+    const candidate = cleanEmployerName(line.split(/\s+(?:nit|n\.?i\.?t\.?)\b/i)[0] ?? line);
+    if (candidate && COMPANY_SUFFIX.test(candidate)) return candidate;
+  }
+
+  // 3. The company name printed before its NIT label ("Acme S.A.S. Nit 900123456").
+  for (const line of employerLines) {
+    const match = NIT_LABEL.exec(line);
+    if (!match) continue;
+    const before = cleanEmployerName(line.slice(0, match.index));
+    if (before) return before;
+  }
+
+  // 4. Fall back to the first non-empty line that is not a document title or a label.
+  for (const line of employerLines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (/^n[oó]mina\b/i.test(trimmed)) return null;
-    if (/^(concepto|periodo|devengado|deducido)\b/i.test(trimmed)) return null;
-    if (!/\p{L}/u.test(trimmed)) return null;
-    return trimmed;
+    if (DOCUMENT_TITLE.test(trimmed)) return null;
+    if (/^(concepto|periodo|devengado|deducido|nit|n\.?i\.?t\.?|c\.?\s*c\.?|identificaci[oó]n)\b/i.test(trimmed)) continue;
+    const candidate = cleanEmployerName(trimmed);
+    if (candidate) return candidate;
+    return null;
   }
   return null;
 }
