@@ -391,16 +391,19 @@ obligaciones por su cuenta.
 
 - **Cuota de un préstamo sin recibo recurrente:** una deuda en dirección `owe`, con pago
   mensual (`minimumPayment > 0`), saldo pendiente y **sin** ningún recibo enlazado en
-  `debt_recurring` aparece una vez por mes desde su primer mes de pago (o su `startMonth`
-  si no tiene `firstPaymentMonth`) hasta el mes de su última cuota (`lastPaymentDate`).
+  `debt_recurring` aparece una vez por mes desde su primer mes de pago (sin
+  `firstPaymentMonth`, desde el mes siguiente a la fecha del saldo: lo anterior ya está en
+  el saldo) hasta el mes de su última cuota (`lastPaymentDate`).
   La fecha es el día de pago de la deuda con el ajuste de mes; el importe es el de la
   cuota de ese mes (la última cuota prorrateada o el capital constante según
   `debt-terms.ts`). Si ya hay un recibo recurrente enlazado, la deuda no se repite: la
-  obligación es el recibo. Se da por pagada en un mes si hay una fila de `debt_payments`
-  (mínimo o extra) con fecha en el rango del mes financiero o un movimiento de gasto con
-  `debt_id` en ese mes; marcarla pagada desde la lista guarda `debt_payments` de tipo
-  `minimum` para ese mes. En el simulador de deudas y en el plan, `unlinkedDebtMinimums`
-  cuenta la misma cuota hasta el mes de la última cuota.
+  obligación es el recibo. Una sola regla (`debtMonthPaid`) dice si la cuota del mes está
+  pagada, aquí y en Plan › Debts: hay una marca `debt_payments` de tipo `minimum` con fecha
+  en el rango del mes financiero o un movimiento de gasto con `debt_id` en ese mes. Un abono
+  extra no paga la cuota, salvo en una deuda irregular, donde lo registrado ese mes es su
+  pago. Marcada sin movimiento queda `unrecorded`: Safe to spend sigue reservando el dinero.
+  En el simulador de deudas y en el plan, `unlinkedDebtMinimums` cuenta el coste de un mes
+  tipo hasta el mes de la última cuota.
 - **Tarjetas de crédito en Plan › Debts:** una cuenta con `cardType = 'creditcard'` y
   saldo inicial definido aparece como deuda revolvente derivada de su saldo
   (`loadDebtsData().cardDebts`), nunca como una fila nueva en `debts`: importe debido
@@ -411,8 +414,10 @@ obligaciones por su cuenta.
   cuenta mientras tenga saldo inicial.
 - **Pago de tarjeta como obligación:** en cada mes financiero, en el día de pago
   (`paymentDueDay`), aparece una obligación `source = 'card'` con `estimated = true` y
-  sin fila propia. Su importe es lo que se debía al cierre del último corte anterior
-  (`statementDay`, o el corte anterior a la fecha de pago si ya pasó) menos los pagos de
+  sin fila propia. Solo existe cuando el corte que cobra (el último `statementDay` anterior
+  a esa fecha) ya cerró, de modo que un corte produce una sola obligación; una fecha ya
+  vencida cuyo corte fue sustituido por otro más reciente no se lista, porque ese saldo va
+  en el nuevo. Su importe es lo que se debía a ese corte menos los pagos de
   tarjeta registrados desde ese corte hasta hoy (movimientos de ingreso en la cuenta de
   la tarjeta que sean transferencia propia o `transfer_type = 'credit_card_payment'`),
   nunca por debajo de cero. Si el resultado es 0 la obligación no se muestra. En la
@@ -420,7 +425,9 @@ obligaciones por su cuenta.
   las compras ya están restadas en el saldo de la tarjeta y pagarla solo mueve dinero de
   una cuenta corriente a la tarjeta (`affectsBalance = false`), así que no se cuentan dos
   veces. El saldo de cuentas corrientes de Por venir sí la resta. Si la tarjeta ya tiene
-  un recibo recurrente enlazado que la paga, el pago derivado no se duplica.
+  un recibo recurrente enlazado que la paga, el pago derivado no se duplica. La línea de
+  dinero esperado de Inicio no la incluye (las compras ya cuentan como salida) y el aviso
+  `cardPaymentDue` sale solo de una obligación de tarjeta sin pagar.
 - **Sueldo que llegó antes de su día:** una llegada de ingreso sin patrón reconoce su
   fecha dentro de la ventana de liquidación de su frecuencia (media frecuencia: 15 días
   para mensual, `settleWindowDays`), no solo en los 5 días de una llegada corriente. La
