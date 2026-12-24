@@ -4,6 +4,32 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.20.0 — 2026-12-24
+The whole app, readable at every width — and the phone answers on the spot
+
+Arca 1.20.0 is the mobile pass the household asked for after using it on a phone:
+figures in the millions of pesos are never clipped, wrapped mid-number or squeezed
+out of their card at any width (phone, tablet and desktop), every destination of the
+desktop app is reachable on the phone, and a tap on the tab bar answers immediately
+instead of waiting on the server in silence.
+
+### 💵 Figures at every width
+- New `Amount` behaviours behind one shared component: `fit` shrinks the glyphs of a long figure to the width of its card (container-query CSS, exact figure always) and `compact` switches to the short form ("$14,9 M") in tiles too small for the whole string.
+- The compact form respects the app locale: es-CO grouping for COP ("$14,9 M", "780 k") instead of the English "10.5M".
+- Fixed clipping and overlap everywhere it was measured: the four home summary cards and the Insights hero tiles at 1280×900, the budget hero tiles, the activity and budget heroes, the accounts tiles, the forecast numbers, the net-worth "what changed" list (which pushed every card of the page past the screen edge), the payslip hover zones and the payslip year-to-date grid, the Trends averages and the "where the money went" table of Debts. Sentences that carry a money figure wrap now instead of being truncated ("Sin presupuesto: $2.400.000…").
+- Chart labels stop colliding: the forecast's income pill clips a long payee with an ellipsis and its safety/overdraft labels yield to the annotation pills; the Trends chart's per-month money row only renders when the columns have room, and its month labels anchor to the edges instead of running past the chart.
+
+### 🧭 Navigation on a phone
+- Settings, Importación, Mi nómina and Notificaciones join "Agregar movimiento", Presupuesto and Análisis in the global search's shortcuts, so every destination of the desktop sidebar has a phone entry. The list is shared with the tab bar and the sidebar in `nav-config.ts` (PHONE_SHORTCUTS), and `tests/lib/mobile-nav.test.ts` fails when a destination loses its phone route — the "Mi nómina was missing" bug can not come back silently.
+- The Insights tab row keeps its five tabs reachable on the phone; Net worth keeps its range pill in the heading.
+
+### ⚡ Navigation without the wait
+- Every main segment (Inicio, Actividad, Plan, Análisis and the rest) now has a loading boundary with a Clear-style skeleton. A dynamic route without one is never prefetched, so a tab tap used to wait for the server with nothing on screen (measured at 0.3–2.5 s to first paint under a 4× throttled CPU; now the fallback paints on tap and the page streams in behind it).
+- The phone tab bar gives instant pressed feedback (the tab scales down on touch).
+
+### ⚙️ Under the hood
+- `src/components/clear/tile-amount.tsx` (the tile figure: exact while it fits, compact beyond) and `src/components/clear/page-skeleton.tsx` (the loading fallback) are new shared components; `formatCompactEur` gained the locale argument the rest of the money formatting already had.
+
 ## 1.19.0 — 2026-12-23
 Add a transaction straight from a bank alert
 
