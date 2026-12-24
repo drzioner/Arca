@@ -313,6 +313,32 @@ describe("POST /api/ingest USD into COP (official TRM)", () => {
     expect(await transactionRows()).toHaveLength(1);
   });
 
+  async function importedStatementRow(values: { date: string; amount: number; description: string }) {
+    const { db } = await import("@/db");
+    const { transactions } = await import("@/db/schema");
+    await db.insert(transactions).values({ ...values, direction: "expense", type: "variabel", source: "csv_import", rawDescription: values.description, account: BODY.account, importHash: `stmt-${values.amount}` });
+    return async () => db.select().from(transactions).where(eq(transactions.source, "csv_import"));
+  }
+
+  it("claims the statement row imported before the alert arrived, keeping the statement amount", async () => {
+    stubTrm();
+    const statementRows = await importedStatementRow({ date: "2026-12-21", amount: 203000, description: "AMAZON.COM" });
+    expect(await (await post({ ...USD_BODY, occurredAt: "2026-12-20T10:00" })).json()).toMatchObject({ status: "duplicate" });
+    expect(await transactionRows()).toHaveLength(0);
+    expect(await statementRows()).toMatchObject([{ amount: 203000, alertFingerprint: expect.any(String), originalAmount: 50, originalCurrency: "USD", fxRate: 4000 }]);
+  });
+
+  it.each([
+    ["another shop of the same converted amount", { date: "2026-12-20", amount: 200000, description: "DROGUERIA EJEMPLO" }],
+    ["a far amount", { date: "2026-12-20", amount: 230000, description: "AMAZON" }],
+    ["a far date", { date: "2026-12-24", amount: 201000, description: "AMAZON" }],
+  ])("does not claim a statement row: %s", async (_label, values) => {
+    stubTrm();
+    await importedStatementRow(values);
+    await post({ ...USD_BODY, occurredAt: "2026-12-20T10:00" });
+    expect(await transactionRows()).toHaveLength(1);
+  });
+
   it("rejects retryable (503 fx_rate_unavailable) when the TRM cannot be obtained, storing nothing", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
     const response = await post(USD_BODY);

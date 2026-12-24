@@ -7,6 +7,7 @@ import { isBankWord } from "@/lib/own-money";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { payslipIncomeMatchStrength } from "@/lib/payslip-dates";
 import { isDateMonthClosed } from "@/lib/month-lock";
+import { dayDiff, FX_AMOUNT_TOLERANCE, fxNamesMatch } from "@/lib/card-statement";
 
 /** A statement posts a movement on its own day or up to this many days later. */
 const STATEMENT_DAYS = 2;
@@ -87,9 +88,13 @@ export async function claimRecorded(row: ParsedRow, account: string | null, know
     )
     .orderBy(transactions.date, transactions.id);
 
+  // A converted alert's amount is an estimate, so a statement row is found by
+  // tolerance and name instead (claimFxStatementRow).
+  if (row.originalCurrency && (await claimFxStatementRow(row, account))) return true;
+
   const bankRow: BankRow = { date: row.date, account, text: `${row.name} ${row.description}`, ...known };
   const answer = (c: (typeof candidates)[number]) => {
-    if (c.source === "csv_import") return c.account === account && c.date >= row.date && c.date <= shiftDate(row.date, STATEMENT_DAYS) ? "named" : null;
+    if (c.source === "csv_import") return !row.originalCurrency && c.account === account && c.date >= row.date && c.date <= shiftDate(row.date, STATEMENT_DAYS) ? "named" : null;
     return c.itemId == null ? null : billAnswers({ ...c, itemId: c.itemId, itemName: c.itemName ?? "" }, bankRow);
   };
   const claimed = candidates.find((c) => answer(c) === "named") ?? candidates.find((c) => answer(c) === "near");
@@ -109,6 +114,42 @@ export async function claimRecorded(row: ParsedRow, account: string | null, know
   // period window and tolerance, so the salary is never counted twice.
   if (await claimPayslipIncome(row, account)) return true;
   return false;
+}
+
+/** The statement imported before a foreign-currency alert arrived: the same account,
+ *  ±2 days, ±5 % and a compatible name. The row keeps the bank's own amount and gains
+ *  what the alert knew: its fingerprint and the original currency. */
+async function claimFxStatementRow(row: ParsedRow, account: string | null): Promise<boolean> {
+  if (account == null) return false;
+  const margin = row.amount * FX_AMOUNT_TOLERANCE;
+  const rows = await db
+    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount, description: transactions.description })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.source, "csv_import"),
+        eq(transactions.account, account),
+        eq(transactions.direction, row.direction),
+        between(transactions.amount, row.amount - margin, row.amount + margin),
+        between(transactions.date, shiftDate(row.date, -STATEMENT_DAYS), shiftDate(row.date, STATEMENT_DAYS)),
+        isNull(transactions.alertFingerprint),
+        isNull(transactions.originalCurrency),
+      ),
+    );
+  const distance = (c: (typeof rows)[number]) => [Math.abs(c.amount - row.amount), Math.abs(dayDiff(row.date, c.date) ?? 0), c.id];
+  const [match] = rows
+    .filter((c) => fxNamesMatch(row.name, c.description))
+    .sort((a, b) => {
+      const [left, right] = [distance(a), distance(b)];
+      return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+    });
+  if (!match) return false;
+  // A closed month's row only takes the fingerprint.
+  const original = (await isDateMonthClosed(match.date))
+    ? {}
+    : { originalAmount: row.originalAmount, originalCurrency: row.originalCurrency, fxRate: row.fxRate, fxRateDate: row.fxRateDate };
+  await db.update(transactions).set({ alertFingerprint: row.hash, ...original }).where(eq(transactions.id, match.id));
+  return true;
 }
 
 async function claimPayslipIncome(row: ParsedRow, account: string | null): Promise<boolean> {

@@ -38,6 +38,21 @@ describe("getUsdCopTrm", () => {
     expect(await getUsdCopTrm("2026-12-20", throwing)).toBeNull();
   });
 
+  it("returns null on a malformed row instead of throwing", async () => {
+    const [good] = ROW;
+    const bad = [
+      null,
+      { ...good, valor: true },
+      { ...good, valor: "  " },
+      { ...good, valor: [3445] },
+      { ...good, unidad: "USD" },
+      { ...good, vigenciadesde: "2026-02-30T00:00:00.000" },
+      { ...good, vigenciahasta: "zzzz" },
+    ];
+    for (const row of bad) expect(await getUsdCopTrm("2026-12-20", fakeFetch([row]))).toBeNull();
+    expect(await getUsdCopTrm("2026-12-20", fakeFetch([{ ...good, valor: 3445.69, unidad: undefined }]))).toMatchObject({ rate: 3445.69 });
+  });
+
   it("refuses a rate whose validity does not cover the date", async () => {
     expect(await getUsdCopTrm("2026-12-25", fakeFetch(ROW))).toBeNull();
   });

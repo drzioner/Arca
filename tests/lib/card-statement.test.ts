@@ -228,4 +228,33 @@ describe("matchStatementRows", () => {
     const matches = matchStatementRows(rows, candidates);
     expect([...matches.values()].sort()).toEqual([1, 2]);
   });
+
+  it("leaves a converted row to the FX pass: an unrelated purchase of the same amount and date does not take it", () => {
+    const rows = [
+      { date: "2026-12-20", amount: -170000, name: "DROGUERIA EJEMPLO" },
+      { date: "2026-12-20", amount: -172300, name: "AMAZON.COM" },
+    ];
+    const candidates = [{ id: 1, date: "2026-12-20", direction: "expense" as const, amount: 170000, name: "Amazon", originalCurrency: "USD" }];
+    expect([...matchStatementRows(rows, candidates)]).toEqual([[1, 1]]);
+  });
+
+  it("assigns FX pairs by closeness over the whole statement, not by row order", () => {
+    const rows = [
+      { date: "2026-12-20", amount: -103000, name: "AMAZON" },
+      { date: "2026-12-20", amount: -100100, name: "AMAZON" },
+    ];
+    const candidates = [{ id: 1, date: "2026-12-20", direction: "expense" as const, amount: 100000, name: "Amazon", originalCurrency: "USD" }];
+    expect([...matchStatementRows(rows, candidates)]).toEqual([[1, 1]]);
+  });
+
+  it.each([
+    ["ARA", "PARAISO", 0],
+    ["ARA", "ARABIA TOURS", 0],
+    ["SPOTIF", "Spotify", 1],
+    ["UBER *TRIP", "Uber", 1],
+  ])("compares FX shop names by words: %s / %s", (statementName, alertName, matches) => {
+    const rows = [{ date: "2026-12-20", amount: -101000, name: statementName }];
+    const candidates = [{ id: 1, date: "2026-12-20", direction: "expense" as const, amount: 100000, name: alertName, originalCurrency: "USD" }];
+    expect(matchStatementRows(rows, candidates).size).toBe(matches);
+  });
 });

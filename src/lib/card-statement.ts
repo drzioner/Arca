@@ -420,25 +420,33 @@ export interface StatementMatchCandidate {
   originalCurrency?: string | null;
 }
 
-/** Name key for the FX pass: accents and punctuation gone, so "AMAZON.COM" and
- *  "Amazon" stand a chance of meeting; containment covers a shop name with a city. */
-function fxNameKey(name: string | undefined): string {
+/** Words of a shop name for the FX rules: accents and punctuation gone, so
+ *  "AMAZON.COM" and "Amazon" stand a chance of meeting. */
+function fxNameWords(name: string | undefined): string[] {
   return (name ?? "")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
 }
 
-function fxNamesMatch(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  return short.length >= 3 && long.includes(short);
+/** Every word of the shorter name is a word of the other one, or a prefix of 4+
+ *  characters of it (statements truncate names) — never a substring inside a word. */
+export function fxNamesMatch(a: string | undefined, b: string | undefined): boolean {
+  const first = fxNameWords(a);
+  const second = fxNameWords(b);
+  const [short, long] = first.length <= second.length ? [first, second] : [second, first];
+  if (!short.some((word) => word.length >= 3)) return false;
+  return short.every((word) =>
+    long.some((other) => word === other || (Math.min(word.length, other.length) >= 4 && (word.startsWith(other) || other.startsWith(word)))),
+  );
 }
 
-function dayDiff(a: string, b: string): number | null {
+/** How far apart a converted amount and the bank's own may be. */
+export const FX_AMOUNT_TOLERANCE = 0.05;
+
+export function dayDiff(a: string, b: string): number | null {
   const da = Date.parse(`${a}T12:00:00Z`);
   const db = Date.parse(`${b}T12:00:00Z`);
   if (Number.isNaN(da) || Number.isNaN(db)) return null;
@@ -464,7 +472,9 @@ export function matchStatementRows(
     // Closest date wins; ties go to the earliest candidate date, then the lowest id.
     let best: { candidate: number; id: number; diff: number } | null = null;
     for (const [candidateIndex, candidate] of candidates.entries()) {
-      if (claimed.has(candidateIndex)) continue;
+      // A converted amount is an estimate: an equal one is a coincidence, so those
+      // rows are left to the FX pass, which also asks for the name.
+      if (claimed.has(candidateIndex) || candidate.originalCurrency) continue;
       const signed = candidate.direction === "income" ? candidate.amount : -candidate.amount;
       const allowedAmount = candidate.amountTolerance ?? 0.005;
       if (Math.abs(signed - row.amount) > allowedAmount + 1e-9) continue;
@@ -496,38 +506,29 @@ export function matchStatementRows(
 
   // Second pass, only for rows recorded from a foreign-currency alert: their COP
   // amount was estimated at that day's TRM, while the statement carries the bank's
-  // own COP amount, slightly different. Match by name and date within 5 % of the
-  // amount, one-to-one, closest amount first — two different purchases of the same
-  // shop stay apart because each claims its own candidate and the amounts must be
-  // near. Rows without an original currency never match here.
+  // own COP amount, slightly different. Name and date within 5 % of the amount. All
+  // valid pairs are collected first and assigned closest first, so an earlier row
+  // never takes the candidate a later one fits better.
+  const pairs: { rowIndex: number; candidate: number; id: number; relDiff: number; dateDiff: number }[] = [];
   for (const [rowIndex, row] of rows.entries()) {
     if (matches.has(rowIndex)) continue;
-    const rowKey = fxNameKey(row.name);
-    if (!rowKey) continue;
-    let best: { candidate: number; id: number; relDiff: number; dateDiff: number } | null = null;
     for (const [candidateIndex, candidate] of candidates.entries()) {
-      if (claimed.has(candidateIndex)) continue;
-      if (!candidate.originalCurrency) continue;
-      if (!fxNamesMatch(rowKey, fxNameKey(candidate.name))) continue;
+      if (claimed.has(candidateIndex) || !candidate.originalCurrency) continue;
+      if (!fxNamesMatch(row.name, candidate.name)) continue;
       const signed = candidate.direction === "income" ? candidate.amount : -candidate.amount;
       const scale = Math.max(Math.abs(row.amount), Math.abs(signed), 1);
       const relDiff = Math.abs(signed - row.amount) / scale;
-      if (relDiff > 0.05) continue;
+      if (relDiff > FX_AMOUNT_TOLERANCE) continue;
       const diff = dayDiff(row.date, candidate.date);
       if (diff == null || Math.abs(diff) > toleranceDays) continue;
-      if (
-        !best ||
-        relDiff < best.relDiff - 1e-12 ||
-        (Math.abs(relDiff - best.relDiff) <= 1e-12 &&
-          (Math.abs(diff) < best.dateDiff || (Math.abs(diff) === best.dateDiff && candidate.id < best.id)))
-      ) {
-        best = { candidate: candidateIndex, id: candidate.id, relDiff, dateDiff: Math.abs(diff) };
-      }
+      pairs.push({ rowIndex, candidate: candidateIndex, id: candidate.id, relDiff, dateDiff: Math.abs(diff) });
     }
-    if (best) {
-      claimed.add(best.candidate);
-      matches.set(rowIndex, best.id);
-    }
+  }
+  pairs.sort((a, b) => a.relDiff - b.relDiff || a.dateDiff - b.dateDiff || a.id - b.id || a.rowIndex - b.rowIndex);
+  for (const pair of pairs) {
+    if (matches.has(pair.rowIndex) || claimed.has(pair.candidate)) continue;
+    claimed.add(pair.candidate);
+    matches.set(pair.rowIndex, pair.id);
   }
   return matches;
 }
