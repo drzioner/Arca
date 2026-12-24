@@ -111,7 +111,9 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
   // ── Next month: what is new, what skips it (and when it comes back), the totals.
   const itemById = new Map(statuses.filter(announced).map((s) => [s.item.id, s.item]));
   const preview = previewNextMonth<UpcomingBill & { nextDate?: string | null }>(
-    bills.filter((b) => !b.skipped).map((b) => ({ ...b, nextDate: nextOccurrence(itemById.get(b.id)!, next.to) })),
+    // A card's next payment is only listed once its statement closes, so its absence
+    // next month isn't a payment that skips it.
+    bills.filter((b) => !b.skipped && b.source !== "card").map((b) => ({ ...b, nextDate: nextOccurrence(itemById.get(b.id)!, next.to) })),
     nextBills,
   );
 

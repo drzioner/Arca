@@ -189,3 +189,14 @@ describe("this month's instalment of a loan without a bill", () => {
     expect([status.paidSource, plan.source, plan.paidOn]).toEqual(["match", "match", "2026-12-15"]);
   });
 });
+
+describe("a loan about to finish", () => {
+  it("has no next date after its last instalment", async () => {
+    const { nextOccurrence } = await import("@/lib/recurring-occurrence");
+    await seedDebt({ startingBalance: 100_000, balanceDate: "2026-11-01" });
+    vi.setSystemTime(new Date(2026, 10, 10, 12)); // 2026-11-10: the only instalment is December's
+    const [status] = await debtObligations("2026-12");
+    expect(status.dueDate).toBe("2026-12-15");
+    expect(nextOccurrence(status.item, "2026-12-31")).toBeNull();
+  });
+});

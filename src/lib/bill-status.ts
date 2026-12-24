@@ -339,6 +339,8 @@ export async function getBillStatuses(
           frequency: "monthly",
           dueDay: Number((debt.startDate ?? `${debt.startMonth}-01`).slice(8, 10)) || 1,
           startDate: firstDate ?? debt.startDate ?? `${debt.startMonth}-01`,
+          // So nothing announces a next date after the loan's last instalment.
+          endDate: lastMonth != null ? paymentDateIn(debt, lastMonth) : null,
           budgetType: "schulden",
           icon: debt.icon,
           iconColor: debt.color,
