@@ -88,7 +88,11 @@ export async function TrendsTab({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] font-semibold text-clear-ink-2">{t("avgIncome")}</span>
           <span className="flex items-baseline gap-0.5">
-            <Amount value={summary.avgIncome} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
+            {data.incomeBasis ? (
+              <Amount value={summary.avgIncome} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
+            ) : (
+              <span className="text-[22px] font-bold">—</span>
+            )}
             <span className="text-[13px] font-semibold text-clear-placeholder">{t("perMonth")}</span>
           </span>
           {/* Two lines, not truncated: the sentence carries a money figure. */}
@@ -287,10 +291,14 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
       <span id="trends-kept-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("kept")}</span>
       <div className="fit-container mt-1 flex flex-wrap items-end justify-between gap-2.5">
         <span className="flex min-w-0 items-baseline gap-0.5">
-          <Amount value={summary.kept} whole fit sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+          {data.incomeBasis ? (
+            <Amount value={summary.kept} whole fit sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+          ) : (
+            <span className="text-[30px] leading-[1.05] font-bold">—</span>
+          )}
           <span className="text-[15px] font-semibold text-clear-hero-ink-2">{t("perMonth")}</span>
         </span>
-        {n > 0 && (
+        {n > 0 && data.incomeBasis && (
           <svg
             width={W}
             height={H}
@@ -320,7 +328,9 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
         )}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-clear-hero-ink-2">
-        {summary.finished > 0 ? (
+        {!data.incomeBasis ? (
+          t("splitNone")
+        ) : summary.finished > 0 ? (
           <>
             <ClearChip className="h-6 bg-clear-hero-ink/15 px-2.5 text-xs font-semibold text-clear-hero-ink">{t("positive", { count: summary.positive, total: summary.finished })}</ClearChip>
             {t("finishedOnly")}

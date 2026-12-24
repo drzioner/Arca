@@ -120,6 +120,9 @@ export async function loadTrends({
   const salaryMonths = new Set(rows.filter((r) => r.salaryLike).map((r) => r.month));
   const split = planSplit(monthsWithSalaryIncome(summary.basis, salaryMonths), strategy);
   const finishedMonths = new Set(summary.basis.map((f) => f.month));
+  // What was kept and the average income only mean something over months with a salary.
+  const incomeBasis = monthsWithSalaryIncome(summary.basis, salaryMonths).length > 0;
+  const paid = incomeBasis ? keptSummary(flows.filter((f) => f.month === running || salaryMonths.has(f.month)), running) : summary;
 
   // What made the highest income month stand out: its largest one-off payment.
   let incomeNote: { month: string; name: string } | null = null;
@@ -232,7 +235,8 @@ export async function loadTrends({
     current,
     running,
     flows,
-    summary,
+    summary: { ...summary, kept: paid.kept, avgIncome: paid.avgIncome, positive: paid.positive, finished: paid.finished },
+    incomeBasis,
     split,
     strategy,
     incomeNote,

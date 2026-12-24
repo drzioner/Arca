@@ -213,7 +213,8 @@ export function NetWorthChart({
           {hovered == null && (
             <g fontSize="12" fontWeight={600}>
               {endLabels.map((label) => (
-                <text key={label.key} x={x(last) - 8} y={label.y} textAnchor="end" fill={label.fill}>
+                // The halo keeps a figure readable when a chart line runs under it.
+                <text key={label.key} x={x(last) - 8} y={label.y} textAnchor="end" fill={label.fill} paintOrder="stroke" stroke="var(--clr-card)" strokeWidth={5} strokeLinejoin="round">
                   <SvgMoneyText>{label.text}</SvgMoneyText>
                 </text>
               ))}
