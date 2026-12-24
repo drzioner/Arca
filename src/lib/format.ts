@@ -3,6 +3,10 @@
 // already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
 // whole amounts. Dates use en-GB for English month names with day-first ordering
 // ("3 Jul 2026"), closest to the Dutch reading habit.
+// because changing digit grouping / decimal separators in a finance app the family
+// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
+// whole amounts. Dates use en-GB for English month names with day-first ordering
+// ("3 Jul 2026"), closest to the Dutch reading habit.
 
 import { intlLocale } from "@/i18n/config";
 import { isValidISODate } from "@/lib/date-valid";
@@ -188,10 +192,11 @@ export function toMonthly(amount: number | null, frequency: string): number {
   }
 }
 
-// Compact "€5K" style, used for tight spots (stat tiles, calendar cells) where the full
-// amount string would wrap or overflow.
+// Compact "$5M" style, used for tight spots (stat tiles, calendar cells) where the full
+// amount string would wrap or overflow. Same locale as the rest of the money formatting
+// (es-CO when the currency is COP), so a tile never mixes "10.5M" with "$10.482.300".
 export function formatCompactEur(n: number): string {
-  const formatted = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(n));
+  const formatted = new Intl.NumberFormat(amountLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(n));
   return `${n < 0 ? "-" : ""}${currencySymbol()}${formatted}`;
 }
 

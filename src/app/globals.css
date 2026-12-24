@@ -521,6 +521,13 @@ html.privacy svg .money {
   visibility: hidden;
 }
 
+/* Fit container: a block whose width does not depend on its contents (a stretched
+   grid/flex child), so money figures inside can size themselves against it with
+   container-query units (see <Amount fit>). */
+@utility fit-container {
+  container-type: inline-size;
+}
+
 /* Hide the scrollbar on horizontally-scrollable rows (e.g. the Reports comparison cards) while keeping them scrollable. */
 .scrollbar-hide {
   scrollbar-width: none;
