@@ -1124,7 +1124,7 @@
       "monthly": "Mensual",
       "started": "Empezó",
       "projected": "Proyectado",
-      "reachedOn": "Alcanzada el {date}",
+      "reachedOn": "Alcanzada en {date}",
       "noProjection": "Pon un monto mensual para ver cuándo llegas a esta meta.",
       "targetLine": "Objetivo {amount}",
       "today": "Hoy",
@@ -3507,7 +3507,7 @@
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Ahorros",
       "splitDescription": "Necesidades {needs}%, compromisos {commitments}%, gustos {wants}% y ahorros {savings}% del ingreso",
-      "splitNone": "No hay ingresos en estos meses para comparar.",
+      "splitNone": "Aún sin datos: ningún mes terminado tiene un sueldo o ingreso recurrente para comparar.",
       "chartTitle": "Gastos por mes",
       "chartSubtitle": "Frente al ingreso, con lo que sobró debajo",
       "chartDescription": "Gastos e ingresos por mes: {months}",
@@ -3533,6 +3533,7 @@
       "movers": {
         "title": "Mayores cambios",
         "subtitle": "Por mes, {after} frente a {before}",
+        "subtitleNoBefore": "Por mes, {after} (sin meses anteriores para comparar)",
         "up": "Subió",
         "down": "Bajó",
         "fromTo": "{from} → {to}",
@@ -3625,7 +3626,7 @@
         "debts": "Deudas",
         "pace": "A este ritmo",
         "paceNote": "Ingresos menos lo que planeas gastar",
-        "by": "para el {date}"
+        "by": "para {date}"
       },
       "chart": {
         "title": "Lo que tienes y debes",
@@ -3808,8 +3809,8 @@
         "monthToMonth": "mes a mes"
       },
       "detail": {
-        "savingsRate": "Ahorraste {amount} de {income} al mes en los últimos {count, plural, one {mes} other {# meses}}. Llegar a {target} gana los {max} puntos completos.",
-        "savingsRateNegative": "Gastaste {amount} al mes más de lo que ganaste en los últimos {count, plural, one {mes} other {# meses}}.",
+        "savingsRate": "Ahorraste {amount} de {income} al mes {count, plural, one {en el último mes} other {en los últimos # meses}}. Llegar a {target} gana los {max} puntos completos.",
+        "savingsRateNegative": "Gastaste {amount} al mes más de lo que ganaste {count, plural, one {en el último mes} other {en los últimos # meses}}.",
         "emergencyFund": "Tus {amount} en ahorros cubren {months, plural, one {# mes} other {# meses}} de gastos. La meta es {target} meses.",
         "budgetAdherenceFull": "Te mantuviste dentro de tu presupuesto en todos los meses medidos.",
         "budgetAdherenceOver": "Los gastos superaron bastante tu presupuesto en los meses medidos.",
@@ -3821,12 +3822,12 @@
         "incomeStability": "Tu ingreso mensual varía alrededor de {pct} de un mes a otro."
       },
       "missing": {
-        "savingsRate": "Necesita al menos un mes terminado con ingreso registrado.",
+        "savingsRate": "Necesita al menos un mes terminado con un sueldo o ingreso recurrente.",
         "emergencyFund": "Necesita una cuenta de ahorros o corriente y algo de gastos registrados.",
         "budgetAdherence": "Necesita un presupuesto general y al menos un mes terminado de gastos.",
-        "recurringExpenses": "Necesita ingreso registrado y al menos un recurrente activo.",
-        "debtRatio": "Necesita ingreso registrado para comparar los pagos de deuda.",
-        "incomeStability": "Necesita al menos tres meses terminados con ingreso registrado."
+        "recurringExpenses": "Necesita un sueldo o ingreso recurrente y al menos un recurrente activo.",
+        "debtRatio": "Necesita un sueldo o ingreso recurrente para comparar los pagos de deuda.",
+        "incomeStability": "Necesita al menos tres meses terminados con un sueldo o ingreso recurrente."
       },
       "history": "Historial mensual",
       "historySubtitle": "Cada mes de presupuesto empieza el {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}} · el puntaje se guarda cuando cierra el mes",
@@ -3858,7 +3859,7 @@
         "title": "Saldo proyectado · {range, select, d30 {próximos 30 días} other {próximos 3 meses}}",
         "subtitle": "Recibos programados, ingresos esperados y pagos que ya registraste",
         "subtitleCumulative": "No hay saldo de cuenta configurado, así que esto suma el flujo de caja desde hoy",
-        "balanceToday": "Saldo hoy <b>{amount}</b>",
+        "balanceToday": "Saldo hoy en todas las cuentas, incluidas las tarjetas <b>{amount}</b>",
         "cashFlowToday": "Flujo de caja desde hoy",
         "label": "Gráfico de línea del saldo proyectado de {from} a {to}. Empieza en {start}, llega a su punto más bajo en {lowest} el {lowestDate} y termina en {end}.",
         "today": "Hoy",
@@ -4245,11 +4246,13 @@
     "whatsNew": {
       "title": "Llegó Arca {version}",
       "body": "{title}. Ajustes › Acerca de lista todo lo que cambió.",
-      "bodyNoTitle": "Ajustes › Acerca de lista todo lo que cambió."
+      "bodyNoTitle": "Ajustes › Acerca de lista todo lo que cambió en esta versión.",
+      "link": "Ver qué cambió"
     },
     "updateAvailable": {
       "title": "Ya salió Arca {version}",
-      "body": "Actualiza cuando te venga bien; Arca respalda la base de datos primero. Ajustes › Acerca de tiene las notas de la versión."
+      "body": "Actualiza cuando te venga bien; Arca respalda la base de datos primero. Ajustes › Acerca de tiene las notas de la versión.",
+      "link": "Ver las novedades"
     }
   },
   "billStatus": {
@@ -4849,7 +4852,7 @@
         "notLinked": "No está vinculada a un recibo recurrente",
         "edit": "Editar {name}",
         "leftOf": "quedan de {amount}",
-        "payoffIn": "Libre el {date}",
+        "payoffIn": "Libre en {date}",
         "soonerThanMinimum": "{count, plural, one {# mes antes que con el mínimo} other {# meses antes que con el mínimo}}",
         "never": "A este ritmo, nunca",
         "noDate": "Sin fecha de liquidación",
@@ -4862,7 +4865,7 @@
         "noInterest": "Ninguno",
         "extraPlus": "+{amount}",
         "perYearEa": "{rate}% E.A.",
-        "payoffInEstimate": "Libre aprox. {date}"
+        "payoffInEstimate": "Libre aprox. en {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Su} other {Tu}} <b>{payment}</b> cubre <b>{interest}</b> de interés. <b>{principal}</b> va al saldo.",
@@ -4902,7 +4905,7 @@
         "keys": "Usa las flechas izquierda y derecha para recorrer los meses",
         "paidOff": "{names} liquidada",
         "debtFree": "Libre de deudas",
-        "debtFreeOn": "Libre de deudas el {date}",
+        "debtFreeOn": "Libre de deudas en {date}",
         "debtFreeNever": "No quedas libre de deudas con estos pagos",
         "leftTotal": "quedan {amount} en total",
         "interestSoFar": "{amount} de interés hasta ahora",
@@ -4912,7 +4915,7 @@
         "total": "Total {amount}",
         "summary": "{amount} debidos hoy. {end}",
         "summaryInterest": "{amount} de interés en total. {end}",
-        "summaryDebt": "{name} se liquida el {date}",
+        "summaryDebt": "{name} se liquida en {date}",
         "summaryDebtNever": "{name} nunca se liquida",
         "tapHint": "Toca el gráfico para ver un mes"
       },
@@ -4955,8 +4958,8 @@
           "untilStep": "{date} → {amount} al mes",
           "never": "A este ritmo, nunca",
           "rollsOn": "sus {amount} pasan a {name}",
-          "paidOffRolls": "liquidada el {date}, pasa a {name}",
-          "paidOff": "liquidada el {date}",
+          "paidOffRolls": "liquidada en {date}, pasa a {name}",
+          "paidOff": "liquidada en {date}",
           "spreadOn": "su parte se reparte entre las deudas restantes",
           "none": "—",
           "rateEa": "{rate}% E.A."
@@ -4974,8 +4977,8 @@
         "settled": "Liquidada",
         "paidOff": "Pagada",
         "never": "Nunca se liquida a este ritmo",
-        "freeBy": "Libre de deudas el {date}",
-        "backBy": "Te pagan el {date}",
+        "freeBy": "Libre de deudas en {date}",
+        "backBy": "Te pagan en {date}",
         "noDate": "Sin fecha de liquidación",
         "remaining": "restante",
         "pctPaid": "{pct}% pagado",
@@ -5099,14 +5102,14 @@
         "firstPaidOff": "La primera en liquidarse",
         "firstValue": "{name} · {date}",
         "payOffFirst": "Pagar primero",
-        "orderResult": "Libre de deudas el {date}",
-        "orderResultLess": "Libre de deudas el {date} · {amount} menos de interés"
+        "orderResult": "Libre de deudas en {date}",
+        "orderResultLess": "Libre de deudas en {date} · {amount} menos de interés"
       }
     },
     "goals": {
       "add": "Meta nueva",
       "count": "{count, plural, =0 {Sin metas} one {# meta} other {# metas}}",
-      "next": "la próxima se alcanza el {date}",
+      "next": "la próxima se alcanza en {date}",
       "subtitleEmpty": "Aún no hay metas de ahorro",
       "empty": {
         "title": "Aún no hay metas de ahorro",
@@ -5137,7 +5140,7 @@
         "plan": "<b>{amount} al mes</b>",
         "planShare": "<b>{amount} al mes</b> · {pct}% de los ingresos",
         "thisMonth": "Este mes {amount}",
-        "nextUp": "Sigue: {name} el {date}",
+        "nextUp": "Sigue: {name} en {date}",
         "nextUpSub": "Faltan {amount} a {monthly} al mes"
       },
       "contrib": {
@@ -5150,12 +5153,12 @@
       "card": {
         "perMonth": "{amount} al mes",
         "noMonthly": "Sin monto mensual",
-        "by": "para el {date}",
+        "by": "para {date}",
         "reached": "lograda",
         "of": "de {amount}",
         "toGo": "faltan {amount}",
         "done": "Lograda",
-        "reachedOn": "Lograda el {date}",
+        "reachedOn": "Lograda en {date}",
         "noProjection": "Sin fecha aún",
         "projected": "Proyección de los próximos 3 meses",
         "open": "Mostrar {name}",
@@ -5428,7 +5431,7 @@
       "accounts": "{count, plural, =0 {Tus cuentas} one {Tu cuenta} other {Tus # cuentas corrientes}}",
       "soFar": "Hasta ahora",
       "afterBills": "Después de los recibos",
-      "today": "Hoy {amount}",
+      "today": "Hoy en cuentas corrientes {amount}",
       "lowest": "Mínimo {amount}",
       "description": "{account}: {now} hoy, el mínimo {lowest} el {date}, contando solo recibos e ingresos.",
       "noBalance": "Define una vez el saldo de tu cuenta corriente y Arca dibuja cómo se mueve en el mes, recibo por recibo.",
@@ -6074,6 +6077,9 @@
     "sourceManual": "A mano",
     "sourcePdf": "Del PDF",
     "edit": "Editar",
+    "fixEmployer": "Corregir empleador",
+    "fixEmployerTitle": "Corregir el empleador de tus desprendibles",
+    "fixEmployerSubtitle": "Cambia el nombre del empleador en todos los desprendibles que guardaste. Útil si un PDF anterior guardó el nombre del empleado.",
     "editTitle": "Editar desprendible",
     "delete": "Eliminar",
     "deleteTitle": "¿Eliminar este desprendible?",

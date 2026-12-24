@@ -22,6 +22,7 @@ import {
   type TrendsRange,
   type TrendsRow,
 } from "@/lib/trends";
+import { monthsWithSalaryIncome } from "@/lib/income-basis";
 
 export interface TrendsCategory {
   id: number;
@@ -104,6 +105,7 @@ export async function loadTrends({
     amount: m.amount,
     categoryId: m.categoryId,
     kind: m.kind,
+    salaryLike: m.salaryLike,
   }));
 
   const flows = fromFirstData(monthFlows(rows, window));
@@ -113,7 +115,10 @@ export async function loadTrends({
   const before = beforeFlows.map((f) => f.month);
   const hasBefore = beforeFlows.some((f) => f.expense > 0);
   const summary = keptSummary(flows, running);
-  const split = planSplit(summary.basis, strategy);
+  // Ratios of income only use months with salary-like income (lib/income-basis.ts):
+  // a month with almost no income (no salary in it) is not enough data.
+  const salaryMonths = new Set(rows.filter((r) => r.salaryLike).map((r) => r.month));
+  const split = planSplit(monthsWithSalaryIncome(summary.basis, salaryMonths), strategy);
   const finishedMonths = new Set(summary.basis.map((f) => f.month));
 
   // What made the highest income month stand out: its largest one-off payment.

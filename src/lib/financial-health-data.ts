@@ -3,6 +3,7 @@ import { recurringItems, budgets, vermogenAccounts, debtRecurring } from "@/db/s
 import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind } from "@/lib/money-kind";
+import { monthsWithSalaryIncome } from "@/lib/income-basis";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
 import { instalmentOn } from "@/lib/debt-terms";
@@ -63,6 +64,8 @@ export interface FinancialHealth extends FinancialHealthResult {
   metrics: HealthMetrics;
   /** Per-month totals behind the trailing metrics, oldest first. */
   monthTotals: MonthTotals[];
+  /** The months whose income is salary-like (the basis of the income ratios). */
+  incomeMonths: string[];
 }
 
 // ─── Window helpers ──────────────────────────────────────────────────────────
@@ -102,7 +105,15 @@ function coefficientOfVariation(values: number[]): number | null {
  * (variableSpend) stays as the budget counts it.
  */
 export async function getMonthTotals(months: string[], financialMonth: FinancialMonthConfig): Promise<MonthTotals[]> {
-  if (months.length === 0) return [];
+  return (await loadMonthTotals(months, financialMonth)).totals;
+}
+
+/** Per-month totals plus which months have a salary-like income (lib/income-basis.ts). */
+async function loadMonthTotals(
+  months: string[],
+  financialMonth: FinancialMonthConfig,
+): Promise<{ totals: MonthTotals[]; salaryMonths: Set<string> }> {
+  if (months.length === 0) return { totals: [], salaryMonths: new Set() };
 
   const ranges = months.map((month) => ({ month, ...financialMonthRangeByMonth(month, financialMonth) }));
   const from = ranges[0].from;
@@ -113,6 +124,7 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
   const totals = new Map<string, MonthTotals>(
     ranges.map((r) => [r.month, { month: r.month, income: 0, expenses: 0, variableSpend: 0 }]),
   );
+  const salaryMonths = new Set<string>();
 
   const paidBack = new Map<string, number>();
   for (const m of movements) {
@@ -124,6 +136,7 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
       if (sharedCostMode !== "net") paidBack.set(range.month, (paidBack.get(range.month) ?? 0) + m.amount);
     } else if (m.kind === "income") {
       bucket.income += m.amount;
+      if (m.salaryLike) salaryMonths.add(range.month);
     } else if (isSpendingKind(m.kind)) {
       bucket.expenses += m.amount;
       bucket.variableSpend += m.amount;
@@ -134,7 +147,7 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
     const bucket = totals.get(month)!;
     bucket.expenses = Math.max(0, bucket.expenses - amount);
   }
-  return ranges.map((r) => totals.get(r.month)!);
+  return { totals: ranges.map((r) => totals.get(r.month)!), salaryMonths };
 }
 
 // ─── Liquid savings ──────────────────────────────────────────────────────────
@@ -172,11 +185,12 @@ async function getLiquidSavings(): Promise<number | null> {
 export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Promise<{
   metrics: HealthMetrics;
   monthTotals: MonthTotals[];
+  incomeMonths: string[];
 }> {
   const months = windowMonths(financialMonth);
 
-  const [monthTotals, liquidSavings, budgetRows, storedRecurring, debtSummary, estimates] = await Promise.all([
-    getMonthTotals(months, financialMonth),
+  const [{ totals: monthTotals, salaryMonths }, liquidSavings, budgetRows, storedRecurring, debtSummary, estimates] = await Promise.all([
+    loadMonthTotals(months, financialMonth),
     getLiquidSavings(),
     // Same "first active row wins" rule as getBudgetOverview, so the Health tab is
     // always measuring against the budget the Budget portal shows.
@@ -201,12 +215,16 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
   // Only months that actually recorded something count — a stretch of empty months
   // before the user's first import would otherwise drag every average towards zero.
   const activeMonths = monthTotals.filter((m) => m.income > 0 || m.expenses > 0);
-  const monthsCovered = activeMonths.length;
+  // Ratios of income use only months with salary-like income (docs/money-semantics.md):
+  // a month with a few euros of interest is not enough data, not a tiny denominator.
+  const incomeMonthsList = monthsWithSalaryIncome(activeMonths, salaryMonths);
+  const monthsCovered = incomeMonthsList.length;
 
-  const totalIncome = activeMonths.reduce((s, m) => s + m.income, 0);
-  const totalExpenses = activeMonths.reduce((s, m) => s + m.expenses, 0);
+  const totalIncome = incomeMonthsList.reduce((s, m) => s + m.income, 0);
+  const totalExpenses = incomeMonthsList.reduce((s, m) => s + m.expenses, 0);
   const avgIncome = monthsCovered > 0 ? totalIncome / monthsCovered : 0;
-  const avgExpenses = monthsCovered > 0 ? totalExpenses / monthsCovered : 0;
+  // Cover (months of expenses) doesn't divide by income: every active month's spending counts.
+  const avgExpenses = activeMonths.length > 0 ? activeMonths.reduce((s, m) => s + m.expenses, 0) / activeMonths.length : 0;
 
   // ── Savings rate — aggregated across the window rather than a mean of monthly
   // ratios, so one unusually small pay month can't dominate the figure.
@@ -243,7 +261,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
   const debtRatio = avgIncome > 0 ? monthlyDebtPayments / avgIncome : null;
 
   // ── Income stability — how much monthly income moves around.
-  const incomeSeries = activeMonths.map((m) => m.income).filter((v) => v > 0);
+  const incomeSeries = incomeMonthsList.map((m) => m.income).filter((v) => v > 0);
   const incomeVariation =
     incomeSeries.length >= MIN_MONTHS_FOR_STABILITY ? coefficientOfVariation(incomeSeries) : null;
 
@@ -258,14 +276,15 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
       monthsCovered,
     },
     monthTotals,
+    incomeMonths: incomeMonthsList.map((m) => m.month),
   };
 }
 
 /** The full health result — metrics, score, breakdown, opportunities and summary. */
 export async function getFinancialHealth(financialMonth?: FinancialMonthConfig): Promise<FinancialHealth> {
   const config = financialMonth ?? (await getFinancialMonthConfig());
-  const { metrics, monthTotals } = await getHealthMetrics(config);
-  return { ...scoreFinancialHealth(metrics), metrics, monthTotals };
+  const { metrics, monthTotals, incomeMonths } = await getHealthMetrics(config);
+  return { ...scoreFinancialHealth(metrics), metrics, monthTotals, incomeMonths };
 }
 
 /** Just what the dashboard card renders — the score, its state, and the single

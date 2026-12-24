@@ -201,6 +201,19 @@ forecast.
   backup copies only the database, so as with receipts, back up the whole `/data` folder
   to include them.
 
+## Income ratios need a salary-like month
+
+Health and Trends divide by income for the savings rate, the recurring and debt shares,
+the plan split and income stability. A month's small interest, refund or one-off transfer
+is not a salary: a month without a **salary-like income** is not enough data ("aún sin
+datos") for those ratios, never a tiny denominator. The one rule lives in
+`src/lib/income-basis.ts`: an income movement is salary-like when it is filed in a
+Salary or Benefits category, matched to a recurring income (not a repayment or a
+reimbursement), or named like a salary, payroll or pension in its category or bank text.
+Ratios use only the months with one; savings cover (months of expenses) still uses every
+active month, since it doesn't divide by income. Home, Activity and Budget totals keep
+counting every month as they always did.
+
 ## When the salary is available (funds month)
 
 The salary is paid in the last days of the month and is the money available for the NEXT

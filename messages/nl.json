@@ -3507,7 +3507,7 @@
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Sparen",
       "splitDescription": "Nodig {needs}%, schulden {commitments}%, willen {wants}% en sparen {savings}% van inkomen",
-      "splitNone": "Geen inkomen in deze maanden om mee te vergelijken.",
+      "splitNone": "Nog geen gegevens: geen afgeronde maand heeft salaris of terugkerend inkomen om mee te vergelijken.",
       "chartTitle": "Uitgaven per maand",
       "chartSubtitle": "Tegenover inkomen, met wat er overbleef eronder",
       "chartDescription": "Uitgaven en inkomen per maand: {months}",
@@ -3533,6 +3533,7 @@
       "movers": {
         "title": "Grootste verschuivingen",
         "subtitle": "Per maand, {after} t.o.v. {before}",
+        "subtitleNoBefore": "Per maand, {after} (geen eerdere maanden om te vergelijken)",
         "up": "Gestegen",
         "down": "Gedaald",
         "fromTo": "{from} → {to}",
@@ -3821,12 +3822,12 @@
         "incomeStability": "Je maandinkomen schommelt zo'n {pct} van maand tot maand."
       },
       "missing": {
-        "savingsRate": "Heeft minstens één afgesloten maand met inkomen nodig.",
+        "savingsRate": "Heeft minstens één afgesloten maand met salaris of terugkerend inkomen nodig.",
         "emergencyFund": "Heeft een spaar- of betaalrekening en wat uitgaven nodig.",
         "budgetAdherence": "Heeft een totaalbudget en minstens één afgesloten maand met uitgaven nodig.",
-        "recurringExpenses": "Heeft inkomen en minstens één actieve vaste last nodig.",
-        "debtRatio": "Heeft inkomen nodig om aflossingen mee te vergelijken.",
-        "incomeStability": "Heeft minstens drie afgesloten maanden met inkomen nodig."
+        "recurringExpenses": "Heeft salaris of terugkerend inkomen en minstens één actieve vaste last nodig.",
+        "debtRatio": "Heeft salaris of terugkerend inkomen nodig om aflossingen mee te vergelijken.",
+        "incomeStability": "Heeft minstens drie afgesloten maanden met salaris of terugkerend inkomen nodig."
       },
       "history": "Geschiedenis per maand",
       "historySubtitle": "Elke budgetmaand begint op de {day}e · de score wordt vastgelegd als de maand sluit",
@@ -3858,7 +3859,7 @@
         "title": "Verwacht saldo · {range, select, d30 {komende 30 dagen} other {komende 3 maanden}}",
         "subtitle": "Geplande rekeningen, verwacht inkomen en betalingen die je al hebt geboekt",
         "subtitleCumulative": "Er is geen rekeningsaldo ingesteld, dus dit telt de kasstroom vanaf vandaag op",
-        "balanceToday": "Saldo vandaag <b>{amount}</b>",
+        "balanceToday": "Saldo vandaag op alle rekeningen, inclusief kaarten <b>{amount}</b>",
         "cashFlowToday": "Kasstroom vanaf vandaag",
         "label": "Lijngrafiek van het verwachte saldo van {from} tot {to}. Het begint op {start}, is het laagst met {lowest} op {lowestDate} en eindigt op {end}.",
         "today": "Vandaag",
@@ -4245,11 +4246,13 @@
     "whatsNew": {
       "title": "Arca {version} staat erop",
       "body": "{title}. Instellingen › Over Arca laat alles zien wat er veranderde.",
-      "bodyNoTitle": "Instellingen › Over Arca laat alles zien wat er veranderde."
+      "bodyNoTitle": "Instellingen › Over Arca laat alles zien wat er veranderde.",
+      "link": "Zie wat er veranderde"
     },
     "updateAvailable": {
       "title": "Arca {version} is uit",
-      "body": "Update wanneer het jou uitkomt; Arca maakt eerst een back-up van de database. Instellingen › Over Arca heeft de release-notes."
+      "body": "Update wanneer het jou uitkomt; Arca maakt eerst een back-up van de database. Instellingen › Over Arca heeft de release-notes.",
+      "link": "Bekijk wat er nieuw is"
     }
   },
   "billStatus": {
@@ -5428,7 +5431,7 @@
       "accounts": "{count, plural, =0 {Je rekeningen} one {Je rekening} other {Je # betaalrekeningen}}",
       "soFar": "Tot nu",
       "afterBills": "Na rekeningen",
-      "today": "Vandaag {amount}",
+      "today": "Vandaag op betaalrekeningen {amount}",
       "lowest": "Laagste {amount}",
       "description": "{account}: vandaag {now}, het laagst {lowest} op {date}, alleen rekeningen en inkomen meegeteld.",
       "noBalance": "Stel het saldo van je betaalrekening één keer in, dan tekent Arca hoe het door de maand loopt, rekening voor rekening.",
@@ -6074,6 +6077,9 @@
     "sourceManual": "Handmatig",
     "sourcePdf": "Uit de PDF",
     "edit": "Bewerken",
+    "fixEmployer": "Werkgever aanpassen",
+    "fixEmployerTitle": "Werkgever op je salarisstroken aanpassen",
+    "fixEmployerSubtitle": "Wijzigt de werkgeversnaam op elke salarisstrook die je bewaarde. Handig als een eerdere PDF de naam van de werknemer opsloeg.",
     "editTitle": "Salarisstrook bewerken",
     "delete": "Verwijderen",
     "deleteTitle": "Deze salarisstrook verwijderen?",

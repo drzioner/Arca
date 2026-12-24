@@ -5,6 +5,7 @@ import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
 import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
+import { isSalaryLikeIncome } from "@/lib/income-basis";
 import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
@@ -38,6 +39,8 @@ export interface Movement {
   account: string | null;
   /** Matched to a recurring bill or income. */
   recurring: boolean;
+  /** Income that looks like salary money (lib/income-basis.ts), the basis of ratios. */
+  salaryLike: boolean;
   /**
    * The month the money is available in (YYYY-MM), income only; NULL for every other
    * movement and for income that funds its own month (then it counts by its date).
@@ -124,6 +127,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryColor: categories.color,
       categoryIcon: categories.icon,
       categoryGroup: categories.group,
+      categoryConfigKey: categories.configKey,
       budgetTypeOverride: transactions.budgetTypeOverride,
       account: transactions.account,
       description: transactions.description,
@@ -156,10 +160,11 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
 
   const [splitRows, categoryRows] = await Promise.all([
     getTransactionSplitRows(rows.map((r) => r.id)),
-    db.select({ id: categories.id, budgetType: categories.budgetType }).from(categories),
+    db.select({ id: categories.id, budgetType: categories.budgetType, configKey: categories.configKey }).from(categories),
   ]);
   const splitMap = groupTransactionSplits(splitRows);
   const budgetTypeOf = new Map(categoryRows.map((c) => [c.id, c.budgetType]));
+  const categoryConfigKeyById = new Map(categoryRows.map((c) => [c.id, c.configKey]));
   const rowById = new Map(rows.map((r) => [r.id, r]));
 
   let movements = buildSplitAllocations(rows, splitMap, { netReimbursements: netReimbursements === "net" }).map((a): Movement => {
@@ -178,6 +183,13 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     });
     const fundsMonth = kind === "income" ? (row.fundsMonth ?? null) : null;
     const periodDate = fundsPeriodDate(a.date, fundsMonth, financialMonth);
+    const salaryLike = isSalaryLikeIncome({
+      kind,
+      categoryConfigKey: a.categoryId != null && a.categoryId === row.categoryId ? row.categoryConfigKey : categoryConfigKeyById.get(a.categoryId ?? -1) ?? null,
+      categoryName: a.categoryName,
+      description: row.description,
+      recurringIncome: !!row.knownIncome,
+    });
     return {
       transactionId: a.transactionId,
       date: a.date,
@@ -191,6 +203,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryGroup: a.categoryGroup,
       account: row.account,
       recurring: row.recurringItemId != null,
+      salaryLike,
       fundsMonth,
       fundsMonthManual: row.fundsMonthManual,
       periodDate,

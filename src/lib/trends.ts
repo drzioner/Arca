@@ -80,6 +80,8 @@ export interface TrendsRow {
   categoryId: number | null;
   /** What the row counts as (lib/money-kind.ts). */
   kind: MoneyKind;
+  /** Salary-like income (lib/income-basis.ts), needed by income ratios. */
+  salaryLike?: boolean;
 }
 
 /**

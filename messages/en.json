@@ -3507,7 +3507,7 @@
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Savings",
       "splitDescription": "Needs {needs}%, commitments {commitments}%, wants {wants}% and savings {savings}% of income",
-      "splitNone": "No income in these months to compare with.",
+      "splitNone": "Not enough data yet: no completed month has salary or recurring income to compare.",
       "chartTitle": "Spending per month",
       "chartSubtitle": "Against income, with what was left over underneath",
       "chartDescription": "Spending and income per month: {months}",
@@ -3533,6 +3533,7 @@
       "movers": {
         "title": "Biggest movers",
         "subtitle": "Per month, {after} vs {before}",
+        "subtitleNoBefore": "Per month, {after} (no earlier months to compare)",
         "up": "Went up",
         "down": "Went down",
         "fromTo": "{from} → {to}",
@@ -3821,12 +3822,12 @@
         "incomeStability": "Your monthly income moves about {pct} from month to month."
       },
       "missing": {
-        "savingsRate": "Needs at least one completed month with recorded income.",
+        "savingsRate": "Needs at least one completed month with a salary or recurring income.",
         "emergencyFund": "Needs a savings or current account and some recorded spending.",
         "budgetAdherence": "Needs an overall budget and at least one completed month of spending.",
-        "recurringExpenses": "Needs recorded income and at least one active recurring item.",
-        "debtRatio": "Needs recorded income to compare debt payments against.",
-        "incomeStability": "Needs at least three completed months with recorded income."
+        "recurringExpenses": "Needs a salary or recurring income and at least one active recurring item.",
+        "debtRatio": "Needs a salary or recurring income to compare debt payments against.",
+        "incomeStability": "Needs at least three completed months with a salary or recurring income."
       },
       "history": "Monthly history",
       "historySubtitle": "Each budget month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} · the score is saved when the month closes",
@@ -3858,7 +3859,7 @@
         "title": "Projected balance · {range, select, d30 {next 30 days} other {next 3 months}}",
         "subtitle": "Scheduled bills, expected income and payments you already booked",
         "subtitleCumulative": "No account balance is set, so this adds up cash flow from today",
-        "balanceToday": "Balance today <b>{amount}</b>",
+        "balanceToday": "Today's balance across all accounts, cards included <b>{amount}</b>",
         "cashFlowToday": "Cash flow from today",
         "label": "Line chart of the projected balance from {from} to {to}. It starts at {start}, is lowest at {lowest} on {lowestDate} and ends at {end}.",
         "today": "Today",
@@ -4245,11 +4246,13 @@
     "whatsNew": {
       "title": "Arca {version} is in",
       "body": "{title}. Settings › About lists everything that changed.",
-      "bodyNoTitle": "Settings › About lists everything that changed."
+      "bodyNoTitle": "Settings › About lists everything that changed.",
+      "link": "See what changed"
     },
     "updateAvailable": {
       "title": "Arca {version} is out",
-      "body": "Update when it suits you; Arca backs the database up first. Settings › About has the release notes."
+      "body": "Update when it suits you; Arca backs the database up first. Settings › About has the release notes.",
+      "link": "See what's new"
     }
   },
   "billStatus": {
@@ -5428,7 +5431,7 @@
       "accounts": "{count, plural, =0 {Your accounts} one {Your account} other {Your # current accounts}}",
       "soFar": "So far",
       "afterBills": "After bills",
-      "today": "Today {amount}",
+      "today": "Today in checking accounts {amount}",
       "lowest": "Lowest {amount}",
       "description": "{account}: {now} today, lowest {lowest} on {date}, counting bills and income only.",
       "noBalance": "Set your current account's balance once and Arca draws how it moves through the month, bill by bill.",
@@ -6074,6 +6077,9 @@
     "sourceManual": "Typed",
     "sourcePdf": "From the PDF",
     "edit": "Edit",
+    "fixEmployer": "Fix employer",
+    "fixEmployerTitle": "Fix the employer on your payslips",
+    "fixEmployerSubtitle": "Changes the employer name on every payslip you saved. Useful when an earlier PDF stored the employee's name instead.",
     "editTitle": "Edit payslip",
     "delete": "Delete",
     "deleteTitle": "Delete this payslip?",

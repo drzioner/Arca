@@ -151,7 +151,7 @@ export async function TrendsTab({
       <MoversCard
         data={data}
         t={t}
-        subtitle={t("movers.subtitle", { after: span(basisMonths), before: beforeSpan })}
+        subtitle={beforeSpan ? t("movers.subtitle", { after: span(basisMonths), before: beforeSpan }) : t("movers.subtitleNoBefore", { after: span(basisMonths) })}
         compare={{
           subtitle: data.comparison.cmpA === running
             ? t("movers.compareSubtitleSoFar", { a: name(data.comparison.cmpA), b: name(data.comparison.cmpB) })

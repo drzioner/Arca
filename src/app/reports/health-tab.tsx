@@ -75,14 +75,14 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 /** The averages behind the metrics, so sentences can say "€650 a month" next to "16%".
- *  Same "active months only" rule as getHealthMetrics. */
+ *  Income averages use the same salary-like month basis as getHealthMetrics; cover keeps
+ *  every active month's spending (it doesn't divide by income). */
 function averages(health: FinancialHealth) {
   const active = health.monthTotals.filter((m) => m.income > 0 || m.expenses > 0);
-  const n = active.length || 1;
-  return {
-    income: active.reduce((s, m) => s + m.income, 0) / n,
-    expenses: active.reduce((s, m) => s + m.expenses, 0) / n,
-  };
+  const withIncome = active.filter((m) => health.incomeMonths.includes(m.month));
+  const income = withIncome.reduce((s, m) => s + m.income, 0) / (withIncome.length || 1);
+  const expenses = active.reduce((s, m) => s + m.expenses, 0) / (active.length || 1);
+  return { income, expenses };
 }
 type Averages = ReturnType<typeof averages>;
 
@@ -498,15 +498,15 @@ function AreaCard({ cat, value, unit, detail, t }: { cat: HealthCategoryResult; 
           <Icon aria-hidden />
         </IconTile>
         <div className="flex min-w-0 flex-1 flex-col">
-          <h3 id={titleId} className="m-0 truncate text-base font-bold">{t(`area.${cat.key}`)}</h3>
+          <h3 id={titleId} className="m-0 text-base leading-snug font-bold whitespace-normal break-words">{t(`area.${cat.key}`)}</h3>
           <span className="text-[13px] text-clear-muted">{t("upTo", { count: cat.maxPoints })}</span>
         </div>
-        <ClearChip tone={status.tone}>{t(`status.${status.key}`)}</ClearChip>
+        <ClearChip tone={status.tone} className="shrink-0 whitespace-nowrap">{t(`status.${status.key}`)}</ClearChip>
       </div>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className="inline-flex min-w-0 flex-wrap items-baseline gap-2">
           <span className={cn("clear-amount text-[34px]", cat.points === null && "text-clear-placeholder")}>{value}</span>
-          {unit && <span className="truncate text-sm font-semibold text-clear-ink-2">{unit}</span>}
+          {unit && <span className="text-sm leading-tight font-semibold text-clear-ink-2 whitespace-normal break-words">{unit}</span>}
         </span>
         {cat.points !== null && (
           <span className="text-[15px] font-extrabold whitespace-nowrap tabular-nums">{t("pts", { points: cat.points, max: cat.maxPoints })}</span>
