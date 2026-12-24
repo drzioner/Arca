@@ -178,21 +178,27 @@ export function matchBillPayments(
 
   // Incomes without a pattern take what is left, only where there is no doubt: one
   // movement for the date, and one date for the movement.
-  const arrivals: { key: string; tx: BillTx }[] = [];
+  const arrivals: { key: string; tx: BillTx; distance: number }[] = [];
   for (const item of items) {
     if (hasNoDueDates(item) || direction(item) !== "income") continue;
     for (const date of occurrencesBetween(item, contextFrom, contextTo)) {
       const key = dueKey(item.id, date);
       if (byDueDate.has(key)) continue;
       for (const tx of txs) {
-        if (!used.has(tx.id) && daysBetween(date, tx.date) <= Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency)) && looksLikeArrival(tx, item)) arrivals.push({ key, tx });
+        const distance = daysBetween(date, tx.date);
+        if (!used.has(tx.id) && distance <= Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency)) && looksLikeArrival(tx, item)) arrivals.push({ key, tx, distance });
       }
     }
   }
-  for (const { key, tx } of arrivals) {
-    if (arrivals.filter((a) => a.key === key).length !== 1 || arrivals.filter((a) => a.tx.id === tx.id).length !== 1) continue;
-    byDueDate.set(key, tx);
-    used.add(tx.id);
+  // Money received on its very date is settled first: it then can't make an early (or
+  // late) payment look like it might belong to that date too.
+  for (const candidates of [arrivals.filter((a) => a.distance === 0), arrivals]) {
+    const open = candidates.filter((a) => !byDueDate.has(a.key) && !used.has(a.tx.id));
+    for (const { key, tx } of open) {
+      if (open.filter((a) => a.key === key).length !== 1 || open.filter((a) => a.tx.id === tx.id).length !== 1) continue;
+      byDueDate.set(key, tx);
+      used.add(tx.id);
+    }
   }
   return { byDueDate, used };
 }

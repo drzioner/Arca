@@ -134,3 +134,17 @@ describe("loan without a first payment month", () => {
     expect((await debtObligations("2026-12")).map((s) => s.dueDate)).toEqual(["2026-12-15"]);
   });
 });
+
+describe("salary without a pattern paid early", () => {
+  it("pairs the exact payment first, leaving the early one for the next date", async () => {
+    const { matchBillPayments, dueKey } = await import("@/lib/bill-match");
+    const salary = {
+      id: 1, name: "Nómina", type: "income", amount: 4_000_000, frequency: "monthly", dueDay: 20, startDate: "2026-01-20",
+      endDate: null, matchPattern: null, altMatchPatterns: null, matchWholeWord: false, matchAmount: null, matchAmountMin: null, matchAmountMax: null,
+    };
+    const tx = (id: number, date: string) => ({ id, date, amount: 4_000_000, direction: "income", description: "Abono", rawDescription: null, recurringItemId: null });
+    const { byDueDate } = matchBillPayments([salary], [tx(1, "2026-11-20"), tx(2, "2026-12-05")], "2026-12-01", "2026-12-31");
+    expect(byDueDate.get(dueKey(1, "2026-11-20"))?.id).toBe(1);
+    expect(byDueDate.get(dueKey(1, "2026-12-20"))?.id).toBe(2);
+  });
+});
