@@ -211,6 +211,7 @@ describe("one source", () => {
       "src/app/goals/load-goals.ts": "what was put towards a goal",
       "src/app/forecast/load-forecast.ts": "what is planned",
       "src/lib/cash-flow-forecast.ts": "what is still to come",
+      "src/lib/bill-status.ts": "card payments recorded since the last statement",
       "src/lib/account-suggestions.ts": "how much went to an account that isn't here yet",
       "src/lib/category-suggestions.ts": "the rows somebody selected",
       "src/lib/review-summary.ts": "what waits without a category",

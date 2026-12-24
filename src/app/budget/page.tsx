@@ -114,6 +114,10 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const bills: BudgetBill[] = billStatuses
     .map((s) => ({
       id: s.item.id,
+      source: s.source,
+      recurringItemId: s.recurringItemId,
+      debtId: s.debtId,
+      cardId: s.cardId,
       name: s.item.friendlyName ?? s.item.name,
       amount: s.amount,
       estimated: s.estimated,
@@ -127,7 +131,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       paidSource: s.paidSource,
       hasPattern: !!s.item.matchPattern,
       // Only a bill without a pattern needs the item itself: "Teach Arca the pattern".
-      item: s.item.matchPattern ? null : s.item,
+      item: s.source === "recurring" && !s.item.matchPattern ? s.item : null,
       overdue: s.overdue,
       isIncome: s.item.type === "income",
     }))

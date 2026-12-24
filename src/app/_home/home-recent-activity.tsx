@@ -111,14 +111,14 @@ export function HomeRecentActivity({
                   <span className="flex min-w-0 items-center gap-3">
                     <Icon iconKey={icon.iconKey} color={icon.color} background={icon.background} initials={icon.initials} size="md" soft />
                     <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-[15px] font-bold">{resolveDisplayName(row)}</span>
-                      <span className="truncate text-[13px] text-clear-muted">
+                      <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{resolveDisplayName(row)}</span>
+                      <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                         <span className="lg:hidden">{category} · {shortDate(row.date)}</span>
                         <span className="hidden lg:inline">{row.bankName ?? ""}</span>
                       </span>
                     </span>
                   </span>
-                  <span className={cn("hidden truncate text-sm font-semibold lg:block", status === "toReview" ? "text-clear-ember-text" : "text-clear-ink-2")}>
+                  <span className={cn("hidden text-sm leading-snug font-semibold break-words whitespace-normal lg:block", status === "toReview" ? "text-clear-ember-text" : "text-clear-ink-2")}>
                     {category}
                   </span>
                   <span className="hidden lg:block">

@@ -191,12 +191,15 @@ export function ExtraSlider({
   id,
   value,
   max,
+  step = 10,
   onChange,
   valueText,
 }: {
   id: string;
   value: number;
   max: number;
+  /** Slider step in the household currency (10 or 10.000, see scaledAmount). */
+  step?: number;
   onChange: (n: number) => void;
   /** Already translated, e.g. "€200 a month". */
   valueText: string;
@@ -211,7 +214,7 @@ export function ExtraSlider({
         type="range"
         min={0}
         max={max}
-        step={10}
+        step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-valuetext={valueText}

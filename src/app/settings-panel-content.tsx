@@ -25,6 +25,7 @@ import { getPlanProgress } from "@/lib/payment-plan-progress";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { syncRecurringLifecycle } from "@/lib/recurring-period";
 import { listPendingSuggestions } from "@/lib/recurring-suggestions";
+import { getRecurringNextDates } from "@/lib/bill-status";
 import { listActivity } from "@/lib/activity-log";
 import { listBackups } from "@/lib/backups";
 import { loadChangelog } from "@/lib/changelog";
@@ -85,12 +86,15 @@ async function RecurringPanel() {
     listPendingSuggestions(),
   ]);
 
-  // The "next" date each row shows is derived client-side from the item's own
-  // schedule (see RecurringMenuClient) — the bill-status due date this used to pass
-  // is the occurrence within the *current* financial month, i.e. already in the past
-  // for anything due earlier this month.
-  const planProgress = Object.fromEntries(await getPlanProgress(recurringAll, await getFinancialMonthConfig()));
-  return <RecurringMenuClient items={withEstimates(recurringAll, await loadRecurringEstimates())} categories={cats} planProgress={planProgress} suggestions={suggestions} />;
+  // The next date each row shows comes from the central obligation rule, so a payment
+  // that arrived early (a salary) skips its settled date on every screen.
+  const financialMonth = await getFinancialMonthConfig();
+  const items = withEstimates(recurringAll, await loadRecurringEstimates());
+  const [planProgress, nextDates] = await Promise.all([
+    getPlanProgress(recurringAll, financialMonth),
+    getRecurringNextDates(items, financialMonth),
+  ]);
+  return <RecurringMenuClient items={items} categories={cats} planProgress={Object.fromEntries(planProgress)} nextDates={nextDates} suggestions={suggestions} />;
 }
 
 async function AccountsPanel() {

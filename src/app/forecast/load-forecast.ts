@@ -73,6 +73,9 @@ export interface PlanItem {
   variable?: { paidMonths: string[] };
   /** Month key → the amount set for that month only. */
   overrides: Record<string, number>;
+  /** Recurring items only: when the recurrence starts and ends, for the "from <date>" note. */
+  startsOn?: string | null;
+  endsOn?: string | null;
 }
 
 export interface ForecastData {
@@ -309,6 +312,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       defaults,
       variable: isVariableAmount(item) ? { paidMonths } : undefined,
       overrides: recurringOverrides.get(item.id) ?? {},
+      startsOn: item.startDate ?? null,
+      endsOn: item.endDate ?? null,
     });
   }
 

@@ -266,6 +266,7 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
             <li key={`${b.id}-${b.dueDate}`} className="border-b border-clear-ground last:border-b-0">
               <ListRow
                 className="min-h-14 border-b-0 px-0"
+                wrapTitle
                 icon={<Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />}
                 title={b.name}
                 meta={<span className={cn("font-bold", b.overdue || b.dueDate < today || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{b.estimated ? `${when(b)} · ${t("estimated")}` : when(b)}</span>}
@@ -327,7 +328,7 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
               href="/settings?panel=accounts"
               className="flex h-full min-w-0 flex-col justify-center gap-1 rounded-clear-tile bg-clear-tile p-3.5 text-clear-ink no-underline transition-colors hover:bg-clear-line"
             >
-              <span className="truncate text-[13px] text-clear-ink-2">{a.name}</span>
+              <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-ink-2">{a.name}</span>
               <TileAmount value={a.balance} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
               {overdraftLine(a) && (
                 // Two lines, not a truncated run: the sentence carries a money figure.

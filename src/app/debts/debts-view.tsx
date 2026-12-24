@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
 import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
-import { buildPayoffPlan, payoffMonthsById, simulatePayoff, type PayoffPlanRow, type PayoffSimulation } from "@/lib/debt-simulate";
+import { buildPayoffPlan, debtExtraMax, debtExtraStep, DEFAULT_DEBT_EXTRA, payoffMonthsById, simulatePayoff, type PayoffPlanRow, type PayoffSimulation } from "@/lib/debt-simulate";
 import type { OpenAdvance } from "@/lib/open-advances";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
@@ -43,6 +43,7 @@ import {
   debtEffectiveTotal,
   debtPaidPct,
   sortDebts,
+  type CardDebtObligation,
   type ComputedDebt,
   type DebtSort,
   type DebtsFreeToSpend,
@@ -87,6 +88,7 @@ export function DebtsView({
   computed,
   computedOwed,
   bills,
+  cardDebts,
   totalDebt,
   totalOwed,
   totalMonthly,
@@ -99,6 +101,7 @@ export function DebtsView({
   computed: ComputedDebt[];
   computedOwed: ComputedDebt[];
   bills: RecurringItem[];
+  cardDebts: CardDebtObligation[];
   totalDebt: number;
   totalOwed: number;
   totalMonthly: number;
@@ -117,7 +120,7 @@ export function DebtsView({
   // Irregular repayments of money owed to you are logged by hand too.
   const loggable = useMemo(() => [...active, ...openOwed.filter((c) => c.debt.instalmentType === "irregular")], [active, openOwed]);
   const hasOwed = openOwed.length > 0 || advances.length > 0;
-  const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0;
+  const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0 && cardDebts.length === 0;
 
   const [sheetId, setSheetId] = useState<number | null>(null);
   // The form's settings outlive its open flag, so it keeps its title and fields while
@@ -125,7 +128,7 @@ export function DebtsView({
   const [form, setForm] = useState<DebtFormRequest>(initialForm ?? { kind: "add", direction: "owe" });
   const [formOpen, setFormOpen] = useState(initialForm != null);
   const [fromUrl, setFromUrl] = useState(initialForm != null);
-  const [extra, setExtra] = useState(100);
+  const [extra, setExtra] = useState(DEFAULT_DEBT_EXTRA);
   // Remounted per opening, so it always starts empty on the first debt.
   const [logOpen, setLogOpen] = useState(false);
   const [logKey, setLogKey] = useState(0);
@@ -202,8 +205,9 @@ export function DebtsView({
   );
   const hasRight = active.length > 0 || hasOwed;
   const free = useFreeTile({ hasOwn: computed.length > 0, active, base, sim, extra, totalMonthly });
-  // The slider runs to €500, or further when the minimums are higher than that.
-  const extraMax = Math.max(500, Math.ceil(totalMonthly / 100) * 100);
+  // The slider starts at 0 and runs to the currency-scaled €500 (500.000 COP), or
+  // further when the minimums are higher, in steps that make sense for the currency.
+  const extraMax = debtExtraMax(totalMonthly, getCurrentCurrency());
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -233,6 +237,7 @@ export function DebtsView({
               owedCount={openOwed.length + advances.length}
               sim={sim}
             />
+            <CardDebtsCard cards={cardDebts} className="max-lg:order-4 lg:col-span-2 xl:col-span-3" />
 
             {active.length > 0 && (
               <SimulatorCard
@@ -670,11 +675,11 @@ function DebtTile({
           <button
             type="button"
             onClick={onOpen}
-            className="cursor-pointer truncate text-left text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
+            className="cursor-pointer text-left text-base leading-snug font-semibold break-words whitespace-normal outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
           >
             {debt.name}
           </button>
-          <span className="truncate text-[13px] font-medium text-clear-muted">{meta}</span>
+          <span className="text-[13px] leading-snug font-medium break-words whitespace-normal text-clear-muted">{meta}</span>
         </span>
         {chip("hidden shrink-0 @[21rem]:inline-flex")}
         <button
@@ -705,7 +710,7 @@ function DebtTile({
 
       <div className="grid grid-cols-3 gap-2">
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("monthly")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("monthly")}</span>
           <span className={miniValue}>
             <MoneyText>{formatEur(c.instalment)}</MoneyText>
             {extraNow > 0 && (
@@ -717,7 +722,7 @@ function DebtTile({
           </span>
         </div>
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("interest")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("interest")}</span>
           <span className={miniValue}>
             {debt.interestRate
               ? cop
@@ -727,7 +732,7 @@ function DebtTile({
           </span>
         </div>
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("monthsLeftLabel")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("monthsLeftLabel")}</span>
           <span className={miniValue}>{monthsLeft != null && monthsLeft > 0 ? monthsLeft : "—"}</span>
         </div>
       </div>
@@ -1011,7 +1016,7 @@ function SimulatorCard({
             </label>
             <Amount value={extra} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
           </div>
-          <ExtraSlider id="debt-extra" value={extra} max={max} onChange={onExtra} valueText={t("valueText", { amount: formatEurWhole(extra) })} />
+          <ExtraSlider id="debt-extra" value={extra} max={max} step={debtExtraStep(getCurrentCurrency())} onChange={onExtra} valueText={t("valueText", { amount: formatEurWhole(extra) })} />
           {/* Phones keep only the two ends. */}
           <div aria-hidden className="flex justify-between text-xs font-medium tabular-nums text-clear-muted max-lg:text-[13px]">
             {[0, 0.25, 0.5, 0.75, 1].map((f) => (
@@ -1231,6 +1236,63 @@ function PlanTile({
         </table>
       </div>
     </div>
+  );
+}
+
+// ── Credit cards ─────────────────────────────────────────────────────────────
+
+/**
+ * Credit cards as revolving debt derived from their account balance: no debts row, no
+ * second copy in net worth. Deliberately outside the amortisation simulator (a card's
+ * revolving balance has no fixed term), so the note says so plainly.
+ */
+function CardDebtsCard({ cards, className }: { cards: CardDebtObligation[]; className?: string }) {
+  const t = useTranslations("plan.debts.cardDebts");
+  const locale = useLocale();
+  if (cards.length === 0) return null;
+  const short = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+  const fmtDate = (date: string) => short.format(new Date(`${date}T12:00:00`));
+  const stat = "flex min-w-0 flex-col gap-0.5 rounded-clear-icon bg-clear-card px-2.5 py-2";
+  return (
+    <ClearCard aria-labelledby="card-debts-title" className={cn("gap-3", className)}>
+      <ClearCardHeader title={<span id="card-debts-title">{t("title")}</span>} subtitle={t("subtitle")} />
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {cards.map((c) => (
+          <li key={c.bankId} className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-3.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <DebtIcon icon={c.icon ?? "IconCreditCard"} color={c.color} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-[15px] font-bold">{c.name}</span>
+                <span className="flex flex-wrap gap-x-2 text-[13px] text-clear-muted">
+                  {c.statementDay != null && <span><MoneyText>{t("statementDay", { day: c.statementDay })}</MoneyText></span>}
+                  {c.dueDate != null && <span><MoneyText>{t("dueDate", { date: fmtDate(c.dueDate) })}</MoneyText></span>}
+                  {c.dueDate == null && c.dueDay != null && <span><MoneyText>{t("dueDay", { day: c.dueDay })}</MoneyText></span>}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className="text-xs text-clear-muted">{t("owed")}</span>
+                <Amount value={c.owed} whole splitCents={false} sign="none" className="text-[22px] leading-none font-bold!" />
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className={stat}>
+                <span className="truncate text-xs text-clear-muted">{t("limit")}</span>
+                <span className="truncate text-sm font-bold tabular-nums">
+                  <MoneyText>{c.creditLimit != null ? formatEur(c.creditLimit) : "—"}</MoneyText>
+                </span>
+              </div>
+              <div className={stat}>
+                <span className="truncate text-xs text-clear-muted">{t("available")}</span>
+                <span className="truncate text-sm font-bold tabular-nums">
+                  <MoneyText>{c.available != null ? formatEur(c.available) : "—"}</MoneyText>
+                </span>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">{t("note")}</p>
+    </ClearCard>
   );
 }
 

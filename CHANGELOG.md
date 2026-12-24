@@ -4,6 +4,26 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.26.0 — 2026-12-24
+Obligaciones coherentes: cuotas sin recibo, tarjetas y sueldo ya recibido
+
+Arca 1.26.0 reúne en una sola lista las obligaciones de cada mes y corrige las que faltaban o se anunciaban dos veces.
+
+### 📅 Próximos y proyección
+- Las cuotas de un préstamo sin recibo recurrente aparecen desde su primer mes de pago hasta que se termina, en Inicio, Actividad › Por venir, Presupuesto y la proyección. Si el préstamo ya tiene un recibo enlazado no se duplica.
+- Se puede marcar pagada la cuota del préstamo o dejar de estar pendiente cuando se registra un pago en ese mes.
+- Las tarjetas de crédito aparecen en Plan › Deudas como deuda revolvente derivada del saldo de la cuenta, con lo debido, el cupo, lo disponible, el día de corte y la fecha de pago; entran en «Tú debes» sin duplicarse en el patrimonio y quedan fuera del simulador de amortización.
+- El pago de la tarjeta aparece en su fecha de vencimiento como obligación estimada: lo que se debía al último corte menos los pagos de tarjeta hechos desde entonces, nunca menos de cero. En la proyección combinada no mueve el total porque las compras ya descuentan la tarjeta; en el saldo de cuentas corrientes sí se descuenta.
+- Un sueldo que llegó antes de su día ya no se anuncia otra vez: el calendario de Por venir, «Próximo» en Ajustes › Recurrente y las notificaciones avanzan a la fecha siguiente.
+
+### 🔔 Notificaciones y ajustes
+- Las notificaciones sin leer se retiran cuando su condición deja de cumplirse (una factura pausada, pagada o borrada, o una proyección que ya no baja de la línea). Las leídas se conservan como historial.
+- El simulador de deudas empieza en 0 en lugar de un importe de la época del euro, con pasos y tope adaptados a la moneda del hogar.
+- Las suscripciones que aún no empiezan muestran su importe con la nota «desde <fecha>» y se incluyen en el total de su tipo en la tarjeta Recurrentes de Proyección, igual que en Ajustes › Recurrente.
+
+### 🛠️ Interno
+- `getBillStatuses` es la fuente única de obligaciones (`recurring`, `debt`, `card`); `docs/money-semantics.md` documenta las reglas. Pruebas nuevas de cuotas, tarjetas, proyección, sueldo adelantado, notificaciones retiradas y recurrentes futuros; versión 1.26.0.
+
 ## 1.25.0 — 2026-12-24
 Nóminas compartidas por el hogar, titular de cuenta y cierre solo de meses terminados
 

@@ -82,18 +82,32 @@ export async function updateDebtRateAction(debtId: number, rate: number | null):
 export async function setDebtMinimumPaidAction(debtId: number, paid: boolean): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "signedOut" };
-  if (!Number.isInteger(debtId)) return { error: "invalid" };
+  const config = await getFinancialMonthConfig();
+  return setDebtMinimumPaidForMonthAction(debtId, paid, currentFinancialMonth(config));
+}
+
+/**
+ * Mark an unlinked debt's instalment paid (or unpaid) for one financial month. The
+ * shared obligation list reads the same debt_payments row.
+ */
+export async function setDebtMinimumPaidForMonthAction(debtId: number, paid: boolean, month: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "signedOut" };
+  if (!Number.isInteger(debtId) || !/^\d{4}-\d{2}$/.test(month)) return { error: "invalid" };
 
   const [debt] = await db.select().from(debts).where(eq(debts.id, debtId));
   if (!debt) return { error: "notFound" };
 
   const config = await getFinancialMonthConfig();
-  const { from, to } = financialMonthRangeByMonth(currentFinancialMonth(config), config);
+  const { from, to } = financialMonthRangeByMonth(month, config);
+  const today = todayStr();
   const inMonth = and(eq(debtPayments.debtId, debtId), eq(debtPayments.kind, "minimum"), gte(debtPayments.date, from), lte(debtPayments.date, to));
   await db.delete(debtPayments).where(inMonth);
   if (paid) {
-    await db.insert(debtPayments).values({ debtId, kind: "minimum", date: todayStr(), amount: debt.minimumPayment });
+    const date = today >= from && today <= to ? today : to;
+    await db.insert(debtPayments).values({ debtId, kind: "minimum", date, amount: debt.minimumPayment });
   }
   revalidatePath("/debts");
+  revalidatePath("/", "layout");
   return {};
 }

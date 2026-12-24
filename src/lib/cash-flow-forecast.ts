@@ -52,7 +52,7 @@ export async function getCashFlowForecast(
   const from = shiftDate(today, 1);
   const to = shiftDate(today, horizonDays);
 
-  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, [billStatuses, nextStatuses], estimates] = await Promise.all([
+  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, allStatuses, estimates] = await Promise.all([
     // As of today: what is booked for later is an event below, on its own day.
     getBankBalances({ through: today }),
     getCashFlowWarningThreshold(),
@@ -90,16 +90,18 @@ export async function getCashFlowForecast(
       .where(and(gt(transactions.date, today), lte(transactions.date, to)))
       .orderBy(transactions.date),
     // Skipped occurrences ("Skip October") included, so they can count as settled below,
-    // and income types, so a salary that arrived isn't expected again. Next month's too:
-    // a salary often lands before the month it is due in starts.
+    // and income types, so a salary that arrived isn't expected again. The next months
+    // too (the horizon can cross three financial months): a salary often lands before
+    // the month it is due in starts, and debt/card obligations live in the same list.
     Promise.all(
-      [0, 1].map((ahead) =>
+      [0, 1, 2, 3].map((ahead) =>
         getBillStatuses(offsetFinancialMonth(currentFinancialMonth(financialMonth), ahead), financialMonth, UPCOMING_TYPES, { includeSkipped: true }),
       ),
     ),
     loadRecurringEstimates(financialMonth),
   ]);
   const items = withEstimates(storedItems, estimates);
+  const [billStatuses, nextStatuses] = [allStatuses[0], allStatuses[1]];
 
   // Real only when every account's balance was set: one left as summed movements can be
   // off by anything, in either direction.
@@ -198,6 +200,39 @@ export async function getCashFlowForecast(
     }
   }
 
+  // 2b. Debt instalments and credit-card payments from the one obligation source.
+  // A card payment settles the card from a cash account: in the combined total the card
+  // already nets it (the debt is in the starting balance), so it is listed but does not
+  // move the line — the cash-only running balance on Upcoming counts it. A loan
+  // instalment leaves the household for good, so it does move it.
+  const seenObligations = new Set<string>();
+  for (const statuses of allStatuses) {
+    for (const s of statuses) {
+      if (s.source === "recurring" || s.paid === true || s.skipped || s.dueDate == null) continue;
+      if (s.dueDate < from || s.dueDate > to || s.amount == null || s.amount === 0) continue;
+      if (seenObligations.has(s.key)) continue;
+      seenObligations.add(s.key);
+      const name = s.item.friendlyName ?? s.item.name;
+      events.push({
+        key: `obligation-${s.source}-${s.item.id}-${s.dueDate}`,
+        date: s.dueDate,
+        name,
+        amount: -Math.abs(s.amount),
+        estimated: s.estimated,
+        kind: "recurring",
+        transactionId: null,
+        recurringItemId: null,
+        source: s.source,
+        debtId: s.debtId,
+        cardId: s.cardId,
+        affectsBalance: s.source !== "card",
+        icon: s.icon,
+        iconColor: s.iconColor,
+        iconBackground: s.iconBackground,
+      });
+    }
+  }
+
   events.sort((a, z) => (a.date === z.date ? z.amount - a.amount : a.date < z.date ? -1 : 1));
 
   // 3. Daily projection: starting amount + income − expenses, day by day.
@@ -205,6 +240,7 @@ export async function getCashFlowForecast(
   let totalIncome = 0;
   let totalExpenses = 0;
   for (const event of events) {
+    if (event.affectsBalance === false) continue;
     changeByDate.set(event.date, (changeByDate.get(event.date) ?? 0) + event.amount);
     if (event.amount >= 0) totalIncome += event.amount;
     else totalExpenses += -event.amount;

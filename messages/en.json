@@ -4055,7 +4055,9 @@
           "four_weekly": "{amount} every four weeks",
           "every_30_days": "{amount} every 30 days"
         },
-        "estimated": "estimated"
+        "estimated": "estimated",
+        "fromDate": "from {date}",
+        "notStartedIncluded": "Includes {count, plural, one {# not started yet} other {# not started yet}}"
       },
       "override": {
         "kind": {
@@ -5146,6 +5148,17 @@
         "payOffFirst": "Pay off first",
         "orderResult": "Debt-free {date}",
         "orderResultLess": "Debt-free {date} · {amount} less interest"
+      },
+      "cardDebts": {
+        "title": "Credit cards",
+        "subtitle": "Revolving debt from the account balance · not in the simulator",
+        "owed": "You owe",
+        "limit": "Credit limit",
+        "available": "Available",
+        "statementDay": "Statement day {day}",
+        "dueDate": "Due {date}",
+        "dueDay": "Due day {day}",
+        "note": "Revolving debt: it follows every purchase and payment on the account and stays out of the amortisation simulations."
       }
     },
     "goals": {
@@ -5515,7 +5528,8 @@
       "undoSkip": "Undo skip",
       "estimated": "estimated",
       "expected": "To receive",
-      "expectedAgo": "{count, plural, one {expected # day ago} other {expected # days ago}}"
+      "expectedAgo": "{count, plural, one {expected # day ago} other {expected # days ago}}",
+      "cardPayment": "card payment"
     },
     "calendar": {
       "label": "Bills calendar, {month}",

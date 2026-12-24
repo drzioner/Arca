@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { IconCalendar, IconInfoCircle, IconPlus } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/card";
@@ -12,7 +12,7 @@ import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ItemType, PlanItem, PlanMonth } from "./load-forecast";
 import { OverrideDialog } from "./override-dialog";
-import { amountFor, isEstimateFor, usualFor } from "./plan-amounts";
+import { displayAmountFor, isEstimateFor, usualFor } from "./plan-amounts";
 import { approx } from "@/lib/amount-mode";
 import { MoneyText } from "@/components/clear/money";
 import { AddRecurringButton } from "@/components/settings/recurring/add-recurring-button";
@@ -38,6 +38,7 @@ export function RecurringItemsCard({
   const t = useTranslations("insights.forecast.items");
   const [open, setOpen] = useState<{ item: PlanItem | null; session: number }>({ item: null, session: 0 });
   const label = months[month];
+  const locale = useLocale();
 
   const header = (
     <ClearCardHeader
@@ -80,11 +81,17 @@ export function RecurringItemsCard({
         {GROUPS.map((type) => {
           const list = items.filter((i) => i.type === type);
           if (list.length === 0) return null;
-          const total = list.reduce((s, i) => s + amountFor(i, month), 0);
+          const shown = list.map((item) => {
+            const { amount, notStarted, startsOn } = displayAmountFor(item, month, label?.to ?? month);
+            return { item, amount, notStarted, startsOn };
+          });
+          const total = shown.reduce((s, e) => s + e.amount, 0);
+          const anyNotStarted = shown.filter((e) => e.notStarted).length;
+          const estimatedTotal = shown.some((e) => isEstimateFor(e.item, month));
           return (
             <section key={type} aria-label={t(`types.${type}`)} className="mb-6 flex break-inside-avoid flex-col">
-              <div className="flex h-10 items-center justify-between gap-2 rounded-clear-icon bg-clear-tile px-3">
-                <span className="truncate text-sm font-bold">
+              <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-clear-icon bg-clear-tile px-3 py-1.5">
+                <span className="text-sm leading-snug font-bold break-words whitespace-normal">
                   {t(`types.${type}`)} <span className="font-semibold text-clear-muted">{type === "savings" && list.every((i) => i.kind === "savings") ? t("goals", { count: list.length }) : t("count", { count: list.length })}</span>
                 </span>
                 <span
@@ -94,13 +101,19 @@ export function RecurringItemsCard({
                     type === "savings" && "text-clear-info",
                   )}
                 >
-                  <MoneyText>{t("perMonth", { amount: approx(`${type === "income" ? "+" : type === "savings" ? "" : "−"}${formatEur(total)}`, list.some((i) => isEstimateFor(i, month))) })}</MoneyText>
+                  <MoneyText>{t("perMonth", { amount: approx(`${type === "income" ? "+" : type === "savings" ? "" : "−"}${formatEur(total)}`, estimatedTotal) })}</MoneyText>
                 </span>
               </div>
-              {list.map((item) => {
-                const amount = amountFor(item, month);
+              {anyNotStarted > 0 && (
+                <span className="px-3 pt-1.5 text-xs font-semibold text-clear-muted">
+                  {t("notStartedIncluded", { count: anyNotStarted })}
+                </span>
+              )}
+              {shown.map(({ item, amount, notStarted, startsOn }) => {
                 const override = item.overrides[month];
                 const estimated = isEstimateFor(item, month);
+                const fromNote = notStarted && startsOn ? t("fromDate", { date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${startsOn}T12:00:00`)) }) : null;
+                const meta = [item.meta, fromNote, estimated ? t("estimated") : null].filter(Boolean).join(" · ");
                 return (
                   <button
                     key={item.key}
@@ -112,8 +125,8 @@ export function RecurringItemsCard({
                     <Icon iconKey={item.icon} color={item.color} background={item.background} size="md" soft />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-[15px] font-bold">{item.name}</span>
-                        <span className="truncate text-[13px] text-clear-muted"><MoneyText>{estimated ? `${item.meta} · ${t("estimated")}` : item.meta}</MoneyText></span>
+                        <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{item.name}</span>
+                        <span className="text-[13px] leading-snug text-clear-muted break-words whitespace-normal"><MoneyText>{meta}</MoneyText></span>
                       </span>
                       {override != null && (
                         <ClearChip tone="butter" icon={<IconCalendar aria-hidden />} className="self-start font-bold">

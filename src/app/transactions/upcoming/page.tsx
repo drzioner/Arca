@@ -1,7 +1,7 @@
 import { getLocale } from "next-intl/server";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr } from "@/lib/date-range";
-import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
+import { getBillStatuses, isSettledEarly, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getCheckingBalance } from "@/lib/account-balances";
 import { planPartNumber } from "@/lib/payment-plan";
 import { nextOccurrence } from "@/lib/recurring-occurrence";
@@ -25,13 +25,17 @@ const daysBetween = (from: string, to: string) =>
 
 function toBill(s: BillStatus): UpcomingBill {
   const { item } = s;
-  const part = s.dueDate ? planPartNumber(item, s.dueDate) : null;
+  const part = s.dueDate && s.source === "recurring" ? planPartNumber(item, s.dueDate) : null;
   return {
     id: item.id,
+    source: s.source,
+    recurringItemId: s.recurringItemId,
+    debtId: s.debtId,
+    cardId: s.cardId,
     name: item.friendlyName ?? item.name,
     amount: s.amount,
     estimated: s.estimated,
-    variable: isVariableAmount(item),
+    variable: s.source === "recurring" && isVariableAmount(item),
     icon: s.icon,
     iconColor: s.iconColor,
     iconBackground: s.iconBackground,
@@ -42,14 +46,14 @@ function toBill(s: BillStatus): UpcomingBill {
     paidSource: s.paidSource,
     hasPattern: !!item.matchPattern,
     // Only a bill without a pattern needs the item itself: "Teach Arca the pattern".
-    item: item.matchPattern ? null : item,
+    item: s.source === "recurring" && !item.matchPattern ? item : null,
     overdue: s.overdue,
     isIncome: item.type === "income",
     skipped: s.skipped,
-    skippable: SKIPPABLE.has(item.type),
+    skippable: s.source === "recurring" && SKIPPABLE.has(item.type),
     part,
     parts: part != null ? item.planParts : null,
-    endDate: item.endDate,
+    endDate: s.source === "recurring" ? item.endDate : null,
   };
 }
 
@@ -81,8 +85,9 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     getLocale(),
   ]);
 
-  const bills = statuses.map(toBill).sort(byDueDate);
-  const nextBills = nextStatuses.map(toBill).sort(byDueDate);
+  const announced = (s: BillStatus) => !isSettledEarly(s, today);
+  const bills = statuses.filter(announced).map(toBill).sort(byDueDate);
+  const nextBills = nextStatuses.filter(announced).map(toBill).sort(byDueDate);
   const isCurrent = month === current;
 
   // ── The next income: this month's when one is still to come, else next month's first.
@@ -104,7 +109,7 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     checking && balanceNow != null ? runningBalance({ from, to, today, balanceNow, flows: checking.flows, bills }) : null;
 
   // ── Next month: what is new, what skips it (and when it comes back), the totals.
-  const itemById = new Map(statuses.map((s) => [s.item.id, s.item]));
+  const itemById = new Map(statuses.filter(announced).map((s) => [s.item.id, s.item]));
   const preview = previewNextMonth<UpcomingBill & { nextDate?: string | null }>(
     bills.filter((b) => !b.skipped).map((b) => ({ ...b, nextDate: nextOccurrence(itemById.get(b.id)!, next.to) })),
     nextBills,

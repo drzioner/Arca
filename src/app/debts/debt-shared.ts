@@ -518,12 +518,31 @@ export type ComputedDebt = {
   estimatedBalanceToday: number;
 };
 
+/** A credit card's revolving debt, derived from its account balance (never a debts row). */
+export interface CardDebtObligation {
+  bankId: number;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  /** What is owed now (positive), derived from the card account's balance. */
+  owed: number;
+  creditLimit: number | null;
+  /** Limit minus owed; null when the limit isn't set. */
+  available: number | null;
+  statementDay: number | null;
+  dueDay: number | null;
+  /** Next payment due date on or after today (YYYY-MM-DD), when a due day is set. */
+  dueDate: string | null;
+}
+
 /** What the Debts page loads (see load-debts.ts). */
 export interface DebtsPageData {
   bills: RecurringItem[];
   computed: ComputedDebt[];
   /** Debts in the "owed" direction — money others owe you. */
   computedOwed: ComputedDebt[];
+  /** Credit cards shown as revolving debt from their account balance. */
+  cardDebts: CardDebtObligation[];
   totalDebt: number;
   /** Sum of current balances of "owed" debts (money coming in). */
   totalOwed: number;

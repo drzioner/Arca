@@ -13,6 +13,7 @@ import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/ca
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { setDebtMinimumPaidForMonthAction } from "@/app/debts/actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import { PageTour } from "@/components/page-tour";
@@ -44,6 +45,10 @@ export interface BudgetSuggestion {
 
 export interface BudgetBill {
   id: number;
+  source: "recurring" | "debt" | "card";
+  recurringItemId: number | null;
+  debtId: number | null;
+  cardId: number | null;
   name: string;
   amount: number | null;
   /** `amount` is an estimate: a variable bill not paid yet. */
@@ -815,23 +820,34 @@ function BillsCard({ data }: { data: BudgetViewData }) {
   function row(b: BudgetBill) {
     const m = meta(b);
     return (
-      <li key={`${b.id}-${b.dueDate}`} className="flex min-h-[52px] items-center gap-3 py-1.5">
+      <li key={`${b.id}-${b.dueDate}`} className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
         <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-bold">{b.name}</span>
-          <span className={cn("truncate text-xs font-semibold", m.ink)}>{b.estimated ? `${m.text} · ${t("estimated")}` : m.text}</span>
+        <span className="flex min-w-[110px] flex-1 flex-col gap-0.5">
+          <span className="text-sm leading-snug font-bold break-words whitespace-normal">{b.name}</span>
+          <span className={cn("text-xs leading-snug font-semibold break-words whitespace-normal", m.ink)}>{b.estimated ? `${m.text} · ${t("estimated")}` : m.text}</span>
         </span>
-        <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
-          <MoneyText>{b.amount != null ? approx(formatEur(b.amount), b.estimated) : "—"}</MoneyText>
-        </span>
-        <span className="flex min-w-[68px] shrink-0 justify-end">
-          <BillStatusControl
-            state={billControl(b, data.today)}
-            recurringItemId={b.id}
-            month={data.billsMonth}
-            item={b.item}
-            estimate={b.variable ? b.amount : undefined}
-          />
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
+            <MoneyText>{b.amount != null ? approx(formatEur(b.amount), b.estimated) : "—"}</MoneyText>
+          </span>
+          <span className="flex min-w-[68px] shrink-0 justify-end">
+            {b.source === "card" ? (
+              <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
+            ) : (
+              <BillStatusControl
+                state={billControl(b, data.today)}
+                recurringItemId={b.source === "recurring" ? b.id : undefined}
+                month={data.billsMonth}
+                item={b.item}
+                estimate={b.variable ? b.amount : undefined}
+                onMark={
+                  b.source === "debt" && b.debtId != null
+                    ? async (paid) => !(await setDebtMinimumPaidForMonthAction(b.debtId!, paid, data.billsMonth)).error
+                    : undefined
+                }
+              />
+            )}
+          </span>
         </span>
       </li>
     );

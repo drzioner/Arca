@@ -51,6 +51,9 @@ export interface UpcomingBill {
  */
 export function budgetBills(statuses: readonly BillStatus[]): UpcomingBill[] {
   return statuses
+    // A card payment settles purchases already counted as spent; reserving it as well
+    // would count the same money twice.
+    .filter((s) => s.source !== "card")
     .filter((s) => s.unrecorded || (s.dueDate != null && s.paid !== true))
     .map((s) => ({
       categoryId: s.item.categoryId,

@@ -9,7 +9,9 @@ import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { ClearChip } from "@/components/clear/chip";
 import { BillStatusControl } from "@/components/bill-status-control";
+import { setDebtMinimumPaidForMonthAction } from "@/app/debts/actions";
 import { approx } from "@/lib/amount-mode";
 import { billControl, billsTotal, foldSummary, hasEstimate } from "@/lib/bill-groups";
 import { groupUpcomingBills } from "@/lib/upcoming-plan";
@@ -222,10 +224,11 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
   }
   if (b.estimated) parts.push(t("estimated"));
   if (!b.paid && !b.skipped) {
-    if (b.type === "debt") parts.push(t("debt"));
+    if (b.source === "card") parts.push(t("cardPayment"));
+    else if (b.type === "debt") parts.push(t("debt"));
     else if (b.type === "savings") parts.push(t("savings"));
     if (b.frequency !== "monthly" && FREQUENCIES.has(b.frequency)) parts.push(tFreq(b.frequency));
-    if (!b.hasPattern) parts.push(t("noPattern"));
+    if (b.source === "recurring" && !b.hasPattern) parts.push(t("noPattern"));
     if (b.part != null && b.endDate) parts.push(t("ends", { month: d.month(b.endDate) }));
   }
 
@@ -243,14 +246,14 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
       <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[15px] font-bold">{b.name}</span>
+          <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{b.name}</span>
           {b.part != null && b.parts != null && (
             <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-clear-sky px-2 text-xs font-bold text-clear-sky-ink">
               {t("part", { part: b.part, parts: b.parts })}
             </span>
           )}
         </span>
-        <span className={cn("line-clamp-2 text-[13px] font-semibold", tone)}>{parts.join(" · ")}</span>
+        <span className={cn("text-[13px] leading-snug font-semibold break-words", tone)}>{parts.join(" · ")}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {b.amount != null && (
@@ -273,18 +276,25 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
               <span className="inline-block first-letter:uppercase">{b.skipped ? t("undoSkip") : t("skip", { month: data.monthName })}</span>
             </button>
           )}
-          {!b.skipped && (
+          {!b.skipped && (b.source === "card" ? (
+            <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
+          ) : (
             <BillStatusControl
               state={control}
-              recurringItemId={b.id}
+              recurringItemId={b.source === "recurring" ? b.id : undefined}
               month={data.month}
               item={b.item}
               estimate={b.variable ? b.amount : undefined}
               income={b.isIncome}
               onIncomeRow={b.isIncome && !b.paid}
               tipAnchor={tipAnchor}
+              onMark={
+                b.source === "debt" && b.debtId != null
+                  ? async (paid) => !(await setDebtMinimumPaidForMonthAction(b.debtId!, paid, data.month)).error
+                  : undefined
+              }
             />
-          )}
+          ))}
         </span>
       </span>
     </li>

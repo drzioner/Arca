@@ -25,6 +25,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
       computed={data.computed}
       computedOwed={data.computedOwed}
       bills={data.bills}
+      cardDebts={data.cardDebts}
       totalDebt={data.totalDebt}
       totalOwed={data.totalOwed}
       totalMonthly={data.totalMonthly}

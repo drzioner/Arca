@@ -39,6 +39,13 @@ export interface ForecastEvent {
   kind: "transaction" | "recurring";
   transactionId: number | null;
   recurringItemId: number | null;
+  /** Debt and card obligations have no recurring item; they carry their own source. */
+  source?: "recurring" | "debt" | "card";
+  debtId?: number | null;
+  cardId?: number | null;
+  /** False for a payment between own accounts (a credit card payment): it is a real
+   *  obligation of the cash account, but it moves no money in the all-accounts total. */
+  affectsBalance?: boolean;
   icon: string | null;
   iconColor: string | null;
   iconBackground: string | null;

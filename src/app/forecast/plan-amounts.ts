@@ -18,3 +18,15 @@ export function isEstimateFor(item: PlanItem, month: string) {
 export function amountFor(item: PlanItem, month: string) {
   return item.overrides[month] ?? usualFor(item, month);
 }
+
+/**
+ * What Recurring items shows for a month: a future-start item is shown at its usual
+ * price with a "from <date>" note (the same amount Settings › Recurring includes in its
+ * total), while the plan itself still costs 0 this month (`amountFor`).
+ */
+export function displayAmountFor(item: PlanItem, month: string, monthEnd: string): { amount: number; notStarted: boolean; startsOn: string | null } {
+  const amount = amountFor(item, month);
+  const startsOn = item.startsOn ?? null;
+  const notStarted = startsOn != null && startsOn > monthEnd && amount === 0 && item.defaultAmount > 0;
+  return { amount: notStarted ? item.defaultAmount : amount, notStarted, startsOn };
+}

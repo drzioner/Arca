@@ -57,8 +57,9 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
   const end = shiftDate(today, RANGE_DAYS[range]);
   const points = cashFlow.points.filter((p) => p.date <= end);
   const events = cashFlow.events.filter((e) => e.date <= end);
-  const totalIn = events.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
-  const totalOut = events.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
+  const counted = events.filter((e) => e.affectsBalance !== false);
+  const totalIn = counted.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
+  const totalOut = counted.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
   const net = totalIn - totalOut;
   const nextIncome = events.find((e) => e.amount > 0) ?? null;
 
@@ -166,13 +167,13 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
             label={t("numbers.in")}
             icon={<IconArrowDownLeft className="text-clear-positive" aria-hidden />}
             value={<TileAmount value={totalIn} className="text-[26px] lg:text-[30px]" />}
-            foot={t("numbers.inFoot", { count: events.filter((e) => e.amount > 0).length })}
+            foot={t("numbers.inFoot", { count: counted.filter((e) => e.amount > 0).length })}
           />
           <StatTile
             label={t("numbers.out")}
             icon={<IconArrowUpRight className="text-clear-negative" aria-hidden />}
             value={<TileAmount value={totalOut} className="text-[26px] lg:text-[30px]" />}
-            foot={t("numbers.outFoot", { count: events.filter((e) => e.amount < 0).length })}
+            foot={t("numbers.outFoot", { count: counted.filter((e) => e.amount < 0).length })}
           />
           <StatTile
             label={t("numbers.net")}

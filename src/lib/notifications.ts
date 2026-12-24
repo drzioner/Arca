@@ -58,7 +58,9 @@ export async function setKindEnabled(userId: number, kind: NotificationKind, ena
 
 function billInputs(statuses: BillStatus[]): BillInput[] {
   return statuses
-    .filter((s) => s.dueDate != null && EXPENSE_TYPES.includes(s.item.type))
+    // Cards have their own statement-based notice below; a card payment derived from
+    // the account balance is not announced twice.
+    .filter((s) => s.source !== "card" && s.dueDate != null && EXPENSE_TYPES.includes(s.item.type))
     .map((s) => ({
       itemId: s.item.id,
       name: s.item.friendlyName ?? s.item.name,
@@ -247,6 +249,39 @@ export function pushNotice(row: NotificationRow) {
   });
 }
 
+/** Kinds that describe a condition in force today; unread ones are withdrawn when it ends. */
+const CONDITIONAL_KINDS: NotificationKind[] = [
+  "billDueSoon",
+  "billOverdue",
+  "cardPaymentDue",
+  "forecastShortfall",
+  "bankConsentExpiring",
+  "bankSyncFailed",
+  "updateAvailable",
+];
+
+/**
+ * Withdraws unread notices whose condition no longer holds (a bill paused/paid/deleted,
+ * a projection no longer under the line): they disappear from /notifications and the
+ * unread count. Read notices stay as history.
+ */
+export async function withdrawStaleNotices(
+  drafts: readonly NoticeDraft[],
+  /** Conditions that hold even when today's run emits no new draft (a forecast that
+   *  stays under the line only speaks once per episode). */
+  retain: Iterable<string> = [],
+): Promise<number> {
+  const fresh = new Set([...drafts.map((d) => `${d.kind}|${d.subject}`), ...retain]);
+  const rows = await db
+    .select({ id: notifications.id, kind: notifications.kind, subject: notifications.subject })
+    .from(notifications)
+    .where(and(isNull(notifications.readAt), isNull(notifications.clearedAt), inArray(notifications.kind, CONDITIONAL_KINDS)));
+  const stale = rows.filter((r) => !fresh.has(`${r.kind}|${r.subject}`));
+  if (stale.length === 0) return 0;
+  await db.delete(notifications).where(inArray(notifications.id, stale.map((r) => r.id)));
+  return stale.length;
+}
+
 const jobState = globalThis as typeof globalThis & { __arcaNotifyRunning?: boolean; __arcaNotifyAgain?: boolean; __arcaNotifyScheduler?: boolean };
 
 /**
@@ -268,6 +303,13 @@ export async function runNotificationChecks(): Promise<void> {
         const inputs = await gatherInputs();
         const { notices, forecastState } = dueNotices(inputs);
         if (forecastState) await writeSetting(FORECAST_STATE_KEY, JSON.stringify(forecastState));
+        // A forecast still under the line keeps its current episode's notice; once it
+        // recovers it is no longer retained and the unread notice is withdrawn.
+        const retained: string[] = [];
+        if (inputs.forecast?.dipped && forecastState) {
+          retained.push(`forecastShortfall|${inputs.forecast.month}#${forecastState.episode}`);
+        }
+        await withdrawStaleNotices(notices, retained);
         const written = await writeDueNotices(notices, inputs.today);
         for (const row of written) void pushNotice(row);
       } catch (e) {

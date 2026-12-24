@@ -1,4 +1,5 @@
 import { paymentCoversInterest, monthlyRate } from "@/lib/debt-interest";
+import { scaledAmount } from "@/lib/money-scale";
 
 /**
  * Pay-off simulation across several debts at once, for the Debts page's simulator, its
@@ -297,4 +298,20 @@ export function buildPayoffPlan(debts: readonly SimDebt[], sim: PayoffSimulation
 
     return [{ id, minimum, extraNow, pay, months, step, rollsTo, rolls }];
   });
+}
+
+/** Extra-payment slider defaults: starts at 0 and steps at a scale that fits the currency. */
+export const DEFAULT_DEBT_EXTRA = 0;
+
+/** One slider step: €10 or its peso-scale equivalent (10.000 COP), never zero. */
+export function debtExtraStep(currency: string): number {
+  return Math.max(1, scaledAmount(10, currency));
+}
+
+/** Slider ceiling: the currency-scaled €500, or the monthly minimums when higher. */
+export function debtExtraMax(totalMonthly: number, currency: string): number {
+  const step = debtExtraStep(currency);
+  const base = scaledAmount(500, currency);
+  const monthly = Math.max(0, totalMonthly);
+  return Math.max(base, Math.ceil(monthly / step) * step);
 }

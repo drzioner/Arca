@@ -378,6 +378,66 @@ los de otro.
   somebody's account. Mark it in Needs review.
 - A cash advance taken at an ATM is borrowed cash; what the cash bought has to be typed in.
 
+
+## Obligaciones próximas: una sola fuente
+
+`getBillStatuses` (`src/lib/bill-status.ts`) es la lista única de obligaciones de un mes
+financiero. Cada elemento lleva `source` (`recurring`, `debt` o `card`), `key`, `item`,
+`recurringItemId`, `debtId`, `cardId`, importe, fecha, estado pagado/vencido y si es un
+estimado. La leen Home («Próximos»/«Facturas por venir»), Actividad › Por venir (lista,
+calendario y vista del mes siguiente), las facturas de Plan › Budget, Análisis ›
+Proyección (30 días, 3 meses y eventos) y las notificaciones. Una pantalla no inventa
+obligaciones por su cuenta.
+
+- **Cuota de un préstamo sin recibo recurrente:** una deuda en dirección `owe`, con pago
+  mensual (`minimumPayment > 0`), saldo pendiente y **sin** ningún recibo enlazado en
+  `debt_recurring` aparece una vez por mes desde su primer mes de pago (o su `startMonth`
+  si no tiene `firstPaymentMonth`) hasta el mes de su última cuota (`lastPaymentDate`).
+  La fecha es el día de pago de la deuda con el ajuste de mes; el importe es el de la
+  cuota de ese mes (la última cuota prorrateada o el capital constante según
+  `debt-terms.ts`). Si ya hay un recibo recurrente enlazado, la deuda no se repite: la
+  obligación es el recibo. Se da por pagada en un mes si hay una fila de `debt_payments`
+  (mínimo o extra) con fecha en el rango del mes financiero o un movimiento de gasto con
+  `debt_id` en ese mes; marcarla pagada desde la lista guarda `debt_payments` de tipo
+  `minimum` para ese mes. En el simulador de deudas y en el plan, `unlinkedDebtMinimums`
+  cuenta la misma cuota hasta el mes de la última cuota.
+- **Tarjetas de crédito en Plan › Debts:** una cuenta con `cardType = 'creditcard'` y
+  saldo inicial definido aparece como deuda revolvente derivada de su saldo
+  (`loadDebtsData().cardDebts`), nunca como una fila nueva en `debts`: importe debido
+  (`owed`), cupo, disponible, día de corte y día/fecha de pago. Su importe entra en «Tú
+  debes» (`totalDebt`) y el patrimonio la cuenta una sola vez (`card-debts.ts`). No se
+  pasa a `computed`, así que queda fuera de las simulaciones de amortización. Si ya
+  existe una deuda escrita para esa misma tarjeta se muestra una sola vez: manda la
+  cuenta mientras tenga saldo inicial.
+- **Pago de tarjeta como obligación:** en cada mes financiero, en el día de pago
+  (`paymentDueDay`), aparece una obligación `source = 'card'` con `estimated = true` y
+  sin fila propia. Su importe es lo que se debía al cierre del último corte anterior
+  (`statementDay`, o el corte anterior a la fecha de pago si ya pasó) menos los pagos de
+  tarjeta registrados desde ese corte hasta hoy (movimientos de ingreso en la cuenta de
+  la tarjeta que sean transferencia propia o `transfer_type = 'credit_card_payment'`),
+  nunca por debajo de cero. Si el resultado es 0 la obligación no se muestra. En la
+  proyección combinada de todas las cuentas el evento se lista pero no mueve la línea:
+  las compras ya están restadas en el saldo de la tarjeta y pagarla solo mueve dinero de
+  una cuenta corriente a la tarjeta (`affectsBalance = false`), así que no se cuentan dos
+  veces. El saldo de cuentas corrientes de Por venir sí la resta. Si la tarjeta ya tiene
+  un recibo recurrente enlazado que la paga, el pago derivado no se duplica.
+- **Sueldo que llegó antes de su día:** una llegada de ingreso sin patrón reconoce su
+  fecha dentro de la ventana de liquidación de su frecuencia (media frecuencia: 15 días
+  para mensual, `settleWindowDays`), no solo en los 5 días de una llegada corriente. La
+  ocurrencia queda `paid = true`; `isSettledEarly` la trata como historia y no como
+  evento próximo, y `getRecurringNextDates` (Ajustes › Recurrente) avanza a la siguiente
+  fecha sin anunciar otra vez la ya cobrada. Las notificaciones no la vuelven a anunciar.
+- **Notificaciones obsoletas:** si una condición deja de cumplirse (factura pausada,
+  pagada o borrada; proyección que ya no baja de la línea; consentimiento caducado, etc.),
+  la notificación condicional **sin leer** se retira (`withdrawStaleNotices`). Las ya
+  leídas se conservan como historial. Una proyección que sigue por debajo de la línea
+  conserva el aviso de su episodio actual aunque el trabajo horario no escriba otro.
+- **Recurrentes que aún no empiezan:** en la tarjeta «Recurrentes» de Proyección un
+  gasto cuya fecha inicial es posterior al mes muestra su importe habitual con la nota
+  «desde <fecha>» y se incluye en el total de su tipo, igual que Ajustes › Recurrente lo
+  incluye en su total mensual; el plan de ese mes sigue costando 0 hasta que empieza
+  (`amountFor` frente a `displayAmountFor` en `app/forecast/plan-amounts.ts`).
+
 ## When you change this
 
 1. Change the table here and `money-kind.ts` together.
@@ -389,3 +449,9 @@ los de otro.
    Change the rule there and in `funding-month-rule.ts` together. The API's side
    (`tests/lib/transactions-funds-api.test.ts`), the year's monthly aggregates and the
    payday check-in have their own files.
+5. Obligations have their own tests (`tests/lib/obligations.test.ts`,
+   `card-obligation.test.ts`, `stale-notifications.test.ts`,
+   `future-subscription.test.ts`): loan instalments, the derived card debt, the card
+   payment estimate in combined and cash-only figures, early salary settlement, withdrawn
+   notices and the future-start note. Change the rules here and in `bill-status.ts` /
+   `card-obligation.ts` together.

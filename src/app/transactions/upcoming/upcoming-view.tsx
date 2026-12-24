@@ -25,6 +25,10 @@ import { NextMonthPreview } from "./next-month-preview";
 
 export interface UpcomingBill {
   id: number;
+  source: "recurring" | "debt" | "card";
+  recurringItemId: number | null;
+  debtId: number | null;
+  cardId: number | null;
   name: string;
   amount: number | null;
   /** `amount` is an estimate: a variable item not paid yet. */

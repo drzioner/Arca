@@ -58,6 +58,8 @@ export function ComingUpCard({ events, today, comingUp }: { events: ForecastEven
     return (
       <ListRow
         key={e.key}
+        wrapTitle
+        wrapMeta
         icon={<Icon iconKey={e.icon} color={e.iconColor} background={e.iconBackground} size="md" soft />}
         title={e.name}
         meta={
@@ -72,7 +74,7 @@ export function ComingUpCard({ events, today, comingUp }: { events: ForecastEven
   }
 
   const nextIncome = events.find((e) => e.amount > 0) ?? null;
-  const beforePayday = nextIncome ? events.filter((e) => e.amount < 0 && e.date < nextIncome.date) : [];
+  const beforePayday = nextIncome ? events.filter((e) => e.amount < 0 && e.date < nextIncome.date && e.affectsBalance !== false) : [];
   const dueBeforePayday = beforePayday.reduce((s, e) => s - e.amount, 0);
   const shown = showAll ? events : events.slice(0, LIST_LENGTH);
   const bodyHeight = `${Math.max(Math.min(events.length, LIST_LENGTH), MIN_ROWS) * ROW_REM}rem`;

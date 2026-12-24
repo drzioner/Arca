@@ -17,6 +17,7 @@ export function ListRow({
   external = false,
   onClick,
   selected = false,
+  wrapTitle = false,
   wrapMeta = false,
   className,
 }: {
@@ -29,6 +30,8 @@ export function ListRow({
   external?: boolean;
   onClick?: () => void;
   selected?: boolean;
+  /** A title that is a name wraps instead of clipping on a narrow card. */
+  wrapTitle?: boolean;
   /** A meta line that is a label (dates, periods) wraps instead of truncating. */
   wrapMeta?: boolean;
   className?: string;
@@ -37,7 +40,7 @@ export function ListRow({
     <>
       {icon}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
-        <span className="truncate text-[15px] font-bold">{title}</span>
+        <span className={cn("text-[15px] font-bold", wrapTitle ? "leading-snug whitespace-normal break-words" : "truncate")}>{title}</span>
         {meta && (
           <span className={cn("text-[13px] text-clear-muted", wrapMeta ? "leading-snug whitespace-normal break-words" : "truncate")}>
             <MoneyText>{meta}</MoneyText>

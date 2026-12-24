@@ -169,7 +169,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
               return (
                 <div key={k.key} className="flex min-w-0 flex-col gap-2 rounded-clear-icon bg-clear-card p-3">
                   <span className="flex justify-between gap-1 text-[13px] font-bold text-clear-ink-2">
-                    <span className="truncate">{ts(k.key)}</span>
+                    <span className="min-w-0 break-words whitespace-normal leading-snug">{ts(k.key)}</span>
                     <span className={cn("shrink-0 tabular-nums", isOverShare(k.part, share, k.target) && "text-clear-negative")}>{Math.round(share)}%</span>
                   </span>
                   <span className="clear-amount truncate text-lg"><MoneyText>{approx(formatEurWhole(k.amount), est.parts.includes(k.part))}</MoneyText></span>

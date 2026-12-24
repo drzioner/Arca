@@ -9,7 +9,9 @@ import { debtRecurring, debts, recurringItems, transactions } from "@/db/schema"
 import { ARRIVAL_DAYS, looksLikeArrival } from "@/lib/bill-match";
 import { shiftDate } from "@/lib/date-range";
 import { notInternalTransferCondition } from "@/lib/internal-transfers";
-import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { occurrencesBetween, settleWindowDays } from "@/lib/recurring-occurrence";
+
+const MAX_SETTLE_DAYS = 45;
 
 /** Links the incomes among the rows from `firstId` on (the ones an import just inserted). */
 export async function linkArrivedIncome(firstId: number): Promise<void> {
@@ -36,21 +38,23 @@ export async function linkArrivedIncome(firstId: number): Promise<void> {
         eq(transactions.isReimbursement, false),
         eq(transactions.excludeFromReports, false),
         notInternalTransferCondition,
-        between(transactions.date, shiftDate(from, -2 * ARRIVAL_DAYS), shiftDate(to, 2 * ARRIVAL_DAYS)),
+        between(transactions.date, shiftDate(from, -2 * MAX_SETTLE_DAYS), shiftDate(to, 2 * MAX_SETTLE_DAYS)),
       ),
     );
   const fits = (row: (typeof open)[number], item: (typeof items)[number]) => looksLikeArrival({ ...row, recurringItemId: null }, item);
 
   for (const row of open) {
     if (row.id < firstId) continue;
-    const due = items.flatMap((item) =>
-      fits(row, item)
-        ? occurrencesBetween(item, shiftDate(row.date, -ARRIVAL_DAYS), shiftDate(row.date, ARRIVAL_DAYS)).map((date) => ({ item, date }))
-        : [],
-    );
+    const due = items.flatMap((item) => {
+      const reach = Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency));
+      return fits(row, item)
+        ? occurrencesBetween(item, shiftDate(row.date, -reach), shiftDate(row.date, reach)).map((date) => ({ item, date }))
+        : [];
+    });
     if (due.length !== 1 || paybacks.has(due[0].item.id)) continue;
     const [{ item, date }] = due;
-    const [first, last] = [shiftDate(date, -ARRIVAL_DAYS), shiftDate(date, ARRIVAL_DAYS)];
+    const reach = Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency));
+    const [first, last] = [shiftDate(date, -reach), shiftDate(date, reach)];
     if (open.filter((o) => o.date >= first && o.date <= last && fits(o, item)).length !== 1) continue;
     const [taken] = await db
       .select({ id: transactions.id })

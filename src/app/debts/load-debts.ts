@@ -3,7 +3,10 @@ import { billPayments, categories, debtPayments, debts, recurringItems, transact
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { RecurringItem } from "@/db/schema";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getBankBalances } from "@/lib/account-balances";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
+import { nextCardDueDate } from "@/lib/card-obligation";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 import { getBillStatuses } from "@/lib/bill-status";
@@ -15,7 +18,7 @@ import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/l
 import { firstPaymentDate } from "@/lib/debt-terms";
 import { getDebtTrails } from "@/lib/debt-trail";
 import { computeDebt } from "./debt-shared";
-import type { ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
+import type { CardDebtObligation, ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
 
 /**
  * Every recurring item, for the debt form's "Linked recurring bills". Recurring bills
@@ -41,11 +44,12 @@ export async function loadDebtBills(): Promise<RecurringItem[]> {
 // Loads + computes everything the Debts page needs: every debt with its payoff
 // figures, split by direction, and the totals the summary tiles show.
 export async function loadDebtsData(): Promise<DebtsPageData> {
-  const [rows, bills, financialMonth, trails] = await Promise.all([
+  const [rows, bills, financialMonth, trails, bankBalances] = await Promise.all([
     db.select().from(debts).orderBy(asc(debts.name)),
     loadDebtBills(),
     getFinancialMonthConfig(),
     getDebtTrails(),
+    getBankBalances(),
   ]);
 
   // Payoff progress comes from the paid-months history of each debt's linked
@@ -53,22 +57,50 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const { linkMap, paidFor, extrasFor } = await getDebtRecurringLinks(financialMonth);
   const billMap = new Map(bills.map((b) => [b.id, b]));
 
-  const computedAll = rows.map((debt) => {
-    const linkedBillIds = linkMap.get(debt.id) ?? [];
-    const linkedBills = linkedBillIds.map((id) => billMap.get(id)).filter((b): b is RecurringItem => !!b);
-    return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computeDebt(debt, paidFor(debt), extrasFor(debt.id)) };
-  }).sort((a, b) => b.currentBalance - a.currentBalance);
+  // One card debt, counted once (lib/card-debts): the account balance wins while set;
+  // otherwise the typed debt row stands. The card is shown derived from the account,
+  // never duplicated as a debt row.
+  const cardAccounts = bankBalances.filter((b) => b.cardType === "creditcard");
+  const once = cardDebtsOnce(cardAccounts, rows.map((d) => ({ id: d.id, name: d.name, direction: d.direction, bankId: d.bankId })));
+  const today = todayStr();
+  const cardDebts: CardDebtObligation[] = cardAccounts
+    .filter((b) => !once.skipAccounts.has(b.id) && b.startingBalance != null)
+    .map((b) => {
+      const owed = Math.max(0, Math.round(-Number(b.balance ?? 0) * 100) / 100);
+      const creditLimit = b.creditLimit ?? null;
+      return {
+        bankId: b.id,
+        name: b.displayName ?? b.accountNumber ?? "Tarjeta",
+        icon: b.icon ?? null,
+        color: b.color ?? null,
+        owed,
+        creditLimit,
+        available: creditLimit != null ? Math.max(0, Math.round((creditLimit - owed) * 100) / 100) : null,
+        statementDay: b.statementDay ?? null,
+        dueDay: b.paymentDueDay ?? null,
+        dueDate: nextCardDueDate(today, b.paymentDueDay),
+      };
+    });
+
+  const computedAll = rows
+    .filter((debt) => !once.skipDebts.has(debt.id))
+    .map((debt) => {
+      const linkedBillIds = linkMap.get(debt.id) ?? [];
+      const linkedBills = linkedBillIds.map((id) => billMap.get(id)).filter((b): b is RecurringItem => !!b);
+      return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computeDebt(debt, paidFor(debt), extrasFor(debt.id)) };
+    })
+    .sort((a, b) => b.currentBalance - a.currentBalance);
 
   // Split by direction: the payoff model (progress, simulator, timeline) is about "owe"
   // debts; "owed" (money coming in) has its own tile and card.
   const computed = computedAll.filter((c) => (c.debt.direction ?? "owe") === "owe");
   const computedOwed = computedAll.filter((c) => c.debt.direction === "owed");
 
-  const totalDebt = computed.reduce((s, c) => s + c.currentBalance, 0);
+  const totalDebt = computed.reduce((s, c) => s + c.currentBalance, 0) + cardDebts.reduce((s, c) => s + c.owed, 0);
   const totalOwed = computedOwed.reduce((s, c) => s + c.currentBalance, 0);
   const totalMonthly = computed.reduce((s, c) => s + c.instalment, 0);
 
-  return { bills, computed, computedOwed, totalDebt, totalOwed, totalMonthly };
+  return { bills, computed, computedOwed, cardDebts, totalDebt, totalOwed, totalMonthly };
 }
 
 /**
@@ -94,7 +126,14 @@ export async function loadDebtsFreeToSpend(computed: readonly ComputedDebt[]): P
 export function unlinkedDebtMinimums(computed: readonly ComputedDebt[], through: string): number {
   return computed
     .filter((c) => (c.debt.direction ?? "owe") === "owe" && c.currentBalance > 0 && c.linkedBillIds.length === 0)
-    .filter((c) => (firstPaymentDate(c.debt) ?? "") <= through)
+    .filter((c) => {
+      if ((firstPaymentDate(c.debt) ?? "") > through) return false;
+      const last = c.lastPaymentDate
+        ? `${c.lastPaymentDate.getFullYear()}-${String(c.lastPaymentDate.getMonth() + 1).padStart(2, "0")}`
+        : null;
+      // The last instalment's month still costs its minimum; later months do not.
+      return last == null || through.slice(0, 7) <= last;
+    })
     .reduce((s, c) => s + Math.max(0, c.instalment), 0);
 }
 
@@ -159,7 +198,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
       return { ...base, kind: "unlinked", paid: !!mark, paidOn: mark?.date ?? null, source: mark ? "manual" : null, dueDate: null, dueDay: day, control: mark ? "paid" : "ask", billId: null, item: null };
     }
     // The first linked bill that is due this month.
-    const status = statuses.find((s) => c.linkedBillIds.includes(s.item.id));
+    const status = statuses.find((s) => s.source === "recurring" && s.recurringItemId != null && c.linkedBillIds.includes(s.recurringItemId));
     if (!status) {
       return { ...base, kind: "notDue", paid: false, paidOn: null, source: null, dueDate: null, dueDay: null, control: null, billId: c.linkedBillIds[0], item: null };
     }

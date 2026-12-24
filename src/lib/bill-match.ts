@@ -1,6 +1,6 @@
 import type { RecurringItem } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
-import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { occurrencesBetween, settleWindowDays } from "@/lib/recurring-occurrence";
 import { amountSatisfiesRecurringItem, transactionMatchesRecurringItem } from "@/lib/recurring-match";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
 
@@ -185,7 +185,7 @@ export function matchBillPayments(
       const key = dueKey(item.id, date);
       if (byDueDate.has(key)) continue;
       for (const tx of txs) {
-        if (!used.has(tx.id) && daysBetween(date, tx.date) <= ARRIVAL_DAYS && looksLikeArrival(tx, item)) arrivals.push({ key, tx });
+        if (!used.has(tx.id) && daysBetween(date, tx.date) <= Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency)) && looksLikeArrival(tx, item)) arrivals.push({ key, tx });
       }
     }
   }

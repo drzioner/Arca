@@ -62,7 +62,7 @@ export function PhoneHero({
           {first && (
             <div className={cn(row, "border-t border-clear-hero-ink/12")}>
               <span className="text-sm text-clear-hero-ink-2">{t("phone.firstPaidOff")}</span>
-              <span className="min-w-0 truncate text-base font-extrabold">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
+              <span className="min-w-0 text-right text-sm leading-snug font-extrabold break-words whitespace-normal">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
             </div>
           )}
         </div>

@@ -4055,7 +4055,9 @@
           "four_weekly": "{amount} per vier weken",
           "every_30_days": "{amount} elke 30 dagen"
         },
-        "estimated": "geschat"
+        "estimated": "geschat",
+        "fromDate": "vanaf {date}",
+        "notStartedIncluded": "Bevat {count, plural, one {# nog niet gestart} other {# nog niet gestart}}"
       },
       "override": {
         "kind": {
@@ -5146,6 +5148,17 @@
         "payOffFirst": "Eerst aflossen",
         "orderResult": "Schuldenvrij {date}",
         "orderResultLess": "Schuldenvrij {date} · {amount} minder rente"
+      },
+      "cardDebts": {
+        "title": "Creditcards",
+        "subtitle": "Revolerende schuld uit het accountsaldo · niet in de simulator",
+        "owed": "Je bent verschuldigd",
+        "limit": "Kredietlimiet",
+        "available": "Beschikbaar",
+        "statementDay": "Afschrift op dag {day}",
+        "dueDate": "Vervalt {date}",
+        "dueDay": "Vervaldag {day}",
+        "note": "Revolerende schuld: volgt elke aankoop en betaling op de rekening en blijft buiten de aflossingssimulaties."
       }
     },
     "goals": {
@@ -5515,7 +5528,8 @@
       "undoSkip": "Toch niet overslaan",
       "estimated": "geschat",
       "expected": "Te ontvangen",
-      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}}"
+      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}}",
+      "cardPayment": "kaartbetaling"
     },
     "calendar": {
       "label": "Rekeningenkalender, {month}",
