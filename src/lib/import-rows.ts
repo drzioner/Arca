@@ -19,6 +19,7 @@ import type { ParsedRow } from "@/lib/bank-parsers";
 import { isValidISODate } from "@/lib/date-valid";
 import { recalculateFundsMonths } from "@/lib/funding-month";
 import { withImportLock } from "@/lib/import-lock";
+import { mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
 
 export interface ImportResult {
   imported: number;
@@ -213,6 +214,15 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       }).returning({ id: transactions.id });
       imported++;
       insertedIds.push(inserted.id);
+      // The real leg of a transfer whose other side was picked by hand replaces the
+      // generated counterpart and pairs with the original, so the money counts once.
+      await mergeManualCounterpart({
+        id: inserted.id,
+        date: row.date,
+        direction: row.direction,
+        amount: row.amount,
+        account: normalizeAccountNumber(row.account),
+      });
     } catch {
       // Transaction already exists — backfill bank metadata for existing pre-feature imports.
       const account = normalizeAccountNumber(row.account);

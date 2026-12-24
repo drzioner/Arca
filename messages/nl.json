@@ -4397,7 +4397,9 @@
         "note": "Notitie",
         "fundsMonth": "Beschikbaar in",
         "receipt": "Bon",
-        "debt": "Schuld"
+        "debt": "Schuld",
+        "otherAccount": "Andere rekening",
+        "otherAccountNone": "Niet gekoppeld"
       },
       "actions": {
         "split": "Splitsen",
@@ -6148,7 +6150,10 @@
     "debtHint": "Niet verplicht. De schuld toont deze transactie; het saldo verandert niet.",
     "noDebt": "Niet aan een schuld gekoppeld",
     "note": "Waar was het voor?",
-    "notePlaceholder": "Zodat je het later nog weet"
+    "notePlaceholder": "Zodat je het later nog weet",
+    "otherAccount": "Andere rekening?",
+    "noOtherAccount": "Geen andere rekening gekoppeld",
+    "otherAccountHint": "Optioneel. Kies je hem, dan beweegt die rekening ook mee en telt het niet dubbel wanneer de andere beweging binnenkomt."
   },
   "setBalances": {
     "title": "Saldi van vandaag invullen",

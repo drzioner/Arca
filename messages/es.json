@@ -4397,7 +4397,9 @@
         "note": "Nota",
         "fundsMonth": "Disponible en",
         "receipt": "Recibo",
-        "debt": "Deuda"
+        "debt": "Deuda",
+        "otherAccount": "Otra cuenta",
+        "otherAccountNone": "Sin vincular"
       },
       "actions": {
         "split": "Dividir",
@@ -6148,7 +6150,10 @@
     "debtHint": "Opcional. La deuda mostrará este movimiento; su saldo no cambia.",
     "noDebt": "Sin deuda vinculada",
     "note": "¿Para qué fue?",
-    "notePlaceholder": "Para que lo recuerdes después"
+    "notePlaceholder": "Para que lo recuerdes después",
+    "otherAccount": "¿Otra cuenta?",
+    "noOtherAccount": "Sin otra cuenta vinculada",
+    "otherAccountHint": "Opcional. Si la eliges, el saldo de esa cuenta también se mueve y no se cuenta dos veces cuando llegue el otro movimiento."
   },
   "setBalances": {
     "title": "Poner los saldos de hoy",

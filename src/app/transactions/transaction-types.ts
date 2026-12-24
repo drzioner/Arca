@@ -30,6 +30,8 @@ export type TransactionRow = {
   isInternalTransfer: boolean;
   transferType?: string | null;
   categoryGroup: string | null;
+  account?: string | null;
+  counterAccount?: string | null;
   bankName: string | null;
   isSplit: boolean;
   splitCount: number;
@@ -79,6 +81,8 @@ export type TransactionDetail = {
   /** The linked merchant profile (Needs review groups its suggestions by it). */
   merchantId?: number | null;
   merchantName?: string | null;
+  account?: string | null;
+  counterAccount?: string | null;
   bankName?: string | null;
   notes?: string | null;
   isReimbursement?: boolean | number;

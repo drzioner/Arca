@@ -27,6 +27,8 @@ export async function getNeedsReviewTransactions() {
       brandIcon: transactions.brandIcon,
       brandIconColor: transactions.brandIconColor,
       brandIconBgColor: transactions.brandIconBgColor,
+      account: transactions.account,
+      counterAccount: transactions.counterAccount,
       bankName: banks.displayName,
       notes: transactions.notes,
       customName: transactions.customName,

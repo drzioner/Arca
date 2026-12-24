@@ -17,6 +17,8 @@ export interface ActivityContext {
   recurring: Record<number, RecurringItem>;
   /** Every debt, for the movement's link to one. */
   debts?: { id: number; name: string }[];
+  /** Accounts that can be the other side of an internal transfer. */
+  accounts?: { accountNumber: string; displayName: string | null; cardType: string | null }[];
 }
 
 /** The cards beside the period hero: upcoming bills and needs-a-category. */

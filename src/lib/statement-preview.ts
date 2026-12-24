@@ -9,7 +9,7 @@
 // The parsing and matching itself is pure: src/lib/card-statement.ts and
 // src/lib/savings-statement.ts.
 
-import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, banks, billPayments, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
 import {
@@ -37,6 +37,7 @@ import { deniesOwnMoney, ownMoneyKind } from "@/lib/own-money";
 import { BILL_DAYS, billAnswers, type RecordedBill } from "@/lib/recorded-alerts";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
+import { COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
 
@@ -249,6 +250,9 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
       .where(
         and(
           eq(transactions.account, accountNumber),
+          // A generated counterpart is not a real bank movement: the statement's row must
+          // import and replace it, not match against it as already recorded.
+          ne(transactions.source, COUNTERPART_SOURCE),
           gte(transactions.date, shiftDays(statement.from, -2)),
           lte(transactions.date, shiftDays(statement.to, 2)),
         ),

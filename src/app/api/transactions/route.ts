@@ -12,6 +12,7 @@ import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
 import { bulkCategoryMoveEntry, fundsMonthChangedEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
+import { removeCounterpartForOriginal, removeManualCounterparts, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
@@ -350,8 +351,14 @@ export async function PATCH(req: NextRequest) {
   // a manual "Disponible en" pick is stored as-is and never touched again.
   if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);
   if (fundsEntry) await recordActivity(fundsEntry);
-  // "Not a transfer" breaks the pair it was in, so the other leg counts again too.
-  if (data.notTransfer === true) breakTransferPair(id);
+  // "Not a transfer" breaks the pair it was in, so the other leg counts again too; a
+  // generated counterpart must not stay behind as a lone movement on the other account.
+  if (data.notTransfer === true) {
+    await removeCounterpartForOriginal(id);
+    breakTransferPair(id);
+  } else {
+    await syncManualCounterpart(row);
+  }
 
   if (existing?.goalId) {
     await adjustGoalAmount(existing.goalId, -goalDeltaForTransaction(existing.direction, getTransactionSplitTotal(existing.amount, existing.correctedAmount)));
@@ -516,6 +523,7 @@ export async function DELETE(req: NextRequest) {
     const ids = parseIds(body.ids);
     if (ids === null) return NextResponse.json({ error: "Invalid ids." }, { status: 400 });
     if (ids.length === 0) return NextResponse.json({ ok: true });
+    await removeManualCounterparts(ids);
     await reverseGoalContributions(ids);
     await db.delete(transactions).where(inArray(transactions.id, ids));
     revalidatePath("/", "layout");
@@ -523,6 +531,7 @@ export async function DELETE(req: NextRequest) {
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+  await removeManualCounterparts([id]);
   await reverseGoalContributions([id]);
   await db.delete(transactions).where(eq(transactions.id, id));
   revalidatePath("/", "layout");

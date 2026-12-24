@@ -6,11 +6,20 @@ import { db } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { reclassifyOwnMoney } from "@/lib/own-money-reclassify";
 import { resolveMovement, type MovementDecision, type MovementDecisionError } from "@/lib/resolve-movement";
+import { linkManualTransferCounterpart, type CounterpartLinkResult } from "@/lib/manual-transfer-counterpart";
 
 /** Needs review: what a movement was, when it isn't a category (lib/resolve-movement.ts). */
 export async function resolveMovementAction(input: MovementDecision): Promise<{ error?: MovementDecisionError | "signedOut" }> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
   const result = await resolveMovement(input);
+  if (!result.error) revalidatePath("/", "layout");
+  return result;
+}
+
+/** Activity detail: picks the other account of an internal transfer so both balances move. */
+export async function setTransferAccountAction(transactionId: number, account: string, transferType?: string | null): Promise<CounterpartLinkResult | { error: "signedOut" }> {
+  if (!(await getCurrentUser())) return { error: "signedOut" };
+  const result = await linkManualTransferCounterpart({ transactionId, account, transferType });
   if (!result.error) revalidatePath("/", "layout");
   return result;
 }

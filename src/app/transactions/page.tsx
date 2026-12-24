@@ -104,6 +104,8 @@ async function getTransactions(
       categoryColor: categories.color,
       categoryIcon: categories.icon,
       categoryBudgetType: categories.budgetType,
+      account: transactions.account,
+      counterAccount: transactions.counterAccount,
       brandIcon: transactions.brandIcon,
       brandIconColor: transactions.brandIconColor,
       brandIconBgColor: transactions.brandIconBgColor,

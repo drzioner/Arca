@@ -83,6 +83,7 @@ export function NeedsReviewView({
   aiReady,
   mostUsedIds,
   debts,
+  accounts,
 }: {
   rows: TransactionDetail[];
   categories: Category[];
@@ -93,6 +94,8 @@ export function NeedsReviewView({
   mostUsedIds: number[];
   /** The household's debts, for a loan received or paid back. */
   debts: { id: number; name: string }[];
+  /** The household's accounts, for the other side of a transfer or card payment. */
+  accounts: { accountNumber: string; displayName: string | null; cardType: string | null }[];
 }) {
   const t = useTranslations("needsReview");
   const tMoves = useTranslations("moneyMoves");
@@ -117,8 +120,8 @@ export function NeedsReviewView({
   const [info, setInfo] = useState<{ id: number; data: CategorySuggestions } | null>(null);
   // The choice staged for a row: a category id, or what the money did instead.
   const [picked, setPicked] = useState<{ id: number; choice: number | MoneyChoice } | null>(null);
-  // The debt and the note typed for the row on screen.
-  const [extra, setExtra] = useState<{ id: number; debtId: string; note: string } | null>(null);
+  // The debt, the other account and the note typed for the row on screen.
+  const [extra, setExtra] = useState<{ id: number; debtId: string; note: string; account: string } | null>(null);
   const [ruleOn, setRuleOn] = useState(false);
   // Matches of the rule unticked in "Show the N transactions", per row: left out when it runs.
   const [excludedFor, setExcludedFor] = useState<{ id: number; ids: Set<number> } | null>(null);
@@ -174,6 +177,10 @@ export function NeedsReviewView({
   const stagedId = typeof staged === "number" ? staged : null;
   const note = current && extra?.id === current.id ? extra.note : (current?.notes ?? "");
   const debtId = current && extra?.id === current.id ? extra.debtId : "";
+  const otherAccount = current && extra?.id === current.id ? extra.account : "";
+  const otherAccountOptions = current
+    ? accounts.filter((a) => a.accountNumber !== current.account)
+    : accounts;
   // Until something is unticked, the rule leaves the matches that already have a
   // category alone ("Only without a category"); never changed: a change makes a new set.
   const defaultExcluded = useMemo(() => new Set(data?.categorizedIds ?? []), [data]);
@@ -303,7 +310,13 @@ export function NeedsReviewView({
     setBusy(true);
     setFailed(false);
     try {
-      const result = await resolveMovementAction({ id: current.id, choice, debtId: debtId ? Number(debtId) : null, note });
+      const result = await resolveMovementAction({
+        id: current.id,
+        choice,
+        debtId: debtId ? Number(debtId) : null,
+        note,
+        account: (choice === "own_account" || choice === "credit_card_payment") && otherAccount ? otherAccount : null,
+      });
       if (result.error) throw new Error(result.error);
       setTeach(null);
       markSorted([current.id]);
@@ -588,11 +601,26 @@ export function NeedsReviewView({
                   <span id={`${ruleLabelId}-debt`} className="text-[13px] font-bold text-clear-ink-2">{tMoves("debt")}</span>
                   <ClearSelect
                     value={debtId}
-                    onChange={(value) => setExtra({ id: current.id, debtId: value, note })}
+                    onChange={(value) => setExtra({ id: current.id, debtId: value, note, account: otherAccount })}
                     ariaLabelledBy={`${ruleLabelId}-debt`}
                     options={[{ value: "", label: tMoves("noDebt") }, ...debts.map((d) => ({ value: String(d.id), label: d.name }))]}
                   />
                   <span className="text-[13px] text-clear-muted">{tMoves("debtHint")}</span>
+                </div>
+              )}
+              {stagedMove && (stagedMove === "own_account" || stagedMove === "credit_card_payment") && otherAccountOptions.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${ruleLabelId}-account`} className="text-[13px] font-bold text-clear-ink-2">{tMoves("otherAccount")}</span>
+                  <ClearSelect
+                    value={otherAccount}
+                    onChange={(value) => setExtra({ id: current.id, debtId, note, account: value })}
+                    ariaLabelledBy={`${ruleLabelId}-account`}
+                    options={[
+                      { value: "", label: tMoves("noOtherAccount") },
+                      ...otherAccountOptions.map((a) => ({ value: a.accountNumber, label: a.displayName ?? a.accountNumber })),
+                    ]}
+                  />
+                  <span className="text-[13px] text-clear-muted">{tMoves("otherAccountHint")}</span>
                 </div>
               )}
               <ClearField label={tMoves("note")} htmlFor={`${ruleLabelId}-note`}>
@@ -601,7 +629,7 @@ export function NeedsReviewView({
                   value={note}
                   maxLength={MOVEMENT_NOTE_MAX}
                   placeholder={tMoves("notePlaceholder")}
-                  onChange={(e) => setExtra({ id: current.id, debtId, note: e.target.value })}
+                  onChange={(e) => setExtra({ id: current.id, debtId, note: e.target.value, account: otherAccount })}
                 />
               </ClearField>
             </div>

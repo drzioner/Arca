@@ -35,6 +35,8 @@ export async function getTransactionDetailById(id: number) {
       brandIconColor: transactions.brandIconColor,
       brandIconBgColor: transactions.brandIconBgColor,
       source: transactions.source,
+      account: transactions.account,
+      counterAccount: transactions.counterAccount,
       bankName: banks.displayName,
       notes: transactions.notes,
       customName: transactions.customName,

@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { categories, debts, goals } from "@/db/schema";
+import { banks, categories, debts, goals } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { getCategoryTransactionCounts } from "@/lib/category-counts";
@@ -16,13 +16,14 @@ const MOST_USED_DAYS = 183;
 
 /** Activity › Needs a category: every uncategorised transaction, one at a time. */
 export default async function NeedsReviewPage() {
-  const [rows, cats, savingsGoals, aiReady, counts, debtRows] = await Promise.all([
+  const [rows, cats, savingsGoals, aiReady, counts, debtRows, accountRows] = await Promise.all([
     getNeedsReviewTransactions(),
     db.select().from(categories).orderBy(categories.group, categories.name),
     db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))).orderBy(asc(goals.name)),
     isAiReady(),
     getCategoryTransactionCounts({ since: shiftDate(todayStr(), -MOST_USED_DAYS), skipGroups: true }),
     db.select({ id: debts.id, name: debts.name }).from(debts).where(eq(debts.direction, "owe")).orderBy(asc(debts.name)),
+    db.select({ accountNumber: banks.accountNumber, displayName: banks.displayName, cardType: banks.cardType }).from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
   ]);
 
   return (
@@ -33,6 +34,7 @@ export default async function NeedsReviewPage() {
       aiReady={aiReady}
       mostUsedIds={counts.slice(0, MOST_USED).map((c) => c.categoryId)}
       debts={debtRows}
+      accounts={accountRows.filter((b): b is { accountNumber: string; displayName: string | null; cardType: string | null } => !!b.accountNumber)}
     />
   );
 }

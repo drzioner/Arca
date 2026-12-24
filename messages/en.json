@@ -4397,7 +4397,9 @@
         "note": "Note",
         "fundsMonth": "Available in",
         "receipt": "Receipt",
-        "debt": "Debt"
+        "debt": "Debt",
+        "otherAccount": "Other account",
+        "otherAccountNone": "Not linked"
       },
       "actions": {
         "split": "Split",
@@ -6148,7 +6150,10 @@
     "debtHint": "Optional. The debt then lists this movement; its balance doesn't change.",
     "noDebt": "Not linked to a debt",
     "note": "What was it for?",
-    "notePlaceholder": "So you remember later"
+    "notePlaceholder": "So you remember later",
+    "otherAccount": "Other account?",
+    "noOtherAccount": "No other account linked",
+    "otherAccountHint": "Optional. Pick it and that account moves too, without counting twice when the other movement arrives."
   },
   "setBalances": {
     "title": "Set today's balances",

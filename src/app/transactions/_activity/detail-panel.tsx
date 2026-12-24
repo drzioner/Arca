@@ -39,6 +39,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
+import { setTransferAccountAction } from "@/app/actions/money-moves";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
 import { MoneyTextInput } from "@/components/clear/money-input";
@@ -187,6 +188,7 @@ export function TransactionDetailPanel({
   const [categoryId, setCategoryId] = useState<number | null>(row.categoryId);
   const [budgetTypeOverride, setBudgetTypeOverride] = useState<string | null>(row.budgetTypeOverride ?? null);
   const [transferType, setTransferType] = useState<string | null>(row.transferType ?? null);
+  const [counterAccount, setCounterAccount] = useState<string | null>(row.counterAccount ?? null);
   const [goalId, setGoalId] = useState<number | null>(row.goalId);
   const [debtId, setDebtId] = useState<number | null>(row.debtId ?? null);
   const [notes, setNotes] = useState<string | null>(row.notes);
@@ -259,6 +261,7 @@ export function TransactionDetailPanel({
   const [goalOpen, setGoalOpen] = useState(false);
   const [budgetTypeOpen, setBudgetTypeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [otherAccountOpen, setOtherAccountOpen] = useState(false);
   const [debtOpen, setDebtOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
@@ -287,6 +290,9 @@ export function TransactionDetailPanel({
   const goal = savingsGoals.find((g) => g.id === goalId) ?? null;
   const debts = context.debts ?? [];
   const debt = debts.find((d) => d.id === debtId) ?? null;
+  const accounts = context.accounts ?? [];
+  const otherAccounts = accounts.filter((a) => a.accountNumber !== row.account);
+  const counterAccountName = counterAccount ? accounts.find((a) => a.accountNumber === counterAccount)?.displayName ?? counterAccount : null;
   const uncategorised = needsCategory({ ...row, categoryId });
 
   const icon = resolveTransactionIcon({
@@ -400,6 +406,15 @@ export function TransactionDetailPanel({
     setTransferOpen(false);
     setTransferType(value);
     await patchTransaction({ id: row.id, transferType: value });
+    router.refresh();
+  }
+
+  async function applyOtherAccount(account: string) {
+    setOtherAccountOpen(false);
+    const result = await setTransferAccountAction(row.id, account, transferType);
+    if (result.error) return;
+    setCounterAccount(account);
+    await refreshLayoutAction();
     router.refresh();
   }
 
@@ -899,6 +914,11 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.savingsGoal")} onClick={savingsGoals.length > 0 && !row.isInternalTransfer ? () => setGoalOpen(true) : undefined}>
                 {goal ? <span className="truncate">{goal.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
               </FieldRow>
+              {row.isInternalTransfer && otherAccounts.length > 0 && (
+                <FieldRow label={t("fields.otherAccount")} onClick={() => setOtherAccountOpen(true)}>
+                  {counterAccountName ? <span className="truncate">{counterAccountName}</span> : <span className={mutedValue}>{t("fields.otherAccountNone")}</span>}
+                </FieldRow>
+              )}
               {(debts.length > 0 || debtId != null) && (
                 <FieldRow label={t("fields.debt")} onClick={debts.length > 0 ? () => setDebtOpen(true) : undefined}>
                   {debt ? <span className="truncate">{debt.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
@@ -1130,6 +1150,14 @@ export function TransactionDetailPanel({
         {TRANSFER_TYPES.map((x) => (
           <ChoiceRow key={x.value} active={transferType === x.value} onClick={() => saveTransferType(x.value)}>
             {tTypes(x.value)}
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
+      <ChoiceDialog open={otherAccountOpen} onOpenChange={setOtherAccountOpen} title={t("fields.otherAccount")} subtitle={txSubtitle}>
+        {otherAccounts.map((a) => (
+          <ChoiceRow key={a.accountNumber} active={counterAccount === a.accountNumber} onClick={() => void applyOtherAccount(a.accountNumber)}>
+            <span className="truncate">{a.displayName ?? a.accountNumber}</span>
           </ChoiceRow>
         ))}
       </ChoiceDialog>
