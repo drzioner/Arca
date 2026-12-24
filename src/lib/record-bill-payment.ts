@@ -49,7 +49,7 @@ async function describe(status: BillStatus, month: string): Promise<UnrecordedBi
 export async function getUnrecordedBills(month: string): Promise<UnrecordedBill[]> {
   const statuses = await getBillStatuses(month, await getFinancialMonthConfig(), UPCOMING_TYPES);
   const seen = new Set<number>();
-  const missing = statuses.filter((s) => s.unrecorded && s.item.type !== "income" && !seen.has(s.item.id) && seen.add(s.item.id));
+  const missing = statuses.filter((s) => s.unrecorded && s.recurringItemId != null && s.item.type !== "income" && !seen.has(s.item.id) && seen.add(s.item.id));
   return Promise.all(missing.map((s) => describe(s, month)));
 }
 

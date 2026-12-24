@@ -16,6 +16,7 @@ import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate"
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
 import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
 import { firstPaymentDate } from "@/lib/debt-terms";
+import { debtMonthPaid } from "@/lib/debt-month-paid";
 import { getDebtTrails } from "@/lib/debt-trail";
 import { computeDebt } from "./debt-shared";
 import type { CardDebtObligation, ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
@@ -155,7 +156,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
   const open = computed.filter((c) => (c.debt.direction ?? "owe") === "owe" && c.currentBalance > 0);
   const billIds = [...new Set(open.flatMap((c) => c.linkedBillIds))];
 
-  const [statuses, marks, minimumMarks, extraRows, monthTx] = await Promise.all([
+  const [statuses, marks, minimumMarks, extraRows, monthTx, debtTx] = await Promise.all([
     billIds.length ? getBillStatuses(month, config) : [],
     billIds.length
       ? db.select().from(billPayments).where(and(eq(billPayments.month, month), inArray(billPayments.recurringItemId, billIds)))
@@ -176,6 +177,10 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
           .where(and(eq(transactions.direction, "expense"), gte(transactions.date, from), lte(transactions.date, to)))
           .orderBy(asc(transactions.date))
       : [],
+    db
+      .select({ debtId: transactions.debtId, direction: transactions.direction, date: transactions.date, amount: transactions.amount })
+      .from(transactions)
+      .where(and(eq(transactions.direction, "expense"), gte(transactions.date, from), lte(transactions.date, to))),
   ]);
 
   const payments = open.map((c): DebtMonthPayment => {
@@ -185,17 +190,16 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
       if (first != null && first > to) {
         return { ...base, kind: "notDue", paid: false, paidOn: null, source: null, dueDate: null, dueDay: null, control: null, billId: null, item: null };
       }
+      // The same rule as the obligations list (see debtMonthPaid).
+      const logged = extraRows.filter((e) => e.debtId === c.debt.id).map((e) => ({ ...e, kind: "extra" }));
+      const payment = debtMonthPaid(c.debt, [...minimumMarks, ...logged], debtTx, from, to);
+      const day = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
+      const shared = { ...base, paid: !!payment, paidOn: payment?.date ?? null, source: payment?.source ?? null, dueDate: null, dueDay: day, billId: null, item: null };
       if (c.debt.instalmentType === "irregular") {
         // Paid by what was logged this month, never by a mark: the amount is the point.
-        const logged = extraRows.filter((e) => e.debtId === c.debt.id && e.date >= from && e.date <= to);
-        const paid = logged.length > 0;
-        const amount = paid ? Math.round(logged.reduce((s, e) => s + e.amount, 0) * 100) / 100 : c.instalment;
-        const dueDay = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
-        return { ...base, amount, kind: "log", paid, paidOn: logged.at(-1)?.date ?? null, source: paid ? "manual" : null, dueDate: null, dueDay, control: null, billId: null, item: null };
+        return { ...shared, amount: payment?.amount ?? c.instalment, kind: "log", control: null };
       }
-      const mark = minimumMarks.find((m) => m.debtId === c.debt.id);
-      const day = c.debt.startDate ? Number(c.debt.startDate.slice(8, 10)) || null : null;
-      return { ...base, kind: "unlinked", paid: !!mark, paidOn: mark?.date ?? null, source: mark ? "manual" : null, dueDate: null, dueDay: day, control: mark ? "paid" : "ask", billId: null, item: null };
+      return { ...shared, kind: "unlinked", control: payment?.source === "manual" ? "paid" : payment ? null : "ask" };
     }
     // The first linked bill that is due this month.
     const status = statuses.find((s) => s.source === "recurring" && s.recurringItemId != null && c.linkedBillIds.includes(s.recurringItemId));

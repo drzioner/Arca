@@ -148,3 +148,44 @@ describe("salary without a pattern paid early", () => {
     expect(byDueDate.get(dueKey(1, "2026-12-20"))?.id).toBe(2);
   });
 });
+
+describe("this month's instalment of a loan without a bill", () => {
+  async function both() {
+    const { loadDebtsData, loadDebtsMonthPayments } = await import("@/app/debts/load-debts");
+    const [status] = await debtObligations("2026-12");
+    const [plan] = (await loadDebtsMonthPayments((await loadDebtsData()).computed)).payments;
+    return { status, plan };
+  }
+
+  it("is not paid by an extra payment, on either screen", async () => {
+    const { db } = await import("@/db");
+    const { debtPayments } = await import("@/db/schema");
+    const debt = await seedDebt({ balanceDate: "2026-10-01" });
+    await db.insert(debtPayments).values({ debtId: debt.id, kind: "extra", date: "2026-12-10", amount: 20_000 });
+    const { status, plan } = await both();
+    expect([status.paid, plan.paid]).toEqual([false, false]);
+  });
+
+  it("marked paid with no movement is unrecorded, so the money stays reserved", async () => {
+    const { db } = await import("@/db");
+    const { debtPayments, transactions } = await import("@/db/schema");
+    const { budgetBills } = await import("@/lib/safe-to-spend");
+    const debt = await seedDebt({ balanceDate: "2026-10-01" });
+    await db.insert(debtPayments).values({ debtId: debt.id, kind: "minimum", date: "2026-12-15", amount: 100_000 });
+    const marked = await both();
+    expect([marked.status.paid, marked.plan.paid, marked.status.unrecorded]).toEqual([true, true, true]);
+    expect(budgetBills([marked.status])).toHaveLength(1);
+
+    await db.insert(transactions).values({ date: "2026-12-15", direction: "expense", type: "vast", amount: 100_000, description: "Cuota", debtId: debt.id, source: "manual" });
+    expect((await both()).status.unrecorded).toBe(false);
+  });
+
+  it("is paid on both screens by a movement tagged with the debt", async () => {
+    const { db } = await import("@/db");
+    const { transactions } = await import("@/db/schema");
+    const debt = await seedDebt({ balanceDate: "2026-10-01" });
+    await db.insert(transactions).values({ date: "2026-12-15", direction: "expense", type: "vast", amount: 100_000, description: "Cuota", debtId: debt.id, source: "manual" });
+    const { status, plan } = await both();
+    expect([status.paidSource, plan.source, plan.paidOn]).toEqual(["match", "match", "2026-12-15"]);
+  });
+});

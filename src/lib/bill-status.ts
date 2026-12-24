@@ -9,6 +9,7 @@ import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paidAmount, paymentFitsItem } from "@/lib/bill-match";
 import { cardPaymentDue, cardDueDatesBetween, lastStatementDate } from "@/lib/card-obligation";
 import { cardDebtsOnce, cardOfDebt } from "@/lib/card-debts";
+import { debtMonthPaid } from "@/lib/debt-month-paid";
 import { computeDebt, computeDebtPayoffSchedule } from "@/app/debts/debt-shared";
 import { firstScheduledMonth, paymentDateIn } from "@/lib/debt-terms";
 import { financialMonthForDate, financialMonthRangeByMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
@@ -296,16 +297,6 @@ export async function getBillStatuses(
     list.push({ date: p.date, amount: p.amount });
     extrasByDebt.set(p.debtId, list);
   }
-  const paidDebtInMonth = new Map<number, "manual" | "match">();
-  for (const p of allDebtPayments) {
-    if (p.date >= from && p.date <= to) paidDebtInMonth.set(p.debtId, "manual");
-  }
-  for (const tx of periodTx) {
-    if (tx.debtId != null && tx.direction === "expense" && tx.date >= from && tx.date <= to) {
-      if (!paidDebtInMonth.has(tx.debtId)) paidDebtInMonth.set(tx.debtId, "match");
-    }
-  }
-
   const debtStatuses: BillStatus[] = [];
   if (types.includes("debt")) {
     for (const debt of debtRows) {
@@ -335,8 +326,9 @@ export async function getBillStatuses(
         dueDates.push(date);
       }
       for (const dueDate of dueDates) {
-        const paidSource = paidDebtInMonth.get(debt.id) ?? null;
-        const paid = paidSource != null;
+        const payment = debtMonthPaid(debt, allDebtPayments, periodTx, from, to);
+        const paidSource = payment?.source ?? null;
+        const paid = payment != null;
         const m = dueDate.slice(0, 7);
         const amount = scheduleByMonth.get(m) ?? computed.instalment;
         const item = syntheticItem({
@@ -367,7 +359,7 @@ export async function getBillStatuses(
           paid,
           paidSource,
           overdue: !paid && dueDate < shiftToday && shiftToday >= from && shiftToday <= to,
-          unrecorded: false,
+          unrecorded: payment?.unrecorded ?? false,
           skipped: false,
         });
       }
