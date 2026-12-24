@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { IconFileText } from "@tabler/icons-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDateRange, financialMonthRange, currentFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
 import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
@@ -75,6 +77,7 @@ export default async function HomePage({
 
   const locale = await getLocale();
   const t = await getTranslations("home");
+  const tNav = await getTranslations("nav");
   const today = todayStr();
   const shortDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
 
@@ -178,6 +181,15 @@ export default async function HomePage({
         </div>
         <NotificationsBell unread={unreadNotifications} />
       </div>
+
+      {/* Phone and tablet: the destinations the tab bar has no room for, in plain sight
+          (the desktop sidebar lists them). The search overlay reaches them too. */}
+      <nav aria-label={tNav("payroll")} className="flex flex-wrap gap-2.5 lg:hidden">
+        <Link href="/payslips" className="inline-flex h-11 items-center gap-2 rounded-full bg-clear-card px-4 text-sm font-bold">
+          <IconFileText size={20} stroke={1.9} aria-hidden />
+          {tNav("payroll")}
+        </Link>
+      </nav>
 
       {/* Heading — desktop title row; on phones only the review strip shows. */}
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">

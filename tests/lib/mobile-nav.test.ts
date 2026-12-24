@@ -26,6 +26,11 @@ describe("every desktop destination has a phone entry", () => {
     expect(REPORTS_TABS).toContain("INSIGHTS_TABS.map");
   });
 
+  it("payslips are one visible tap away on a phone or tablet, not only in the search", () => {
+    const home = fs.readFileSync("src/app/page.tsx", "utf8");
+    expect(home).toMatch(/<nav [^>]*lg:hidden[^>]*>\s*<Link href="\/payslips"/);
+  });
+
   it("the search shortcuts cover every secondary destination", () => {
     const shortcutHrefs = PHONE_SHORTCUTS.map((s) => s.href);
     for (const { href } of SECONDARY_DESTINATIONS) {
