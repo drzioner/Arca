@@ -260,9 +260,10 @@ const CONDITIONAL_KINDS: NotificationKind[] = [
 ];
 
 /**
- * Withdraws unread notices whose condition no longer holds (a bill paused/paid/deleted,
- * a projection no longer under the line): they disappear from /notifications and the
- * unread count. Read notices stay as history.
+ * Withdraws notices whose condition no longer holds (a bill paused/paid/deleted, a
+ * projection no longer under the line), read or not: they disappear from /notifications
+ * and the unread count. Unread ones are deleted; read ones are hidden (clearedAt) so
+ * they keep counting as announced without stating something that is no longer true.
  */
 export async function withdrawStaleNotices(
   drafts: readonly NoticeDraft[],
@@ -272,12 +273,15 @@ export async function withdrawStaleNotices(
 ): Promise<number> {
   const fresh = new Set([...drafts.map((d) => `${d.kind}|${d.subject}`), ...retain]);
   const rows = await db
-    .select({ id: notifications.id, kind: notifications.kind, subject: notifications.subject })
+    .select({ id: notifications.id, kind: notifications.kind, subject: notifications.subject, read: notifications.readAt })
     .from(notifications)
-    .where(and(isNull(notifications.readAt), isNull(notifications.clearedAt), inArray(notifications.kind, CONDITIONAL_KINDS)));
+    .where(and(isNull(notifications.clearedAt), inArray(notifications.kind, CONDITIONAL_KINDS)));
   const stale = rows.filter((r) => !fresh.has(`${r.kind}|${r.subject}`));
   if (stale.length === 0) return 0;
-  await db.delete(notifications).where(inArray(notifications.id, stale.map((r) => r.id)));
+  const unread = stale.filter((r) => r.read == null).map((r) => r.id);
+  const read = stale.filter((r) => r.read != null).map((r) => r.id);
+  if (unread.length > 0) await db.delete(notifications).where(inArray(notifications.id, unread));
+  if (read.length > 0) await db.update(notifications).set({ clearedAt: sql`(datetime('now'))` }).where(inArray(notifications.id, read));
   return stale.length;
 }
 

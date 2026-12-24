@@ -1,5 +1,6 @@
-// Stale unread notifications are withdrawn when their condition stops holding; read ones
-// stay as history. The job uses the same function after gathering today's notices.
+// Stale notifications are withdrawn when their condition stops holding, read ones too:
+// unread rows are deleted and read rows hidden so none keeps stating an old condition.
+// The job uses the same function after gathering today's notices.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrateTestDb, removeTestDb } from "../helpers/test-db";
 
@@ -50,7 +51,7 @@ describe("withdrawing stale notifications", () => {
     expect(await countUnreadNotifications(userId)).toBe(0);
   });
 
-  it("withdraws an unread forecast shortfall when the projection recovers, but keeps read notices", async () => {
+  it("withdraws an unread forecast shortfall when the projection recovers, and hides read ones too", async () => {
     const { db } = await import("@/db");
     const { notifications } = await import("@/db/schema");
     const { listNotifications, markNotificationRead, withdrawStaleNotices, writeNotice } = await import("@/lib/notifications");
@@ -65,15 +66,16 @@ describe("withdrawing stale notifications", () => {
     await markNotificationRead(userId, readOne!.id);
     const unread = await writeNotice(userId, { ...shortfall, subject: "2026-12#2" }, "2026-12-24");
     expect(unread).not.toBeNull();
-    // While the projection stays under the line its current episode is retained.
-    expect(await withdrawStaleNotices([], ["forecastShortfall|2026-12#2"])).toBe(0);
-    // Once it recovers, the unread one is withdrawn; the read one remains history.
+    // While the projection stays under the line its current episode is retained; the
+    // earlier episode's read notice is hidden at once.
+    expect(await withdrawStaleNotices([], ["forecastShortfall|2026-12#2"])).toBe(1);
+    // Once it recovers the unread one is deleted too.
     expect(await withdrawStaleNotices([])).toBe(1);
-    const left = (await listNotifications(userId, "en")).items;
-    expect(left).toHaveLength(1);
-    expect(left[0].read).toBe(true);
-    const rows = await db.select({ subject: notifications.subject }).from(notifications);
-    expect(rows.map((r) => r.subject)).toEqual(["2026-12#1"]);
+    expect((await listNotifications(userId, "en")).items).toEqual([]);
+    const rows = await db.select({ subject: notifications.subject, clearedAt: notifications.clearedAt }).from(notifications);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ subject: "2026-12#1" });
+    expect(rows[0].clearedAt).not.toBeNull();
   });
 
   it("the notification job withdraws an unread bill notice after the bill is paused", async () => {
