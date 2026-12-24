@@ -106,6 +106,9 @@ export type ScheduleEntry = {
   principal: number;
   /** Balance once this payment has been applied. */
   balanceAfter: number;
+  /** Insurance and other charges inside `amount` (0/absent when none); these never
+   *  reduce the balance. */
+  charges?: number;
 };
 
 /**

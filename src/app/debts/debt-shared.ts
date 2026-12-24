@@ -4,22 +4,24 @@ import {
   monthlyRate,
   paymentCoversInterest,
   payoffMonths,
-  totalInterest,
 } from "@/lib/debt-interest";
 import {
+  capitalAndInterestPayment,
   constantPrincipal,
   firstPaymentDate,
   firstScheduledMonth,
   instalmentOn,
   instalmentSchedule,
   isEstimate,
+  monthlyCharges,
   pastPaymentMonths,
   paymentDateIn,
+  remainingTerm,
   replayHistory,
   type DebtDates,
   type DebtTerms,
 } from "@/lib/debt-terms";
-import { addMonths } from "@/lib/debt-rate";
+import { accruedInterestEstimate, addMonths } from "@/lib/debt-rate";
 import type { Debt, RecurringItem } from "@/db/schema";
 import type { DebtTrailEntry } from "@/lib/debt-trail";
 import type { BillControl } from "@/lib/bill-groups";
@@ -164,6 +166,8 @@ export function debtBalance(
   const rate = monthlyRate(debt.interestRate);
   const balanceDate = debtBalanceDate(debt);
   const asOfDate = toDateString(asOf);
+  const charges = monthlyCharges(debt);
+  const ciPayment = capitalAndInterestPayment(debt);
   // Everything is measured from the balance date, not the debt's start date. With the
   // default (balance date = today) there are no months in between, so nothing is assumed
   // repaid and the balance you entered is the balance you have.
@@ -172,14 +176,18 @@ export function debtBalance(
   // entered still comes off it) up to the date the balance is read for.
   const counted = extras.filter((e) => e.amount > 0 && e.date >= balanceDate && e.date <= asOfDate);
 
-  if (debt.firstPaymentMonth || debt.instalmentType !== "fixed" || debt.rateHistory) {
+  if (debt.firstPaymentMonth || debt.instalmentType !== "fixed" || debt.rateHistory || charges > 0 || debt.termMonths != null) {
     return balanceByTerms(debt, progress, scheduled, counted);
   }
 
   if (rate === 0) {
     const extraPaid = counted.reduce((s, e) => s + e.amount, 0);
     const paid =
-      progress !== null ? progress.total : scheduled.length * debt.minimumPayment;
+      progress !== null
+        ? progress.byMonth.length > 0
+          ? progress.byMonth.reduce((s, m) => s + Math.max(0, roundCents(m.amount - charges)), 0)
+          : Math.max(0, roundCents(progress.total - charges * scheduled.length))
+        : scheduled.length * ciPayment;
     const amountPaid = Math.min(paid + extraPaid, debt.startingBalance);
     return { amountPaid, currentBalance: Math.max(debt.startingBalance - amountPaid, 0) };
   }
@@ -187,7 +195,9 @@ export function debtBalance(
   // No links to read a history from — assume the schedule was kept to, which is the
   // same assumption the interest-free branch's linear model makes.
   const months = progress ? progress.byMonth.map((m) => m.month) : scheduled;
-  const payments = progress ? progress.byMonth.map((m) => m.amount) : scheduled.map(() => debt.minimumPayment);
+  const payments = progress
+    ? progress.byMonth.map((m) => Math.max(0, roundCents(m.amount - charges)))
+    : scheduled.map(() => ciPayment);
   // An extra joins its month's payment; one in the balance month itself (or a month the
   // history doesn't cover) comes straight off the balance before the first month.
   let upfront = 0;
@@ -200,6 +210,8 @@ export function debtBalance(
   const currentBalance = applyPayments(start, rate, payments);
   return { amountPaid: Math.max(debt.startingBalance - currentBalance, 0), currentBalance };
 }
+
+const roundCents = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * debtBalance for a debt with repayment terms of its own (lib/debt-terms.ts), replayed
@@ -214,16 +226,21 @@ export function debtBalance(
 function balanceByTerms(debt: Debt, progress: DebtProgress | null, scheduled: readonly string[], extras: readonly DebtExtraPayment[]) {
   const constant = constantPrincipal(debt) != null;
   const first = firstScheduledMonth(debt);
+  const charges = monthlyCharges(debt);
+  const ciPayment = capitalAndInterestPayment(debt);
   const months = progress
     ? progress.byMonth
         .filter((m) => !debt.firstPaymentMonth || m.month >= first || m.amount > 0)
         .map(({ month, amount }) => {
           const paid = amount > 0 && debt.minimumPayment > 0 ? Math.max(1, Math.round(amount / debt.minimumPayment)) : Number(amount > 0);
-          return constant ? { month, cash: 0, instalments: paid } : { month, cash: amount, instalments: 0 };
+          return constant
+            ? { month, cash: 0, instalments: paid }
+            : { month, cash: Math.max(0, roundCents(amount - charges)), instalments: 0 };
         })
     : scheduled.map((month) => ({
         month,
-        cash: constant || debt.instalmentType === "irregular" ? 0 : debt.minimumPayment,
+        // Fixed payments are total cash: only the part above the charges reaches the balance.
+        cash: constant || debt.instalmentType === "irregular" ? 0 : ciPayment,
         instalments: constant ? 1 : 0,
       }));
   let upfront = 0;
@@ -254,22 +271,32 @@ export function computeDebt(debt: Debt, progress: DebtProgress | null, extras: r
   const rate = monthlyRate(debt.interestRate);
   const { amountPaid, currentBalance } = debtBalance(debt, progress, new Date(), extras);
   const principal = constantPrincipal(debt);
-  const monthsRemaining = principal != null ? instalmentSchedule(debt, currentBalance).length : debt.minimumPayment > 0 && currentBalance > 0
-      ? payoffMonths(currentBalance, debt.minimumPayment, rate)
-      : currentBalance === 0 ? 0 : null;
+  const ciPayment = capitalAndInterestPayment(debt);
+  // The calendar month of the latest payment counted: the schedule resumes after it.
+  const lastRecorded = progress?.lastPaidDate ? monthOf(progress.lastPaidDate) : null;
+  const nextMonth = firstOutstandingMonth(debt, lastRecorded);
+  const termLeft = termMonthsLeft(debt, nextMonth);
+  const schedule = currentBalance > 0 ? instalmentSchedule(debt, currentBalance, { termMonths: termLeft ?? undefined }) : [];
+  const monthsRemaining = currentBalance === 0
+    ? 0
+    : termLeft != null
+      ? (ciPayment > 0 ? schedule.length || termLeft : null)
+      : principal != null
+        ? schedule.length
+        : debt.minimumPayment > 0
+          ? payoffMonths(currentBalance, ciPayment, rate)
+          : null;
   // A payment at or below the monthly interest never clears the debt. Distinct from
-  // "no payment set" (also null months), so the UI can say which is wrong.
+  // "no payment set" (also null months), so the UI can say which is wrong. A contracted
+  // term is respected: its last instalment absorbs the remainder.
   const neverPaysOff =
     principal == null &&
     currentBalance > 0 &&
     debt.minimumPayment > 0 &&
-    !paymentCoversInterest(currentBalance, debt.minimumPayment, rate);
+    (termLeft != null ? ciPayment <= 0 : !paymentCoversInterest(currentBalance, ciPayment, rate));
   // The FINAL payment's date (not the month after). With N payments left, counting from
   // the first outstanding one, the last falls (N − 1) months later. Keep the debt's own
   // payment day (its start date's day) so the date shows a real day, not the 1st.
-  // The calendar month of the latest payment counted: the schedule resumes after it.
-  const lastRecorded = progress?.lastPaidDate ? monthOf(progress.lastPaidDate) : null;
-  const nextMonth = firstOutstandingMonth(debt, lastRecorded);
   const lastPaymentDate =
     monthsRemaining != null && monthsRemaining > 0
       ? (() => {
@@ -282,10 +309,16 @@ export function computeDebt(debt: Debt, progress: DebtProgress | null, extras: r
         })()
       : null;
   // What the interest actually costs over the rest of the payoff — 0 without a rate.
-  const remainingInterest =
-    principal != null
-      ? Math.round(instalmentSchedule(debt, currentBalance).reduce((s, e) => s + e.interest, 0) * 100) / 100
-      : totalInterest(currentBalance, debt.minimumPayment, rate);
+  const remainingInterest = Math.round(schedule.reduce((s, e) => s + e.interest, 0) * 100) / 100;
+  // Estimated balance today: principal plus interest accrued since the last payment (or
+  // the balance date), at the daily rate derived from the effective annual rate. Only
+  // shown as an estimate; net worth and totals keep using the principal.
+  const asOfDate = toDateString(new Date());
+  const balanceDate = debtBalanceDate(debt);
+  const accrualDate = progress?.lastPaidDate && progress.lastPaidDate > balanceDate ? progress.lastPaidDate : balanceDate;
+  const accruedDays = Math.max(0, daysBetween(accrualDate, asOfDate));
+  const accruedInterest = currentBalance > 0 ? accruedInterestEstimate(currentBalance, debt.interestRate, accruedDays) : 0;
+  const estimatedBalanceToday = roundCents(currentBalance + accruedInterest);
   return {
     amountPaid,
     currentBalance,
@@ -296,9 +329,36 @@ export function computeDebt(debt: Debt, progress: DebtProgress | null, extras: r
     lastRecordedMonth: lastRecorded,
     instalment: instalmentOn(debt, currentBalance),
     principal,
-    startsIn: debt.firstPaymentMonth ? Math.max(0, monthsElapsedBetween(addMonths(monthOf(toDateString(new Date())), 1), nextMonth)) : 0,
+    startsIn: debt.firstPaymentMonth ? Math.max(0, monthsElapsedBetween(addMonths(monthOf(asOfDate), 1), nextMonth)) : 0,
     estimated: isEstimate(debt),
+    accrualDate,
+    accruedDays,
+    accruedInterest,
+    estimatedBalanceToday,
   };
+}
+
+/**
+ * How many instalments the contracted term still has from `nextMonth`: the stored term
+ * count (or the endMonth fallback) less the payments the contract has already passed.
+ */
+export function termMonthsLeft(
+  debt: DebtDates & Pick<Debt, "endMonth" | "termMonths" | "balanceDate" | "startDate" | "startMonth">,
+  nextMonth: string,
+): number | null {
+  const total = remainingTerm(debt);
+  if (total == null) return null;
+  const balanceDate = debtBalanceDate(debt);
+  const contractStart = debt.firstPaymentMonth ? firstScheduledMonth(debt) : addMonths(monthOf(balanceDate), 1);
+  const elapsed = Math.max(0, monthsElapsedBetween(contractStart, nextMonth));
+  return Math.max(0, total - elapsed);
+}
+
+/** Whole days from one YYYY-MM-DD to another (negative when `to` is earlier). */
+function daysBetween(from: string, to: string): number {
+  const a = new Date(`${from}T12:00:00`).getTime();
+  const b = new Date(`${to}T12:00:00`).getTime();
+  return Math.round((b - a) / 86_400_000);
 }
 
 /** Whole months from one YYYY-MM to another; negative when `to` is earlier. */
@@ -317,15 +377,17 @@ export function debtBillPeriod(debt: DebtTerms): { startDate: string; dueDay: nu
   const dueDay = Number(start.slice(8, 10)) || 1;
   const startDate = firstPaymentDate(debt) ?? start;
   if (debt.instalmentType === "irregular") return { startDate, dueDay, endDate: null };
-  const schedule = instalmentSchedule(debt, debt.startingBalance);
-  if (debt.firstPaymentMonth) {
+  const term = remainingTerm(debt);
+  if (debt.firstPaymentMonth || term != null || constantPrincipal(debt) != null) {
+    const schedule = instalmentSchedule(debt, debt.startingBalance);
     const endDate = schedule.length > 0 ? paymentDateIn(debt, addMonths(firstScheduledMonth(debt), schedule.length - 1)) : null;
     return { startDate, dueDay, endDate };
   }
-  if (constantPrincipal(debt) != null) {
-    return { startDate, dueDay, endDate: schedule.length > 0 ? paymentDateIn(debt, addMonths(monthOf(start), schedule.length)) : null };
-  }
-  return { startDate, dueDay, endDate: computeDebtBillEndDate(start, debt.startingBalance, debt.minimumPayment, debt.interestRate) };
+  return {
+    startDate,
+    dueDay,
+    endDate: computeDebtBillEndDate(start, debt.startingBalance, debt.minimumPayment, debt.interestRate, monthlyCharges(debt)),
+  };
 }
 
 // The linked recurring bill's end date: the full date of the debt's final payment,
@@ -338,9 +400,11 @@ export function computeDebtBillEndDate(
   startingBalance: number,
   minimumPayment: number,
   interestRate?: number | null,
+  charges: number = 0,
 ): string | null {
-  if (minimumPayment <= 0 || startingBalance <= 0) return null;
-  const months = payoffMonths(startingBalance, minimumPayment, monthlyRate(interestRate));
+  const servicePayment = Math.max(0, minimumPayment - Math.max(0, charges));
+  if (servicePayment <= 0 || startingBalance <= 0) return null;
+  const months = payoffMonths(startingBalance, servicePayment, monthlyRate(interestRate));
   if (months == null || months <= 0) return null;
   // The first instalment falls one month after the start date (scheduledPaymentMonths),
   // so N payments end N months out, not N − 1 — this is what keeps the bill's stored end
@@ -391,19 +455,22 @@ export function computeDebtPayoffSchedule(
   currentBalance: number,
   /** Last month a payment was actually recorded, so the schedule resumes after it. */
   lastRecordedMonth?: string | null,
-): { date: Date; amount: number; interest: number; principal: number }[] {
+): { date: Date; amount: number; interest: number; principal: number; charges: number }[] {
   if (currentBalance <= 0 || (debt.minimumPayment <= 0 && constantPrincipal(debt) == null)) return [];
   // Starts at the first payment not already accounted for — the same anchor
   // computeDebt's last-payment date uses, so the list and the date always agree.
-  const [fy, fm] = firstOutstandingMonth(debt, lastRecordedMonth).split("-").map(Number);
+  const nextMonth = firstOutstandingMonth(debt, lastRecordedMonth);
+  const termLeft = termMonthsLeft(debt, nextMonth);
+  const [fy, fm] = nextMonth.split("-").map(Number);
   // Interest-bearing debts split each payment; without a rate `interest` is 0 throughout
   // and this reduces to the old "full payment until the prorated last one".
-  return instalmentSchedule(debt, currentBalance).map(
+  return instalmentSchedule(debt, currentBalance, { termMonths: termLeft ?? undefined }).map(
     (entry, i) => ({
       date: new Date(fy, fm - 1 + i, 1),
       amount: entry.amount,
       interest: entry.interest,
       principal: entry.principal,
+      charges: entry.charges ?? 0,
     }),
   );
 }
@@ -434,6 +501,14 @@ export type ComputedDebt = {
   estimated: boolean;
   /** The money that came in on it and the payments, with their notes (lib/debt-trail.ts). */
   trail: DebtTrailEntry[];
+  /** Date the daily accrual starts from: last payment, else the balance/disbursement date. */
+  accrualDate: string;
+  /** Whole days since `accrualDate`. */
+  accruedDays: number;
+  /** Estimated interest accrued since `accrualDate` (principal × daily rate × days). */
+  accruedInterest: number;
+  /** Estimated balance today: principal + accrued interest. An estimate only. */
+  estimatedBalanceToday: number;
 };
 
 /** What the Debts page loads (see load-debts.ts). */

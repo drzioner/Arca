@@ -4869,7 +4869,9 @@
         "noPayment": "Geen maandbedrag ingesteld, dus er is nog geen einddatum.",
         "payoff": "{dir, select, owed {Terugbetaald} other {Schuldenvrij}} over <b>{count, plural, one {# maand} other {# maanden}}</b> (<b>{date}</b>).",
         "payoffPast": "Met dit bedrag was {dir, select, owed {het terugbetaald} other {het afgelost}} in <b>{date}</b>.",
-        "estimate": "Dit is een schatting."
+        "estimate": "Dit is een schatting.",
+        "chargesIncluded": "Inclusief {amount} aan verzekering en overige kosten.",
+        "chargesOnly": "{dir, select, owed {Hun} other {Je}} betaling van <b>{payment}</b> gaat volledig op aan verzekering en overige kosten: er blijft niets over voor rente of aflossing."
       },
       "owed": {
         "title": "Te ontvangen",
@@ -5026,7 +5028,14 @@
           "receivedOwed": "Geld uitgeleend",
           "payment": "Betaling",
           "logged": "Betaling die je noteerde"
-        }
+        },
+        "estimatedToday": "Saldo vandaag (schatting)",
+        "estimatedTodayShort": "Hoofdsom {principal} + {interest} opgebouwde rente over {days, plural, one {# dag} other {# dagen}}.",
+        "estimatedTodayDetail": "Schatting: hoofdsom {principal} plus {interest} rente sinds {date} ({days, plural, one {# dag} other {# dagen}}). Totalen en nettowaarde blijven de hoofdsom gebruiken.",
+        "charges": "Verzekering en overige kosten",
+        "bankPayment": "Totaalbetaling volgens de bank",
+        "bankPaymentDiff": "Verschil met je aflossing",
+        "splitWithCharges": "{principal} naar saldo · {interest} rente · {charges} verzekering en kosten"
       },
       "logPayment": {
         "button": "Betaling vastleggen",
@@ -5353,7 +5362,12 @@
     },
     "card": "Creditcardrekening",
     "cardNone": "Geen creditcardschuld",
-    "cardHint": "Een creditcardschuld telt één keer mee in het vermogen: via de kaartrekening zodra die een saldo heeft."
+    "cardHint": "Een creditcardschuld telt één keer mee in het vermogen: via de kaartrekening zodra die een saldo heeft.",
+    "monthlyCharges": "Verzekering en overige kosten",
+    "monthlyChargesHint": "Vast bedrag per maand inbegrepen in de aflossing. Het verlaagt het saldo niet.",
+    "reportedPayment": "Totaalbetaling volgens de bank",
+    "reportedPaymentHint": "Optioneel. Om met je aflossing te vergelijken.",
+    "reportedPaymentDiff": "Verschilt {amount} van je aflossing."
   },
   "upcoming": {
     "title": "Binnenkort",

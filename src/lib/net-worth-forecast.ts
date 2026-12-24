@@ -21,6 +21,10 @@ export interface ProjectedDebt {
   interestRate?: number | null;
   /** The fixed principal of a constant-capital debt. */
   principal?: number | null;
+  /** Fixed insurance and other charges inside the payment; never lower the balance. */
+  charges?: number | null;
+  /** Contracted term in instalments still to pay; the last one repays what is left. */
+  termMonths?: number | null;
   /** Months before its first payment. */
   startsIn?: number;
 }
@@ -43,8 +47,8 @@ export function projectNetWorth(input: {
   /** Debts owed to you whose repayment is part of the income in `cashChange`. */
   owedInIncome: readonly ProjectedDebt[];
 }): number[] {
-  const owe = input.owe.map((d) => ({ ...d, rate: monthlyRate(d.interestRate) }));
-  const owed = input.owedInIncome.map((d) => ({ ...d }));
+  const owe = input.owe.map((d) => ({ ...d, rate: monthlyRate(d.interestRate), charges: Math.max(0, d.charges ?? 0) }));
+  const owed = input.owedInIncome.map((d) => ({ ...d, charges: Math.max(0, d.charges ?? 0) }));
   const out: number[] = [];
   let netWorth = input.start;
   for (let i = 0; i < input.months; i++) {
@@ -52,13 +56,15 @@ export function projectNetWorth(input: {
     for (const d of owe) {
       if (d.balance <= 0 || d.payment <= 0 || i < (d.startsIn ?? 0)) continue;
       const interest = d.balance * d.rate;
-      const principal = Math.min(d.balance, d.principal ?? Math.max(0, d.payment - interest));
+      const lastTerm = d.termMonths != null && i - (d.startsIn ?? 0) + 1 >= d.termMonths;
+      const service = Math.max(0, d.payment - d.charges);
+      const principal = Math.min(d.balance, lastTerm ? d.balance : (d.principal ?? Math.max(0, service - interest)));
       d.balance -= principal;
       // The plan keeps paying today's instalment; a constant-capital one gets smaller.
-      change += d.principal != null && d.balance > 0 ? Math.max(principal, d.payment - interest) : principal;
+      change += d.principal != null && d.balance > 0 && !lastTerm ? Math.max(principal, service - interest) : principal;
     }
     for (const d of owed) {
-      const collected = Math.min(d.balance, Math.max(0, d.payment));
+      const collected = Math.min(d.balance, Math.max(0, d.payment - d.charges));
       d.balance -= collected;
       change -= collected;
     }
@@ -71,9 +77,21 @@ export function projectNetWorth(input: {
 /** The debts the projection carries, from the Debts page's own figures. */
 export function projectedDebts(computed: readonly ComputedDebt[], owed: readonly ComputedDebt[]) {
   return {
-    owe: computed.filter((c) => c.currentBalance > 0).map((c) => ({ balance: c.currentBalance, payment: c.instalment, interestRate: c.debt.interestRate, principal: c.principal, startsIn: c.startsIn })),
+    owe: computed
+      .filter((c) => c.currentBalance > 0)
+      .map((c) => ({
+        balance: c.currentBalance,
+        payment: c.instalment,
+        interestRate: c.debt.interestRate,
+        principal: c.principal,
+        charges: c.debt.monthlyCharges,
+        termMonths: c.debt.endMonth || c.debt.termMonths ? c.monthsRemaining : null,
+        startsIn: c.startsIn,
+      })),
     // Only a debt owed to you that a recurring income item pays back is in the income.
-    owedInIncome: owed.filter((c) => c.currentBalance > 0 && c.linkedBillIds.length > 0).map((c) => ({ balance: c.currentBalance, payment: c.instalment })),
+    owedInIncome: owed
+      .filter((c) => c.currentBalance > 0 && c.linkedBillIds.length > 0)
+      .map((c) => ({ balance: c.currentBalance, payment: c.instalment, charges: c.debt.monthlyCharges })),
   };
 }
 

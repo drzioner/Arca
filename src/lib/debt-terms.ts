@@ -31,7 +31,10 @@ export interface PastRate {
 
 export type DebtDates = { startMonth: string; startDate?: string | null; balanceDate?: string | null; firstPaymentMonth?: string | null };
 export type DebtTerms = DebtDates &
-  Pick<Debt, "startingBalance" | "minimumPayment" | "interestRate" | "endMonth" | "rateType" | "rateHistory" | "instalmentType">;
+  Pick<
+    Debt,
+    "startingBalance" | "minimumPayment" | "interestRate" | "endMonth" | "termMonths" | "monthlyCharges" | "rateType" | "rateHistory" | "instalmentType"
+  >;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** 100 years, like the payoff loop in debt-interest.ts. */
@@ -129,11 +132,30 @@ export function withNewRate(
 
 // ── Instalments ──────────────────────────────────────────────────────────────
 
+/** The fixed insurance and other charges included in every monthly payment (0 when none). */
+export function monthlyCharges(debt: { monthlyCharges?: number | null }): number {
+  const value = debt.monthlyCharges ?? 0;
+  return Number.isFinite(value) && value > 0 ? round(value) : 0;
+}
+
 /**
- * How many payments are left on the entered balance, from its term. With a first payment
- * month the term counts from there, and payments already in the balance don't count.
+ * The capital-and-interest part of a payment: the total payment minus the insurance and
+ * other charges. Only this part services interest and principal; charges never lower the
+ * balance. The one formula every screen, schedule and simulation uses.
  */
-export function remainingTerm(debt: DebtDates & Pick<Debt, "endMonth">): number | null {
+export function capitalAndInterestPayment(
+  debt: { minimumPayment: number; monthlyCharges?: number | null },
+  payment: number = debt.minimumPayment,
+): number {
+  return round(Math.max(0, payment - monthlyCharges(debt)));
+}
+
+/**
+ * How many payments the term has, or null without one. A stored term count leads; a debt
+ * from before it falls back to endMonth (from the first payment month, or the start date).
+ */
+export function remainingTerm(debt: DebtDates & Pick<Debt, "endMonth" | "termMonths">): number | null {
+  if (debt.termMonths != null && Number.isFinite(debt.termMonths) && debt.termMonths > 0) return Math.round(debt.termMonths);
   if (!debt.endMonth) return null;
   if (!debt.firstPaymentMonth) return termMonthsFromEndMonth(debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth);
   return termMonthsFromEndMonth(firstScheduledMonth(debt), debt.endMonth);
@@ -150,24 +172,60 @@ export function constantPrincipal(debt: DebtTerms): number | null {
   return term == null ? null : Math.ceil(round((debt.startingBalance / term) * 10_000) / 100) / 100;
 }
 
-/** This month's instalment on a balance: principal plus interest, or the monthly payment. */
+/** This month's total payment on a balance: principal plus interest plus charges, or the
+ *  monthly payment (which already includes the charges). */
 export function instalmentOn(debt: DebtTerms, balance: number): number {
   const principal = constantPrincipal(debt);
-  if (principal == null) return debt.minimumPayment;
-  return round(Math.min(principal, balance) + round(balance * monthlyRate(debt.interestRate)));
+  if (principal == null) return round(debt.minimumPayment);
+  return round(Math.min(principal, balance) + round(balance * monthlyRate(debt.interestRate)) + monthlyCharges(debt));
 }
 
-/** The payments still to come on a balance, month by month; empty when they never clear it. */
-export function instalmentSchedule(debt: DebtTerms, balance: number): ScheduleEntry[] {
+/**
+ * The payments still to come on a balance, month by month; empty when they never clear it.
+ * `amount` is the total cash payment (capital + interest + charges); `principal` is what
+ * actually reduces the balance. With a contracted term (`options.termMonths`, defaulting
+ * to the stored term) the schedule has exactly that many instalments and the last one
+ * absorbs the rounding remainder. Without a term it is the old amortisation over the
+ * capital-and-interest part.
+ */
+export function instalmentSchedule(
+  debt: DebtTerms,
+  balance: number,
+  options: { termMonths?: number | null } = {},
+): ScheduleEntry[] {
+  if (balance <= 0) return [];
   const rate = monthlyRate(debt.interestRate);
+  const charges = monthlyCharges(debt);
+  const withCharges = <T extends ScheduleEntry>(entry: T): T => (charges > 0 ? { ...entry, charges } : entry);
   const principal = constantPrincipal(debt);
-  if (principal == null) return amortizationSchedule(balance, debt.minimumPayment, rate);
+  if (principal != null) {
+    const entries: ScheduleEntry[] = [];
+    for (let left = balance; left > 0.005 && entries.length < MAX_MONTHS; ) {
+      const interest = round(left * rate);
+      const part = Math.min(principal, left);
+      left = round(left - part);
+      entries.push(withCharges({ amount: round(part + interest + charges), interest, principal: part, balanceAfter: left }));
+    }
+    return entries;
+  }
+  const capitalAndInterest = capitalAndInterestPayment(debt);
+  if (capitalAndInterest <= 0) return [];
+  const term = options.termMonths !== undefined ? options.termMonths : remainingTerm(debt);
+  if (term == null) {
+    return amortizationSchedule(balance, capitalAndInterest, rate).map((entry) =>
+      withCharges({ ...entry, amount: round(entry.amount + charges) }),
+    );
+  }
   const entries: ScheduleEntry[] = [];
-  for (let left = balance; left > 0.005 && entries.length < MAX_MONTHS; ) {
+  let left = balance;
+  for (let i = 0; i < term && left > 0.005; i++) {
     const interest = round(left * rate);
-    const part = Math.min(principal, left);
-    left = round(left - part);
-    entries.push({ amount: round(part + interest), interest, principal: part, balanceAfter: left });
+    const last = i === term - 1;
+    // Regular months pay the capital-and-interest part; the last absorbs whatever is left
+    // (higher when rounding fell short, lower when it overpaid by cents).
+    const part = last ? left : round(Math.min(left, capitalAndInterest - interest));
+    left = Math.max(0, round(left - part));
+    entries.push(withCharges({ amount: round(part + interest + charges), interest, principal: part, balanceAfter: left }));
   }
   return entries;
 }
@@ -208,6 +266,19 @@ export function debtTermsProblem(data: Record<string, unknown>): string | null {
   if (data.rateType !== undefined && !oneOf(RATE_TYPES, data.rateType)) return "Unknown rate type";
   if (data.instalmentType !== undefined && !oneOf(INSTALMENT_TYPES, data.instalmentType)) return "Unknown instalment type";
   if (data.firstPaymentMonth != null && !isMonth(data.firstPaymentMonth)) return "Invalid first payment month";
-  if (data.instalmentType === "constant_capital" && !isMonth(data.endMonth)) return "Constant capital needs a term";
+  if (data.endMonth != null && !isMonth(data.endMonth)) return "Invalid end month";
+  if (data.termMonths != null) {
+    const term = Number(data.termMonths);
+    if (!Number.isInteger(term) || term < 1 || term > MAX_MONTHS) return "Invalid term";
+  }
+  if (data.monthlyCharges != null && (typeof data.monthlyCharges !== "number" || !Number.isFinite(data.monthlyCharges) || data.monthlyCharges < 0)) {
+    return "Invalid monthly charges";
+  }
+  if (data.reportedPayment != null && (typeof data.reportedPayment !== "number" || !Number.isFinite(data.reportedPayment) || data.reportedPayment < 0)) {
+    return "Invalid reported payment";
+  }
+  if (data.instalmentType === "constant_capital" && !isMonth(data.endMonth) && data.termMonths == null) {
+    return "Constant capital needs a term";
+  }
   return null;
 }

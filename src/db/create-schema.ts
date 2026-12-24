@@ -641,6 +641,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
   addDebtTermAndCardColumns(sqlite);
   addBalanceColumns(sqlite);
+  addDebtLoanColumns(sqlite);
   // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
   try {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
@@ -714,6 +715,42 @@ export function addBalanceColumns(sqlite: Database.Database): void {
     )`);
   })();
 }
+
+/**
+ * Loans with a contracted term, insurance/charges inside the instalment and the bank's
+ * own reported payment, plus the documents attached to a debt. Additive only: existing
+ * debts get term_months NULL, monthly_charges 0 and reported_payment NULL, which keeps
+ * the maths they had. Also run on boot by src/db/index.ts.
+ */
+export function addDebtLoanColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  const add = (table: string, column: string, definition: string) => {
+    const existing = columns(table);
+    if (existing.length > 0 && !existing.includes(column)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  sqlite.transaction(() => {
+    add("debts", "term_months", "INTEGER");
+    add("debts", "monthly_charges", "REAL NOT NULL DEFAULT 0");
+    add("debts", "reported_payment", "REAL");
+    sqlite.exec(DEBT_DOCUMENTS_TABLE_SQL);
+  })();
+}
+
+// Documents attached to a debt (contract, insurance policy, statements). Metadata in
+// SQLite; the files live under the data dir next to receipts. Shared with the runtime
+// auto-migrate in src/db/index.ts.
+export const DEBT_DOCUMENTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS debt_documents (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id       INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_debt_documents_debt ON debt_documents(debt_id);
+`;
 
 // Notifications (/notifications) and the devices that get them as a push (Settings ›
 // Notifications), see src/lib/notifications.ts and src/lib/push.ts. Shared with the

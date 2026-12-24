@@ -269,7 +269,19 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
         ))}
       </dl>
 
-      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: computed.instalment, rate: debt.interestRate, owed, estimated: computed.estimated })} className="text-sm" />
+      {currentBalance > 0 && rate > 0 && (
+        <div className="flex flex-col gap-0.5 rounded-clear-tile bg-clear-butter px-3.5 py-2.5">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-bold text-clear-butter-ink">{t("estimatedToday")}</span>
+            <span className="text-sm font-extrabold tabular-nums"><MoneyText>{formatEur(computed.estimatedBalanceToday)}</MoneyText></span>
+          </span>
+          <span className="text-xs leading-[1.4] text-clear-ink-2">
+            <MoneyText>{t("estimatedTodayShort", { principal: formatEur(currentBalance), interest: formatEur(computed.accruedInterest), days: computed.accruedDays })}</MoneyText>
+          </span>
+        </div>
+      )}
+
+      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: computed.instalment, charges: debt.monthlyCharges, rate: debt.interestRate, owed, estimated: computed.estimated })} className="text-sm" />
     </>
   );
 }
@@ -316,6 +328,15 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
     ...(debt.instalmentType !== "fixed" ? [{ label: tClose("instalmentType"), value: tClose(`instalmentTypes.${debt.instalmentType as InstalmentType}.label`) }] : []),
     ...(debt.rateType === "variable" ? [{ label: tClose("rateType"), value: tClose("rateVariable") }] : []),
     { label: t("rate"), value: rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : t("noInterest") },
+    ...(debt.monthlyCharges > 0 ? [{ label: t("charges"), value: formatEur(debt.monthlyCharges) }] : []),
+    ...(debt.reportedPayment != null
+      ? [
+          { label: t("bankPayment"), value: formatEur(debt.reportedPayment) },
+          ...(Math.abs(debt.reportedPayment - computed.instalment) >= 0.01
+            ? [{ label: t("bankPaymentDiff"), value: formatEur(debt.reportedPayment - computed.instalment) }]
+            : []),
+        ]
+      : []),
     { label: t("startDate"), value: day(startDate) },
     ...(debt.firstPaymentMonth ? [{ label: tClose("firstPayment"), value: monthYear(new Date(`${debt.firstPaymentMonth}-01T12:00:00`)) }] : []),
     // Only worth a row when it differs from the start date — the figures key off it.
@@ -378,7 +399,19 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
         )}
       </div>
 
-      <PaymentNotice notice={notice({ balance: currentBalance, payment: computed.instalment, rate: debt.interestRate, owed, estimated: computed.estimated })} />
+      {currentBalance > 0 && rate > 0 && (
+        <div className="flex flex-col gap-1 rounded-clear-tile bg-clear-butter px-4 py-3">
+          <span className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-[13px] font-bold text-clear-butter-ink">{t("estimatedToday")}</span>
+            <span className="text-lg font-extrabold tabular-nums"><MoneyText>{formatEur(computed.estimatedBalanceToday)}</MoneyText></span>
+          </span>
+          <span className="text-[13px] leading-[1.45] text-clear-ink-2">
+            <MoneyText>{t("estimatedTodayDetail", { principal: formatEur(currentBalance), interest: formatEur(computed.accruedInterest), date: day(computed.accrualDate), days: computed.accruedDays })}</MoneyText>
+          </span>
+        </div>
+      )}
+
+      <PaymentNotice notice={notice({ balance: currentBalance, payment: computed.instalment, charges: debt.monthlyCharges, rate: debt.interestRate, owed, estimated: computed.estimated })} />
 
       <dl aria-label={t("details")} className="m-0 grid border-t border-clear-ground sm:grid-cols-2 sm:gap-x-6">
         {details.map((d) => (
@@ -463,7 +496,9 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
                       </td>
                       <td className="h-[38px] border-b border-clear-ground px-3 text-right text-sm font-extrabold"><MoneyText>{formatEur(entry.amount)}</MoneyText></td>
                       <td className="h-[38px] border-b border-clear-ground px-3 text-right text-[13px] whitespace-nowrap text-clear-ink-2">
-                        <MoneyText>{entry.interest > 0 ? t("split", { principal: formatEur(entry.principal), interest: formatEur(entry.interest) }) : t("allPrincipal")}</MoneyText>
+                        <MoneyText>{entry.charges > 0
+                          ? t("splitWithCharges", { principal: formatEur(entry.principal), interest: formatEur(entry.interest), charges: formatEur(entry.charges) })
+                          : entry.interest > 0 ? t("split", { principal: formatEur(entry.principal), interest: formatEur(entry.interest) }) : t("allPrincipal")}</MoneyText>
                       </td>
                     </tr>
                   );

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { monthlyRate, payoffMonths } from "@/lib/debt-interest";
 import {
+  accruedInterestEstimate,
   amortizedInstalment,
+  dailyRateFromNominal,
   effectiveAnnualToNominal,
   endMonthFromTerm,
   monthlyPercentToNominal,
@@ -70,6 +72,19 @@ describe("debt term to end_month", () => {
     expect(termMonthsFromEndMonth("2026-12-01", "2026-12")).toBe(1);
     expect(termMonthsFromEndMonth("2026-12-01", "2026-11")).toBeNull();
     expect(termMonthsFromEndMonth("2026-12-01", null)).toBeNull();
+  });
+});
+
+describe("daily accrual estimate", () => {
+  it("derives the daily rate from the effective annual rate", () => {
+    // 19.27% E.A.: (1.1927)^(1/365) - 1 = 0.0004829101104.
+    const nominal = effectiveAnnualToNominal(19.27);
+    expect(dailyRateFromNominal(nominal)).toBeCloseTo(0.0004829101104184552, 12);
+    expect(dailyRateFromNominal(null)).toBe(0);
+    expect(accruedInterestEstimate(50_000_000, nominal, 15)).toBe(362_182.58);
+    expect(accruedInterestEstimate(50_000_000, nominal, 0)).toBe(0);
+    expect(accruedInterestEstimate(0, nominal, 30)).toBe(0);
+    expect(accruedInterestEstimate(50_000_000, null, 30)).toBe(0);
   });
 });
 

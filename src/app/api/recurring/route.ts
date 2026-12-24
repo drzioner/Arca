@@ -9,7 +9,7 @@ import { withConsistentAmount } from "@/lib/amount-mode";
 import { toBudgetPart } from "@/lib/budget-parts";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
-import { computeDebtBillEndDate } from "@/app/debts/debt-shared";
+import { debtBillPeriod } from "@/app/debts/debt-shared";
 import { firstPaymentDate } from "@/lib/debt-terms";
 import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
@@ -52,7 +52,7 @@ async function syncDebtFromBill(billId: number, newStartDate: string | null) {
     }
     await db.update(debts).set({ startDate: newStartDate, startMonth }).where(eq(debts.id, debtId));
     const dueDay = Number(newStartDate.slice(8, 10)) || 1;
-    const endDate = computeDebtBillEndDate(newStartDate, debt.startingBalance, debt.minimumPayment, debt.interestRate);
+    const endDate = debtBillPeriod({ ...debt, startDate: newStartDate, startMonth, balanceDate: newStartDate }).endDate;
     const billLinks = await db.select({ rid: debtRecurring.recurringItemId }).from(debtRecurring).where(eq(debtRecurring.debtId, debtId));
     await db.update(recurringItems).set({ startDate: newStartDate, dueDay, endDate }).where(inArray(recurringItems.id, billLinks.map((b) => b.rid)));
   }

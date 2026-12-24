@@ -4869,7 +4869,9 @@
         "noPayment": "No monthly payment set, so there is no payoff date yet.",
         "payoff": "{dir, select, owed {Paid back} other {Debt-free}} in <b>{count, plural, one {# month} other {# months}}</b> (<b>{date}</b>).",
         "payoffPast": "At this payment it was {dir, select, owed {paid back} other {paid off}} in <b>{date}</b>.",
-        "estimate": "This is an estimate."
+        "estimate": "This is an estimate.",
+        "chargesIncluded": "Includes {amount} in insurance and other charges.",
+        "chargesOnly": "{dir, select, owed {Their} other {Your}} <b>{payment}</b> payment goes entirely to insurance and other charges: nothing is left for interest or principal."
       },
       "owed": {
         "title": "Owed to you",
@@ -5026,7 +5028,14 @@
           "receivedOwed": "Money lent",
           "payment": "Payment",
           "logged": "Payment you logged"
-        }
+        },
+        "estimatedToday": "Balance today (estimate)",
+        "estimatedTodayShort": "Principal {principal} + {interest} in accrued interest over {days, plural, one {# day} other {# days}}.",
+        "estimatedTodayDetail": "Estimate: principal {principal} plus {interest} in interest accrued since {date} ({days, plural, one {# day} other {# days}}). Totals and net worth keep using the principal balance.",
+        "charges": "Insurance and other charges",
+        "bankPayment": "Total payment per the bank",
+        "bankPaymentDiff": "Difference from your instalment",
+        "splitWithCharges": "{principal} to balance · {interest} interest · {charges} insurance and charges"
       },
       "logPayment": {
         "button": "Log a payment",
@@ -5353,7 +5362,12 @@
     },
     "card": "Credit card account",
     "cardNone": "Not a card's debt",
-    "cardHint": "A card's debt is counted once in net worth: from the card's account while its balance is set."
+    "cardHint": "A card's debt is counted once in net worth: from the card's account while its balance is set.",
+    "monthlyCharges": "Insurance and other charges",
+    "monthlyChargesHint": "Fixed monthly amount included in the instalment. It never lowers the balance.",
+    "reportedPayment": "Total payment per the bank",
+    "reportedPaymentHint": "Optional. Used to compare with your instalment.",
+    "reportedPaymentDiff": "Differs from your instalment by {amount}."
   },
   "upcoming": {
     "title": "Upcoming",

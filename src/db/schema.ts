@@ -418,6 +418,16 @@ export const debts = sqliteTable("debts", {
   // startDate — see debtBalanceDate in app/debts/debt-shared.ts.
   balanceDate: text("balance_date"),
   endMonth: text("end_month"), // YYYY-MM — optional payoff/payout target, drives the auto-computed monthly amount
+  // Contracted term in monthly instalments, when the owner set one. Null keeps the
+  // pre-terms behaviour (endMonth/amount arithmetic). See lib/debt-terms.ts.
+  termMonths: integer("term_months"),
+  // Fixed amount of insurance and other charges included in the monthly payment. Only
+  // the payment minus these charges services interest and principal; the rest of the
+  // payment never lowers the balance. 0 for every debt from before this column.
+  monthlyCharges: real("monthly_charges").notNull().default(0),
+  // The bank's own "pago total" for reconciliation: shown next to the computed
+  // instalment, never used to calculate anything.
+  reportedPayment: real("reported_payment"),
   // YYYY-MM of the first instalment, when it isn't the month after the balance date. The
   // schedule, payoff date and linked bills start there. Null = the original convention.
   firstPaymentMonth: text("first_payment_month"),
@@ -445,6 +455,19 @@ export const debtRecurring = sqliteTable("debt_recurring", {
   debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
   recurringItemId: integer("recurring_item_id").notNull().references(() => recurringItems.id, { onDelete: "cascade" }),
 });
+
+// Files attached to a debt (contract, insurance policy, statements): stored under the
+// data dir next to receipts, with only metadata in SQLite. See src/lib/debt-documents.ts.
+export const debtDocuments = sqliteTable("debt_documents", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(), // generated safe name on disk, never the upload's
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type DebtDocument = typeof debtDocuments.$inferSelect;
 
 // ─── Debt payments ───────────────────────────────────────────────────────────
 // Payments recorded on a debt by hand, from Plan › Debts. "extra": an extra or lump-sum

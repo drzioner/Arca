@@ -4869,7 +4869,9 @@
         "noPayment": "No hay pago mensual definido, así que aún no hay fecha de liquidación.",
         "payoff": "{dir, select, owed {Te devuelven todo} other {Libre de deudas}} en <b>{count, plural, one {# mes} other {# meses}}</b> (<b>{date}</b>).",
         "payoffPast": "Con este pago, {dir, select, owed {te pagaron} other {se liquidó}} en <b>{date}</b>.",
-        "estimate": "Es una estimación."
+        "estimate": "Es una estimación.",
+        "chargesIncluded": "Incluye {amount} de seguros y otros cargos.",
+        "chargesOnly": "{dir, select, owed {Su} other {Tu}} pago de <b>{payment}</b> se va completo en seguros y otros cargos: no queda nada para intereses ni capital."
       },
       "owed": {
         "title": "Te deben",
@@ -5026,7 +5028,14 @@
           "receivedOwed": "Dinero prestado",
           "payment": "Pago",
           "logged": "Pago que anotaste"
-        }
+        },
+        "estimatedToday": "Saldo a hoy (estimado)",
+        "estimatedTodayShort": "Principal {principal} + {interest} de interés causado en {days, plural, one {# día} other {# días}}.",
+        "estimatedTodayDetail": "Estimado: principal {principal} más {interest} de interés causado desde el {date} ({days, plural, one {# día} other {# días}}). Los totales y el patrimonio usan el saldo principal.",
+        "charges": "Seguros y otros cargos",
+        "bankPayment": "Pago total del banco",
+        "bankPaymentDiff": "Diferencia con tu cuota",
+        "splitWithCharges": "{principal} al saldo · {interest} de interés · {charges} de seguros y cargos"
       },
       "logPayment": {
         "button": "Registrar un pago",
@@ -5353,7 +5362,12 @@
     },
     "card": "Cuenta de la tarjeta",
     "cardNone": "No es deuda de una tarjeta",
-    "cardHint": "La deuda de una tarjeta se cuenta una sola vez en el patrimonio: desde la cuenta de la tarjeta si tiene saldo."
+    "cardHint": "La deuda de una tarjeta se cuenta una sola vez en el patrimonio: desde la cuenta de la tarjeta si tiene saldo.",
+    "monthlyCharges": "Seguros y otros cargos",
+    "monthlyChargesHint": "Monto fijo al mes incluido en la cuota. No baja el saldo.",
+    "reportedPayment": "Pago total según el banco",
+    "reportedPaymentHint": "Opcional. Sirve para comparar con tu cuota.",
+    "reportedPaymentDiff": "Difiere de tu cuota en {amount}."
   },
   "upcoming": {
     "title": "Por venir",

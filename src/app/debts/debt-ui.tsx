@@ -88,6 +88,7 @@ export function usePaymentNotice() {
   return ({
     balance,
     payment,
+    charges = 0,
     rate: annualRate,
     owed,
     payoffMonth,
@@ -95,6 +96,8 @@ export function usePaymentNotice() {
   }: {
     balance: number;
     payment: number;
+    /** Fixed insurance and other charges inside `payment`; they never lower the balance. */
+    charges?: number;
     rate: number | null | undefined;
     owed: boolean;
     payoffMonth?: string;
@@ -104,22 +107,27 @@ export function usePaymentNotice() {
     const dir = owed ? "owed" : "owe";
     const rate = monthlyRate(annualRate);
     const interest = Math.round(balance * rate * 100) / 100;
+    const servicePayment = Math.max(0, Math.round((payment - Math.max(0, charges)) * 100) / 100);
     if (payment <= 0) return { tone: "butter", text: t.rich("noPayment", { dir, b: bold }) };
-    if (!paymentCoversInterest(balance, payment, rate)) {
-      return { tone: "rose", text: t.rich("neverCovers", { dir, payment: formatEur(payment), interest: formatEur(interest), b: bold }) };
+    if (servicePayment <= 0) {
+      return { tone: "butter", text: t.rich("chargesOnly", { dir, payment: formatEur(payment), b: bold }) };
+    }
+    if (!paymentCoversInterest(balance, servicePayment, rate)) {
+      return { tone: "rose", text: t.rich("neverCovers", { dir, payment: formatEur(servicePayment), interest: formatEur(interest), b: bold }) };
     }
     const estimate = estimated ? <> {t("estimate")}</> : null;
+    const chargesNote = charges > 0 ? <> {t("chargesIncluded", { amount: formatEur(charges) })}</> : null;
     const sentence =
       rate > 0
         ? t.rich("covers", {
             dir,
-            payment: formatEur(payment),
+            payment: formatEur(servicePayment),
             interest: formatEur(interest),
-            principal: formatEur(Math.max(0, Math.round((payment - interest) * 100) / 100)),
+            principal: formatEur(Math.max(0, Math.round((servicePayment - interest) * 100) / 100)),
             b: bold,
           })
-        : t.rich("noInterest", { dir, payment: formatEur(payment), b: bold });
-    if (!payoffMonth) return { tone: "mint", text: <><MoneyText>{sentence}</MoneyText>{estimate}</> };
+        : t.rich("noInterest", { dir, payment: formatEur(servicePayment), b: bold });
+    if (!payoffMonth) return { tone: "mint", text: <><MoneyText>{sentence}</MoneyText>{chargesNote}{estimate}</> };
     const end = new Date(`${payoffMonth}-01T12:00:00`);
     const now = new Date();
     const ahead = (end.getFullYear() - now.getFullYear()) * 12 + end.getMonth() - now.getMonth();
@@ -131,7 +139,7 @@ export function usePaymentNotice() {
       tone: "mint",
       text: (
         <>
-          <MoneyText>{sentence}</MoneyText> {payoff}{estimate}
+          <MoneyText>{sentence}</MoneyText>{chargesNote} {payoff}{estimate}
         </>
       ),
     };

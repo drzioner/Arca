@@ -36,6 +36,10 @@ export interface SimDebt {
   annualRate: number | null;
   /** Constant capital: the principal of every instalment, the month's interest on top. */
   principal?: number | null;
+  /** Fixed insurance and other charges inside the monthly payment; never lower the balance. */
+  charges?: number | null;
+  /** Contracted term in instalments still to pay; the last one absorbs the remainder. */
+  monthsLeft?: number | null;
   /** Months before its first payment falls; no minimum and no interest until then. */
   startsIn?: number;
 }
@@ -102,6 +106,8 @@ export function simulatePayoff(
     payment: Math.max(0, d.payment),
     rate: monthlyRate(d.annualRate),
     principal: d.principal ?? null,
+    charges: Math.max(0, d.charges ?? 0),
+    monthsLeft: d.monthsLeft ?? null,
     startsIn: d.startsIn ?? 0,
     interest: 0,
     open: d.balance > 0,
@@ -140,15 +146,25 @@ export function simulatePayoff(
         continue;
       }
       const i = d.rate > 0 ? round(d.balance * d.rate) : 0;
-      if (d.principal != null) d.payment = round(d.principal + i);
-      const minimum = round(Math.min(d.payment, d.balance + i));
+      if (d.principal != null) d.payment = round(d.principal + i + d.charges);
+      const termMonth = month - d.startsIn;
+      const lastTerm = d.monthsLeft != null && termMonth >= d.monthsLeft;
+      // Total cash: the payment (charges included), or the remaining balance plus this
+      // month's interest and charges on the last instalment.
+      const cash = lastTerm
+        ? round(d.balance + i + d.charges)
+        : round(Math.min(d.payment, d.balance + i + d.charges));
+      // Only what is above the charges services interest and principal.
+      const toBalance = Math.max(0, round(cash - d.charges));
       interest = round(interest + i);
       d.interest = round(d.interest + i);
       d.balance = round(d.balance + i);
-      pay(d, minimum);
+      const applied = Math.min(d.balance, toBalance);
+      d.balance = Math.max(0, round(d.balance - applied));
+      paid.set(d.id, round((paid.get(d.id) ?? 0) + cash));
       interests.get(d.id)!.push(i);
       // A prorated last payment leaves part of the minimum over.
-      if (rollover && minimum < d.payment) pool = round(pool + d.payment - minimum);
+      if (rollover && cash < d.payment) pool = round(pool + d.payment - cash);
     }
 
     if (spread) {

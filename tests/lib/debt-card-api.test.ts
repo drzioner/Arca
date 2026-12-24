@@ -59,7 +59,16 @@ describe("/api/debts", () => {
   it("refuses repayment terms it can't use", async () => {
     expect((await post({ instalmentType: "constant_capital" })).status).toBe(400);
     expect((await post({ firstPaymentMonth: "soon" })).status).toBe(400);
+    expect((await post({ termMonths: 0 })).status).toBe(400);
+    expect((await post({ monthlyCharges: -1 })).status).toBe(400);
+    expect((await post({ reportedPayment: -5 })).status).toBe(400);
     expect((await patch({ id: 1, rateType: "floating" })).status).toBe(400);
+  });
+
+  it("stores the contracted term, monthly charges and the bank's reported payment", async () => {
+    const res = await post({ termMonths: 60, endMonth: "2031-12", monthlyCharges: 200_000, reportedPayment: 1_462_935.52 });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ termMonths: 60, endMonth: "2031-12", monthlyCharges: 200_000, reportedPayment: 1_462_935.52 });
   });
 
   it("keeps the first payment and start date apart when the bill's own dates are saved", async () => {

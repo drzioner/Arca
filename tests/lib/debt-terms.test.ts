@@ -11,6 +11,7 @@ import {
   withNewRate,
 } from "@/lib/debt-terms";
 import { amortizationSchedule, applyPayments, monthlyRate } from "@/lib/debt-interest";
+import { effectiveAnnualToNominal } from "@/lib/debt-rate";
 import { simulatePayoff } from "@/lib/debt-simulate";
 import { computeDebt, computeDebtBillEndDate, computeDebtPayoffSchedule, debtBalance, debtBillPeriod, firstOutstandingMonth } from "@/app/debts/debt-shared";
 import type { Debt } from "@/db/schema";
@@ -19,6 +20,7 @@ function debt(overrides: Partial<Debt> = {}): Debt {
   return {
     id: 1, name: "Loan", direction: "owe", startingBalance: 1200, originalAmount: null, minimumPayment: 100, interestRate: null,
     startMonth: "2026-12", startDate: "2026-12-15", balanceDate: "2026-12-22", endMonth: null,
+    termMonths: null, monthlyCharges: 0, reportedPayment: null,
     firstPaymentMonth: null, rateType: "fixed", rateHistory: null, instalmentType: "fixed",
     color: null, icon: null, notes: null, bankId: null, ...overrides,
   };
@@ -144,6 +146,84 @@ describe("first payment month", () => {
     const sim = simulatePayoff([{ id: 1, balance: 300, payment: 100, annualRate: 12, startsIn: 2 }]);
     expect(sim.byDebt[0].payments.slice(0, 4)).toEqual([0, 0, 0, 100]);
     expect(sim.byDebt[0].interestByMonth.slice(1, 4)).toEqual([0, 0, 3]);
+  });
+});
+
+describe("contracted term with insurance and other charges", () => {
+  // Hand-computed example: 50,000,000 at 19.27% E.A., 60 months, 200,000 a month of
+  // insurance and other charges. Monthly rate = (1 + 0.1927)^(1/12) - 1 = 1.4793324%;
+  // capital-and-interest instalment 1,262,935.15; total payment 1,462,935.15.
+  const ea = effectiveAnnualToNominal(19.27);
+  const base = debt({
+    startingBalance: 50_000_000,
+    minimumPayment: 1_462_935.15,
+    interestRate: ea,
+    startDate: "2026-12-15",
+    startMonth: "2026-12",
+    balanceDate: "2026-12-22",
+    firstPaymentMonth: "2027-01",
+    endMonth: "2031-12",
+    termMonths: 60,
+    monthlyCharges: 200_000,
+  });
+
+  it("uses the contracted term and splits only payment minus charges", () => {
+    const schedule = instalmentSchedule(base, 50_000_000);
+    expect(schedule).toHaveLength(60);
+    expect(schedule[0]).toEqual({ amount: 1_462_935.15, interest: 739_666.22, principal: 523_268.93, balanceAfter: 49_476_731.07, charges: 200_000 });
+    expect(schedule[58]).toEqual({ amount: 1_462_935.15, interest: 36_552.93, principal: 1_226_382.22, balanceAfter: 1_244_524.86, charges: 200_000 });
+    // The last instalment absorbs the rounding remainder; charges never touch the balance.
+    expect(schedule[59]).toEqual({ amount: 1_462_935.52, interest: 18_410.66, principal: 1_244_524.86, balanceAfter: 0, charges: 200_000 });
+    const totalInterest = Math.round(schedule.reduce((s, e) => s + e.interest, 0) * 100) / 100;
+    expect(totalInterest).toBe(25_776_109.37);
+  });
+
+  it("keeps months remaining, payoff date and interest on the term, not on the full payment", () => {
+    const c = computeDebt(base, null);
+    expect(c.currentBalance).toBe(50_000_000);
+    expect(c.monthsRemaining).toBe(60);
+    expect(c.instalment).toBe(1_462_935.15);
+    expect(c.remainingInterest).toBe(25_776_109.37);
+    expect(c.neverPaysOff).toBe(false);
+    expect(`${c.lastPaymentDate!.getFullYear()}-${c.lastPaymentDate!.getMonth() + 1}-${c.lastPaymentDate!.getDate()}`).toBe("2031-12-15");
+    expect(c.estimatedBalanceToday).toBe(50_000_000);
+  });
+
+  it("simulates the same term, charges and interest", () => {
+    const sim = simulatePayoff([{
+      id: 1,
+      balance: 50_000_000,
+      payment: 1_462_935.15,
+      annualRate: ea,
+      charges: 200_000,
+      monthsLeft: 60,
+    }]);
+    expect(sim.months).toBe(60);
+    expect(sim.interest).toBe(25_776_109.37);
+    expect(sim.byDebt[0].payments[1]).toBe(1_462_935.15);
+    expect(sim.byDebt[0].payments[60]).toBe(1_462_935.52);
+  });
+
+  it("charges never lower the balance even without interest", () => {
+    const d = debt({ startingBalance: 1000, minimumPayment: 100, monthlyCharges: 20, balanceDate: "2026-04-15", startDate: "2026-01-15" });
+    // One scheduled month (May): only 100 - 20 = 80 goes to the balance.
+    expect(debtBalance(d, null, at("2026-05-20")).currentBalance).toBe(920);
+  });
+
+  it("estimates today's balance with daily interest since the last payment date", () => {
+    // 15 days after the balance date: 50,000,000 × ((1.1927)^(1/365) − 1) × 15 = 362,182.58.
+    vi.setSystemTime(at("2027-01-06"));
+    const c = computeDebt(base, null);
+    expect(c.currentBalance).toBe(50_000_000);
+    expect(c.accrualDate).toBe("2026-12-22");
+    expect(c.accruedDays).toBe(15);
+    expect(c.accruedInterest).toBe(362_182.58);
+    expect(c.estimatedBalanceToday).toBe(50_362_182.58);
+    // With a payment recorded, accrual starts from that payment's date.
+    const paid = { total: 1_462_935.15, byMonth: [{ month: "2026-12", amount: 1_462_935.15 }], lastPaidDate: "2027-01-02" };
+    const after = computeDebt(base, paid);
+    expect(after.accrualDate).toBe("2027-01-02");
+    expect(after.accruedDays).toBe(4);
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { monthlyRate, payoffMonths } from "@/lib/debt-interest";
-import { firstScheduledMonth, instalmentOn, instalmentSchedule, isEstimate, remainingTerm, INSTALMENT_TYPES, type InstalmentType, type RateType } from "@/lib/debt-terms";
+import { capitalAndInterestPayment, firstScheduledMonth, instalmentOn, instalmentSchedule, isEstimate, remainingTerm, INSTALMENT_TYPES, type InstalmentType, type RateType } from "@/lib/debt-terms";
 import { addMonths, amortizedInstalment, endMonthFromTerm, termMonthsFromEndMonth } from "@/lib/debt-rate";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
@@ -177,6 +177,8 @@ function DebtFormBody({
   // debts were migrated to balanceDate = startDate (see src/db/index.ts).
   const [balanceDate, setBalanceDate] = useState(debt ? debt.balanceDate ?? debt.startDate ?? `${debt.startMonth}-01` : todayISO());
   const [paymentExpr, setPaymentExpr] = useState(debt?.minimumPayment ? amountToExpr(debt.minimumPayment) : "");
+  const [chargesExpr, setChargesExpr] = useState(debt?.monthlyCharges ? amountToExpr(debt.monthlyCharges) : "");
+  const [reportedExpr, setReportedExpr] = useState(debt?.reportedPayment ? amountToExpr(debt.reportedPayment) : "");
   // Linking a recurring bill fills the payment from that bill's monthly cost. Typing a
   // figure by hand switches this on and stops the link from overwriting it again — the
   // "Use linked bill amount" button hands control back. Opening the form never rewrites
@@ -196,7 +198,7 @@ function DebtFormBody({
   const [firstPaymentMonth, setFirstPaymentMonth] = useState<string | null>(debt?.firstPaymentMonth ?? null);
   const startMonthForTerm = startDate.slice(0, 7);
   const [termInput, setTermInput] = useState(() => {
-    const term = debt?.endMonth ? termMonthsFromEndMonth(debt.firstPaymentMonth ?? debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth) : null;
+    const term = debt?.termMonths ?? (debt?.endMonth ? termMonthsFromEndMonth(debt.firstPaymentMonth ?? debt.startDate ?? `${debt.startMonth}-01`, debt.endMonth) : null);
     return term ? String(term) : "";
   });
   const [notes, setNotes] = useState(debt?.notes ?? "");
@@ -235,6 +237,8 @@ function DebtFormBody({
 
   const balance = parseAmountInput(balanceExpr);
   const original = parseAmountInput(originalExpr);
+  const charges = parseAmountInput(chargesExpr) ?? 0;
+  const reported = parseAmountInput(reportedExpr);
   const termMonths = parseTermMonths(termInput);
   const endMonth = termMonths != null ? endMonthFromTerm(firstPaymentMonth ?? startDate, termMonths) : null;
   const constant = instalmentType === "constant_capital";
@@ -247,6 +251,8 @@ function DebtFormBody({
     startDate,
     balanceDate,
     endMonth,
+    termMonths,
+    monthlyCharges: charges,
     firstPaymentMonth,
     rateType,
     rateHistory: null,
@@ -255,26 +261,30 @@ function DebtFormBody({
   // With a first payment month, payments already in the balance are not paid again.
   const paymentsLeft = remainingTerm(draft);
   const installment = balance != null && balance > 0 && paymentsLeft != null ? amortizedInstalment(balance, paymentsLeft, rate) : null;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
   const payment = constant
     ? balance != null && balance > 0 && paymentsLeft != null ? instalmentOn(draft, balance) : null
-    : paymentAuto ? installment : parseAmountInput(paymentExpr);
-  const paymentDisplay = paymentAuto ? (installment != null ? amountToExpr(installment) : "") : paymentExpr;
+    : paymentAuto ? (installment != null ? round2(installment + charges) : null) : parseAmountInput(paymentExpr);
+  const paymentDisplay = paymentAuto ? (payment != null ? amountToExpr(payment) : "") : paymentExpr;
   const selectedBills = recurringIds.map((id) => bills.find((b) => b.id === id)).filter((b): b is RecurringItem => !!b);
   const linkedMonthly = linkedBillsMonthlyTotal(selectedBills);
   const owed = direction === "owed";
   const canSave = !busy && !!name.trim() && balance != null && (isEdit ? balance >= 0 : balance > 0) && (!constant || paymentsLeft != null);
-  const schedule = balance != null && balance > 0 ? instalmentSchedule({ ...draft, minimumPayment: payment ?? 0 }, balance) : [];
+  const savedDraft = { ...draft, minimumPayment: payment ?? 0 };
+  const schedule = balance != null && balance > 0 ? instalmentSchedule(savedDraft, balance, { termMonths: paymentsLeft }) : [];
   const preview = notice({
     balance: balance ?? 0,
     payment: payment ?? 0,
+    charges,
     rate,
     owed,
     payoffMonth: schedule.length > 0 ? addMonths(firstScheduledMonth(draft), schedule.length - 1) : undefined,
     estimated: isEstimate(draft),
   });
+  const servicePayment = capitalAndInterestPayment({ minimumPayment: payment ?? 0, monthlyCharges: charges });
   const payoffAtPayment =
-    balance != null && balance > 0 && payment != null && payment > 0
-      ? payoffMonths(balance, payment, monthlyRate(rate))
+    balance != null && balance > 0 && payment != null && payment > charges && servicePayment > 0
+      ? payoffMonths(balance, servicePayment, monthlyRate(rate))
       : null;
   const monthYearFmt = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
   const endMonthLabel = endMonth ? monthYearFmt.format(new Date(`${endMonth}-01T12:00:00`)) : null;
@@ -283,8 +293,9 @@ function DebtFormBody({
   const monthLabel = (month: string) => monthYearFmt.format(new Date(`${month}-01T12:00:00`));
   const showPaymentMonths =
     !constant && !paymentAuto && termMonths == null && balance != null && balance > 0 && payment != null && payment > 0;
+  const termPayment = installment != null ? round2(installment + charges) : null;
   const showPaymentMismatch =
-    !constant && !paymentAuto && termMonths != null && installment != null && payment != null && payment > 0 && Math.abs(payment - installment) >= 0.01;
+    !constant && !paymentAuto && termMonths != null && termPayment != null && payment != null && payment > 0 && Math.abs(payment - termPayment) >= 0.01;
 
   function applyRecurringIds(ids: number[]) {
     setRecurringIds(ids);
@@ -326,6 +337,9 @@ function DebtFormBody({
       startDate,
       startMonth: startMonthForTerm,
       endMonth,
+      termMonths,
+      monthlyCharges: charges,
+      reportedPayment: reported,
       balanceDate,
       color: color || null,
       icon: icon || null,
@@ -478,10 +492,10 @@ function DebtFormBody({
               </MoneyText>
             </p>
           )}
-          {showPaymentMismatch && installment != null && payment != null && (
+          {showPaymentMismatch && termPayment != null && payment != null && (
             <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">
               <MoneyText>
-                {t("termNeedsPayment", { amount: formatEur(installment), payment: formatEur(payment) })}
+                {t("termNeedsPayment", { amount: formatEur(termPayment), payment: formatEur(payment) })}
               </MoneyText>
             </p>
           )}
@@ -533,6 +547,35 @@ function DebtFormBody({
             onChange={(e) => setTermInput(sanitizeTerm(e.target.value))}
             placeholder="—"
             className="font-bold tabular-nums"
+          />
+        </ClearField>
+
+        <ClearField
+          label={t("monthlyCharges")}
+          htmlFor="debt-charges"
+          hint={t("monthlyChargesHint")}
+        >
+          <MoneyInput
+            allowNegative={false}
+            id="debt-charges"
+            value={chargesExpr}
+            onChange={setChargesExpr}
+            trailing={<span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">{t("perMonth")}</span>}
+          />
+        </ClearField>
+
+        <ClearField
+          label={t("reportedPayment")}
+          htmlFor="debt-reported-payment"
+          hint={reported != null && payment != null && Math.abs(reported - payment) >= 0.01
+            ? t("reportedPaymentDiff", { amount: formatEur(Math.abs(reported - payment)) })
+            : t("reportedPaymentHint")}
+        >
+          <MoneyInput
+            allowNegative={false}
+            id="debt-reported-payment"
+            value={reportedExpr}
+            onChange={setReportedExpr}
           />
         </ClearField>
 

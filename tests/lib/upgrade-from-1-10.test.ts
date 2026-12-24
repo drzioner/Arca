@@ -10,7 +10,7 @@ afterEach(() => {
   household = null;
 });
 
-const NEW_COLUMNS = ["first_payment_month", "rate_type", "rate_history", "instalment_type", "credit_limit", "statement_day", "payment_due_day", "starting_includes_day", "starting_after_id", "net_worth_excluded", "bank_id"];
+const NEW_COLUMNS = ["first_payment_month", "rate_type", "rate_history", "instalment_type", "term_months", "monthly_charges", "reported_payment", "credit_limit", "statement_day", "payment_due_day", "starting_includes_day", "starting_after_id", "net_worth_excluded", "bank_id"];
 const rows = (sqlite: Database, table: string) => sqlite.prepare(`SELECT * FROM ${table} ORDER BY id`).all() as Record<string, unknown>[];
 const withoutNew = (list: Record<string, unknown>[]) => list.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_COLUMNS.includes(k))));
 
@@ -44,7 +44,7 @@ describe("upgrading from 1.10.0", () => {
     household = databaseFrom("1.10.0", fill);
     const sqlite = await household.start();
     for (const debt of rows(sqlite, "debts")) {
-      expect(debt).toMatchObject({ first_payment_month: null, rate_type: "fixed", rate_history: null, instalment_type: "fixed" });
+      expect(debt).toMatchObject({ first_payment_month: null, rate_type: "fixed", rate_history: null, instalment_type: "fixed", term_months: null, monthly_charges: 0, reported_payment: null });
     }
     expect(rows(sqlite, "banks").map((b) => [b.overdraft_limit, b.credit_limit, b.statement_day, b.payment_due_day])).toEqual([
       [5000000, 5000000, null, null],

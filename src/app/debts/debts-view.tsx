@@ -164,7 +164,16 @@ export function DebtsView({
   }
 
   const simDebts = useMemo(
-    () => active.map((c) => ({ id: c.debt.id, balance: c.currentBalance, payment: c.instalment, annualRate: c.debt.interestRate, principal: c.principal, startsIn: c.startsIn })),
+    () => active.map((c) => ({
+      id: c.debt.id,
+      balance: c.currentBalance,
+      payment: c.instalment,
+      annualRate: c.debt.interestRate,
+      principal: c.principal,
+      charges: c.debt.monthlyCharges,
+      monthsLeft: c.debt.endMonth || c.debt.termMonths ? c.monthsRemaining : null,
+      startsIn: c.startsIn,
+    })),
     [active],
   );
   // The minimums alone are the comparison. With the extra, every order is simulated so

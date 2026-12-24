@@ -107,6 +107,30 @@ export function termMonthsFromEndMonth(startDateOrMonth: string, endMonth: strin
   return term >= 1 ? term : null;
 }
 
+/**
+ * Daily rate derived from the stored annual nominal percentage, through the effective
+ * annual rate: (1 + EA)^(1/365) - 1, where EA = (1 + nominal/12)^12 - 1.
+ */
+export function dailyRateFromNominal(annualNominalPercent: number | null | undefined): number {
+  const nominal = positivePercent(annualNominalPercent ?? 0);
+  if (nominal === 0) return 0;
+  const monthly = nominal / 100 / 12;
+  return Math.pow(1 + monthly, 12 / 365) - 1;
+}
+
+/** Estimated interest accrued on `principal` for `days` whole days, simple daily rate. */
+export function accruedInterestEstimate(
+  principal: number,
+  annualNominalPercent: number | null | undefined,
+  days: number,
+): number {
+  if (!Number.isFinite(principal) || principal <= 0) return 0;
+  if (!Number.isFinite(days) || days <= 0) return 0;
+  const daily = dailyRateFromNominal(annualNominalPercent);
+  if (daily <= 0) return 0;
+  return Math.round(principal * daily * days * 100) / 100;
+}
+
 /** A rate number formatted for the UI in the given locale. */
 export function formatRate(rate: number, locale: string, maxFractionDigits = 2): string {
   return rate.toLocaleString(locale, { maximumFractionDigits: maxFractionDigits });
