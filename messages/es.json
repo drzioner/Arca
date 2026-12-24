@@ -4265,7 +4265,7 @@
       "splitDescription": "Tienes {assets} y debes {debts}.",
       "chartDescription": "Línea de tu patrimonio neto en los últimos {months} meses, de {from} a {to}.",
       "rows": {
-        "accounts": "Cuentas",
+        "accounts": "Activos",
         "debts": "Deudas"
       },
       "empty": "Agrega tus cuentas, ahorros y deudas para ver cuánto tienes.",
@@ -4301,7 +4301,7 @@
       }
     },
     "accounts": {
-      "title": "Cuentas",
+      "title": "Saldos de cuentas",
       "total": "{amount} en total",
       "overdraftUsed": "{used} de {limit} de sobregiro",
       "available": "{amount} con sobregiro incluido"

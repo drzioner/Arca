@@ -4265,7 +4265,7 @@
       "splitDescription": "You own {assets} and owe {debts}.",
       "chartDescription": "Line of your net worth over the last {months} months, from {from} to {to}.",
       "rows": {
-        "accounts": "Accounts",
+        "accounts": "Assets",
         "debts": "Debts"
       },
       "empty": "Add your accounts, savings and debts to see what you're worth.",
@@ -4301,7 +4301,7 @@
       }
     },
     "accounts": {
-      "title": "Accounts",
+      "title": "Account balances",
       "total": "{amount} total",
       "overdraftUsed": "{used} of {limit} overdraft",
       "available": "{amount} incl. overdraft"

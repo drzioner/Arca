@@ -4265,7 +4265,7 @@
       "splitDescription": "Je bezit {assets} en hebt {debts} schuld.",
       "chartDescription": "Lijn van je vermogen over de laatste {months} maanden, van {from} naar {to}.",
       "rows": {
-        "accounts": "Rekeningen",
+        "accounts": "Bezittingen",
         "debts": "Schulden"
       },
       "empty": "Voeg je rekeningen, spaargeld en schulden toe om je vermogen te zien.",
@@ -4301,7 +4301,7 @@
       }
     },
     "accounts": {
-      "title": "Rekeningen",
+      "title": "Rekeningstanden",
       "total": "{amount} totaal",
       "overdraftUsed": "{used} van {limit} rood",
       "available": "{amount} incl. rood"
