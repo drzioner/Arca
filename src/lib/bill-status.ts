@@ -441,6 +441,11 @@ export async function getBillStatuses(
         });
       };
 
+      // Never more than the card owes today: payments made before the app knew the card
+      // only show in its balance, not as movements.
+      const balanceToday = card.startingBalance == null ? null : await getBalanceOn(card.id, shiftToday);
+      const owedNow = balanceToday == null ? Number.POSITIVE_INFINITY : Math.max(0, -balanceToday);
+
       // The bank's own figures, on the statement's pay-by date. A past one that a newer
       // cycle has replaced is left out, like the estimate below.
       const statement = printed[0];
@@ -450,8 +455,8 @@ export async function getBillStatuses(
           : shiftToday > shiftDate(statement.cutDate, 35);
         if (!(newerClosed && statement.payByDate < shiftToday)) {
           const paid = await paymentsAfter(statement.cutDate);
-          const amount = cardPaymentDue(statement.totalPayment, paid);
-          if (amount > 0) push(statement.payByDate, amount, cardPaymentDue(statement.minimumPayment ?? 0, paid));
+          const amount = Math.min(cardPaymentDue(statement.totalPayment, paid), owedNow);
+          if (amount > 0) push(statement.payByDate, amount, Math.min(cardPaymentDue(statement.minimumPayment ?? 0, paid), amount));
         }
       }
 
@@ -470,7 +475,7 @@ export async function getBillStatuses(
         const balanceAtStatement = await getBalanceOn(card.id, statementDate);
         if (balanceAtStatement == null) continue;
         const owedAtStatement = Math.max(0, -balanceAtStatement);
-        const amount = cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate));
+        const amount = Math.min(cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate)), owedNow);
         if (amount > 0) push(dueDate, amount);
       }
     }

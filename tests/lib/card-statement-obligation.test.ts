@@ -89,4 +89,14 @@ describe("future instalments", () => {
     ]);
     expect(futureInstalments(purchases, "2026-12-16", "2027-02")).toEqual([{ month: "2027-02", amount: 100000 }]);
   });
+
+  it("never asks for more than the card owes today", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    // Paid outside the records: only the balance shows it.
+    await db.update(s.banks).set({ startingBalance: -50000, startingDate: "2026-12-05", startingIncludesDay: true });
+    expect(await cardBills("2026-12")).toMatchObject([{ amount: 50000 }]);
+    await db.update(s.banks).set({ startingBalance: 0 });
+    expect(await cardBills("2026-12")).toHaveLength(0);
+  });
 });

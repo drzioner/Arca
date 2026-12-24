@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.30.1 — 2026-12-24
+El pago de la tarjeta nunca supera lo que se debe
+
+### 🐛 Correcciones
+- Tras importar el extracto, el pago próximo y las cifras de Deudas no piden más de lo que la tarjeta debe hoy, aunque algunos pagos no estén registrados como movimientos.
+
 ## 1.30.0 — 2026-12-24
 Varios extractos a la vez
 

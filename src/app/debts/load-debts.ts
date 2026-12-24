@@ -67,12 +67,14 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
   const once = cardDebtsOnce(cardAccounts, rows.map((d) => ({ id: d.id, name: d.name, direction: d.direction, bankId: d.bankId })));
   const today = todayStr();
   const statements = await db.select().from(cardStatements).orderBy(desc(cardStatements.cutDate));
-  const statementOf = (bankId: number): CardDebtObligation["statement"] => {
+  const statementOf = (bankId: number, owed: number): CardDebtObligation["statement"] => {
     const row = statements.find((s) => s.bankId === bankId);
     if (!row) return undefined;
     const { cutDate, payByDate, totalPayment, minimumPayment } = row;
     const future = futureInstalments(JSON.parse(row.instalments), payByDate, today.slice(0, 7));
-    return { cutDate, payByDate, totalPayment, minimumPayment, future };
+    // What is still to pay of it: never more than the card owes today.
+    const pending = Math.min(totalPayment, owed);
+    return { cutDate, payByDate, totalPayment: pending, minimumPayment: minimumPayment == null ? minimumPayment : Math.min(minimumPayment, pending), future };
   };
   const cardDebts: CardDebtObligation[] = cardAccounts
     .filter((b) => !once.skipAccounts.has(b.id) && b.startingBalance != null)
@@ -90,7 +92,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
         statementDay: b.statementDay ?? null,
         dueDay: b.paymentDueDay ?? null,
         dueDate: nextCardDueDate(today, b.paymentDueDay),
-        statement: statementOf(b.id),
+        statement: statementOf(b.id, owed),
       };
     });
 
