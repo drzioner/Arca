@@ -43,6 +43,8 @@ export interface Change {
 export function change(current: number, previous: number): Change | null {
   if (previous === 0) return null;
   const pct = ((current - previous) / Math.abs(previous)) * 100;
+  // Against a period with almost nothing in it the percentage says nothing.
+  if (Math.abs(pct) >= 1000) return null;
   return { pct: Math.abs(Math.round(pct)), up: pct >= 0 };
 }
 
@@ -105,7 +107,7 @@ function KpiCard({
       {/* fit-container + the Amount's fit: an 8+ digit COP figure shrinks to the tile
           instead of being clipped by the card edge (1280×900, four summary cards). */}
       <div className={cn("min-w-0 text-2xl leading-none lg:text-[40px]", muted && "text-clear-placeholder")}>
-        <div className="fit-container inline-block max-w-full align-top">{value}</div>
+        <div className="fit-container">{value}</div>
       </div>
       {foot && <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold lg:text-[13px]", !highlight && "text-clear-ink-2")}>{foot}</div>}
     </section>
