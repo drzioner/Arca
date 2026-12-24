@@ -78,7 +78,7 @@ export async function getBillStatuses(
     db
       .select()
       .from(recurringItems)
-      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), gt(recurringItems.startDate, todayStr)))),
+      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), eq(recurringItems.paused, false), gt(recurringItems.startDate, todayStr)))),
     // Both directions: an income recurrence is "paid" (received) by an *income*
     // transaction, so restricting this to expenses would leave every salary showing as
     // still outstanding. The matcher checks the direction per item. Read around the

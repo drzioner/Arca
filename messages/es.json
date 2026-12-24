@@ -3132,7 +3132,8 @@
     "range": "Rango",
     "fundingMode": "Disponible en",
     "rangeValue": "{min} a {max}",
-    "estimateNote": "Estimado: el último valor pagado o, antes del primer pago, la mitad del rango."
+    "estimateNote": "Estimado: el último valor pagado o, antes del primer pago, la mitad del rango.",
+    "scheduled": "Aún no empieza"
   },
   "recurringForm": {
     "editTitle": "Editar elemento recurrente",

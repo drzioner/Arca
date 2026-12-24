@@ -62,7 +62,7 @@ export async function getCashFlowForecast(
     db
       .select()
       .from(recurringItems)
-      .where(and(eq(recurringItems.dismissed, false), or(eq(recurringItems.active, true), gt(recurringItems.startDate, today)))),
+      .where(and(eq(recurringItems.dismissed, false), or(eq(recurringItems.active, true), and(eq(recurringItems.paused, false), gt(recurringItems.startDate, today))))),
     db.select({ id: categories.id, icon: categories.icon, color: categories.color, group: categories.group }).from(categories),
     db
       .select({

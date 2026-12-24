@@ -28,6 +28,20 @@ Arca 1.24.0 añade Cierre de mes: una página para revisar un mes financiero, co
 ### 🛠️ Interno
 - Migración aditiva: tablas `month_closures` y `account_reconciliations`; `docs/money-semantics.md` documenta la regla del candado y la conciliación. Pruebas de los disparadores, bordes del mes financiero con día de inicio distinto de 1, reconciliación con tarjeta, cierre/reapertura, pendientes, actualización desde 1.21.0 y las rutas de API.
 
+## 1.23.2 — 2026-12-24
+El sueldo sin grupo de gasto y el próximo pago correcto
+
+### 🐛 Correcciones
+- Un ingreso ya no muestra «Gusto» ni otro grupo de gasto en su detalle.
+- Si el sueldo llegó antes de su día, el detalle y el inicio anuncian el pago siguiente, no el que ya entró.
+
+## 1.23.1 — 2026-12-24
+Pausar una suscripción que aún no empieza
+
+### 🐛 Correcciones
+- Una suscripción con inicio futuro se muestra como «Aún no empieza», no como «En pausa», y ya se puede pausar.
+- Lo que está en pausa no aparece en los próximos cobros ni en la proyección.
+
 ## 1.23.0 — 2026-12-24
 Más formatos de desprendible: resumen, prima y vacaciones
 

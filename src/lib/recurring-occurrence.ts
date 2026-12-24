@@ -208,3 +208,18 @@ function scheduledNext(item: OccurrenceItem, after: string): string | null {
     }
   }
 }
+
+/** A payment this close before a due date settles that date: half the interval. */
+const SETTLES_DAYS: Record<string, number> = {
+  weekly: 3, four_weekly: 13, every_30_days: 14, monthly: 15, quarterly: 45, semiannual: 90, yearly: 180,
+};
+
+/**
+ * The next date still to be paid: `due`, unless the latest payment already on record
+ * settles it (a salary that arrived a week early is not announced again).
+ */
+export function skipSettled(item: OccurrenceItem, due: string | null, lastPaid: string | null | undefined): string | null {
+  const window = SETTLES_DAYS[item.frequency];
+  if (!due || !lastPaid || window == null) return due;
+  return lastPaid <= due && lastPaid >= shiftDate(due, -window) ? nextOccurrence(item, due) : due;
+}

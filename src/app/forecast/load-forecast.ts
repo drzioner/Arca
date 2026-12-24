@@ -158,7 +158,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     db
       .select()
       .from(recurringItems)
-      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), gt(recurringItems.startDate, todayStr()))))
+      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), eq(recurringItems.paused, false), gt(recurringItems.startDate, todayStr()))))
       .orderBy(recurringItems.type, recurringItems.name),
     db.select().from(prognoseOverrides).where(and(gte(prognoseOverrides.month, windowStart), lte(prognoseOverrides.month, windowEnd))),
     db.select().from(goalsTable).where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))).orderBy(goalsTable.name),

@@ -3132,7 +3132,8 @@
     "range": "Bereik",
     "fundingMode": "Beschikbaar in",
     "rangeValue": "{min} tot {max}",
-    "estimateNote": "Geschat: het laatst betaalde bedrag of, vóór de eerste betaling, het midden van het bereik."
+    "estimateNote": "Geschat: het laatst betaalde bedrag of, vóór de eerste betaling, het midden van het bereik.",
+    "scheduled": "Nog niet gestart"
   },
   "recurringForm": {
     "editTitle": "Vaste last bewerken",

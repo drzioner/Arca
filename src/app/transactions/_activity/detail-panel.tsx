@@ -72,7 +72,7 @@ import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { getMatchedTransactionInfoFields } from "@/lib/transaction-info-fields";
 import { TRANSFER_TYPES, isTransferType } from "@/lib/transfer-types";
 import { getTransactionSplitTotal } from "@/lib/transaction-splits";
-import { nextOccurrence } from "@/lib/recurring-occurrence";
+import { nextOccurrence, skipSettled } from "@/lib/recurring-occurrence";
 import { cn } from "@/lib/utils";
 import type { Category, Goal, Merchant } from "@/db/schema";
 import { SplitTransactionDialog } from "../split-transaction-dialog";
@@ -328,7 +328,8 @@ export function TransactionDetailPanel({
   const showBudget = isExpense && !row.isInternalTransfer && !row.isSplit && budget?.budget != null && budget.budget > 0;
 
   // ── Next charge
-  const nextDate = recurringItem && recurringItem.active ? nextOccurrence(recurringItem) : null;
+  const lastPaid = (charges ?? []).reduce<string | null>((latest, c) => (latest == null || c.date > latest ? c.date : latest), row.date);
+  const nextDate = recurringItem && recurringItem.active ? skipSettled(recurringItem, nextOccurrence(recurringItem), lastPaid) : null;
 
   // ── Last 12 charges, oldest first
   const last12 = (charges ?? [])
@@ -553,7 +554,7 @@ export function TransactionDetailPanel({
   // The amount as the list shows it (signedAmount): a reimbursement shows what came in,
   // anything else the corrected amount when there is one.
   const shownAmount = Math.abs(row.isReimbursement ? row.amount : row.correctedAmount ?? row.amount);
-  const budgetLabel = effectiveBudgetType && BUDGET_KEY[effectiveBudgetType] ? t(`budgetType.${BUDGET_KEY[effectiveBudgetType]}`) : null;
+  const budgetLabel = row.direction !== "income" && effectiveBudgetType && BUDGET_KEY[effectiveBudgetType] ? t(`budgetType.${BUDGET_KEY[effectiveBudgetType]}`) : null;
   const overBy = showBudget ? budget!.spent - budget!.budget! : 0;
   // This payment's own part of the budget bar, when it falls in the budget period.
   const period = context.budgetPeriod;
