@@ -76,9 +76,9 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [user, appLock, locale, defaultCurrency] = await Promise.all([
-    getCurrentUser(),
-    getAppLockConfig(),
+  const user = await getCurrentUser();
+  const [appLock, locale, defaultCurrency] = await Promise.all([
+    getAppLockConfig(user?.id ?? null),
     getLocale(),
     getDefaultCurrency(),
   ]);
@@ -161,6 +161,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <GuideProvider initial={user?.onboardingComplete ? parseGuideState(user.guideState) : null}>
             <MotionProvider>
               <AppLockGate
+                userId={user?.id ?? null}
                 // Only gate the app once the user is actually logged in and on a private
                 // route — otherwise the lock screen would cover the login/register pages,
                 // showing the PIN prompt before authentication instead of after it.

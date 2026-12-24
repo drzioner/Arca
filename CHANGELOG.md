@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.24.1 — 2026-12-24
+El PIN es de cada persona
+
+### 🔒 Correcciones
+- El código de bloqueo y su activación eran de toda la casa: ahora cada cuenta tiene el suyo. El que existía pasa al administrador; las demás cuentas empiezan sin código y lo ponen en Ajustes.
+
 ## 1.24.0 — 2026-12-24
 Cierre de mes, conciliación por cuenta y bloqueo de meses cerrados
 

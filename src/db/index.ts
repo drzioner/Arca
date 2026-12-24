@@ -20,6 +20,7 @@ import { registerSearchFunctions } from "@/lib/search-text";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 import { ensureMonthLock } from "@/lib/month-lock-sql";
+import { ensureUserAppLocks } from "@/lib/user-app-lock-sql";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
 // full schema for fresh databases — run on first start and by `npm run db:init`). Any
@@ -761,6 +762,9 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // backfill above, so an existing database upgrades its old rows before the triggers
   // exist; idempotent on every later boot.
   ensureMonthLock(sqlite);
+
+  // 1.24.1: the app lock moves from the household to each person.
+  ensureUserAppLocks(sqlite);
 
   return drizzle(sqlite, { schema });
 }

@@ -1095,3 +1095,13 @@ export const accountReconciliations = sqliteTable("account_reconciliations", {
 });
 export type AccountReconciliation = typeof accountReconciliations.$inferSelect;
 export type NewAccountReconciliation = typeof accountReconciliations.$inferInsert;
+
+// The app lock (passcode / biometrics) of each person (src/lib/user-app-lock-sql.ts).
+export const userAppLocks = sqliteTable("user_app_locks", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  pinHash: text("pin_hash"),
+  pinLength: integer("pin_length"),
+  webauthnCredential: text("webauthn_credential"),
+  webauthnChallenge: text("webauthn_challenge"),
+});

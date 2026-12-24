@@ -5,24 +5,19 @@ import { webcrypto } from "crypto";
 import { randomBytes } from "crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings } from "@/db/schema";
+import { userAppLocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { onboardingInvitee } from "@/lib/onboarding-access";
 
-const KEY_ENABLED = "app_lock_enabled";
-const KEY_PIN_HASH = "app_lock_pin_hash";
-const KEY_PIN_LENGTH = "app_lock_pin_length";
-const KEY_WEBAUTHN_CREDENTIAL = "app_lock_webauthn_credential";
-const KEY_WEBAUTHN_CHALLENGE = "app_lock_webauthn_challenge";
+type UserAppLock = typeof userAppLocks.$inferSelect;
 
-async function getSetting(key: string): Promise<string | null> {
-  const row = await db.select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
-  return row[0]?.value ?? null;
+async function readLock(userId: number): Promise<UserAppLock | null> {
+  const [row] = await db.select().from(userAppLocks).where(eq(userAppLocks.userId, userId)).limit(1);
+  return row ?? null;
 }
 
-async function setSetting(key: string, value: string): Promise<void> {
-  await db.insert(appSettings).values({ key, value })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value } });
+async function saveLock(userId: number, patch: Partial<Omit<UserAppLock, "userId">>): Promise<void> {
+  await db.insert(userAppLocks).values({ userId, ...patch })
+    .onConflictDoUpdate({ target: userAppLocks.userId, set: patch });
 }
 
 export async function getAppLockStatus(): Promise<{
@@ -34,11 +29,8 @@ export async function getAppLockStatus(): Promise<{
   const user = await getCurrentUser();
   if (!user) return { enabled: false, hasPinHash: false, hasWebAuthn: false, webAuthnCredentialId: null };
 
-  const [enabledVal, pinHash, webAuthnVal] = await Promise.all([
-    getSetting(KEY_ENABLED),
-    getSetting(KEY_PIN_HASH),
-    getSetting(KEY_WEBAUTHN_CREDENTIAL),
-  ]);
+  const lock = await readLock(user.id);
+  const webAuthnVal = lock?.webauthnCredential ?? null;
 
   let webAuthnCredentialId: string | null = null;
   if (webAuthnVal) {
@@ -49,8 +41,8 @@ export async function getAppLockStatus(): Promise<{
   }
 
   return {
-    enabled: enabledVal === "1",
-    hasPinHash: !!pinHash,
+    enabled: !!lock?.enabled,
+    hasPinHash: !!lock?.pinHash,
     hasWebAuthn: !!webAuthnVal,
     webAuthnCredentialId,
   };
@@ -59,42 +51,38 @@ export async function getAppLockStatus(): Promise<{
 export async function setAppLockEnabledAction(enabled: boolean): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not logged in." };
-  if (onboardingInvitee(user)) return { error: "Household settings belong to the household." };
-
-  await setSetting(KEY_ENABLED, enabled ? "1" : "0");
+  await saveLock(user.id, { enabled });
   return {};
 }
 
 export async function setPinAction(pin: string): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not logged in." };
-  if (onboardingInvitee(user)) return { error: "Household settings belong to the household." };
-
   if (!/^\d{4,6}$/.test(pin)) return { error: "Passcode must be 4–6 digits." };
 
   const hash = await bcrypt.hash(pin, 10);
-  await setSetting(KEY_PIN_HASH, hash);
-  await setSetting(KEY_PIN_LENGTH, String(pin.length));
+  await saveLock(user.id, { pinHash: hash, pinLength: pin.length });
   return {};
 }
 
 export async function verifyPinAction(pin: string): Promise<{ valid: boolean; error?: string }> {
-  const [enabledVal, pinHash] = await Promise.all([
-    getSetting(KEY_ENABLED),
-    getSetting(KEY_PIN_HASH),
-  ]);
-
-  if (enabledVal !== "1") return { valid: true };
-  if (!pinHash) return { valid: false, error: "No passcode set." };
+  const user = await getCurrentUser();
+  if (!user) return { valid: false, error: "Not logged in." };
+  const lock = await readLock(user.id);
+  if (!lock?.enabled) return { valid: true };
+  if (!lock.pinHash) return { valid: false, error: "No passcode set." };
+  const pinHash = lock.pinHash;
 
   const valid = await bcrypt.compare(pin, pinHash);
   return { valid };
 }
 
 export async function getWebAuthnChallengeAction(): Promise<{ challenge: string }> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not logged in.");
   const challenge = randomBytes(32).toString("base64url");
   const expiry = Date.now() + 5 * 60 * 1000;
-  await setSetting(KEY_WEBAUTHN_CHALLENGE, `${challenge}:${expiry}`);
+  await saveLock(user.id, { webauthnChallenge: `${challenge}:${expiry}` });
   return { challenge };
 }
 
@@ -104,10 +92,11 @@ export async function verifyWebAuthnAssertionAction(
   authenticatorDataB64: string,
   signatureB64: string,
 ): Promise<{ valid: boolean; error?: string }> {
-  const [challengeVal, credentialVal] = await Promise.all([
-    getSetting(KEY_WEBAUTHN_CHALLENGE),
-    getSetting(KEY_WEBAUTHN_CREDENTIAL),
-  ]);
+  const user = await getCurrentUser();
+  if (!user) return { valid: false, error: "Not logged in." };
+  const lock = await readLock(user.id);
+  const challengeVal = lock?.webauthnChallenge;
+  const credentialVal = lock?.webauthnCredential;
 
   if (!challengeVal) return { valid: false, error: "No challenge available." };
   const colonIdx = challengeVal.lastIndexOf(":");
@@ -157,7 +146,7 @@ export async function verifyWebAuthnAssertionAction(
     );
 
     // Invalidate used challenge
-    await setSetting(KEY_WEBAUTHN_CHALLENGE, "");
+    await saveLock(user.id, { webauthnChallenge: null });
 
     return { valid };
   } catch {

@@ -88,15 +88,15 @@ describe("a non-admin mid-onboarding cannot write household settings", () => {
     expect(rows).toHaveLength(0);
   });
 
-  it("cannot set the global app lock or PIN", async () => {
+  it("sets only their own app lock, never the household's", async () => {
     jar.set("session_token", MEMBER_TOKEN);
     const { setAppLockEnabledAction, setPinAction } = await import("@/app/actions/app-lock");
-    expect((await setPinAction("1234")).error).toBeTruthy();
-    expect((await setAppLockEnabledAction(true)).error).toBeTruthy();
+    expect(await setPinAction("1234")).toEqual({});
+    expect(await setAppLockEnabledAction(true)).toEqual({});
     const { db } = await import("@/db");
-    const { appSettings } = await import("@/db/schema");
-    const rows = await db.select().from(appSettings).where(eq(appSettings.key, "app_lock_enabled"));
-    expect(rows).toHaveLength(0);
+    const { appSettings, userAppLocks } = await import("@/db/schema");
+    expect(await db.select().from(appSettings).where(eq(appSettings.key, "app_lock_enabled"))).toHaveLength(0);
+    expect(await db.select().from(userAppLocks)).toHaveLength(1);
   });
 
   it("cannot add a household bill or import into the household", async () => {

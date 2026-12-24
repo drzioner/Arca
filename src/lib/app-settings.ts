@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { scaledAmount } from "@/lib/money-scale";
-import { appSettings, financialMonthOverrides } from "@/db/schema";
+import { appSettings, financialMonthOverrides, userAppLocks } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import { isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
 import { asc, eq } from "drizzle-orm";
@@ -152,15 +152,12 @@ export async function getHomeGetStartedDismissed(): Promise<boolean> {
   return row?.value === "1";
 }
 
-export async function getAppLockConfig(): Promise<AppLockConfig> {
-  const [enabledRow, webAuthnRow, pinLengthRow] = await Promise.all([
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_enabled")).limit(1),
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_webauthn_credential")).limit(1),
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_pin_length")).limit(1),
-  ]);
-
-  const enabled = enabledRow[0]?.value === "1";
-  const webAuthnVal = webAuthnRow[0]?.value;
+/** The signed-in person's lock; off for nobody signed in. */
+export async function getAppLockConfig(userId: number | null): Promise<AppLockConfig> {
+  const [lock] = userId == null ? [] : await db.select().from(userAppLocks).where(eq(userAppLocks.userId, userId)).limit(1);
+  // Switched on without a passcode would lock its owner out: it counts as off.
+  const enabled = !!lock?.enabled && !!lock.pinHash;
+  const webAuthnVal = lock?.webauthnCredential;
   let webAuthnCredentialId: string | null = null;
   if (webAuthnVal) {
     try {
@@ -169,7 +166,7 @@ export async function getAppLockConfig(): Promise<AppLockConfig> {
     } catch { /* ignore */ }
   }
 
-  const parsedLength = parseInt(pinLengthRow[0]?.value ?? "", 10);
+  const parsedLength = lock?.pinLength ?? Number.NaN;
   const pinLength = parsedLength >= 4 && parsedLength <= 6 ? parsedLength : null;
 
   return {
