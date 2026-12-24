@@ -29,6 +29,13 @@ export async function register() {
     } catch (err) {
       console.error("Arca: could not apply the recurring patterns:", err);
     }
+    const { autoTagExistingOnce } = await import("./lib/debt-auto-tag");
+    try {
+      const count = await autoTagExistingOnce();
+      if (count > 0) console.log(`Arca: linked ${count} movements to the debt they pay.`);
+    } catch (err) {
+      console.error("Arca: could not link the movements to their debts:", err);
+    }
     const { startBankScheduler } = await import("./lib/bank-scheduler");
     startBankScheduler();
     const { startNotificationScheduler } = await import("./lib/notifications");

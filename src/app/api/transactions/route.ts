@@ -1,3 +1,4 @@
+import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -537,10 +538,14 @@ async function handlePost(req: NextRequest) {
   });
   data.fundsMonth = funds.fundsMonth;
   data.fundsMonthManual = funds.fundsMonthManual;
-  const [row] = await db
+  let [row] = await db
     .insert(transactions)
     .values({ ...data, date: data.date, description: data.description, amount: data.amount, direction: data.direction, type: data.type })
     .returning();
+  // A link the form sent (even "no debt") is the owner's say.
+  if (data.debtId === undefined && (await autoTagDebtPayments([row.id])) > 0) {
+    [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));
+  }
   if (row.goalId) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }

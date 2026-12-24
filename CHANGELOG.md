@@ -15,6 +15,9 @@ Arca 1.27.0 acepta las alertas del banco en dólares (US$), las convierte a peso
 - Cuando el extracto de la misma compra llega después, con el monto en COP del banco (levemente distinto), se reconoce como el mismo gasto por tarjeta, fecha y nombre, y manda el monto del extracto.
 - La regla queda documentada en `docs/money-semantics.md`.
 
+### 🏦 Cuotas pagadas antes de tiempo
+- Un movimiento vinculado a una deuda hasta 20 días antes del vencimiento paga esa cuota, no la del mes en que salió el dinero; un gasto que sin ambigüedad es la cuota de un préstamo (importe, fecha y nombre del prestamista) se vincula solo, y el vínculo se puede quitar en el detalle del movimiento.
+
 ### 🧭 Recorridos y consejos
 - Ajustes › Ayuda suma un interruptor maestro «Recorridos y consejos» que apaga o enciende a la vez todos los recorridos de página y todos los consejos; los interruptores por tipo siguen funcionando por separado.
 

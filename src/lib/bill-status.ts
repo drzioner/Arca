@@ -326,7 +326,7 @@ export async function getBillStatuses(
         dueDates.push(date);
       }
       for (const dueDate of dueDates) {
-        const payment = debtMonthPaid(debt, allDebtPayments, periodTx, from, to);
+        const payment = debtMonthPaid(debt, allDebtPayments, periodTx, from, to, lastMonth);
         const paidSource = payment?.source ?? null;
         const paid = payment != null;
         const m = dueDate.slice(0, 7);

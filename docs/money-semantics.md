@@ -115,6 +115,16 @@ account's dialog). The type Savings by itself says nothing: the Colombian everyd
 is a *cuenta de ahorros*, so an unmarked one works like a checking account in transfers,
 Upcoming, recorded bills and the emergency fund.
 
+## Expenses Arca links to a debt by itself
+
+`src/lib/debt-auto-tag.ts` sets `debt_id` on an expense (ingest, import, bank sync, manual
+entry) only when there is no doubt: the amount is that debt's instalment (±1), the date is
+up to 20 days before its due date, the description carries a distinctive word of the debt's
+name, no other debt qualifies, the debt has no linked bill and that instalment has no
+linked movement yet. It is then a Debt repayment as below (a category the owner chose is
+kept). The same rule ran once over the movements stored before it, never in a closed month;
+a link the owner removes (movement detail, "Debt") is not put back.
+
 ## What the owner decides
 
 Needs review offers a category, or one of these (`src/lib/resolve-movement.ts`):
@@ -416,7 +426,10 @@ obligaciones por su cuenta.
   `debt-terms.ts`). Si ya hay un recibo recurrente enlazado, la deuda no se repite: la
   obligación es el recibo. Una sola regla (`debtMonthPaid`) dice si la cuota del mes está
   pagada, aquí y en Plan › Debts: hay una marca `debt_payments` de tipo `minimum` con fecha
-  en el rango del mes financiero o un movimiento de gasto con `debt_id` en ese mes. Un abono
+  en el rango del mes financiero o un movimiento de gasto con `debt_id` que cuente en ese mes.
+  Un movimiento fechado hasta 20 días antes de un vencimiento paga **esa** cuota (cuenta en la
+  fecha del vencimiento y en ninguna otra); fuera de esa ventana, o en una deuda irregular,
+  cuenta en su propia fecha. Un abono
   extra no paga la cuota, salvo en una deuda irregular, donde lo registrado ese mes es su
   pago. Marcada sin movimiento queda `unrecorded`: Safe to spend sigue reservando el dinero.
   En el simulador de deudas y en el plan, `unlinkedDebtMinimums` cuenta el coste de un mes
