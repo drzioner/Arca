@@ -203,15 +203,15 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
                 </MoneyText>
               </p>
               {snapshot && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2.5">
                   <StatTile
                     label={t("snapshot.income")}
-                    value={<Amount value={snapshot.income} sign="always" />}
+                    value={<Amount value={snapshot.income} sign="none" />}
                     className="bg-white/10 text-clear-hero-ink"
                   />
                   <StatTile
                     label={t("snapshot.expense")}
-                    value={<Amount value={snapshot.expense} sign="always" />}
+                    value={<Amount value={snapshot.expense} sign="none" />}
                     className="bg-white/10 text-clear-hero-ink"
                   />
                   <StatTile
@@ -306,8 +306,9 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
                       {pending ? <Icon size={20} stroke={1.9} /> : <IconCheck size={20} stroke={2.4} />}
                     </IconTile>
                   }
-                  title={t(`checklist.items.${item.id}`)}
+                  title={<span className="block leading-snug whitespace-normal">{t(`checklist.items.${item.id}`)}</span>}
                   meta={t(`checklist.hints.${item.id}`)}
+                  wrapMeta
                   trailing={<ClearChip tone={pending ? "peach" : "mint"}>{item.count}</ClearChip>}
                 />
               );
@@ -448,7 +449,7 @@ function ReconciliationCard({
   const name = bank.displayName ?? bank.accountNumber ?? t("unnamed");
 
   return (
-    <ClearCard className="lg:col-span-2 xl:col-span-1" data-tip-anchor={first ? "monthCloseReconcile" : undefined}>
+    <ClearCard className="col-span-full" data-tip-anchor={first ? "monthCloseReconcile" : undefined}>
       <ClearCardHeader
         title={
           <span className="inline-flex min-w-0 items-center gap-2">
@@ -459,7 +460,7 @@ function ReconciliationCard({
         subtitle={bank.startingBalance == null ? t("noStartingBalance") : t("appNow", { amount: formatEur(bank.startingBalance) })}
       />
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-end gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-bold text-clear-ink-2">{t("date")}</span>
           <DatePicker value={date} onChange={(v) => { setDate(v); schedulePreview(v, amount); }} label={dateLabel} triggerClassName={DATE_TRIGGER} />
@@ -494,7 +495,7 @@ function ReconciliationCard({
 
       {preview && (
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2.5">
             <ClearTile className="flex min-w-0 flex-col gap-1.5">
               <span className="text-[13px] font-bold text-clear-ink-2">{t("bank")}</span>
               <div className="fit-container text-[22px] font-extrabold">

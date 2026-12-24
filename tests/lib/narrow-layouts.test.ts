@@ -23,3 +23,9 @@ describe("payslip actions on phone and tablet", () => {
     }
   });
 });
+
+describe("month close", () => {
+  it("splits its fields by the card's width, not the viewport's", () => {
+    expect(read("month-close/month-close-view.tsx")).not.toContain("sm:grid-cols-");
+  });
+});
