@@ -259,6 +259,7 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
         direction: transactions.direction,
         amount: transactions.amount,
         description: transactions.description,
+        originalCurrency: transactions.originalCurrency,
       })
       .from(transactions)
       .where(
@@ -283,6 +284,8 @@ export async function classifyStatement(statement: ParsedStatement, bankId: numb
         direction: (f.direction === "income" ? "income" : "expense") as StatementMatchCandidate["direction"],
         amount: f.amount,
         description: f.description,
+        name: f.description,
+        ...(f.originalCurrency ? { originalCurrency: f.originalCurrency } : {}),
         ...(window ? { dateFrom: window.from, dateTo: window.to, amountTolerance: 1 } : {}),
       };
     });

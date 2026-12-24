@@ -134,6 +134,10 @@ async function getTransactions(
       // The month the money is available in (income only), and whether it was set by hand.
       fundsMonth: transactions.fundsMonth,
       fundsMonthManual: transactions.fundsMonthManual,
+      originalAmount: transactions.originalAmount,
+      originalCurrency: transactions.originalCurrency,
+      fxRate: transactions.fxRate,
+      fxRateDate: transactions.fxRateDate,
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))

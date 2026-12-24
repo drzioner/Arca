@@ -130,6 +130,23 @@ Needs review offers a category, or one of these (`src/lib/resolve-movement.ts`):
 and the payments (`src/lib/debt-trail.ts`), and its balance doesn't change with the link.
 Log a payment on the debt, or link its bill, to bring the balance down.
 
+## A foreign-currency alert (USD into COP)
+
+A USD bank alert arriving at a COP household is the one accepted foreign pair
+(`POST /api/ingest`). It is converted at the official Colombian TRM for the alert's
+date from datos.gov.co (`src/lib/fx-trm.ts`): the query sends only the date, the
+rate in force is the one whose `vigenciadesde`–`vigenciahasta` range covers that
+date (weekends and holidays are covered by the range), rates are cached per date,
+and the fetch has a timeout. The movement stores COP in `amount` and keeps
+`original_amount`, `original_currency`, `fx_rate` and `fx_rate_date`; the detail
+panel shows the conversion as an estimate. If the rate cannot be obtained, nothing
+is stored and the alert is rejected `503 {reason: "fx_rate_unavailable"}` (a
+distinct, retryable reason) so the ingest service keeps it pending — never a
+guessed rate. A statement row for the same purchase carries the bank's own COP
+amount, slightly different: statement matching claims the FX row by card account,
+name and date within 5 % (only rows with an original currency, one-to-one), and
+then takes the statement's COP amount.
+
 ## The same money twice
 
 - An alert first, the statement later: `statement-preview.ts` matches them by account,

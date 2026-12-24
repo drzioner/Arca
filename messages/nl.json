@@ -4511,7 +4511,9 @@
         "description": "Omschrijving",
         "raw": "Bankregel",
         "copy": "{label} kopiëren",
-        "copied": "Gekopieerd"
+        "copied": "Gekopieerd",
+        "fxLabel": "In vreemde valuta",
+        "fx": "{original} naar {converted} (TRM van {date}), geschatte waarde"
       },
       "left": "{amount} over",
       "nextCharge": "Volgende afschrijving",

@@ -413,6 +413,29 @@ export interface StatementMatchCandidate {
   dateTo?: string;
   /** Payslip-registered salary: one currency unit tolerance instead of exact cents. */
   amountTolerance?: number;
+  /** The recorded row's description, for the foreign-currency pass below. */
+  name?: string;
+  /** Set only on a row recorded from a foreign-currency alert (lib/fx-trm.ts): its COP
+   *  amount is an estimate at that day's TRM, so a statement row may differ slightly. */
+  originalCurrency?: string | null;
+}
+
+/** Name key for the FX pass: accents and punctuation gone, so "AMAZON.COM" and
+ *  "Amazon" stand a chance of meeting; containment covers a shop name with a city. */
+function fxNameKey(name: string | undefined): string {
+  return (name ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function fxNamesMatch(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 3 && long.includes(short);
 }
 
 function dayDiff(a: string, b: string): number | null {
@@ -429,13 +452,15 @@ function dayDiff(a: string, b: string): number | null {
  * first, ties to the earliest date then the lowest id. Returns row index → id.
  */
 export function matchStatementRows(
-  rows: ReadonlyArray<{ date: string; amount: number }>,
+  rows: ReadonlyArray<{ date: string; amount: number; name?: string }>,
   candidates: readonly StatementMatchCandidate[],
   toleranceDays = 2,
 ): Map<number, number> {
   const claimed = new Set<number>();
   const matches = new Map<number, number>();
+  const exactPass = () => {
   for (const [rowIndex, row] of rows.entries()) {
+    if (matches.has(rowIndex)) continue;
     // Closest date wins; ties go to the earliest candidate date, then the lowest id.
     let best: { candidate: number; id: number; diff: number } | null = null;
     for (const [candidateIndex, candidate] of candidates.entries()) {
@@ -459,6 +484,44 @@ export function matchStatementRows(
         (absDiff === best.diff && candidate.id < best.id)
       ) {
         best = { candidate: candidateIndex, id: candidate.id, diff: absDiff };
+      }
+    }
+    if (best) {
+      claimed.add(best.candidate);
+      matches.set(rowIndex, best.id);
+    }
+  }
+  };
+  exactPass();
+
+  // Second pass, only for rows recorded from a foreign-currency alert: their COP
+  // amount was estimated at that day's TRM, while the statement carries the bank's
+  // own COP amount, slightly different. Match by name and date within 5 % of the
+  // amount, one-to-one, closest amount first — two different purchases of the same
+  // shop stay apart because each claims its own candidate and the amounts must be
+  // near. Rows without an original currency never match here.
+  for (const [rowIndex, row] of rows.entries()) {
+    if (matches.has(rowIndex)) continue;
+    const rowKey = fxNameKey(row.name);
+    if (!rowKey) continue;
+    let best: { candidate: number; id: number; relDiff: number; dateDiff: number } | null = null;
+    for (const [candidateIndex, candidate] of candidates.entries()) {
+      if (claimed.has(candidateIndex)) continue;
+      if (!candidate.originalCurrency) continue;
+      if (!fxNamesMatch(rowKey, fxNameKey(candidate.name))) continue;
+      const signed = candidate.direction === "income" ? candidate.amount : -candidate.amount;
+      const scale = Math.max(Math.abs(row.amount), Math.abs(signed), 1);
+      const relDiff = Math.abs(signed - row.amount) / scale;
+      if (relDiff > 0.05) continue;
+      const diff = dayDiff(row.date, candidate.date);
+      if (diff == null || Math.abs(diff) > toleranceDays) continue;
+      if (
+        !best ||
+        relDiff < best.relDiff - 1e-12 ||
+        (Math.abs(relDiff - best.relDiff) <= 1e-12 &&
+          (Math.abs(diff) < best.dateDiff || (Math.abs(diff) === best.dateDiff && candidate.id < best.id)))
+      ) {
+        best = { candidate: candidateIndex, id: candidate.id, relDiff, dateDiff: Math.abs(diff) };
       }
     }
     if (best) {

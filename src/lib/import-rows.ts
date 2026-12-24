@@ -229,6 +229,11 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
         counterAccount: normalizeAccountNumber(row.counterAccount),
         // Verbatim from the bank when the file had a balance column; null otherwise.
         reportedBalance: row.reportedBalance ?? null,
+        // Foreign-currency alert conversion (USD into COP at the TRM); null otherwise.
+        originalAmount: row.originalAmount ?? null,
+        originalCurrency: row.originalCurrency ?? null,
+        fxRate: row.fxRate ?? null,
+        fxRateDate: row.fxRateDate ?? null,
         notTransfer,
         ...(ownMoney ? ownMoneyPatch(ownMoney) : {}),
       }).returning({ id: transactions.id });

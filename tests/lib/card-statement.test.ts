@@ -197,4 +197,35 @@ describe("matchStatementRows", () => {
     ];
     expect(matchStatementRows(rows, byId).get(0)).toBe(5);
   });
+
+  it("matches a foreign-currency alert row by name within 5 % (the bank's own rate differs)", () => {
+    const rows = [{ date: "2026-12-20", amount: -172300, name: "AMAZON.COM" }];
+    const candidates = [
+      { id: 1, date: "2026-12-20", direction: "expense" as const, amount: 170000, name: "Amazon", originalCurrency: "USD" },
+    ];
+    expect(matchStatementRows(rows, candidates).get(0)).toBe(1);
+  });
+
+  it("never uses the FX tolerance for a row without an original currency, a different shop, or a far amount", () => {
+    const rows = [{ date: "2026-12-20", amount: -172300, name: "AMAZON.COM" }];
+    const noOriginal = [{ id: 1, date: "2026-12-20", direction: "expense" as const, amount: 170000, name: "Amazon" }];
+    const otherShop = [{ id: 2, date: "2026-12-20", direction: "expense" as const, amount: 170000, name: "Éxito", originalCurrency: "USD" }];
+    const farAmount = [{ id: 3, date: "2026-12-20", direction: "expense" as const, amount: 150000, name: "Amazon", originalCurrency: "USD" }];
+    expect(matchStatementRows(rows, noOriginal).size).toBe(0);
+    expect(matchStatementRows(rows, otherShop).size).toBe(0);
+    expect(matchStatementRows(rows, farAmount).size).toBe(0);
+  });
+
+  it("keeps two same-shop FX purchases apart, one to one", () => {
+    const rows = [
+      { date: "2026-12-20", amount: -100000, name: "AMAZON" },
+      { date: "2026-12-20", amount: -102000, name: "AMAZON" },
+    ];
+    const candidates = [
+      { id: 1, date: "2026-12-20", direction: "expense" as const, amount: 99800, name: "Amazon", originalCurrency: "USD" },
+      { id: 2, date: "2026-12-20", direction: "expense" as const, amount: 101500, name: "Amazon", originalCurrency: "USD" },
+    ];
+    const matches = matchStatementRows(rows, candidates);
+    expect([...matches.values()].sort()).toEqual([1, 2]);
+  });
 });

@@ -4511,7 +4511,9 @@
         "description": "Descripción",
         "raw": "Línea del banco",
         "copy": "Copiar {label}",
-        "copied": "Copiado"
+        "copied": "Copiado",
+        "fxLabel": "En moneda extranjera",
+        "fx": "{original} a {converted} (TRM del {date}), valor estimado"
       },
       "left": "Quedan {amount}",
       "nextCharge": "Próximo cobro",

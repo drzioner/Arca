@@ -67,6 +67,42 @@ describe("a purchase whose shop name starts like a payment", () => {
   });
 });
 
+describe("a foreign-currency alert row", () => {
+  it("is matched by the statement and takes its COP amount, keeping the original", async () => {
+    await insert({
+      account: CARD,
+      date: "2026-06-10",
+      direction: "expense",
+      amount: 200000,
+      description: "AMAZON",
+      originalAmount: 50,
+      originalCurrency: "USD",
+      fxRate: 4000,
+      fxRateDate: "2026-06-10",
+    });
+    await importStatement([["10", "AMAZON", "201.500,00"]]);
+    const rows = await stored();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amount: 201500, originalAmount: 50, originalCurrency: "USD", fxRate: 4000 });
+  });
+
+  it("is not matched when the statement amount is far from the estimate", async () => {
+    await insert({
+      account: CARD,
+      date: "2026-06-10",
+      direction: "expense",
+      amount: 200000,
+      description: "AMAZON",
+      originalAmount: 50,
+      originalCurrency: "USD",
+      fxRate: 4000,
+      fxRateDate: "2026-06-10",
+    });
+    await importStatement([["10", "OTRA TIENDA", "201.500,00"]]);
+    expect(await stored()).toHaveLength(2);
+  });
+});
+
 describe("a row the statement explains", () => {
   const advance = { account: CARD, date: "2026-06-10", direction: "expense", amount: 500000, description: "Operación en sucursal" };
 

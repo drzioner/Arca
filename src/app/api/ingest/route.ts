@@ -10,6 +10,7 @@ import { ledgerBalance, parseMatchNames } from "@/lib/account-names";
 import { recordReportedBalance } from "@/lib/reported-balances";
 import { isValidISODate } from "@/lib/date-valid";
 import { isMonthClosedError } from "@/lib/month-closed";
+import { convertUsdToCop, getUsdCopTrm } from "@/lib/fx-trm";
 import type { ParsedRow } from "@/lib/bank-parsers";
 
 /**
@@ -86,8 +87,29 @@ export async function POST(req: NextRequest) {
   if (typeof b.currency !== "string") return rejected("invalid_currency");
   if (b.balance !== undefined && (typeof b.balance !== "number" || !Number.isFinite(b.balance))) return rejected("invalid_balance");
 
-  // The app is single-currency: an alert in any other currency would distort every report.
-  if (b.currency !== (await getDefaultCurrency())) return rejected("currency_mismatch");
+  // The app is single-currency. One foreign pair is accepted: a USD alert into a COP
+  // household, converted at the official TRM for the alert's date (lib/fx-trm.ts) and
+  // stored with its original amount and rate. If the rate cannot be obtained the alert
+  // is rejected retryable (503 fx_rate_unavailable) so the forwarder keeps it pending
+  // instead of guessing a conversion. Every other currency still mismatches.
+  const householdCurrency = await getDefaultCurrency();
+  let fx: { originalAmount: number; originalCurrency: string; fxRate: number; fxRateDate: string } | null = null;
+  let amountCop = b.amount as number;
+  if (b.currency !== householdCurrency) {
+    if (householdCurrency !== "COP" || b.currency !== "USD") return rejected("currency_mismatch");
+    const alertDate = (b.occurredAt as string).slice(0, 10);
+    const trm = await getUsdCopTrm(alertDate);
+    if (!trm) {
+      return NextResponse.json({ status: "rejected", reason: "fx_rate_unavailable" }, { status: 503 });
+    }
+    amountCop = convertUsdToCop(b.amount as number, trm.rate);
+    fx = {
+      originalAmount: b.amount as number,
+      originalCurrency: "USD",
+      fxRate: trm.rate,
+      fxRateDate: alertDate,
+    };
+  }
 
   // File the row under the account it names — matched the way transactions are filed:
   // by account number (whitespace/case-insensitive), or by the account's display name or
@@ -116,11 +138,12 @@ export async function POST(req: NextRequest) {
     counterAccount: "",
     code: "",
     direction: b.direction as ParsedRow["direction"],
-    amount: b.amount as number,
+    amount: amountCop,
     type: "",
     description: merchant,
     hash: (b.fingerprint as string).toLowerCase(),
     salaryAlert: b.incomeType === "salary",
+    ...(fx ?? {}),
   };
   let result;
   try {

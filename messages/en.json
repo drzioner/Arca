@@ -4511,7 +4511,9 @@
         "description": "Description",
         "raw": "Bank line",
         "copy": "Copy {label}",
-        "copied": "Copied"
+        "copied": "Copied",
+        "fxLabel": "In foreign currency",
+        "fx": "{original} to {converted} (TRM of {date}), estimated value"
       },
       "left": "{amount} left",
       "nextCharge": "Next charge",

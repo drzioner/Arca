@@ -1024,6 +1024,17 @@ export function TransactionDetailPanel({
       ? [{ key: "account", label: t("bank.account"), value: [row.bankName, typeLabels.bankType(row.bankCardType)].filter(Boolean).join(" · ") }]
       : []),
     { key: "amount", label: t("bank.amount"), value: formatEur(row.amount) },
+    ...(row.originalCurrency && row.originalAmount != null && row.fxRate != null
+      ? [{
+          key: "fx",
+          label: t("bank.fxLabel"),
+          value: t("bank.fx", {
+            original: `${row.originalCurrency === "USD" ? "US$" : row.originalCurrency} ${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(row.originalAmount)}`,
+            converted: formatEur(row.amount),
+            date: row.fxRateDate ?? row.date,
+          }),
+        }]
+      : []),
     ...(row.correctedAmount != null ? [{ key: "corrected", label: t("bank.corrected"), value: formatEur(row.correctedAmount) }] : []),
     { key: "description", label: t("bank.description"), value: row.description },
   ];

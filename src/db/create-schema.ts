@@ -639,6 +639,20 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN alert_fingerprint TEXT`);
   } catch { /* column already exists */ }
+  // Foreign-currency alert conversion (lib/fx-trm.ts): original amount/currency and the
+  // TRM that produced `amount`. Nullable; domestic rows keep NULL.
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_amount REAL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_currency TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN fx_rate REAL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN fx_rate_date TEXT`);
+  } catch { /* column already exists */ }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
   addDebtTermAndCardColumns(sqlite);

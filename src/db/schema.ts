@@ -154,6 +154,14 @@ export const transactions = sqliteTable("transactions", {
   // The fingerprint of a bank alert (POST /api/ingest) about money that was recorded
   // already, by a statement or by hand: the alert counts as seen and adds no second row.
   alertFingerprint: text("alert_fingerprint"),
+  // A foreign-currency bank alert converted at ingest (POST /api/ingest, USD into a COP
+  // household at the official TRM): what the alert said, in its own currency, and the
+  // rate that turned it into `amount`. NULL on every domestic row; the detail panel
+  // shows the conversion as an estimate from these.
+  originalAmount: real("original_amount"),
+  originalCurrency: text("original_currency"),
+  fxRate: real("fx_rate"),
+  fxRateDate: text("fx_rate_date"),
   // The account balance the bank itself reported *after* this transaction ("Saldo na
   // mutatie" / "Resulting balance"), when the import mapped such a column. Null for
   // manual entries and for every import whose file has no balance column.

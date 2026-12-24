@@ -56,6 +56,11 @@ export type TransactionRow = {
   // "available in January" on a salary received in the last days of the month.
   fundsMonth?: string | null;
   fundsMonthManual?: boolean | number;
+  /** Foreign-currency alert conversion (lib/fx-trm.ts), when this row came from one. */
+  originalAmount?: number | null;
+  originalCurrency?: string | null;
+  fxRate?: number | null;
+  fxRateDate?: string | null;
 };
 
 // Looser shape accepted by the detail dialog, so it can be reused from places that
@@ -103,4 +108,8 @@ export type TransactionDetail = {
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  originalAmount?: number | null;
+  originalCurrency?: string | null;
+  fxRate?: number | null;
+  fxRateDate?: string | null;
 };

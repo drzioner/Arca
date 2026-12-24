@@ -4,7 +4,7 @@
 // categorisation). Runs the real route handler against a real throwaway SQLite database
 // (tests/setup.ts + tests/helpers/test-db.ts); only revalidatePath is mocked.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { migrateTestDb, clearFixtures, removeTestDb } from "../helpers/test-db";
@@ -270,6 +270,63 @@ describe("POST /api/ingest recording", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0].categoryId).toBeNull();
     });
+  });
+});
+
+describe("POST /api/ingest USD into COP (official TRM)", () => {
+  const USD_BODY = { ...BODY, currency: "USD", amount: 50, merchant: "AMAZON", fingerprint: "f".repeat(64) };
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    const { clearTrmCache } = await import("@/lib/fx-trm");
+    clearTrmCache();
+  });
+
+  function stubTrm() {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([
+      { valor: "4000", unidad: "COP", vigenciadesde: "2026-12-19T00:00:00.000", vigenciahasta: "2026-12-21T00:00:00.000" },
+    ]), { status: 200 })));
+  }
+
+  it("converts at the TRM and stores the original amount, currency and rate", async () => {
+    stubTrm();
+    const response = await post({ ...USD_BODY, occurredAt: "2026-12-20T10:00" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "created" });
+    const rows = await transactionRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      amount: 200000,
+      originalAmount: 50,
+      originalCurrency: "USD",
+      fxRate: 4000,
+      fxRateDate: "2026-12-20",
+    });
+  });
+
+  it("answers duplicate for a retried USD alert and inserts nothing twice", async () => {
+    stubTrm();
+    expect((await post(USD_BODY)).status).toBe(200);
+    const second = await post(USD_BODY);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ status: "duplicate" });
+    expect(await transactionRows()).toHaveLength(1);
+  });
+
+  it("rejects retryable (503 fx_rate_unavailable) when the TRM cannot be obtained, storing nothing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
+    const response = await post(USD_BODY);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ status: "rejected", reason: "fx_rate_unavailable" });
+    expect(await transactionRows()).toHaveLength(0);
+  });
+
+  it("still mismatches other currencies, and USD when the household is not COP", async () => {
+    stubTrm();
+    const eur = await post({ ...USD_BODY, currency: "EUR" });
+    expect(eur.status).toBe(422);
+    expect(await eur.json()).toMatchObject({ status: "rejected", reason: "currency_mismatch" });
+    expect(await transactionRows()).toHaveLength(0);
   });
 });
 
