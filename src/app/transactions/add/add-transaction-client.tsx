@@ -7,6 +7,7 @@ import {
   IconAlertTriangle,
   IconArrowsRightLeft,
   IconBackspace,
+  IconBell,
   IconBuildingStore,
   IconCalculator,
   IconCamera,
@@ -32,6 +33,7 @@ import { Segmented } from "@/components/clear/segmented";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { TONE_FILL, type ClearTone } from "@/components/clear/tones";
 import { ReceiptScanDialog, type ScannedReceipt } from "./receipt-scan-dialog";
+import { AlertCaptureDialog, type CapturedAlert } from "./alert-capture-dialog";
 import { acquireNavHidden } from "@/lib/nav-visibility";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
@@ -162,6 +164,7 @@ export function AddTransactionClient({
     return () => window.removeEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
   }, [queuedSaved]);
   const [scanOpen, setScanOpen] = useState(openScanner);
+  const [alertOpen, setAlertOpen] = useState(false);
   // "Disponible en" override: the month picked by hand, or null for the automatic rule.
   const [fundsOverride, setFundsOverride] = useState<string | null>(null);
   const [fundsOpen, setFundsOpen] = useState(false);
@@ -258,6 +261,22 @@ export function AddTransactionClient({
     if (fields.name) setDescription(fields.name);
     if (fields.amount != null && fields.amount > 0) setExpr(formatMoneyInput(String(fields.amount).replace(".", ","), moneyOptions));
     if (fields.date) setDate(fields.date);
+    if (fields.categoryId != null) setCategoryId(String(fields.categoryId));
+  }
+
+  // Alert capture: same fields as the receipt scan, plus the direction and the account
+  // the alert named. A direction switch resets the category, so it is applied first and
+  // the parsed category (Salary for a payroll) last; a hand-set funds month belongs to
+  // nobody yet, so it resets to the automatic rule.
+  function applyAlert(fields: CapturedAlert) {
+    if (fields.direction) {
+      setMode(fields.direction);
+      setFundsOverride(null);
+    }
+    if (fields.amount != null && fields.amount > 0) setExpr(formatMoneyInput(String(fields.amount).replace(".", ","), moneyOptions));
+    if (fields.date) setDate(fields.date);
+    if (fields.name) setDescription(fields.name);
+    if (fields.accountId) setAccountNumber(fields.accountId);
     if (fields.categoryId != null) setCategoryId(String(fields.categoryId));
   }
 
@@ -501,6 +520,7 @@ export function AddTransactionClient({
       </Dialog>
 
       <ReceiptScanDialog open={scanOpen} onOpenChange={setScanOpen} onApply={applyScan} />
+      <AlertCaptureDialog open={alertOpen} onOpenChange={setAlertOpen} onApply={applyAlert} accounts={accounts} />
     </>
   );
 
@@ -668,20 +688,37 @@ export function AddTransactionClient({
               </ClearField>
             </div>
 
-            {receiptScan && mode !== "transfer" && (
-              <button
-                type="button"
-                onClick={() => setScanOpen(true)}
-                className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
-              >
-                <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
-                  <IconCamera className="size-5" stroke={1.9} />
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[15px] font-bold">{t("scanTitle")}</span>
-                  <span className="text-[13px] text-clear-muted">{t("scanBody")}</span>
-                </span>
-              </button>
+            {mode !== "transfer" && (
+              <div className="flex flex-col gap-2">
+                {receiptScan && (
+                  <button
+                    type="button"
+                    onClick={() => setScanOpen(true)}
+                    className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
+                  >
+                    <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
+                      <IconCamera className="size-5" stroke={1.9} />
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-[15px] font-bold">{t("scanTitle")}</span>
+                      <span className="text-[13px] text-clear-muted">{t("scanBody")}</span>
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAlertOpen(true)}
+                  className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
+                >
+                  <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
+                    <IconBell className="size-5" stroke={1.9} />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-[15px] font-bold">{t("alertTitle")}</span>
+                    <span className="text-[13px] text-clear-muted">{t("alertBody")}</span>
+                  </span>
+                </button>
+              </div>
             )}
           </form>
 
@@ -829,6 +866,12 @@ export function AddTransactionClient({
           <button type="button" onClick={() => setScanOpen(true)} className={chip}>
             <IconCamera aria-hidden />
             {t("scanReceipt")}
+          </button>
+        )}
+        {mode !== "transfer" && (
+          <button type="button" onClick={() => setAlertOpen(true)} className={chip}>
+            <IconBell aria-hidden />
+            {t("captureAlert")}
           </button>
         )}
       </div>

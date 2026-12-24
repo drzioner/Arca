@@ -77,6 +77,11 @@ COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
 # …and, on prerelease builds, the commits since the last release from this one.
 COPY --from=builder /app/build/changes.json ./build/changes.json
 
+# Alert capture's OCR reads its language models from ocr/traineddata at runtime
+# (next.config.ts includes them in the trace for /api/transactions/parse-alert); the
+# tesseract.js worker script and wasm core ride along with the traced node_modules.
+COPY --from=builder /app/.next/standalone/ocr ./ocr
+
 COPY docker-entrypoint.mjs ./docker-entrypoint.mjs
 
 # The app runs as uid and gid 1000, a user without a name in this image. It writes to two places only, so the rest can

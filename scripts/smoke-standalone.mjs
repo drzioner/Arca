@@ -187,6 +187,22 @@ async function main() {
   assert.notDeepEqual((await read.json()).error, "pdfPassword", "the PDF was not opened with its password");
   console.log("ok  PDF text extraction loads");
 
+  // Alert capture: prove the standalone build can actually OCR. The same sample the
+  // vitest OCR test renders (a fictional payroll alert) goes through the real endpoint:
+  // the tesseract.js worker, the wasm core and the vendored language models all have to
+  // load inside this read-only folder, offline, and the parser has to read the digits.
+  const { alertSampleImage } = await import(path.join(root, "tests", "fixtures", "alert-sample-image.mjs"));
+  const alertForm = new FormData();
+  alertForm.append("file", new File([await alertSampleImage()], "alert.png", { type: "image/png" }));
+  const alert = await fetch(`${base}/api/transactions/parse-alert`, { method: "POST", headers: { cookie }, body: alertForm });
+  const parsedAlert = await expectJson(alert, 200, "alert OCR");
+  assert.equal(parsedAlert.direction, "income", `alert OCR read the wrong direction: ${JSON.stringify(parsedAlert)}`);
+  assert.equal(parsedAlert.salary, true, `alert OCR missed the payroll wording: ${JSON.stringify(parsedAlert)}`);
+  assert.equal(parsedAlert.amount, 10453000, `alert OCR misread the amount: ${JSON.stringify(parsedAlert)}`);
+  assert.equal(parsedAlert.date, "2026-12-23", `alert OCR misread the date: ${JSON.stringify(parsedAlert)}`);
+  assert.equal(parsedAlert.duplicate, false);
+  console.log("ok  the standalone build reads a bank alert screenshot");
+
   await stop();
   assert.ok(!fs.existsSync(path.join(data, "finance.db-wal")), "SIGTERM left the database open");
   console.log("ok  SIGTERM (docker stop) closes the database");

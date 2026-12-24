@@ -16,7 +16,28 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Card statement PDFs: pdf.js is loaded at runtime from node_modules (which the
   // Dockerfile copies) instead of being bundled — see src/lib/pdf-text.ts.
-  serverExternalPackages: ["unpdf"],
+  serverExternalPackages: ["unpdf", "tesseract.js"],
+  // Alert capture OCR (src/lib/alert-ocr.ts): tesseract.js is external, and the files it
+  // loads by path at runtime are not traced automatically — the Node worker script and
+  // its whole package (the worker requires its parent folder and the wasm engine
+  // through plain requires, whose closure the tracer does not reach), the wasm core
+  // (tesseract.js-core), the feature detector that picks it, and the image/gzip
+  // decoders the worker needs (bmp-js, idb-keyval, zlibjs — all of them also
+  // dependencies of tesseract.js itself, direct here only so their files are included),
+  // plus the vendored language models (ocr/traineddata, loaded from langPath).
+  // `pnpm smoke` reads a screenshot through the standalone build and fails loudly if
+  // any of this drifts.
+  outputFileTracingIncludes: {
+    "/api/transactions/parse-alert": [
+      "./node_modules/tesseract.js/**",
+      "./node_modules/tesseract.js-core/**",
+      "./node_modules/wasm-feature-detect/**",
+      "./node_modules/bmp-js/**",
+      "./node_modules/idb-keyval/**",
+      "./node_modules/zlibjs/**",
+      "./ocr/traineddata/**",
+    ],
+  },
   // Every `path.join(process.cwd(), …)` and dynamic fs call in src/ carries a
   // `/*turbopackIgnore: true*/` comment; without it the build warns "Encountered
   // unexpected file in NFT list". The upload routes still trace the project root

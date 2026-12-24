@@ -9,3 +9,5 @@ allowBuilds:
   fsevents: false
   # Its script only installs the git hooks; that is `pnpm exec lefthook install`, on purpose.
   lefthook: false
+  # Its postinstall only pings opencollective; the OCR worker needs no build step.
+  tesseract.js: false
