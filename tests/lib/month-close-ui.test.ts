@@ -20,7 +20,8 @@ describe("Cierre de mes screen", () => {
     expect(view).toContain("lg:grid-cols-2 xl:grid-cols-3");
     expect(view).toContain("px-4");
     expect(view).toContain("lg:px-8");
-    expect(view).toContain("sm:grid-cols-3");
+    // Columns inside a card follow its width (auto-fit), never the viewport.
+    expect(view).toContain("repeat(auto-fit,minmax(min(100%,9rem),1fr))");
     expect(view).toContain("lg:col-span-2");
   });
 
