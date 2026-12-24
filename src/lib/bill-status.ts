@@ -392,13 +392,16 @@ export async function getBillStatuses(
       if (linkedCardIds.has(card.id)) continue;
       if (card.startingBalance == null || card.accountNumber == null) continue;
       if (!card.statementDay || !card.paymentDueDay) continue;
+      const latestStatement = lastStatementDate(shiftToday, card.statementDay);
       const dueDates = cardDueDatesBetween(from, to, card.paymentDueDay);
       for (const dueDate of dueDates) {
-        // The statement this payment collects: the latest statement day on or before
-        // today (or before the due date itself for an already-passed payment).
-        const asOf = dueDate < shiftToday ? dueDate : shiftToday;
-        const statementDate = lastStatementDate(asOf, card.statementDay);
-        if (!statementDate) continue;
+        // A due date collects the statement that closed before it, so one statement is one
+        // obligation. A statement still open owes nothing yet (or every month ahead would
+        // repeat the last amount), and a past due date whose statement a newer one has
+        // replaced is left out: that balance is already carried in the newer one.
+        const statementDate = lastStatementDate(shiftDate(dueDate, -1), card.statementDay);
+        if (!statementDate || !latestStatement || statementDate > shiftToday) continue;
+        if (statementDate < latestStatement && dueDate < shiftToday) continue;
         const balanceAtStatement = await getBalanceOn(card.id, statementDate);
         if (balanceAtStatement == null) continue;
         const owedAtStatement = Math.max(0, -balanceAtStatement);
