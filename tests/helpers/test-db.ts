@@ -24,6 +24,8 @@ export async function clearFixtures() {
   const { db } = await import("@/db");
   const { sql } = await import("drizzle-orm");
   const tables = [
+    "month_closures",
+    "account_reconciliations",
     "bill_payments",
     "bill_skips",
     "debt_recurring",

@@ -1064,3 +1064,34 @@ export const payslipLines = sqliteTable("payslip_lines", {
 });
 export type PayslipLine = typeof payslipLines.$inferSelect;
 export type NewPayslipLine = typeof payslipLines.$inferInsert;
+
+// ─── Month close ─────────────────────────────────────────────────────────────
+// One row per closed financial month (YYYY-MM), with the real date range it covers (the
+// financial month may not start on the 1st), who closed it, when, and the JSON snapshot
+// of its totals and per-account balances. The SQLite triggers in month-lock-sql.ts read
+// this table; deleting the row reopens the month.
+export const monthClosures = sqliteTable("month_closures", {
+  month: text("month").primaryKey(), // financial month, YYYY-MM
+  periodFrom: text("period_from").notNull(), // YYYY-MM-DD
+  periodTo: text("period_to").notNull(), // YYYY-MM-DD
+  closedBy: integer("closed_by").references(() => users.id, { onDelete: "set null" }),
+  closedAt: text("closed_at").notNull().default(sql`(datetime('now'))`),
+  snapshot: text("snapshot"), // JSON MonthSnapshot
+});
+export type MonthClosure = typeof monthClosures.$inferSelect;
+export type NewMonthClosure = typeof monthClosures.$inferInsert;
+
+// A saved reconciliation of one bank account against the bank's own figure: the date,
+// the signed bank balance (a credit card is stored negative), the app's balance on that
+// date, who saved it and when. Never changes a starting balance or a movement.
+export const accountReconciliations = sqliteTable("account_reconciliations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  bankBalance: real("bank_balance").notNull(),
+  appBalance: real("app_balance"),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type AccountReconciliation = typeof accountReconciliations.$inferSelect;
+export type NewAccountReconciliation = typeof accountReconciliations.$inferInsert;

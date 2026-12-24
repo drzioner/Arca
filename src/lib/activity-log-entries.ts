@@ -22,7 +22,10 @@ export type ActivityKind =
   | "ownMoneyReclassified"
   // A "Disponible en" month set or cleared by hand in the detail panel
   // (fundsMonthChangedEntry).
-  | "fundsMonthChanged";
+  | "fundsMonthChanged"
+  // Cierre de mes: the month closed and reopened, logged for the household trail.
+  | "monthClosed"
+  | "monthReopened";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -37,6 +40,8 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "recurringMigrated",
   "ownMoneyReclassified",
   "fundsMonthChanged",
+  "monthClosed",
+  "monthReopened",
 ];
 
 export type DbValue = string | number | null;
