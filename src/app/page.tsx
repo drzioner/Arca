@@ -11,6 +11,7 @@ import { totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { billsDueTotal } from "@/lib/bill-amounts";
+import { expectedFlowByDay } from "@/lib/expected-flow";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
 import { accountNumberSuffix, isInternalAccountNumber } from "@/lib/format";
 import { getSettingsPanelContent } from "@/app/settings-panel-content";
@@ -26,7 +27,6 @@ import {
   ReviewLink,
   ThisMonthCard,
   type ComingUpBill,
-  type FlowDay,
 } from "@/app/_home/home-sections";
 import { NetWorthCard } from "@/app/_home/home-net-worth";
 import { loadNetWorth } from "@/app/net-worth/load-net-worth";
@@ -102,19 +102,8 @@ export default async function HomePage({
   const billsDueEstimated = hasEstimate(comingUp);
   const billsDueCount = comingUp.filter((b) => !b.isIncome).length;
 
-  // Money flow's expected lines: what the unpaid scheduled items still bring in or take
-  // out after today, per day. Savings are left out, as they are of the flow itself.
   const savingsCategoryIds = new Set(data.allCategories.filter((c) => c.group === "savings").map((c) => c.id));
-  const expectedByDay = new Map<string, FlowDay>();
-  for (const s of upcoming) {
-    if (s.dueDate! <= today || s.dueDate! > to) continue;
-    if (s.item.type === "savings" || (s.item.categoryId != null && savingsCategoryIds.has(s.item.categoryId))) continue;
-    const amount = Math.abs(s.amount ?? 0);
-    if (amount === 0) continue;
-    const day = expectedByDay.get(s.dueDate!) ?? { date: s.dueDate!, in: 0, out: 0 };
-    day[s.item.type === "income" ? "in" : "out"] += amount;
-    expectedByDay.set(s.dueDate!, day);
-  }
+  const expectedFlow = expectedFlowByDay(upcoming, today, to, savingsCategoryIds);
 
   const hero = safeToSpend(
     budgetOverview,
@@ -254,7 +243,7 @@ export default async function HomePage({
             {/* Money flow and net worth share a row, so they're the same height; both
                 charts stretch to fill it. */}
             <div className="flex min-w-0 xl:col-span-2 [&>*]:flex-1">
-              <MoneyFlowCard days={data.flowDays} expected={[...expectedByDay.values()]} today={today} />
+              <MoneyFlowCard days={data.flowDays} expected={expectedFlow} today={today} />
             </div>
             <div className="flex min-w-0 [&>*]:flex-1">
               <NetWorthCard data={netWorth} />

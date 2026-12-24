@@ -58,3 +58,13 @@ describe("card statement obligations", () => {
     expect((await cardObligations("2027-01")).map((s) => s.dueDate)).toEqual(["2027-01-05"]);
   });
 });
+
+describe("money flow expected lines", () => {
+  it("leaves the card payment out, since its purchases are already money out", async () => {
+    const { expectedFlowByDay } = await import("@/lib/expected-flow");
+    const row = (source: "card" | "debt", amount: number) => ({ source, dueDate: "2026-12-28", amount, item: { type: "debt", categoryId: null } });
+    expect(expectedFlowByDay([row("card", 600_000), row("debt", 100_000)], "2026-12-24", "2026-12-31", new Set())).toEqual([
+      { date: "2026-12-28", in: 0, out: 100_000 },
+    ]);
+  });
+});
