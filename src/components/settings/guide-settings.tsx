@@ -41,6 +41,20 @@ export function GuideSettings() {
         <span className="text-sm text-clear-ink-2">{t("subtitle")}</span>
       </div>
 
+      {/* The one master switch: every tour and every tip off (or on) at once. The two
+          switches below still govern tours and tips separately. */}
+      <div className="flex min-h-[68px] items-center gap-3.5 border-b border-clear-ground px-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span id={`${id}-all`} className="text-[15px] font-bold">{t("all.title")}</span>
+          <span className="text-[13px] text-clear-ink-2">{t("all.meta")}</span>
+        </span>
+        <ClearSwitch
+          checked={state.toursOn && state.tipsOn}
+          onCheckedChange={(on) => update({ kind: "switch", which: "all", on })}
+          labelledBy={`${id}-all`}
+        />
+      </div>
+
       {switches.map((s) => (
         <div key={s.key} className="flex min-h-[68px] items-center gap-3.5 border-b border-clear-ground px-2">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">

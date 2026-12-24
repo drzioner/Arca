@@ -679,6 +679,10 @@
     "guide": {
       "title": "Consejos y recorridos",
       "subtitle": "Se guardan en tu cuenta, así que cada uno se muestra una vez en todos tus dispositivos.",
+      "all": {
+        "title": "Recorridos y consejos",
+        "meta": "Un solo interruptor para todo lo que Arca explica por primera vez"
+      },
       "tours": {
         "title": "Recorridos de páginas",
         "meta": "Un breve recorrido la primera vez que abres una página"

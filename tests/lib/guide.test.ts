@@ -27,6 +27,15 @@ describe("applyGuideChange", () => {
     expect(state.toursSeen).toEqual(["debts"]);
   });
 
+  it("the master switch turns tours and tips off and on together", () => {
+    const off = applyGuideChange(EMPTY_GUIDE, { kind: "switch", which: "all", on: false });
+    expect([off.toursOn, off.tipsOn]).toEqual([false, false]);
+    const oneOn = applyGuideChange(off, { kind: "switch", which: "tips", on: true });
+    expect([oneOn.toursOn, oneOn.tipsOn]).toEqual([false, true]);
+    const on = applyGuideChange(oneOn, { kind: "switch", which: "all", on: true });
+    expect([on.toursOn, on.tipsOn]).toEqual([true, true]);
+  });
+
   it("turns tips or tours off, and the reset forgets everything and turns both on", () => {
     let state = applyGuideChange(EMPTY_GUIDE, { kind: "switch", which: "tips", on: false });
     state = applyGuideChange(state, { kind: "switch", which: "tours", on: false });
@@ -55,6 +64,8 @@ describe("isGuideChange", () => {
     expect(isGuideChange({ kind: "tipSeen", id: "nope" })).toBe(false);
     expect(isGuideChange({ kind: "tourSeen", id: "insights" })).toBe(true);
     expect(isGuideChange({ kind: "switch", which: "tips", on: "yes" })).toBe(false);
+    expect(isGuideChange({ kind: "switch", which: "all", on: false })).toBe(true);
+    expect(isGuideChange({ kind: "switch", which: "everything", on: true })).toBe(false);
     expect(isGuideChange({ kind: "version", which: "whatsNew", version: "" })).toBe(false);
     expect(isGuideChange({ kind: "drop tables" })).toBe(false);
     expect(isGuideChange(null)).toBe(false);

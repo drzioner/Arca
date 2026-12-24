@@ -679,6 +679,10 @@
     "guide": {
       "title": "Tips en rondleidingen",
       "subtitle": "Opgeslagen bij je account, dus elke verschijnt één keer op al je apparaten.",
+      "all": {
+        "title": "Rondleidingen en tips",
+        "meta": "Een schakelaar voor alles wat Arca de eerste keer uitlegt"
+      },
       "tours": {
         "title": "Rondleidingen",
         "meta": "Een korte rondleiding de eerste keer dat je een pagina opent"

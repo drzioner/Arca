@@ -679,6 +679,10 @@
     "guide": {
       "title": "Tips and tours",
       "subtitle": "Saved to your account, so each one shows once on all your devices.",
+      "all": {
+        "title": "Tours and tips",
+        "meta": "One switch for everything Arca explains the first time"
+      },
       "tours": {
         "title": "Page tours",
         "meta": "A short walk-through the first time you open a page"
