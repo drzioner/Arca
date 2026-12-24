@@ -93,6 +93,7 @@ export default async function HomePage({
     name: s.item.friendlyName ?? s.item.name,
     amount: s.amount ?? 0,
     estimated: s.estimated,
+    minimumPayment: s.minimumPayment,
     dueDate: s.dueDate!,
     overdue: s.overdue,
     isIncome: s.item.type === "income",

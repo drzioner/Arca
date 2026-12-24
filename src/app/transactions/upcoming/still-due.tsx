@@ -232,6 +232,8 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
     if (b.part != null && b.endDate) parts.push(t("ends", { month: d.month(b.endDate) }));
   }
 
+  if (b.minimumPayment != null) parts.push(t("minimum", { amount: formatEur(b.minimumPayment) }));
+
   const canSkip = b.skippable && !b.paid && data.period !== "past";
   const control = billControl(b, data.today);
 
@@ -253,7 +255,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
             </span>
           )}
         </span>
-        <span className={cn("text-[13px] leading-snug font-semibold break-words", tone)}>{parts.join(" · ")}</span>
+        <span className={cn("text-[13px] leading-snug font-semibold break-words", tone)}><MoneyText>{parts.join(" · ")}</MoneyText></span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {b.amount != null && (
@@ -277,7 +279,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
             </button>
           )}
           {!b.skipped && (b.source === "card" ? (
-            <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
+            b.estimated && <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
           ) : (
             <BillStatusControl
               state={control}

@@ -48,3 +48,58 @@ export function cardDueDatesBetween(from: string, to: string, dueDay: number | n
 export function cardPaymentDue(owedAtStatement: number, paymentsSince: number): number {
   return Math.max(0, Math.round((owedAtStatement - Math.max(0, paymentsSince)) * 100) / 100);
 }
+
+/** A printed statement stands for the cycle whose statement day is at most two weeks
+ *  from its cut date (banks move the cut over weekends and short months). */
+export function statementCoversCycle(cutDate: string, cycleStatementDate: string): boolean {
+  return Math.abs(Date.parse(cutDate) - Date.parse(cycleStatementDate)) <= 14 * 86_400_000;
+}
+
+/** A purchase a statement still has instalments to bill for. */
+export interface DeferredPurchase {
+  name: string;
+  date: string;
+  /** Instalments billed so far, of `total`. */
+  current: number;
+  total: number;
+  value: number;
+  monthlyRate: number | null;
+  annualRate: number | null;
+  pendingBalance: number | null;
+}
+
+/** The statement rows with instalments left: a charge billed n of m, not paid off early. */
+export function deferredPurchases(
+  rows: ReadonlyArray<{
+    name: string;
+    date: string;
+    amount: number;
+    instalment: { current: number; total: number } | null;
+    instalmentValue?: number | null;
+    monthlyRate: number | null;
+    annualRate: number | null;
+    pendingBalance: number | null;
+  }>,
+): DeferredPurchase[] {
+  return rows.flatMap((row) => {
+    const { instalment, instalmentValue: value } = row;
+    if (!instalment || instalment.current >= instalment.total || row.amount >= 0) return [];
+    if (value == null || value <= 0 || row.pendingBalance === 0) return [];
+    const { name, date, monthlyRate, annualRate, pendingBalance } = row;
+    return [{ name, date, current: instalment.current, total: instalment.total, value, monthlyRate, annualRate, pendingBalance }];
+  });
+}
+
+/** What the instalments left add up to per month (YYYY-MM): the k-th one falls k months
+ *  after the statement's own pay-by month. Months before `fromMonth` are left out. */
+export function futureInstalments(purchases: readonly DeferredPurchase[], payByDate: string, fromMonth: string): { month: string; amount: number }[] {
+  const [year, month] = payByDate.split("-").map(Number);
+  const byMonth = new Map<string, number>();
+  for (const purchase of purchases) {
+    for (let k = 1; k <= purchase.total - purchase.current; k++) {
+      const date = new Date(Date.UTC(year, month - 1 + k, 1)).toISOString().slice(0, 7);
+      if (date >= fromMonth) byMonth.set(date, (byMonth.get(date) ?? 0) + purchase.value);
+    }
+  }
+  return [...byMonth].sort(([a], [b]) => (a < b ? -1 : 1)).map(([m, amount]) => ({ month: m, amount: Math.round(amount * 100) / 100 }));
+}

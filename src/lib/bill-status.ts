@@ -1,13 +1,13 @@
-import { and, eq, gte, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { banks, billPayments, billSkips, categories, debtPayments, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
+import { banks, billPayments, billSkips, cardStatements, categories, debtPayments, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
 import type { RecurringItem } from "@/db/schema";
 import { getBalanceOn } from "@/lib/account-balances";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { dueKey, matchBillPayments, MATCH_CONTEXT_DAYS, paidAmount, paymentFitsItem } from "@/lib/bill-match";
-import { cardPaymentDue, cardDueDatesBetween, lastStatementDate } from "@/lib/card-obligation";
+import { cardPaymentDue, cardDueDatesBetween, lastStatementDate, statementCoversCycle } from "@/lib/card-obligation";
 import { cardDebtsOnce, cardOfDebt } from "@/lib/card-debts";
 import { debtMonthPaid } from "@/lib/debt-month-paid";
 import { computeDebt, computeDebtPayoffSchedule } from "@/app/debts/debt-shared";
@@ -35,6 +35,8 @@ export type BillStatus = {
   /** `amount` is an estimate: a variable item with no known payment for this date, or a
    *  credit card payment derived from the last statement. */
   estimated: boolean;
+  /** A card payment taken from its statement: what is left of the minimum payment. */
+  minimumPayment?: number;
   // Icon resolved from the item's brand/category (recurring items no longer carry
   // their own icon). iconBackground is the logo-style backdrop when applicable.
   icon: string | null;
@@ -383,44 +385,36 @@ export async function getBillStatuses(
       if (card) linkedCardIds.add(card.id);
     }
     const once = cardDebtsOnce(cardAccounts, debtRows);
+    const statementRows = await db.select().from(cardStatements).orderBy(desc(cardStatements.cutDate));
     for (const card of cardAccounts) {
       if (once.skipAccounts.has(card.id)) continue;
       if (linkedCardIds.has(card.id)) continue;
-      if (card.startingBalance == null || card.accountNumber == null) continue;
-      if (!card.statementDay || !card.paymentDueDay) continue;
-      const latestStatement = lastStatementDate(shiftToday, card.statementDay);
-      const dueDates = cardDueDatesBetween(from, to, card.paymentDueDay);
-      for (const dueDate of dueDates) {
-        // A due date collects the statement that closed before it, so one statement is one
-        // obligation. A statement still open owes nothing yet (or every month ahead would
-        // repeat the last amount), and a past due date whose statement a newer one has
-        // replaced is left out: that balance is already carried in the newer one.
-        const statementDate = lastStatementDate(shiftDate(dueDate, -1), card.statementDay);
-        if (!statementDate || !latestStatement || statementDate > shiftToday) continue;
-        if (statementDate < latestStatement && dueDate < shiftToday) continue;
-        const balanceAtStatement = await getBalanceOn(card.id, statementDate);
-        if (balanceAtStatement == null) continue;
-        const owedAtStatement = Math.max(0, -balanceAtStatement);
-        const [paymentRow] = await db
+      const account = card.accountNumber;
+      if (account == null) continue;
+      const printed = statementRows.filter((row) => row.bankId === card.id);
+      const latestStatement = card.statementDay ? lastStatementDate(shiftToday, card.statementDay) : null;
+
+      const paymentsAfter = async (day: string) => {
+        const [row] = await db
           .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
           .from(transactions)
           .where(and(
-            eq(transactions.account, card.accountNumber),
+            eq(transactions.account, account),
             eq(transactions.direction, "income"),
-            sql`${transactions.date} > ${statementDate}`,
+            sql`${transactions.date} > ${day}`,
             lte(transactions.date, shiftToday),
             or(isInternalTransferExpr, eq(transactions.transferType, "credit_card_payment")),
           ));
-        const paymentsSince = Number(paymentRow?.total ?? 0);
-        const amount = cardPaymentDue(owedAtStatement, paymentsSince);
-        if (amount <= 0) continue;
+        return Number(row?.total ?? 0);
+      };
+      const push = (dueDate: string, amount: number, minimumPayment?: number) => {
         const item = syntheticItem({
           id: -(1_000_000 + card.id),
-          name: card.displayName ?? card.accountNumber,
+          name: card.displayName ?? account,
           type: "debt",
           amount,
           frequency: "monthly",
-          dueDay: card.paymentDueDay,
+          dueDay: Number(dueDate.slice(8, 10)),
           budgetType: "schulden",
           icon: card.icon,
           iconColor: card.color,
@@ -433,7 +427,8 @@ export async function getBillStatuses(
           cardId: card.id,
           item,
           amount,
-          estimated: true,
+          estimated: minimumPayment === undefined,
+          ...(minimumPayment ? { minimumPayment } : {}),
           icon: card.icon ?? "IconCreditCard",
           iconColor: card.color ?? null,
           iconBackground: null,
@@ -444,6 +439,39 @@ export async function getBillStatuses(
           unrecorded: false,
           skipped: false,
         });
+      };
+
+      // The bank's own figures, on the statement's pay-by date. A past one that a newer
+      // cycle has replaced is left out, like the estimate below.
+      const statement = printed[0];
+      if (statement && statement.payByDate >= from && statement.payByDate <= to) {
+        const newerClosed = latestStatement
+          ? latestStatement > statement.cutDate && !statementCoversCycle(statement.cutDate, latestStatement)
+          : shiftToday > shiftDate(statement.cutDate, 35);
+        if (!(newerClosed && statement.payByDate < shiftToday)) {
+          const paid = await paymentsAfter(statement.cutDate);
+          const amount = cardPaymentDue(statement.totalPayment, paid);
+          if (amount > 0) push(statement.payByDate, amount, cardPaymentDue(statement.minimumPayment ?? 0, paid));
+        }
+      }
+
+      if (card.startingBalance == null || !card.statementDay || !card.paymentDueDay) continue;
+      const dueDates = cardDueDatesBetween(from, to, card.paymentDueDay);
+      for (const dueDate of dueDates) {
+        // A due date collects the statement that closed before it, so one statement is one
+        // obligation. A statement still open owes nothing yet (or every month ahead would
+        // repeat the last amount), and a past due date whose statement a newer one has
+        // replaced is left out: that balance is already carried in the newer one.
+        const statementDate = lastStatementDate(shiftDate(dueDate, -1), card.statementDay);
+        if (!statementDate || !latestStatement || statementDate > shiftToday) continue;
+        if (statementDate < latestStatement && dueDate < shiftToday) continue;
+        // An imported statement already stands for this cycle, on its own pay-by date.
+        if (printed.some((row) => statementCoversCycle(row.cutDate, statementDate))) continue;
+        const balanceAtStatement = await getBalanceOn(card.id, statementDate);
+        if (balanceAtStatement == null) continue;
+        const owedAtStatement = Math.max(0, -balanceAtStatement);
+        const amount = cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate));
+        if (amount > 0) push(dueDate, amount);
       }
     }
   }

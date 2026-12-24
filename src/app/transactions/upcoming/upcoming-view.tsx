@@ -33,6 +33,8 @@ export interface UpcomingBill {
   amount: number | null;
   /** `amount` is an estimate: a variable item not paid yet. */
   estimated: boolean;
+  /** What is left of a card statement's minimum payment. */
+  minimumPayment?: number;
   /** The amount changes every time: marking it paid asks what it was. */
   variable: boolean;
   icon: string | null;

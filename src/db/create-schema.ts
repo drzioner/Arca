@@ -665,6 +665,7 @@ export function createSchema(sqlite: Database.Database): void {
   } catch { /* column already exists */ }
   sqlite.exec(CARD_COSTS_TABLE_SQL);
   sqlite.exec(DEBT_BANK_VALUES_TABLE_SQL);
+  sqlite.exec(CARD_STATEMENTS_TABLE_SQL);
   // 1.14.0: payroll statements ("Mi nómina"), see PAYSLIP_TABLES_SQL below.
   sqlite.exec(PAYSLIP_TABLES_SQL);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -848,6 +849,26 @@ export const DEBT_BANK_VALUES_TABLE_SQL = `
     created_at TEXT    DEFAULT (datetime('now'))
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_bank_values_day ON debt_bank_values(debt_id, date);
+`;
+
+// The summary of an imported card statement, one per card and cut date; a re-import
+// replaces it. `instalments` is the JSON list of its deferred purchases (card-obligation.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const CARD_STATEMENTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS card_statements (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    bank_id         INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+    cut_date        TEXT    NOT NULL,
+    period_from     TEXT,
+    pay_by_date     TEXT    NOT NULL,
+    total_payment   REAL    NOT NULL,
+    minimum_payment REAL,
+    credit_limit    REAL,
+    available       REAL,
+    instalments     TEXT    NOT NULL DEFAULT '[]',
+    created_at      TEXT    DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_card_statements_cut ON card_statements(bank_id, cut_date);
 `;
 
 // What the recurring detector found, waiting for Accept / Not a bill (see

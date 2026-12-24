@@ -503,6 +503,21 @@ export const debtBankValues = sqliteTable("debt_bank_values", {
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
+// ─── Card statements ─────────────────────────────────────────────────────────
+export const cardStatements = sqliteTable("card_statements", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  cutDate: text("cut_date").notNull(), // YYYY-MM-DD
+  periodFrom: text("period_from"),
+  payByDate: text("pay_by_date").notNull(),
+  totalPayment: real("total_payment").notNull(),
+  minimumPayment: real("minimum_payment"),
+  creditLimit: real("credit_limit"),
+  available: real("available"),
+  instalments: text("instalments").notNull().default("[]"), // DeferredPurchase[] as JSON
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+
 // ─── App settings ────────────────────────────────────────────────────────────
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),

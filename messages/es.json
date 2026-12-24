@@ -4231,7 +4231,8 @@
       "inDays": "{count, plural, =0 {Hoy} =1 {Mañana} other {En # días}} · {date}",
       "estimated": "estimado",
       "overdueBy": "{count, plural, one {Vencida hace # día} other {Vencida hace # días}} · {date}",
-      "expectedAgo": "{count, plural, one {Se esperaba hace # día} other {Se esperaba hace # días}} · {date}"
+      "expectedAgo": "{count, plural, one {Se esperaba hace # día} other {Se esperaba hace # días}} · {date}",
+      "minimum": "mínimo {amount}"
     },
     "activity": {
       "title": "Actividad reciente",
@@ -5565,7 +5566,8 @@
       "estimated": "estimado",
       "expected": "Por recibir",
       "expectedAgo": "{count, plural, one {se esperaba hace # día} other {se esperaba hace # días}}",
-      "cardPayment": "pago de tarjeta"
+      "cardPayment": "pago de tarjeta",
+      "minimum": "mínimo {amount}"
     },
     "calendar": {
       "label": "Calendario de recibos, {month}",

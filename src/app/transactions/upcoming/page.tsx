@@ -35,6 +35,7 @@ function toBill(s: BillStatus): UpcomingBill {
     name: item.friendlyName ?? item.name,
     amount: s.amount,
     estimated: s.estimated,
+    minimumPayment: s.minimumPayment,
     variable: s.source === "recurring" && isVariableAmount(item),
     icon: s.icon,
     iconColor: s.iconColor,

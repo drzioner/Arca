@@ -4231,7 +4231,8 @@
       "inDays": "{count, plural, =0 {Today} =1 {Tomorrow} other {In # days}} · {date}",
       "estimated": "estimated",
       "overdueBy": "{count, plural, one {Overdue by # day} other {Overdue by # days}} · {date}",
-      "expectedAgo": "{count, plural, one {Expected # day ago} other {Expected # days ago}} · {date}"
+      "expectedAgo": "{count, plural, one {Expected # day ago} other {Expected # days ago}} · {date}",
+      "minimum": "minimum {amount}"
     },
     "activity": {
       "title": "Recent activity",
@@ -5565,7 +5566,8 @@
       "estimated": "estimated",
       "expected": "To receive",
       "expectedAgo": "{count, plural, one {expected # day ago} other {expected # days ago}}",
-      "cardPayment": "card payment"
+      "cardPayment": "card payment",
+      "minimum": "minimum {amount}"
     },
     "calendar": {
       "label": "Bills calendar, {month}",

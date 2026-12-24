@@ -8,8 +8,9 @@
 
 import { eq, inArray, isNotNull, and, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { banks, categories, transactions } from "@/db/schema";
-import { parseCardStatement, type StatementParsedRow } from "@/lib/card-statement";
+import { banks, cardStatements, categories, transactions } from "@/db/schema";
+import { parseCardStatement, type CardStatement, type StatementParsedRow } from "@/lib/card-statement";
+import { deferredPurchases } from "@/lib/card-obligation";
 import { classifyStatement, rememberCardAccount } from "@/lib/statement-preview";
 import { importParsedRows, type ImportResult } from "@/lib/import-rows";
 import { ownMoneyPatch } from "@/lib/household";
@@ -52,10 +53,21 @@ export async function importCardStatement(text: string, bankId: number): Promise
   await patchInsertedRows(fresh, result.insertedIds);
   await explainMatchedRows(classification);
   if (statement.totalToPay != null && statement.to) await recordReportedBalance(bankId, statement.to, ledgerBalance(statement.totalToPay, "creditcard"));
+  await storeSummary(statement, bankId);
   // The flow repeats monthly: next statement of this card starts on this account.
   await rememberCardAccount(statement.cardDigits, bankId);
   // "Total" is what the CSV flow reports too — the rows in the file, not the ones written.
   return { ...result, total: statement.rows.length, autoCategorised: await countCategorised(result.insertedIds) };
+}
+
+/** The statement's figures, one per card and cut date; importing it again replaces them. */
+async function storeSummary({ summary, rows }: CardStatement, bankId: number): Promise<void> {
+  if (!summary) return;
+  const values = { ...summary, bankId, instalments: JSON.stringify(deferredPurchases(rows)) };
+  await db
+    .insert(cardStatements)
+    .values(values)
+    .onConflictDoUpdate({ target: [cardStatements.bankId, cardStatements.cutDate], set: values });
 }
 
 /**

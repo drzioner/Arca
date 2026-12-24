@@ -4231,7 +4231,8 @@
       "inDays": "{count, plural, =0 {Vandaag} =1 {Morgen} other {Over # dagen}} · {date}",
       "estimated": "geschat",
       "overdueBy": "{count, plural, one {# dag te laat} other {# dagen te laat}} · {date}",
-      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}} · {date}"
+      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}} · {date}",
+      "minimum": "minimum {amount}"
     },
     "activity": {
       "title": "Recente activiteit",
@@ -5565,7 +5566,8 @@
       "estimated": "geschat",
       "expected": "Te ontvangen",
       "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}}",
-      "cardPayment": "kaartbetaling"
+      "cardPayment": "kaartbetaling",
+      "minimum": "minimum {amount}"
     },
     "calendar": {
       "label": "Rekeningenkalender, {month}",

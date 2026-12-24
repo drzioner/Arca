@@ -232,6 +232,8 @@ export interface ComingUpBill {
   amount: number;
   /** `amount` is an estimate: a variable bill not paid yet. */
   estimated: boolean;
+  /** What is left of a card statement's minimum payment. */
+  minimumPayment?: number;
   dueDate: string;
   overdue: boolean;
   isIncome: boolean;
@@ -269,7 +271,7 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
                 wrapTitle
                 icon={<Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />}
                 title={b.name}
-                meta={<span className={cn("font-bold", b.overdue || b.dueDate < today || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{b.estimated ? `${when(b)} · ${t("estimated")}` : when(b)}</span>}
+                meta={<span className={cn("font-bold", b.overdue || b.dueDate < today || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}><MoneyText>{[when(b), b.estimated ? t("estimated") : null, b.minimumPayment != null ? t("minimum", { amount: formatEur(b.minimumPayment) }) : null].filter(Boolean).join(" · ")}</MoneyText></span>}
                 trailing={
                   <Amount
                     value={b.amount}
