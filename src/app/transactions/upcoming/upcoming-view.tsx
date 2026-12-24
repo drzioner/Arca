@@ -132,7 +132,8 @@ export interface UpcomingData {
 export function UpcomingView({ data }: { data: UpcomingData }) {
   const t = useTranslations("upcoming");
   const [day, setDay] = useState<string | null>(null);
-  const empty = data.bills.length === 0;
+  // A card payment or a loan instalment due next month is something to show too.
+  const empty = data.bills.length === 0 && data.preview.billCount === 0;
   const open = data.bills.filter((b) => !b.isIncome && !b.paid && !b.skipped);
   const dueTotal = billsTotal(open);
 
