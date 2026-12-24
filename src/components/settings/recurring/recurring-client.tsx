@@ -19,6 +19,7 @@ import { ContextualTip } from "@/components/contextual-tip";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringCharges, useLinkedTransactions, useMatchPreview, type MatchCriteria } from "./recurring-charges";
+import { isRecurringPaused } from "@/lib/recurring-status";
 import { approx, defaultAmountMode, isValidRange, rangeMiddle, type AmountMode } from "@/lib/amount-mode";
 import { defaultRecurringPart } from "@/lib/budget-parts";
 import { currencySymbol, formatEur, ruleAmountLabel } from "@/lib/format";
@@ -262,7 +263,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     type: item?.type ?? prefill?.type ?? "bill",
     frequency: item?.frequency ?? prefill?.frequency ?? "monthly",
     budgetType: item?.budgetType ?? prefill?.budgetType ?? defaultRecurringPart(prefill?.type ?? "bill"),
-    active: item?.active ?? true,
+    active: item ? !isRecurringPaused(item) : true,
     notes: item?.notes ?? "",
     dueDay: item?.dueDay?.toString() ?? "",
     startDate: item?.startDate ?? (isEdit ? "" : (prefill?.startDate || todayISO())),
@@ -387,7 +388,9 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       type: form.type,
       frequency: form.frequency,
       budgetType: isIncome ? null : form.budgetType,
-      active: form.active,
+      // Editing sends the pause choice only when the switch moved: an item that is off
+      // because it has not started must not become paused by saving another field.
+      ...(!isEdit ? { active: form.active, paused: !form.active } : form.active === isRecurringPaused(item!) ? { paused: !form.active } : {}),
       notes: form.notes || null,
       amount: chargeAmount,
       amountMode: isVariable ? "variable" : "fixed",

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { debts, debtRecurring, recurringItems } from "@/db/schema";
 import { eq, asc, inArray } from "drizzle-orm";
+import { recurringPeriodStatus } from "@/lib/recurring-status";
 import { getCurrentUser, requireAuth } from "@/lib/auth";
 import { onboardingInvitee } from "@/lib/onboarding-access";
 import { applyAllRules } from "@/lib/apply-rules";
@@ -205,6 +206,12 @@ export async function PATCH(req: NextRequest) {
   // the lifecycle switched off (ended) must not become "paused" by saving another field.
   if (typeof data.active === "boolean" && data.paused === undefined && current.active !== data.active) {
     data.paused = !data.active;
+  }
+  // The pause choice also sets the switch: paused is off; resumed is on, unless the item
+  // still waits for its start date (the lifecycle switches it on that day).
+  if (data.paused === true) data.active = false;
+  else if (data.paused === false && data.active === undefined) {
+    data.active = recurringPeriodStatus({ startDate: data.startDate !== undefined ? data.startDate : current.startDate, endDate: null }) !== "future";
   }
   const [row] = await db.update(recurringItems).set(data).where(eq(recurringItems.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });

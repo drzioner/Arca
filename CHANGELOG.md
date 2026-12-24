@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.23.1 — 2026-12-24
+Pausar una suscripción que aún no empieza
+
+### 🐛 Correcciones
+- Una suscripción con inicio futuro se muestra como «Aún no empieza», no como «En pausa», y ya se puede pausar.
+- Lo que está en pausa no aparece en los próximos cobros ni en la proyección.
+
 ## 1.23.0 — 2026-12-24
 Más formatos de desprendible: resumen, prima y vacaciones
 

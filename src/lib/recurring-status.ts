@@ -12,3 +12,12 @@ export function recurringPeriodStatus(
   if (item.endDate && item.endDate < todayStr) return "expired";
   return "active";
 }
+
+/**
+ * Whether an item reads as paused. An item waiting for its start date is switched off by
+ * the lifecycle but is NOT paused: only the owner's choice makes it so.
+ */
+export function isRecurringPaused(item: { active: boolean; paused?: boolean | null; startDate?: string | null; endDate?: string | null }): boolean {
+  if (item.paused) return true;
+  return !item.active && recurringPeriodStatus(item) !== "future";
+}

@@ -3100,7 +3100,8 @@
     "range": "Range",
     "fundingMode": "Available in",
     "rangeValue": "{min} to {max}",
-    "estimateNote": "Estimated: the last amount paid or, before the first payment, the middle of the range."
+    "estimateNote": "Estimated: the last amount paid or, before the first payment, the middle of the range.",
+    "scheduled": "Not started yet"
   },
   "recurringForm": {
     "editTitle": "Edit recurring item",
