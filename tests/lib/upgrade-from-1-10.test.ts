@@ -10,7 +10,7 @@ afterEach(() => {
   household = null;
 });
 
-const NEW_COLUMNS = ["first_payment_month", "rate_type", "rate_history", "instalment_type", "term_months", "monthly_charges", "reported_payment", "credit_limit", "statement_day", "payment_due_day", "starting_includes_day", "starting_after_id", "net_worth_excluded", "bank_id"];
+const NEW_COLUMNS = ["first_payment_month", "rate_type", "rate_history", "instalment_type", "term_months", "monthly_charges", "reported_payment", "credit_limit", "statement_day", "payment_due_day", "starting_includes_day", "starting_after_id", "net_worth_excluded", "bank_id", "holder_user_id"];
 const rows = (sqlite: Database, table: string) => sqlite.prepare(`SELECT * FROM ${table} ORDER BY id`).all() as Record<string, unknown>[];
 const withoutNew = (list: Record<string, unknown>[]) => list.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_COLUMNS.includes(k))));
 

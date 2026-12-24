@@ -4,6 +4,23 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.25.0 — 2026-12-24
+Nóminas compartidas por el hogar, titular de cuenta y cierre solo de meses terminados
+
+Arca 1.25.0 junta las nóminas de todo el hogar sin perder la vista por persona, marca el titular de cada cuenta y solo deja cerrar meses ya terminados.
+
+### 🧾 Mi nómina
+- Todos los miembros del hogar ven los desprendibles de todos y sus archivos originales, sin interruptor de compartir. Cada desprendible conserva su dueño: solo el dueño puede editarlo, borrarlo o adjuntar archivos.
+- Las cifras (acumulado del año, evolución, tipos de documento, comparación de años y tarjetas de cesantías/prima) son por persona; el selector empieza en quien inició sesión y ofrece «Hogar (suma de todos)» como suma explícita. Con un solo miembro o una sola persona con desprendibles no aparece selector.
+- Los textos de privacidad en español, inglés y neerlandés dicen que el hogar ve los desprendibles y sus archivos.
+
+### 🏦 Cuentas
+- Cada cuenta bancaria tiene un titular opcional (un miembro del hogar o cuenta conjunta sin titular), editable en el diálogo de la cuenta y visible como etiqueta en la lista de cuentas y en las tarjetas de conciliación de Cierre de mes. Es solo informativo: no filtra ni cambia permisos.
+- Migración aditiva e idempotente de `banks.holder_user_id`, compatible con los disparadores de meses cerrados.
+
+### 🔒 Cierre de mes
+- Un mes que aún no ha terminado (su fin de periodo es hoy o posterior) no se puede cerrar: la página desactiva «Cerrar mes» y muestra desde qué día podrá cerrarse; la API responde 409 `month_not_ended`. La conciliación por cuenta sigue disponible.
+
 ## 1.24.0 — 2026-12-24
 Cierre de mes, conciliación por cuenta y bloqueo de meses cerrados
 
