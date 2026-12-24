@@ -13,7 +13,7 @@ const fixture = (version: string) => path.join(import.meta.dirname, "..", "fixtu
 export const database19 = (fill?: (sqlite: Database) => void) => databaseFrom("1.9.1", fill);
 
 /** The same for any version with a fixture (tests/fixtures/db-<version>.sql). */
-export function databaseFrom(version: "1.9.1" | "1.10.0", fill: (sqlite: Database) => void = () => {}) {
+export function databaseFrom(version: string, fill: (sqlite: Database) => void = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arca-upgrade-"));
   const file = path.join(dir, "finance.db");
   const old = new BetterSqlite(file);

@@ -136,6 +136,66 @@ function pdfForm(password) {
   return form;
 }
 
+function assertPayslipUpgrade(sqlite, expectedPayslipId) {
+  const columns = sqlite.prepare("PRAGMA table_info(payslips)").all().map((c) => c.name);
+  assert.deepEqual(columns.filter((c) => ["document_type", "pay_date", "income_transaction_id", "income_created"].includes(c)).sort(), [
+    "document_type",
+    "income_created",
+    "income_transaction_id",
+    "pay_date",
+  ]);
+  const indexes = sqlite.prepare("PRAGMA index_list(payslips)").all().map((i) => i.name);
+  assert.ok(indexes.includes("payslips_user_period_type_unique"), "the per-period-and-type index is missing");
+  assert.ok(!indexes.includes("payslips_user_period_unique"), "the old per-period index was not dropped");
+  const payslip = sqlite.prepare("SELECT id, document_type, net_paid FROM payslips WHERE id = ?").get(expectedPayslipId);
+  assert.ok(payslip, "the payslip from the deployed database was lost");
+  assert.equal(payslip.document_type, "salary");
+}
+
+/** Prove the standalone build upgrades a deployed 1.21.0 database before the fresh flow. */
+async function checkUpgradePath(port) {
+  const base = `http://127.0.0.1:${port}`;
+  const dbFile = path.join(data, "finance.db");
+  const Sqlite = createRequire(import.meta.url)("better-sqlite3");
+  const old = new Sqlite(dbFile);
+  old.pragma("foreign_keys = OFF");
+  old.exec(fs.readFileSync(path.join(root, "tests/fixtures/db-1.21.0.sql"), "utf8"));
+  old.pragma("foreign_keys = ON");
+  const userId = Number(old.prepare("INSERT INTO users (email, name, password_hash, is_admin) VALUES (?, ?, ?, 0)").run("upgrade@example.test", "Upgrade User", "x").lastInsertRowid);
+  const payslipId = Number(
+    old
+      .prepare(
+        `INSERT INTO payslips (user_id, period_from, period_to, employer, total_earned, total_deducted, net_paid, source, file_name, shared)
+         VALUES (?, '2026-10-01', '2026-10-31', 'Empresa Ejemplo S.A.S.', 4900000, 1326000, 3574000, 'pdf', 'octubre.pdf', 0)`,
+      )
+      .run(userId).lastInsertRowid,
+  );
+  old.close();
+
+  // First boot runs the upgrade; /login reads the database so initDb runs.
+  await start(port);
+  const firstLogin = await fetch(`${base}/login`, { redirect: "manual" });
+  assert.equal(firstLogin.status, 200, "the upgraded database did not serve /login on the first boot");
+  await stop();
+  const migrated = new Sqlite(dbFile, { readonly: true });
+  assertPayslipUpgrade(migrated, payslipId);
+  migrated.close();
+
+  // Second boot is a no-op on the already-upgraded database.
+  await start(port);
+  const secondLogin = await fetch(`${base}/login`, { redirect: "manual" });
+  assert.equal(secondLogin.status, 200, "the upgraded database did not serve /login on the second boot");
+  await stop();
+  const again = new Sqlite(dbFile, { readonly: true });
+  assertPayslipUpgrade(again, payslipId);
+  again.close();
+
+  // Start the rest of the smoke on a clean data folder.
+  fs.rmSync(data, { recursive: true, force: true });
+  fs.mkdirSync(data);
+  console.log("ok  the standalone build upgrades a deployed 1.21.0 database twice");
+}
+
 async function main() {
   copyImageFiles();
   assertNoOutsideLinks(app);
@@ -144,6 +204,7 @@ async function main() {
 
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
+  await checkUpgradePath(port);
   await start(port);
 
   const json = { "Content-Type": "application/json" };
