@@ -39,6 +39,7 @@ export default async function PayslipsPage() {
   return (
     <PayslipsView
       data={buildPayslipsView(current)}
+      allRows={rows}
       year={year}
       totalCount={rows.length}
       hasOlderYears={olderYears}

@@ -57,6 +57,38 @@ mes disponible de siempre.
 - El desprendible que trae cesantías, intereses, prima o vacaciones muestra sus cifras
   en una tarjeta propia, en la revisión y en la ficha guardada.
 
+### 🩹 Correcciones de nómina
+- **Actualización desde 1.21.0:** las columnas de tipo, fecha de pago e ingreso se
+  agregan antes de crear el índice único por periodo y tipo, así que una base desplegada
+  arranca sin el error de columna faltante; la prueba de actualización y el smoke
+  recorren ese arranque dos veces.
+- **El salario no se cuenta dos veces:** una alerta del banco o un extracto que llegan
+  después del desprendible reconocen el movimiento que este creó, aunque no tenga cuenta.
+- **Vinculación por cuenta y evidencia:** el ingreso se empareja con la cuenta de
+  salario elegida, la categoría Salario, el ítem recurrente del salario o una
+  descripción de nómina; nunca con reembolsos ni transferencias. Dos candidatos exactos
+  o una coincidencia cercana piden confirmación al usuario, y el preview de la subida
+  muestra las mismas coincidencias.
+- **Ventana y tolerancia:** cuentan los pagos desde 10 días antes del fin del periodo
+  hasta 7 días después (por ejemplo el 23 o el 30) y una diferencia de hasta 1 unidad
+  monetaria; una diferencia dentro del 1 % se muestra para confirmar.
+- **Reemplazos y cambios de tipo:** reemplazar un desprendible por subida mueve el
+  movimiento que creó; pasarlo a prima, cesantías u otro pago borra solo el movimiento
+  creado y nunca el vinculado. Un neto nulo o no positivo no crea ingreso ni en cliente
+  ni en servidor.
+- **Tipos de documento:** la detección mira solo el título o encabezado; las menciones
+  de prima, cesantías o intereses en los conceptos no reclasifican una nómina mensual y
+  un documento desconocido queda como otro pago.
+- **Archivos originales:** la subida normal y la subida en lote guardan el PDF después de
+  guardar el desprendible, con reintento y aviso si falla; se valida el límite de 10 MB y
+  los bytes mágicos. Adjuntar originales empareja por periodo y tipo, alcanza años
+  anteriores y el historial muestra los archivos para ver, descargar y adjuntar. Si falla
+  el borrado del archivo no se borra la fila.
+- **Cuenta nula, errores y concurrencia:** "Sin cuenta" se respeta como nula; los errores
+  de ingreso se muestran en pantalla; choques del índice único responden un conflicto
+  controlado y el registro del ingreso es atómico ante envíos dobles. Un neto de cero se
+  muestra como cero y no como guion.
+
 ### 🛠️ Interno
 - Migración aditiva: columnas nuevas en `payslips` (tipo, fecha de pago, movimiento de
   ingreso y si lo creó), tabla nueva `payslip_files`, y el índice único por periodo y

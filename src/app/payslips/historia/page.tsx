@@ -11,5 +11,5 @@ export default async function PayslipsHistoryPage() {
   if (!user) redirect("/login");
 
   const rows = await listPayslipsForUser(user.id);
-  return <HistoryView data={buildPayslipsView(rows)} />;
+  return <HistoryView data={buildPayslipsView(rows)} rows={rows} />;
 }

@@ -6127,7 +6127,11 @@
       "pdfUnreadable": "No se pudo leer el PDF.",
       "notPayslip": "El PDF no parece un desprendible de nómina.",
       "invalid": "Faltan datos para guardar el desprendible.",
-      "unknown": "Algo falló. Intenta de nuevo."
+      "unknown": "Algo falló. Intenta de nuevo.",
+      "fileAttachFailed": "El desprendible se guardó, pero no se pudo guardar su archivo original. Intenta adjuntarlo de nuevo.",
+      "incomeUnknownAccount": "El desprendible se guardó, pero la cuenta del salario no es una de tus cuentas: no se registró el ingreso.",
+      "incomeInvalidNet": "El desprendible se guardó, pero su neto no es positivo: no se registró ningún ingreso.",
+      "incomeAmbiguous": "El desprendible se guardó, pero su ingreso no se vinculó: elige qué movimiento registrado es."
     },
     "yearSubtitle": "De {year}: {count, plural, one {# desprendible} other {# desprendibles}} · {total} guardados en total",
     "documentType": "Tipo de documento",
@@ -6147,7 +6151,18 @@
       "registerNote": "Guardar crea (o vincula) el movimiento de ingreso por el neto: categoría Salario, el ingreso recurrente del salario y esta cuenta. Si el dinero ya llegó (una alerta del banco, el extracto o lo pusiste a mano), se vincula y no se duplica.",
       "beforeSinceNote": "Este periodo es anterior al inicio de la regla del mes disponible: por defecto no se crea ningún movimiento. Marca la casilla solo si quieres registrarlo igual.",
       "created": "Ingreso creado por este desprendible",
-      "linked": "Ingreso vinculado (ya estaba registrado)"
+      "linked": "Ingreso vinculado (ya estaba registrado)",
+      "matchLabel": "Salario registrado",
+      "matchHint": "Un movimiento ya registrado parece ser el salario de este desprendible. Vincúlalo o elige un movimiento nuevo.",
+      "matchChoose": "Elegir…",
+      "matchExact": "{date} · {description} · {amount} (coincidencia exacta)",
+      "matchNear": "{date} · {description} · {amount} (dentro del 1 %, confirma)",
+      "matchExactShort": "Coincidencia exacta",
+      "matchNearShort": "Coincidencia cercana",
+      "matchNew": "Registrar un movimiento nuevo",
+      "promptTitle": "¿Este salario ya está registrado?",
+      "promptBody": "El desprendible se guardó. Elige el movimiento que ya existe para este salario o registra uno nuevo.",
+      "close": "Cerrar"
     },
     "deleteIncomeQuestion": "Quitar también el movimiento que este desprendible creó",
     "deleteIncomeNote": "El desprendible solo está vinculado a un movimiento que ya existía: ese no se toca.",
@@ -6161,14 +6176,14 @@
     },
     "attach": {
       "title": "Adjuntar originales",
-      "subtitle": "Elige los desprendibles que guardaste sin archivo: cada uno se adjunta al desprendible que coincida por periodo.",
+      "subtitle": "Elige los desprendibles que guardaste sin archivo: cada uno se adjunta al desprendible que coincida por periodo y tipo de documento.",
       "pickBody": "Puedes elegir varios a la vez. Si algún PDF pide contraseña, se pregunta una vez para toda la selección; nunca se guarda.",
       "pick": "Elegir archivos",
       "done": "Listo",
       "close": "Cerrar",
       "status": {
         "attached": "Adjuntado",
-        "noMatch": "Sin coincidencia de periodo",
+        "noMatch": "Sin coincidencia de periodo y tipo",
         "notRecognised": "No reconocido",
         "needsPassword": "Pide contraseña",
         "wrongPassword": "Contraseña errada",
@@ -6216,8 +6231,11 @@
       "noTypes": "Sin documentos por tipo en este año.",
       "noMonths": "Sin desprendibles de este año.",
       "emptyTitle": "Aún no hay historial",
-      "emptyBody": "Cuando guardes desprendibles de más de un año, aquí se ven año por año y se comparan."
-    }
+      "emptyBody": "Cuando guardes desprendibles de más de un año, aquí se ven año por año y se comparan.",
+      "documentsTitle": "Desprendibles del año",
+      "documentsSubtitle": "Cada desprendible guardado de {year} con su archivo original"
+    },
+    "retryFile": "Intentar adjuntar de nuevo"
   },
   "moneyMoves": {
     "types": {

@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   IconBuilding,
   IconChevronDown,
-  IconDownload,
   IconFileText,
   IconFileUpload,
   IconHistory,
@@ -33,15 +32,18 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatEur } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
-import type { SalaryIncomeContext } from "@/lib/payslip-income";
-import { lastBusinessDayOfPeriod, incomeRegistrationDisabledBefore } from "@/lib/payslip-dates";
+import type { PayslipIncomeMatch, SalaryIncomeContext } from "@/lib/payslip-income";
+import { canRegisterPayslipIncome, lastBusinessDayOfPeriod, incomeRegistrationDisabledBefore } from "@/lib/payslip-dates";
 import { payslipExtraFigures } from "@/lib/payslip-parser";
-import type { EvolutionPoint, PayslipFileView, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
+import type { EvolutionPoint, PayslipInputLine, PayslipRowView, PayslipsViewData } from "@/lib/payslip-store";
 import type { PayslipDocumentType, PayslipExtraFigures, PayslipWarning, ParsedPayslip } from "@/lib/payslip-parser";
+import { AttachFilesDialog, FileChip } from "./payslip-file-ui";
 
 interface Props {
   /** Only the current year: previous years are browsed in the history view. */
   data: PayslipsViewData;
+  /** Every year's rows: attach-originals matches periods outside the current view. */
+  allRows: PayslipRowView[];
   year: string;
   totalCount: number;
   hasOlderYears: boolean;
@@ -54,10 +56,21 @@ interface Props {
 interface Review {
   payslip: ParsedPayslip;
   fileName: string;
+  /** The picked File is kept so the original is stored after the payslip row is saved. */
+  file: File;
   documentType: PayslipDocumentType;
   payDate: string;
   registerIncome: boolean;
   account: string | null;
+  incomeMatches: PayslipIncomeMatch[];
+  linkChoice: number | "new" | null;
+}
+
+interface IncomePrompt {
+  payslipId: number;
+  basePayload: Record<string, unknown>;
+  candidates: PayslipIncomeMatch[];
+  busy: boolean;
 }
 
 /** A concept row being typed by hand; every money cell is text until it is read back. */
@@ -97,9 +110,49 @@ interface BulkItem {
   registerIncome: boolean;
   account: string | null;
   income?: { linked: boolean; transactionId: number } | null;
+  incomeMatches: PayslipIncomeMatch[];
+  linkChoice: number | "new" | null;
+  savedId?: number;
+  fileError?: boolean;
+  incomeError?: string;
 }
 
-export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFundingSince, accounts, salary }: Props) {
+/** Only one automatic link choice: a single exact match; near or several ask the owner. */
+function defaultLinkChoice(matches: PayslipIncomeMatch[]): number | "new" | null {
+  return matches.length === 1 && matches[0].strength === "exact" ? matches[0].id : null;
+}
+
+/** Uploads the kept original; retries once and reports failure so the UI warns. */
+async function uploadPayslipFile(payslipId: number, file: File): Promise<boolean> {
+  const send = async () => {
+    const body = new FormData();
+    body.append("payslipId", String(payslipId));
+    body.append("file", file);
+    const res = await fetch("/api/payslips/files", { method: "POST", body });
+    return res.ok;
+  };
+  try {
+    if (await send()) return true;
+  } catch {
+    // Retry once below.
+  }
+  try {
+    return await send();
+  } catch {
+    return false;
+  }
+}
+
+function incomeErrorKey(code: string): string {
+  switch (code) {
+    case "unknownAccount": return "incomeUnknownAccount";
+    case "invalidNet": return "incomeInvalidNet";
+    case "ambiguous": return "incomeAmbiguous";
+    default: return "unknown";
+  }
+}
+
+export function PayslipsView({ data, allRows, year, totalCount, hasOlderYears, incomeFundingSince, accounts, salary }: Props) {
   const t = useTranslations("payroll");
   const tWarn = useTranslations("payroll.warnings");
   const tPassword = useTranslations("pdfPassword");
@@ -128,6 +181,8 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
   const [bulkPassword, setBulkPassword] = useState<{ wrong: boolean; busy: boolean; fileName: string | null } | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [pendingAttach, setPendingAttach] = useState<{ payslipId: number; file: File } | null>(null);
+  const [incomePrompt, setIncomePrompt] = useState<IncomePrompt | null>(null);
 
   const monthFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const dayFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
@@ -165,7 +220,13 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
     if (password !== undefined) body.append("password", password);
     try {
       const res = await fetch("/api/payslips/preview", { method: "POST", body });
-      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; type?: PayslipDocumentType; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        payslip?: ParsedPayslip;
+        type?: PayslipDocumentType;
+        salaryAccount?: string | null;
+        incomeMatches?: PayslipIncomeMatch[];
+        error?: string;
+      };
       if (!res.ok) {
         if (json.error === "pdfPassword" || json.error === "pdfWrongPassword") {
           pendingPdf.current = file;
@@ -186,15 +247,21 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
         setError("unknown");
         return;
       }
-      const documentType = json.type ?? "salary";
+      const documentType = json.type ?? "other";
       const payDate = lastBusinessDayOfPeriod(json.payslip.periodTo) ?? "";
+      const incomeMatches = Array.isArray(json.incomeMatches) ? json.incomeMatches : [];
       setReview({
         payslip: json.payslip,
         fileName: file.name,
+        file,
         documentType,
         payDate,
-        registerIncome: documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
-        account: salary.salaryAccount,
+        registerIncome:
+          canRegisterPayslipIncome({ documentType, netPaid: json.payslip.netPaid, payDate }) &&
+          !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+        account: json.salaryAccount !== undefined ? json.salaryAccount : salary.salaryAccount,
+        incomeMatches,
+        linkChoice: defaultLinkChoice(incomeMatches),
       });
     } catch {
       pendingPdf.current = null;
@@ -239,7 +306,13 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       router.refresh();
     } else {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
-      setError(json.error === "File is too large (max 10 MB)" ? "tooLarge" : json.error === "Only PDF, PNG, JPG and WEBP are allowed" ? "notPdf" : "unknown");
+      setError(
+        json.error === "File is too large (max 10 MB)"
+          ? "tooLarge"
+          : json.error === "Only PDF, PNG, JPG and WEBP are allowed" || json.error === "File contents do not match its type"
+            ? "notPdf"
+            : "unknown",
+      );
     }
   }
 
@@ -251,42 +324,139 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
   // ── Saving ──
 
   /** POSTs a payslip; on a same-period, same-type conflict asks, then repeats with replace. */
-  async function persist(payload: Record<string, unknown>): Promise<boolean> {
+  async function persist(payload: Record<string, unknown>, opts: { file?: File | null } = {}): Promise<boolean> {
     setSaving(true);
     setError(null);
-    const res = await fetch("/api/payslips/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = (await res.json().catch(() => ({}))) as { conflict?: { netPaid: number | null }; error?: string };
-    setSaving(false);
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/payslips/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        id?: number;
+        conflict?: { id: number; netPaid: number | null };
+        income?: { linked?: boolean; transactionId?: number; error?: string; candidates?: PayslipIncomeMatch[] } | null;
+        error?: string;
+      };
+      setSaving(false);
+      if (json.conflict) {
+        const ok = await confirm({
+          title: t("replaceTitle"),
+          body: t("replaceBody", { net: formatEur(json.conflict.netPaid ?? 0) }),
+          confirmLabel: t("replaceConfirm"),
+        });
+        if (!ok) return false;
+        return persist({ ...payload, replace: true }, opts);
+      }
+      if (!res.ok) {
+        setError(json.error ?? "unknown");
+        return false;
+      }
+
+      const savedId = typeof json.id === "number" ? json.id : null;
+      let problem: string | null = null;
+      // The kept File is stored only now that the payslip row has an id. Retry inside
+      // uploadPayslipFile; a failure keeps the File and warns with a retry action.
+      if (opts.file && savedId != null) {
+        const attached = await uploadPayslipFile(savedId, opts.file);
+        if (!attached) {
+          setPendingAttach({ payslipId: savedId, file: opts.file });
+          problem = "fileAttachFailed";
+        } else {
+          setPendingAttach(null);
+        }
+      }
+
+      const incomeIssue = json.income && typeof json.income.error === "string" ? json.income : null;
+      if (incomeIssue?.error === "ambiguous" && Array.isArray(incomeIssue.candidates) && incomeIssue.candidates.length > 0 && savedId != null) {
+        setIncomePrompt({ payslipId: savedId, basePayload: payload, candidates: incomeIssue.candidates, busy: false });
+        setReview(null);
+        setForm(null);
+        router.refresh();
+        if (problem) setError(problem);
+        return true;
+      }
+      if (incomeIssue?.error) problem = incomeErrorKey(incomeIssue.error);
+      if (problem) setError(problem);
       setReview(null);
       setForm(null);
       router.refresh();
       return true;
+    } catch {
+      setSaving(false);
+      setError("unknown");
+      return false;
     }
-    if (json.conflict) {
-      const ok = await confirm({
-        title: t("replaceTitle"),
-        body: t("replaceBody", { net: formatEur(json.conflict.netPaid ?? 0) }),
-        confirmLabel: t("replaceConfirm"),
-      });
-      if (!ok) return false;
-      return persist({ ...payload, replace: true });
-    }
-    setError(json.error ?? "unknown");
-    return false;
   }
 
-  function saveExtras(documentType: PayslipDocumentType, payDate: string, registerIncome: boolean, account: string | null): Record<string, unknown> {
-    const canRegister = documentType === "salary" && payDate !== "" && registerIncome;
+  async function retryPendingAttach() {
+    if (!pendingAttach) return;
+    const ok = await uploadPayslipFile(pendingAttach.payslipId, pendingAttach.file);
+    if (ok) {
+      setPendingAttach(null);
+      setError(null);
+      router.refresh();
+    } else {
+      setError("fileAttachFailed");
+    }
+  }
+
+  /** Answers the server's question when near or multiple income matches need a choice. */
+  async function resolveIncomePrompt(choice: number | "new") {
+    if (!incomePrompt || incomePrompt.busy) return;
+    setIncomePrompt({ ...incomePrompt, busy: true });
+    const base = { ...incomePrompt.basePayload };
+    delete base.linkTransactionId;
+    delete base.createNewIncome;
+    delete base.replace;
+    const payload = {
+      ...base,
+      id: incomePrompt.payslipId,
+      registerIncome: true,
+      ...(choice === "new" ? { createNewIncome: true } : { linkTransactionId: choice }),
+    };
+    try {
+      const res = await fetch("/api/payslips/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        income?: { error?: string; candidates?: PayslipIncomeMatch[] } | null;
+        error?: string;
+      };
+      if (res.ok && json.income && json.income.error === "ambiguous") {
+        setIncomePrompt({ ...incomePrompt, candidates: json.income.candidates ?? incomePrompt.candidates, busy: false });
+        return;
+      }
+      setIncomePrompt(null);
+      if (res.ok && json.income?.error) setError(incomeErrorKey(json.income.error));
+      else if (!res.ok) setError(json.error ?? "unknown");
+      else setError(null);
+      router.refresh();
+    } catch {
+      setIncomePrompt({ ...incomePrompt, busy: false });
+      setError("unknown");
+    }
+  }
+
+  function saveExtras(
+    documentType: PayslipDocumentType,
+    netPaid: number | null,
+    payDate: string,
+    registerIncome: boolean,
+    account: string | null,
+    linkChoice: number | "new" | null = null,
+  ): Record<string, unknown> {
+    const canRegister = registerIncome && canRegisterPayslipIncome({ documentType, netPaid, payDate });
     return {
       documentType,
       payDate: payDate || null,
       registerIncome: canRegister,
       account: canRegister ? account : undefined,
+      ...(canRegister && typeof linkChoice === "number" ? { linkTransactionId: linkChoice } : {}),
+      ...(canRegister && linkChoice === "new" ? { createNewIncome: true } : {}),
     };
   }
 
@@ -301,7 +471,7 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       source: "pdf",
       fileName: review.fileName,
       lines: review.payslip.concepts.map((c) => ({ name: c.name, quantity: c.quantity, unitValue: c.unitValue, earned: c.earned, deducted: c.deducted })),
-      ...saveExtras(review.documentType, review.payDate, review.registerIncome, review.account),
+      ...saveExtras(review.documentType, review.payslip.netPaid, review.payDate, review.registerIncome, review.account, review.linkChoice),
       ...extra,
     };
   }
@@ -363,6 +533,8 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       payDate: "",
       registerIncome: false,
       account: salary.salaryAccount,
+      incomeMatches: [],
+      linkChoice: null,
     }));
     setBulk(items);
     void runBulkQueue(items);
@@ -409,14 +581,21 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
     if (password !== undefined) body.append("password", password);
     try {
       const res = await fetch("/api/payslips/preview", { method: "POST", body });
-      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; type?: PayslipDocumentType; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        payslip?: ParsedPayslip;
+        type?: PayslipDocumentType;
+        salaryAccount?: string | null;
+        incomeMatches?: PayslipIncomeMatch[];
+        error?: string;
+      };
       if (json.error === "pdfPassword") return { item: { ...item, status: "needsPassword" }, needsPassword: true };
       if (json.error === "pdfWrongPassword") return { item: { ...item, status: "wrongPassword" }, needsPassword: true };
       if (json.error != null || !json.payslip) {
         return { item: { ...item, status: json.error === "tooLarge" ? "tooLarge" : json.error === "notPdf" ? "notPdf" : json.error === "pdfUnreadable" ? "pdfUnreadable" : "notRecognised" }, needsPassword: false };
       }
-      const documentType = json.type ?? "salary";
+      const documentType = json.type ?? "other";
       const payDate = lastBusinessDayOfPeriod(json.payslip.periodTo) ?? "";
+      const incomeMatches = Array.isArray(json.incomeMatches) ? json.incomeMatches : [];
       const known = findDuplicate(json.payslip, documentType);
       if (known) return { item: { ...item, status: "duplicate", payslip: json.payslip, documentType, payDate }, needsPassword: false };
       return {
@@ -426,7 +605,12 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
           payslip: json.payslip,
           documentType,
           payDate,
-          registerIncome: documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+          registerIncome:
+            canRegisterPayslipIncome({ documentType, netPaid: json.payslip.netPaid, payDate }) &&
+            !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+          account: json.salaryAccount !== undefined ? json.salaryAccount : item.account,
+          incomeMatches,
+          linkChoice: defaultLinkChoice(incomeMatches),
         },
         needsPassword: false,
       };
@@ -468,7 +652,7 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
             source: "pdf",
             fileName: item.file.name,
             lines: item.payslip.concepts.map((c) => ({ name: c.name, quantity: c.quantity, unitValue: c.unitValue, earned: c.earned, deducted: c.deducted })),
-            ...saveExtras(item.documentType, item.payDate, item.registerIncome, item.account),
+            ...saveExtras(item.documentType, item.payslip.netPaid, item.payDate, item.registerIncome, item.account, item.linkChoice),
           }
         : {};
       try {
@@ -477,10 +661,27 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const json = (await res.json().catch(() => ({}))) as { conflict?: unknown; income?: { linked: boolean; transactionId: number }; error?: string };
-        if (res.ok) {
-          updated[i] = { ...item, status: "saved", income: json.income ?? null };
+        const json = (await res.json().catch(() => ({}))) as {
+          id?: number;
+          conflict?: unknown;
+          income?: { linked?: boolean; transactionId?: number; error?: string; candidates?: PayslipIncomeMatch[] } | null;
+          error?: string;
+        };
+        if (res.ok && typeof json.id === "number") {
           saved++;
+          const attached = await uploadPayslipFile(json.id, item.file);
+          const incomeIssue = json.income && typeof json.income.error === "string" ? json.income.error : null;
+          updated[i] = {
+            ...item,
+            status: "saved",
+            savedId: json.id,
+            income: !incomeIssue && json.income?.transactionId != null
+              ? { linked: json.income.linked === true, transactionId: json.income.transactionId }
+              : null,
+            fileError: !attached,
+            incomeError: incomeIssue ?? undefined,
+            incomeMatches: incomeIssue === "ambiguous" && json.income?.candidates ? json.income.candidates : item.incomeMatches,
+          };
         } else if (json.conflict) {
           // In bulk nothing replaces silently: a repeated period and type is a duplicate.
           updated[i] = { ...item, status: "duplicate" };
@@ -493,18 +694,39 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       setBulk([...updated]);
     }
     setBulkSaving(false);
-    if (saved > 0) {
+    const needsAttention = updated.some((item) => item.status === "saved" && (item.fileError || item.incomeError));
+    if (saved > 0 && !needsAttention) {
       setBulk(null);
       setBulkPassword(null);
-      router.refresh();
     }
+    if (saved > 0) router.refresh();
+  }
+
+  async function retryBulkFileUpload(key: string) {
+    if (!bulk) return;
+    const item = bulk.find((entry) => entry.key === key && entry.savedId != null);
+    if (!item || item.savedId == null) return;
+    const ok = await uploadPayslipFile(item.savedId, item.file);
+    setBulk((cur) => (cur ? cur.map((entry) => (entry.key === key ? { ...entry, fileError: !ok } : entry)) : cur));
+    if (ok) router.refresh();
   }
 
   const empty = data.rows.length === 0;
   const yearData = data.years.find((y) => y.year === year);
-  const ownAttachable = data.rows.some((row) => row.mine && row.files.length === 0);
+  const ownAttachable = allRows.some((row) => row.mine && row.files.length === 0);
+  const reviewCanRegister = review != null && canRegisterPayslipIncome({ documentType: review.documentType, netPaid: review.payslip.netPaid, payDate: review.payDate });
   const bulkReady = bulk?.filter((item) => item.status === "ok").length ?? 0;
   const bulkPending = bulk?.some((item) => item.status === "reading" || item.status === "needsPassword" || item.status === "wrongPassword") ?? false;
+  const bulkNeedsChoice =
+    bulk?.some(
+      (item) =>
+        item.status === "ok" &&
+        item.payslip != null &&
+        item.documentType === "salary" &&
+        item.registerIncome &&
+        item.incomeMatches.length > 0 &&
+        item.linkChoice == null,
+    ) ?? false;
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -588,9 +810,14 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       </div>
 
       {error && (
-        <p role="alert" className="m-0 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
-          {t(`errors.${error === "unknown" ? "unknown" : error}`)}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
+          <span>{t(`errors.${error === "unknown" ? "unknown" : error}`)}</span>
+          {pendingAttach && error === "fileAttachFailed" && (
+            <button type="button" onClick={() => void retryPendingAttach()} className={clearButtonVariants({ variant: "surface", size: "sm" })}>
+              {t("retryFile")}
+            </button>
+          )}
+        </div>
       )}
 
       {passwordPrompt && (
@@ -707,8 +934,8 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
               </button>
               <button
                 type="button"
-                onClick={() => review && void persist(reviewPayload(review))}
-                disabled={saving}
+                onClick={() => review && void persist(reviewPayload(review), { file: review.file })}
+                disabled={saving || (reviewCanRegister && review.documentType === "salary" && review.registerIncome && review.incomeMatches.length > 0 && review.linkChoice == null)}
                 className={clearButtonVariants()}
               >
                 {saving ? t("saving") : t("review.save")}
@@ -727,34 +954,48 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
               <DocumentTypeSelect
                 value={review.documentType}
                 onChange={(documentType) =>
-                  setReview((cur) =>
-                    cur
-                      ? { ...cur, documentType, registerIncome: documentType === "salary" ? cur.registerIncome : false }
-                      : cur,
-                  )
+                  setReview((cur) => {
+                    if (!cur) return cur;
+                    const can = canRegisterPayslipIncome({ documentType, netPaid: cur.payslip.netPaid, payDate: cur.payDate });
+                    return {
+                      ...cur,
+                      documentType,
+                      registerIncome: can && !incomeRegistrationDisabledBefore(incomeFundingSince, cur.payDate),
+                      linkChoice: documentType === "salary" ? cur.linkChoice : null,
+                    };
+                  })
                 }
               />
               <PayslipTable payslip={review.payslip} locale={locale} />
               <IncomeOptions
                 payDate={review.payDate}
                 onPayDate={(payDate) =>
-                  setReview((cur) =>
-                    cur
-                      ? {
-                          ...cur,
-                          payDate,
-                          registerIncome: cur.documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
-                        }
-                      : cur,
-                  )
+                  setReview((cur) => {
+                    if (!cur) return cur;
+                    const can = canRegisterPayslipIncome({ documentType: cur.documentType, netPaid: cur.payslip.netPaid, payDate });
+                    return {
+                      ...cur,
+                      payDate,
+                      registerIncome: can && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+                    };
+                  })
                 }
                 account={review.account}
                 onAccount={(account) => setReview((cur) => (cur ? { ...cur, account } : cur))}
-                registerIncome={review.registerIncome}
+                registerIncome={review.registerIncome && reviewCanRegister}
                 onRegisterIncome={(registerIncome) => setReview((cur) => (cur ? { ...cur, registerIncome } : cur))}
                 incomeFundingSince={incomeFundingSince}
                 accounts={accounts}
+                canRegister={reviewCanRegister}
               />
+              {review.documentType === "salary" && review.registerIncome && reviewCanRegister && review.incomeMatches.length > 0 && (
+                <IncomeMatchPicker
+                  idPrefix="review"
+                  matches={review.incomeMatches}
+                  value={review.linkChoice}
+                  onChange={(linkChoice) => setReview((cur) => (cur ? { ...cur, linkChoice } : cur))}
+                />
+              )}
             </>
           )}
           {review && review.payslip.warnings.length > 0 && (
@@ -791,6 +1032,7 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
           password={bulkPassword}
           readyCount={bulkReady}
           pending={bulkPending}
+          needsChoice={bulkNeedsChoice}
           saving={bulkSaving}
           incomeFundingSince={incomeFundingSince}
           accounts={accounts}
@@ -807,6 +1049,7 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
             const item = bulk.find((i) => i.key === key);
             if (item) void runBulkQueue([item]);
           }}
+          onRetryFileUpload={(key) => void retryBulkFileUpload(key)}
           onSubmitPassword={submitBulkPassword}
           onCancelPassword={() => setBulkPassword(null)}
           onSaveAll={() => void saveBulk()}
@@ -816,12 +1059,20 @@ export function PayslipsView({ data, year, totalCount, hasOlderYears, incomeFund
       {/* Attach originals to saved payslips that have none, matched by period. */}
       {attachOpen && (
         <AttachFilesDialog
-          rows={data.rows.filter((row) => row.mine && row.files.length === 0)}
+          rows={allRows.filter((row) => row.mine && row.files.length === 0)}
           onClose={() => setAttachOpen(false)}
           onDone={() => {
             setAttachOpen(false);
             router.refresh();
           }}
+        />
+      )}
+
+      {incomePrompt && (
+        <IncomePromptDialog
+          prompt={incomePrompt}
+          onChoose={(choice) => void resolveIncomePrompt(choice)}
+          onClose={() => setIncomePrompt(null)}
         />
       )}
 
@@ -893,6 +1144,92 @@ function DocumentTypeSelect({ value, onChange, idPrefix = "payslip-type" }: { va
   );
 }
 
+/** Chooses between the recorded salary matches the server found, or a new movement. */
+function IncomeMatchPicker({
+  matches,
+  value,
+  onChange,
+  idPrefix = "income-match",
+}: {
+  matches: PayslipIncomeMatch[];
+  value: number | "new" | null;
+  onChange: (value: number | "new" | null) => void;
+  idPrefix?: string;
+}) {
+  const t = useTranslations("payroll.income");
+  const id = `${idPrefix}-match`;
+  return (
+    <ClearField label={t("matchLabel")} htmlFor={id} hint={t("matchHint")}>
+      <select
+        id={id}
+        value={value == null ? "" : String(value)}
+        onChange={(e) => onChange(e.target.value === "new" ? "new" : e.target.value ? Number(e.target.value) : null)}
+        className={CLEAR_INPUT_CLASS}
+      >
+        <option value="">{t("matchChoose")}</option>
+        {matches.map((match) => (
+          <option key={match.id} value={String(match.id)}>
+            {t(match.strength === "near" ? "matchNear" : "matchExact", {
+              date: match.date,
+              amount: formatEur(match.amount),
+              description: match.description,
+            })}
+          </option>
+        ))}
+        <option value="new">{t("matchNew")}</option>
+      </select>
+    </ClearField>
+  );
+}
+
+/** Asks the owner which recorded movement is the salary (or to create a new one). */
+function IncomePromptDialog({
+  prompt,
+  onChoose,
+  onClose,
+}: {
+  prompt: IncomePrompt;
+  onChoose: (choice: number | "new") => void;
+  onClose: () => void;
+}) {
+  const t = useTranslations("payroll.income");
+  const locale = useLocale();
+  const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  return (
+    <Dialog open onOpenChange={(open) => !open && !prompt.busy && onClose()}>
+      <DialogContent hideHeaderRow title={t("promptTitle")} className="gap-5 pt-7">
+        <ClearDialogHeader title={t("promptTitle")} subtitle={t("promptBody")} onClose={onClose} closeLabel={t("close")} />
+        <div className="flex flex-col gap-2">
+          {prompt.candidates.map((candidate) => (
+            <button
+              key={candidate.id}
+              type="button"
+              disabled={prompt.busy}
+              onClick={() => onChoose(candidate.id)}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-clear-tile bg-clear-tile p-3 text-left text-sm font-semibold text-clear-ink transition-colors hover:bg-clear-ground disabled:opacity-50"
+            >
+              <span className="min-w-0 break-words">
+                {dateFmt.format(new Date(`${candidate.date}T12:00:00`))} · {candidate.description} · {formatEur(candidate.amount)}
+              </span>
+              <ClearChip tone={candidate.strength === "near" ? "butter" : "mint"}>
+                {t(candidate.strength === "near" ? "matchNearShort" : "matchExactShort")}
+              </ClearChip>
+            </button>
+          ))}
+        </div>
+        <ClearDialogFooter>
+          <button type="button" onClick={onClose} disabled={prompt.busy} className={clearButtonVariants({ variant: "secondary" })}>
+            {t("close")}
+          </button>
+          <button type="button" onClick={() => onChoose("new")} disabled={prompt.busy} className={clearButtonVariants()}>
+            {t("matchNew")}
+          </button>
+        </ClearDialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** The pay date, the salary account and the register-income switch of one salary document. */
 function IncomeOptions({
   payDate,
@@ -903,6 +1240,7 @@ function IncomeOptions({
   onRegisterIncome,
   incomeFundingSince,
   accounts,
+  canRegister = true,
   compact = false,
   idPrefix = "income",
 }: {
@@ -914,6 +1252,7 @@ function IncomeOptions({
   onRegisterIncome: (register: boolean) => void;
   incomeFundingSince: string | null;
   accounts: { accountNumber: string; displayName: string | null }[];
+  canRegister?: boolean;
   compact?: boolean;
   idPrefix?: string;
 }) {
@@ -948,7 +1287,7 @@ function IncomeOptions({
           </select>
         </ClearField>
         <label className="flex items-center gap-2 self-end pb-1 text-sm font-semibold text-clear-ink">
-          <ClearSwitch checked={registerIncome} onCheckedChange={onRegisterIncome} label={t("register")} />
+          <ClearSwitch checked={registerIncome && canRegister} onCheckedChange={onRegisterIncome} label={t("register")} disabled={!canRegister} />
           {t("register")}
         </label>
       </div>
@@ -1148,27 +1487,6 @@ function PayslipRow({
   }
 }
 
-/** One attached file: its name, view and download links, and the owner's delete. */
-function FileChip({ file, onDelete }: { file: PayslipFileView; onDelete: (() => void) | null }) {
-  const tFiles = useTranslations("payroll.files");
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-clear-card px-3 py-1.5 text-[13px] font-semibold text-clear-ink shadow-none ring-1 ring-clear-line">
-      <IconFileText size={14} aria-hidden className="text-clear-ink-2" />
-      <a href={file.url} target="_blank" rel="noreferrer" className="max-w-40 truncate underline-offset-2 hover:underline" title={tFiles("view")}>
-        {file.originalName}
-      </a>
-      <a href={`${file.url}?download=1`} aria-label={tFiles("download")} title={tFiles("download")} className="text-clear-ink-2 hover:text-clear-ink">
-        <IconDownload size={15} aria-hidden />
-      </a>
-      {onDelete && (
-        <button type="button" onClick={onDelete} aria-label={tFiles("delete")} title={tFiles("delete")} className="text-clear-ink-2 hover:text-clear-ink">
-          <IconTrash size={15} aria-hidden />
-        </button>
-      )}
-    </span>
-  );
-}
-
 /** The delete control of a payslip row: asks about the movement it created, when it did. */
 function DeletePayslipButton({ row, onDelete }: { row: PayslipRowView; onDelete: (removeTransaction: boolean) => void }) {
   const t = useTranslations("payroll");
@@ -1315,12 +1633,14 @@ function BulkReviewDialog({
   password,
   readyCount,
   pending,
+  needsChoice,
   saving,
   incomeFundingSince,
   accounts,
   onClose,
   onPatch,
   onRetryFile,
+  onRetryFileUpload,
   onSubmitPassword,
   onCancelPassword,
   onSaveAll,
@@ -1329,12 +1649,14 @@ function BulkReviewDialog({
   password: { wrong: boolean; busy: boolean; fileName: string | null } | null;
   readyCount: number;
   pending: boolean;
+  needsChoice: boolean;
   saving: boolean;
   incomeFundingSince: string | null;
   accounts: { accountNumber: string; displayName: string | null }[];
   onClose: () => void;
   onPatch: (key: string, patch: Partial<BulkItem>) => void;
   onRetryFile: (key: string) => void;
+  onRetryFileUpload: (key: string) => void;
   onSubmitPassword: (password: string) => void;
   onCancelPassword: () => void;
   onSaveAll: () => void;
@@ -1355,7 +1677,7 @@ function BulkReviewDialog({
             <button type="button" onClick={onClose} disabled={saving} className={clearButtonVariants({ variant: "secondary" })}>
               {t("cancel")}
             </button>
-            <button type="button" onClick={onSaveAll} disabled={readyCount === 0 || pending || saving} className={clearButtonVariants()}>
+            <button type="button" onClick={onSaveAll} disabled={readyCount === 0 || pending || needsChoice || saving} className={clearButtonVariants()}>
               {saving ? t("bulk.saving") : t("bulk.saveAll", { count: readyCount })}
             </button>
           </ClearDialogFooter>
@@ -1384,7 +1706,9 @@ function BulkReviewDialog({
           />
         )}
         <div className="flex flex-col gap-3">
-          {items.map((item) => (
+          {items.map((item) => {
+            const canRegister = item.payslip != null && canRegisterPayslipIncome({ documentType: item.documentType, netPaid: item.payslip.netPaid, payDate: item.payDate });
+            return (
             <div key={item.key} className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
@@ -1405,27 +1729,42 @@ function BulkReviewDialog({
                   <DocumentTypeSelect
                     idPrefix={`bulk-${item.key}`}
                     value={item.documentType}
-                    onChange={(documentType) =>
-                      onPatch(item.key, { documentType, registerIncome: documentType === "salary" ? item.registerIncome : false })
-                    }
+                    onChange={(documentType) => {
+                      const can = item.payslip != null && canRegisterPayslipIncome({ documentType, netPaid: item.payslip.netPaid, payDate: item.payDate });
+                      onPatch(item.key, {
+                        documentType,
+                        registerIncome: can && !incomeRegistrationDisabledBefore(incomeFundingSince, item.payDate),
+                        linkChoice: documentType === "salary" ? item.linkChoice : null,
+                      });
+                    }}
                   />
                   <IncomeOptions
                     idPrefix={`bulk-${item.key}`}
                     compact
                     payDate={item.payDate}
-                    onPayDate={(payDate) =>
+                    onPayDate={(payDate) => {
+                      const can = item.payslip != null && canRegisterPayslipIncome({ documentType: item.documentType, netPaid: item.payslip.netPaid, payDate });
                       onPatch(item.key, {
                         payDate,
-                        registerIncome: item.documentType === "salary" && payDate !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
-                      })
-                    }
+                        registerIncome: can && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate),
+                      });
+                    }}
                     account={item.account}
                     onAccount={(account) => onPatch(item.key, { account })}
-                    registerIncome={item.registerIncome}
+                    registerIncome={item.registerIncome && canRegister}
                     onRegisterIncome={(registerIncome) => onPatch(item.key, { registerIncome })}
                     incomeFundingSince={incomeFundingSince}
                     accounts={accounts}
+                    canRegister={canRegister}
                   />
+                  {item.documentType === "salary" && item.registerIncome && canRegister && item.incomeMatches.length > 0 && (
+                    <IncomeMatchPicker
+                      idPrefix={`bulk-${item.key}`}
+                      matches={item.incomeMatches}
+                      value={item.linkChoice}
+                      onChange={(linkChoice) => onPatch(item.key, { linkChoice })}
+                    />
+                  )}
                 </div>
               )}
               {(item.status === "needsPassword" || item.status === "wrongPassword") && (
@@ -1434,8 +1773,20 @@ function BulkReviewDialog({
                 </button>
               )}
               {item.status === "error" && <p className="m-0 text-[13px] text-clear-negative">{t("errors.unknown")}</p>}
+              {item.status === "saved" && item.fileError && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="m-0 text-[13px] text-clear-negative">{t("errors.fileAttachFailed")}</p>
+                  <button type="button" onClick={() => onRetryFileUpload(item.key)} className={clearButtonVariants({ variant: "surface", size: "sm" })}>
+                    {t("retryFile")}
+                  </button>
+                </div>
+              )}
+              {item.status === "saved" && item.incomeError && (
+                <p className="m-0 text-[13px] text-clear-negative">{t(`errors.${incomeErrorKey(item.incomeError)}`)}</p>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </DialogContent>
     </Dialog>
@@ -1457,180 +1808,6 @@ function BulkStatusChip({ status, income }: { status: BulkStatus; income: { link
   }
   const tone = status === "ok" ? "mint" : status === "duplicate" ? "sky" : "rose";
   return <ClearChip tone={tone}>{t(`status.${status}`)}</ClearChip>;
-}
-
-// ─── Attach originals to saved payslips (match by period) ───────────────────
-
-type AttachStatus = "reading" | "attached" | "noMatch" | "needsPassword" | "wrongPassword" | "notRecognised" | "tooLarge" | "notPdf" | "pdfUnreadable" | "error";
-
-interface AttachItem {
-  key: string;
-  file: File;
-  status: AttachStatus;
-  matchId?: number;
-}
-
-function AttachFilesDialog({
-  rows,
-  onClose,
-  onDone,
-}: {
-  rows: PayslipRowView[];
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const t = useTranslations("payroll.attach");
-  const tPassword = useTranslations("pdfPassword");
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<AttachItem[] | null>(null);
-  const [passwordPrompt, setPasswordPrompt] = useState<{ wrong: boolean; busy: boolean; fileName: string | null } | null>(null);
-  const busy = useRef(false);
-
-  async function previewAndAttach(item: AttachItem, password?: string): Promise<AttachItem> {
-    const body = new FormData();
-    body.append("file", item.file);
-    if (password !== undefined) body.append("password", password);
-    try {
-      const res = await fetch("/api/payslips/preview", { method: "POST", body });
-      const json = (await res.json().catch(() => ({}))) as { payslip?: ParsedPayslip; error?: string };
-      if (json.error === "pdfPassword") return { ...item, status: "needsPassword" };
-      if (json.error === "pdfWrongPassword") return { ...item, status: "wrongPassword" };
-      if (!json.payslip) {
-        return { ...item, status: json.error === "tooLarge" ? "tooLarge" : json.error === "notPdf" ? "notPdf" : json.error === "pdfUnreadable" ? "pdfUnreadable" : "notRecognised" };
-      }
-      const match = rows.find(
-        (row) => (row.periodFrom ?? null) === (json.payslip!.periodFrom ?? null) && (row.periodTo ?? null) === (json.payslip!.periodTo ?? null),
-      );
-      if (!match) return { ...item, status: "noMatch" };
-      const form = new FormData();
-      form.append("payslipId", String(match.id));
-      form.append("file", item.file);
-      const attach = await fetch("/api/payslips/files", { method: "POST", body: form });
-      return attach.ok ? { ...item, status: "attached", matchId: match.id } : { ...item, status: "error" };
-    } catch {
-      return { ...item, status: "error" };
-    }
-  }
-
-  async function runQueue(queue: AttachItem[], password?: string) {
-    const updated = [...queue];
-    let needsPasswordFile: string | null = null;
-    for (let i = 0; i < updated.length; i++) {
-      const item = updated[i];
-      if (!["reading", "needsPassword", "wrongPassword"].includes(item.status)) continue;
-      updated[i] = await previewAndAttach(item, password);
-      if (updated[i].status === "needsPassword" || updated[i].status === "wrongPassword") needsPasswordFile = item.file.name;
-      setItems([...updated]);
-    }
-    if (needsPasswordFile != null) setPasswordPrompt({ wrong: password != null, busy: false, fileName: needsPasswordFile });
-    else setPasswordPrompt(null);
-  }
-
-  function pick(files: FileList) {
-    const picked = Array.from(files).filter((f) => f.size > 0);
-    if (picked.length === 0) return;
-    const queue: AttachItem[] = picked.map((file, i) => ({ key: `${Date.now()}-${i}`, file, status: "reading" }));
-    setItems(queue);
-    void runQueue(queue);
-  }
-
-  async function submitPassword(password: string) {
-    if (!items || busy.current) return;
-    busy.current = true;
-    setPasswordPrompt((p) => (p ? { ...p, busy: true } : p));
-    try {
-      await runQueue(items, password);
-    } finally {
-      busy.current = false;
-    }
-  }
-
-  const allDone = items != null && items.every((item) => ["attached", "noMatch", "notRecognised", "tooLarge", "notPdf", "pdfUnreadable", "error"].includes(item.status));
-  const attachedCount = items?.filter((item) => item.status === "attached").length ?? 0;
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        hideHeaderRow
-        title={t("title")}
-        className="gap-5 pt-7"
-        footer={
-          <ClearDialogFooter>
-            <button
-              type="button"
-              onClick={() => {
-                if (attachedCount > 0) onDone();
-                else onClose();
-              }}
-              className={clearButtonVariants()}
-            >
-              {allDone && attachedCount > 0 ? t("done") : t("close")}
-            </button>
-          </ClearDialogFooter>
-        }
-      >
-        <ClearDialogHeader title={t("title")} subtitle={t("subtitle")} onClose={onClose} closeLabel={t("close")} />
-        {passwordPrompt && (
-          <PdfPasswordForm
-            fileName={passwordPrompt.fileName ?? ""}
-            wrong={passwordPrompt.wrong}
-            busy={passwordPrompt.busy}
-            className="rounded-clear-tile bg-clear-tile p-4"
-            labels={{
-              title: tPassword("bulkTitle"),
-              body: tPassword("bulkBody"),
-              label: tPassword("label"),
-              show: tPassword("show"),
-              hide: tPassword("hide"),
-              submit: tPassword("submit"),
-              submitting: tPassword("submitting"),
-              cancel: tPassword("cancel"),
-              wrong: tPassword("wrong"),
-            }}
-            onSubmit={submitPassword}
-            onCancel={() => setPasswordPrompt(null)}
-          />
-        )}
-        {items == null ? (
-          <>
-            <p className="m-0 text-sm text-clear-ink-2">{t("pickBody")}</p>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = e.target.files;
-                e.target.value = "";
-                if (files && files.length > 0) pick(files);
-              }}
-            />
-            <button type="button" onClick={() => fileRef.current?.click()} className={cn(clearButtonVariants(), "self-start")}>
-              <IconPaperclip aria-hidden />
-              {t("pick")}
-            </button>
-          </>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {items.map((item) => (
-              <div key={item.key} className="flex flex-wrap items-center justify-between gap-2 rounded-clear-tile bg-clear-tile px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-                  <IconFileText size={15} aria-hidden className="shrink-0 text-clear-ink-2" />
-                  <span className="truncate">{item.file.name}</span>
-                </span>
-                {item.status === "reading" ? (
-                  <IconLoader2 size={15} className="animate-spin text-clear-ink-2" aria-hidden />
-                ) : (
-                  <ClearChip tone={item.status === "attached" ? "mint" : item.status === "noMatch" ? "sky" : "rose"}>{t(`status.${item.status}`)}</ClearChip>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 // ─── The manual entry / edit form ───────────────────────────────────────────
@@ -1693,6 +1870,7 @@ function ManualPayslipDialog({
   const totalDeducted = roundSum(parsed.map((l) => l.deducted));
   const net = Math.round((totalEarned - totalDeducted) * 100) / 100;
   const complete = parsed.length > 0 && parsed.every((l) => l.name) && (from || to);
+  const canRegister = canRegisterPayslipIncome({ documentType, netPaid: net, payDate });
 
   function setLine(index: number, patch: Partial<DraftLine>) {
     setLines((cur) => cur.map((line, i) => (i === index ? { ...line, ...patch } : line)));
@@ -1700,7 +1878,7 @@ function ManualPayslipDialog({
 
   function save() {
     if (!complete) return;
-    const canRegister = documentType === "salary" && payDate !== "" && registerIncome;
+    const canRegisterIncome = registerIncome && canRegister;
     onSave({
       id: form.edit?.id,
       employer: employer.trim() || null,
@@ -1711,8 +1889,8 @@ function ManualPayslipDialog({
       netPaid: net,
       documentType,
       payDate: payDate || null,
-      registerIncome: canRegister,
-      account: canRegister ? account : undefined,
+      registerIncome: canRegisterIncome,
+      account: canRegisterIncome ? account : undefined,
       source: "manual",
       fileName: form.edit?.fileName ?? null,
       lines: parsed.map((l) => ({ name: l.name, quantity: l.quantity, unitValue: l.unitValue, earned: l.earned, deducted: l.deducted })),
@@ -1768,7 +1946,12 @@ function ManualPayslipDialog({
                 onChange={(e) => {
                   const next = e.target.value;
                   setTo(next);
-                  if (!payDate) setPayDate(lastBusinessDayOfPeriod(next || null) ?? "");
+                  if (!payDate) {
+                    const suggested = lastBusinessDayOfPeriod(next || null) ?? "";
+                    setPayDate(suggested);
+                    const can = canRegisterPayslipIncome({ documentType, netPaid: net, payDate: suggested });
+                    setRegisterIncome(can && !incomeRegistrationDisabledBefore(incomeFundingSince, suggested));
+                  }
                 }}
                 className={CLEAR_INPUT_CLASS}
               />
@@ -1780,7 +1963,8 @@ function ManualPayslipDialog({
             value={documentType}
             onChange={(next) => {
               setDocumentType(next);
-              if (next !== "salary") setRegisterIncome(false);
+              const can = canRegisterPayslipIncome({ documentType: next, netPaid: net, payDate });
+              setRegisterIncome(next === "salary" && can && !incomeRegistrationDisabledBefore(incomeFundingSince, payDate));
             }}
           />
 
@@ -1790,14 +1974,16 @@ function ManualPayslipDialog({
               payDate={payDate}
               onPayDate={(next) => {
                 setPayDate(next);
-                setRegisterIncome(next !== "" && !incomeRegistrationDisabledBefore(incomeFundingSince, next));
+                const can = canRegisterPayslipIncome({ documentType, netPaid: net, payDate: next });
+                setRegisterIncome(can && !incomeRegistrationDisabledBefore(incomeFundingSince, next));
               }}
               account={account}
               onAccount={setAccount}
-              registerIncome={registerIncome}
+              registerIncome={registerIncome && canRegister}
               onRegisterIncome={setRegisterIncome}
               incomeFundingSince={incomeFundingSince}
               accounts={accounts}
+              canRegister={canRegister}
             />
           )}
 

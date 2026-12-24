@@ -6127,7 +6127,11 @@
       "pdfUnreadable": "De PDF kon niet gelezen worden.",
       "notPayslip": "De PDF lijkt geen salarisstrook.",
       "invalid": "Er ontbreken gegevens om de strook op te slaan.",
-      "unknown": "Er ging iets mis. Probeer het opnieuw."
+      "unknown": "Er ging iets mis. Probeer het opnieuw.",
+      "fileAttachFailed": "De loonstrook is opgeslagen, maar het originele bestand kon niet worden bewaard. Probeer het opnieuw bij te voegen.",
+      "incomeUnknownAccount": "De loonstrook is opgeslagen, maar de salarisrekening is niet een van jouw rekeningen: het inkomen is niet geboekt.",
+      "incomeInvalidNet": "De loonstrook is opgeslagen, maar het netto is niet positief: er is geen inkomen geboekt.",
+      "incomeAmbiguous": "De loonstrook is opgeslagen, maar het inkomen is niet gekoppeld: kies welke vastgelegde beweging het is."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# loonstrook} other {# loonstroken}} · {total} in totaal bewaard",
     "documentType": "Documenttype",
@@ -6147,7 +6151,18 @@
       "registerNote": "Opslaan maakt (of koppelt) de inkomstenbeweging voor het netto: de categorie Salaris, het terugkerende salaris en deze rekening. Staat het geld er al (een bankmelding, het afschrift, of met de hand), dan wordt het gekoppeld en nooit dubbel geteld.",
       "beforeSinceNote": "Deze periode is ouder dan het begin van de beschikbare-maandregel: standaard wordt geen beweging gemaakt. Vink het vak alleen aan als je het toch wilt boeken.",
       "created": "Inkomsten aangemaakt door deze loonstrook",
-      "linked": "Inkomsten gekoppeld (stond al genoteerd)"
+      "linked": "Inkomsten gekoppeld (stond al genoteerd)",
+      "matchLabel": "Vastgelegd salaris",
+      "matchHint": "Een al vastgelegde beweging lijkt het salaris van deze loonstrook. Koppel die of kies een nieuwe beweging.",
+      "matchChoose": "Kiezen…",
+      "matchExact": "{date} · {description} · {amount} (exacte overeenkomst)",
+      "matchNear": "{date} · {description} · {amount} (binnen 1%, bevestig)",
+      "matchExactShort": "Exacte overeenkomst",
+      "matchNearShort": "Bijna overeenkomst",
+      "matchNew": "Nieuwe beweging boeken",
+      "promptTitle": "Is dit salaris al vastgelegd?",
+      "promptBody": "De loonstrook is opgeslagen. Kies de bestaande beweging voor dit salaris of boek een nieuwe.",
+      "close": "Sluiten"
     },
     "deleteIncomeQuestion": "Ook de beweging verwijderen die deze loonstrook maakte",
     "deleteIncomeNote": "Deze loonstrook is alleen gekoppeld aan een beweging die al bestond: die wordt nooit aangepast.",
@@ -6161,14 +6176,14 @@
     },
     "attach": {
       "title": "Originalen bijvoegen",
-      "subtitle": "Kies de loonstroken die je zonder bestand bewaarde: elk wordt bijgevoegd bij de loonstrook waarvan de periode past.",
+      "subtitle": "Kies de loonstroken die je zonder bestand bewaarde: elk wordt bijgevoegd bij de loonstrook waarvan de periode en het documenttype overeenkomen.",
       "pickBody": "Je kunt er meerdere tegelijk kiezen. Vraagt een PDF om een wachtwoord, dan wordt dat één keer gesteld voor de hele selectie; het wordt nooit bewaard.",
       "pick": "Bestanden kiezen",
       "done": "Klaar",
       "close": "Sluiten",
       "status": {
         "attached": "Bijgevoegd",
-        "noMatch": "Geen passende periode",
+        "noMatch": "Geen overeenkomst voor periode en type",
         "notRecognised": "Niet herkend",
         "needsPassword": "Vraagt wachtwoord",
         "wrongPassword": "Verkeerd wachtwoord",
@@ -6216,8 +6231,11 @@
       "noTypes": "Geen documenten per type in dit jaar.",
       "noMonths": "Geen loonstroken van dit jaar.",
       "emptyTitle": "Nog geen historie",
-      "emptyBody": "Zodra je loonstroken van meer dan één jaar bewaart, kun je ze hier jaar voor jaar bekijken en vergelijken."
-    }
+      "emptyBody": "Zodra je loonstroken van meer dan één jaar bewaart, kun je ze hier jaar voor jaar bekijken en vergelijken.",
+      "documentsTitle": "Loonstroken van het jaar",
+      "documentsSubtitle": "Elke bewaarde loonstrook van {year} met het originele bestand"
+    },
+    "retryFile": "Opnieuw proberen bij te voegen"
   },
   "moneyMoves": {
     "types": {

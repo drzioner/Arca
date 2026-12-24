@@ -1,31 +1,82 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { IconChevronLeft } from "@tabler/icons-react";
+import { IconChevronLeft, IconPaperclip } from "@tabler/icons-react";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
+import { ClearChip } from "@/components/clear/chip";
 import { Segmented } from "@/components/clear/segmented";
+import { clearButtonVariants } from "@/components/clear/button-variants";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { PayslipDocumentType, PayslipsViewData } from "@/lib/payslip-store";
+import type { PayslipDocumentType, PayslipsViewData, PayslipRowView } from "@/lib/payslip-store";
+import { AttachFilesDialog, FileChip } from "../payslip-file-ui";
 /** The payslip history: pick a year, see its totals and its months, and compare the
  *  years side by side (net, deductions, pension, health, withholding), with each
  *  document type's part (a prima or a cesantías payment never mixes with the salary). */
-export function HistoryView({ data }: { data: PayslipsViewData }) {
+export function HistoryView({ data, rows }: { data: PayslipsViewData; rows: PayslipRowView[] }) {
   const t = useTranslations("payroll.history");
   const tPayroll = useTranslations("payroll");
+  const tFiles = useTranslations("payroll.files");
   const locale = useLocale();
+  const router = useRouter();
   const [year, setYear] = useState(data.years[0]?.year ?? "");
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const singleAttachRef = useRef<HTMLInputElement>(null);
+  const pendingRow = useRef<number | null>(null);
   const monthFmt = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" });
+  const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const periodLabel = (row: { periodFrom: string | null; periodTo: string | null }) => {
+    if (row.periodFrom && row.periodTo) {
+      return `${dateFmt.format(new Date(`${row.periodFrom}T12:00:00`))} – ${dateFmt.format(new Date(`${row.periodTo}T12:00:00`))}`;
+    }
+    const one = row.periodFrom ?? row.periodTo;
+    return one ? dateFmt.format(new Date(`${one}T12:00:00`)) : tPayroll("noPeriod");
+  };
 
   const yearData = data.years.find((y) => y.year === year);
   const months = data.series.filter((point) => point.month.startsWith(`${year}-`));
+  const yearRows = data.rows.filter((row) => ((row.periodTo ?? row.periodFrom)?.slice(0, 4) ?? null) === year);
+  const attachable = rows.some((row) => row.mine && row.files.length === 0);
   const documentTypes: PayslipDocumentType[] = ["salary", "prima", "cesantias", "cesantias_interest", "other"];
   const typesPresent = documentTypes.filter((type) => data.years.some((y) => y.byType[type].count > 0));
 
+  async function attachFile(rowId: number, file: File) {
+    setAttachError(null);
+    const body = new FormData();
+    body.append("payslipId", String(rowId));
+    body.append("file", file);
+    const res = await fetch("/api/payslips/files", { method: "POST", body });
+    if (res.ok) router.refresh();
+    else {
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      setAttachError(json.error === "File is too large (max 10 MB)" ? "tooLarge" : json.error === "Only PDF, PNG, JPG and WEBP are allowed" ? "notPdf" : json.error === "File contents do not match its type" ? "notPdf" : "unknown");
+    }
+  }
+
+  async function removeFile(fileId: number) {
+    const res = await fetch(`/api/payslips/files/${fileId}`, { method: "DELETE" });
+    if (res.ok) router.refresh();
+  }
+
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
+      <input
+        ref={singleAttachRef}
+        type="file"
+        accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const rowId = pendingRow.current;
+          e.target.value = "";
+          pendingRow.current = null;
+          if (file && rowId != null) void attachFile(rowId, file);
+        }}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Link href="/payslips" className="inline-flex items-center gap-1.5 self-start text-sm font-bold text-clear-ink-2 hover:text-clear-ink">
@@ -35,6 +86,12 @@ export function HistoryView({ data }: { data: PayslipsViewData }) {
           <h1 className="m-0 text-[26px] font-extrabold tracking-[-0.03em] lg:text-[40px]">{t("title")}</h1>
         </div>
       </div>
+
+      {attachError && (
+        <p role="alert" className="m-0 rounded-clear-tile bg-clear-warning-fill px-4 py-3 text-sm font-semibold text-clear-ink">
+          {tPayroll(`errors.${attachError}`)}
+        </p>
+      )}
 
       {data.years.length === 0 ? (
         <ClearCard hero className="max-w-[560px] self-start">
@@ -124,6 +181,56 @@ export function HistoryView({ data }: { data: PayslipsViewData }) {
             )}
           </ClearCard>
 
+          {/* The picked year's saved payslips with their original files: view, download, attach. */}
+          <ClearCard className="lg:col-span-2 xl:col-span-3" aria-label={t("documentsTitle")}>
+            <ClearCardHeader title={t("documentsTitle")} subtitle={t("documentsSubtitle", { year })} />
+            {yearRows.length === 0 ? (
+              <p className="m-0 text-sm text-clear-muted">{t("noMonths")}</p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {yearRows.map((row) => (
+                  <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-clear-ground pb-2.5 last:border-b-0">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
+                        <span className="truncate">{row.employer ?? tPayroll("noEmployer")}</span>
+                        <ClearChip tone={row.documentType === "salary" ? "neutral" : "butter"}>{tPayroll(`type.${row.documentType}`)}</ClearChip>
+                      </span>
+                      <span className="text-[13px] text-clear-ink-2">
+                        {periodLabel(row)}
+                        {row.netPaid != null && <> · {tPayroll("net")}: {formatEur(row.netPaid)}</>}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {row.files.map((file) => (
+                        <FileChip key={file.id} file={file} onDelete={row.mine ? () => void removeFile(file.id) : null} />
+                      ))}
+                      {row.mine && row.files.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pendingRow.current = row.id;
+                            singleAttachRef.current?.click();
+                          }}
+                          className={clearButtonVariants({ variant: "surface", size: "sm" })}
+                        >
+                          <IconPaperclip aria-hidden />
+                          {tFiles("attach")}
+                        </button>
+                      )}
+                      {!row.mine && row.files.length === 0 && <span className="text-[13px] text-clear-muted">{tPayroll("sharedBy", { name: row.ownerName })}</span>}
+                    </div>
+                  </div>
+                ))}
+                {attachable && (
+                  <button type="button" onClick={() => setAttachOpen(true)} className={cn(clearButtonVariants({ variant: "surface" }), "self-start")}>
+                    <IconPaperclip aria-hidden />
+                    {tPayroll("attach.title")}
+                  </button>
+                )}
+              </div>
+            )}
+          </ClearCard>
+
           {/* The years side by side: the comparison the income tax return asks about. */}
           <ClearCard className="lg:col-span-2 xl:col-span-3" aria-label={t("compareTitle")}>
             <ClearCardHeader title={t("compareTitle")} subtitle={t("compareSubtitle")} />
@@ -157,6 +264,16 @@ export function HistoryView({ data }: { data: PayslipsViewData }) {
             </div>
           </ClearCard>
         </div>
+      )}
+      {attachOpen && (
+        <AttachFilesDialog
+          rows={rows.filter((row) => row.mine && row.files.length === 0)}
+          onClose={() => setAttachOpen(false)}
+          onDone={() => {
+            setAttachOpen(false);
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );

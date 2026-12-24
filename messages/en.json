@@ -6127,7 +6127,11 @@
       "pdfUnreadable": "The PDF could not be read.",
       "notPayslip": "The PDF does not look like a payslip.",
       "invalid": "Some data is missing to save the payslip.",
-      "unknown": "Something went wrong. Try again."
+      "unknown": "Something went wrong. Try again.",
+      "fileAttachFailed": "The payslip was saved, but its original file could not be stored. Try attaching it again.",
+      "incomeUnknownAccount": "The payslip was saved, but the salary account is not one of your accounts: the income was not registered.",
+      "incomeInvalidNet": "The payslip was saved, but its net pay is not positive: no income was registered.",
+      "incomeAmbiguous": "The payslip was saved, but its income was not linked: choose which recorded movement it is."
     },
     "yearSubtitle": "In {year}: {count, plural, one {# payslip} other {# payslips}} · {total} saved in total",
     "documentType": "Document type",
@@ -6147,7 +6151,18 @@
       "registerNote": "Saving creates (or links) the income movement for the net amount: the Salary category, the salary recurring item and this account. If the money is already recorded (a bank alert, the statement, or typed by hand), it links instead of duplicating.",
       "beforeSinceNote": "This period is older than the funds-month rule's start: by default no movement is created. Only tick the box if you want it registered anyway.",
       "created": "Income created by this payslip",
-      "linked": "Income linked (already recorded)"
+      "linked": "Income linked (already recorded)",
+      "matchLabel": "Recorded salary",
+      "matchHint": "A movement already recorded looks like this payslip's salary. Link it or choose a new movement.",
+      "matchChoose": "Choose…",
+      "matchExact": "{date} · {description} · {amount} (exact match)",
+      "matchNear": "{date} · {description} · {amount} (within 1%, confirm)",
+      "matchExactShort": "Exact match",
+      "matchNearShort": "Near match",
+      "matchNew": "Register a new movement",
+      "promptTitle": "Is this salary already recorded?",
+      "promptBody": "The payslip was saved. Choose the existing movement for this salary, or register a new one.",
+      "close": "Close"
     },
     "deleteIncomeQuestion": "Also remove the movement this payslip created",
     "deleteIncomeNote": "This payslip only links a movement that already existed: that one is never touched.",
@@ -6161,14 +6176,14 @@
     },
     "attach": {
       "title": "Attach originals",
-      "subtitle": "Pick the payslips you saved without a file: each one attaches to the payslip whose period matches.",
+      "subtitle": "Pick the payslips you saved without a file: each one attaches to the payslip whose period and document type match.",
       "pickBody": "You can pick several at once. If a PDF asks for a password, it is asked once for the whole selection; it is never stored.",
       "pick": "Pick files",
       "done": "Done",
       "close": "Close",
       "status": {
         "attached": "Attached",
-        "noMatch": "No period match",
+        "noMatch": "No period and type match",
         "notRecognised": "Not recognised",
         "needsPassword": "Needs a password",
         "wrongPassword": "Wrong password",
@@ -6216,8 +6231,11 @@
       "noTypes": "No per-type documents in this year.",
       "noMonths": "No payslips of this year.",
       "emptyTitle": "No history yet",
-      "emptyBody": "When you keep payslips from more than one year, they are browsed and compared here year by year."
-    }
+      "emptyBody": "When you keep payslips from more than one year, they are browsed and compared here year by year.",
+      "documentsTitle": "Payslips of the year",
+      "documentsSubtitle": "Each saved payslip of {year} with its original file"
+    },
+    "retryFile": "Try attaching again"
   },
   "moneyMoves": {
     "types": {

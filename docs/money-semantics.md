@@ -184,9 +184,14 @@ says; budget and report totals read the movements, never the payslips. Since 1.2
 thing writes movements: saving a **salary** payslip can register the income for its net
 amount (Salary category, the salary recurring item, the salary account, the funds month
 the rule above computes), or LINK the movement that already recorded the same net amount
-within a few days of the period's end — never a second row for the same money. A prima,
-cesantías or another payment type stays a record only. The details (window, pay date,
-deletion rule) live in `docs/payslips.md`; the money rule is this paragraph.
+on the chosen salary account with salary evidence, from 10 days before the period's end
+through 7 days after it and within one currency unit (near matches within 1% are shown
+for confirmation, never picked automatically; never a second row for the same money.
+Alerts and statements that arrive after the payslip still recognise its created
+movement, even without an account, and never count the salary twice. A prima, cesantías
+or another payment type stays a record only. The details (window, tolerance, pay date,
+deletion rule, upgrade order) live in `docs/payslips.md`; the money rule is this
+paragraph.
 
 ## Debts: principal, term, charges and today's estimate
 
