@@ -4786,7 +4786,7 @@
         "today": "Vandaag",
         "allocated": "Verdeeld",
         "categories": "{count, plural, one {# categorie} other {# categorieën}}",
-        "free": "Vrij",
+        "free": "Niet toegewezen",
         "freeSub": "Niet in een categorie",
         "billsLeft": "Nog te betalen",
         "billsLeftSub": "{count, plural, one {# rekening} other {# rekeningen}}",

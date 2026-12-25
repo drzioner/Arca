@@ -4786,7 +4786,7 @@
         "today": "Hoy",
         "allocated": "Asignado",
         "categories": "{count, plural, one {# categoría} other {# categorías}}",
-        "free": "Libre",
+        "free": "Sin asignar",
         "freeSub": "Fuera de categoría",
         "billsLeft": "Recibos por venir",
         "billsLeftSub": "{count, plural, one {# por pagar} other {# por pagar}}",

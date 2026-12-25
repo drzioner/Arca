@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.32.1 — 2026-12-25
+«Libre» queda solo para el dinero hasta el próximo pago
+
+### 🐛 Correcciones
+- La tarjeta de Presupuesto llama «Sin asignar» a la parte del presupuesto que no tiene categoría, para no confundirla con «Libre hasta el próximo pago».
+
 ## 1.32.0 — 2026-12-25
 Lo que te queda libre hasta el próximo pago
 
