@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.34.3 — 2026-12-25
+Las tasas de los bancos esperan lo que tarde el portal
+
+### 🐛 Correcciones
+- La consulta de tasas por banco, que corre en segundo plano, espera casi cinco minutos.
+
 ## 1.34.2 — 2026-12-25
 Una subida de precio ya no se pierde
 

@@ -29,9 +29,10 @@ const FIRST_CHECK_MS = 60 * 1000;
 const RETRY_AFTER_MS = 23.5 * 60 * 60 * 1000;
 const BANK_RATES_REFRESH_MS = 14 * 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 20_000;
-// The bank rates are aggregated by the portal on request, which can take far longer than a
-// plain read when nothing is cached there; a failed one is retried the same day.
-const BANK_RATES_TIMEOUT_MS = 90_000;
+// The bank rates are aggregated by the portal on request: it has answered in 3 seconds and
+// after more than 150. Nobody waits for this background request, so it gets almost the five
+// minutes fetch allows for the response headers.
+const BANK_RATES_TIMEOUT_MS = 280_000;
 const BANK_RATES_RETRY_MS = 60 * 60 * 1000;
 const MAX_BODY_CHARS = 100_000;
 
