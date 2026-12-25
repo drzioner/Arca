@@ -78,8 +78,10 @@ export async function saveAllCategoryBudgetsAction(
   if (!Array.isArray(targets)) return { error: "invalid" };
   const clean = new Map<number, number>();
   for (const target of targets) {
-    if (!Number.isInteger(target.categoryId) || !Number.isFinite(target.amount) || target.amount < 0) return { error: "invalid" };
-    clean.set(target.categoryId, Math.round(target.amount * 100) / 100);
+    if (target == null || typeof target !== "object") return { error: "invalid" };
+    if (typeof target.categoryId !== "number" || !Number.isInteger(target.categoryId)) return { error: "invalid" };
+    if (typeof target.amount !== "number" || !Number.isFinite(target.amount) || target.amount < 0) return { error: "invalid" };
+    clean.set(target.categoryId, target.amount);
   }
   if (clean.size === 0) return {};
   const ids = [...clean.keys()];
@@ -101,6 +103,7 @@ export async function saveAllCategoryBudgetsAction(
         const existing = byCategory.get(categoryId);
         if (amount > 0) {
           if (existing) {
+            // Unchanged values (including stored decimals) are left exactly as they are.
             if (existing.targetAmount !== amount) {
               tx.update(budgetTargets).set({ targetAmount: amount }).where(eq(budgetTargets.id, existing.id)).run();
             }
@@ -118,8 +121,11 @@ export async function saveAllCategoryBudgetsAction(
         .all();
       return { before: beforeRows, after: afterRows };
     });
-    const entry = budgetTargetsEditedEntry(before as unknown as DbRow[], after as unknown as DbRow[]);
-    await recordActivity(entry, user.id);
+    // The change log reads raw SQL rows (snake_case columns), not Drizzle objects.
+    const raw = (rows: typeof before): DbRow[] =>
+      rows.map((r) => ({ id: r.id, year: r.year, month: r.month, category_id: r.categoryId, target_amount: r.targetAmount }));
+    const entry = budgetTargetsEditedEntry(raw(before), raw(after));
+    if (entry) await recordActivity(entry, user.id);
   } catch (error) {
     const { isMonthClosedError } = await import("@/lib/month-closed");
     if (isMonthClosedError(error)) return { error: "month_closed" };

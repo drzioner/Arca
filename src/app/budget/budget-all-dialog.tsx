@@ -52,7 +52,8 @@ export function BudgetAllDialog({
 
   useEffect(() => {
     if (!open) return;
-    setDraft(Object.fromEntries(data.categories.map((c) => [c.categoryId, c.budget != null && c.budget > 0 ? String(Math.round(c.budget)) : ""])));
+    // Keep stored decimals as they are: saving only changed rows must not round them.
+    setDraft(Object.fromEntries(data.categories.map((c) => [c.categoryId, c.budget != null && c.budget > 0 ? String(c.budget) : ""])));
     setQuery("");
     setError(null);
   }, [open, data.categories]);
@@ -96,7 +97,22 @@ export function BudgetAllDialog({
     if (saving) return;
     setSaving(true);
     setError(null);
-    const targets = data.categories.map((c) => ({ categoryId: c.categoryId, amount: parseAmount(draft[c.categoryId] ?? "") }));
+    const targets: { categoryId: number; amount: number }[] = [];
+    for (const c of data.categories) {
+      const raw = draft[c.categoryId] ?? "";
+      if (raw.trim() === "") {
+        targets.push({ categoryId: c.categoryId, amount: 0 });
+        continue;
+      }
+      const amount = parseMoneyInput(raw, { allowExpressions: false, allowNegative: false });
+      // An unparseable amount is an error, never a zero that would delete the budget.
+      if (amount == null) {
+        setSaving(false);
+        setError(t("error"));
+        return;
+      }
+      targets.push({ categoryId: c.categoryId, amount });
+    }
     const res = await saveAllCategoryBudgetsAction(targets);
     setSaving(false);
     if (res.error) {
@@ -179,7 +195,7 @@ export function BudgetAllDialog({
                     <span><MoneyText>{t("average", { amount: formatEurWhole(avg) })}</MoneyText></span>
                     <button
                       type="button"
-                      onClick={() => setDraft((d) => ({ ...d, [cat.categoryId]: String(Math.round(avg)) }))}
+                      onClick={() => setDraft((d) => ({ ...d, [cat.categoryId]: String(avg) }))}
                       className="inline-flex cursor-pointer items-center rounded-full bg-clear-mint px-2.5 py-0.5 text-xs font-extrabold text-clear-mint-ink hover:opacity-85"
                     >
                       <MoneyText>{t("useAverage", { amount: formatEurWhole(avg) })}</MoneyText>
