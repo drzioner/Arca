@@ -4,7 +4,11 @@ import { appSettings } from "@/db/schema";
 import { getDefaultCurrency } from "@/lib/app-settings";
 import { CONSUMER_MODALITY, RATE_DATASET_URL, parseRateRows, type RateReference } from "@/lib/rate-reference";
 import {
-  bankRatesRequestUrl,
+  BANK_RATES_CUTS,
+  BANK_RATES_PAGE_SIZE,
+  bankRatesPageUrl,
+  latestCutRequestUrl,
+  parseLatestCut,
   isBankRatesStale,
   parseBankRateRows,
   parseStoredBankRates,
@@ -22,17 +26,17 @@ import {
 const REFERENCE_KEY = "co_rate_reference"; // JSON RateReference
 const ATTEMPT_KEY = "co_rate_reference_attempt"; // ISO of the last request, whatever came of it
 const BANK_RATES_KEY = "co_bank_rates"; // JSON BankRatesSnapshot (minimal rows per bank/product)
-const BANK_RATES_ATTEMPT_KEY = "co_bank_rates_attempt"; // ISO of the last bank rates request
+const BANK_RATES_ATTEMPT_KEY = "co_bank_rates_pages_attempt"; // ISO of the last bank rates request
 
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 const FIRST_CHECK_MS = 60 * 1000;
 const RETRY_AFTER_MS = 23.5 * 60 * 60 * 1000;
 const BANK_RATES_REFRESH_MS = 14 * 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 20_000;
-// The bank rates are aggregated by the portal on request: it has answered in 3 seconds and
-// after more than 150. Nobody waits for this background request, so it gets almost the five
-// minutes fetch allows for the response headers.
-const BANK_RATES_TIMEOUT_MS = 280_000;
+// The bank rates are read as plain pages: each takes seconds, but the portal is uneven.
+const BANK_RATES_TIMEOUT_MS = 90_000;
+const BANK_RATES_MAX_PAGES = 12;
+const BANK_RATES_MAX_PAGE_CHARS = 3_000_000;
 const BANK_RATES_RETRY_MS = 60 * 60 * 1000;
 const MAX_BODY_CHARS = 100_000;
 
@@ -111,9 +115,8 @@ export async function refreshRateReference(options: Options = {}): Promise<Refre
   return "updated";
 }
 
-/** One request for observed bank lending rates. Throws on unusable answers; stored data is untouched. */
-async function fetchBankRates({ now = new Date(), fetchImpl = fetch }: Options): Promise<BankRatesSnapshot> {
-  const res = await fetchImpl(bankRatesRequestUrl(), {
+async function fetchBankJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {
+  const res = await fetchImpl(url, {
     headers: { Accept: "application/json", "User-Agent": "rate-reference/1.0" },
     signal: AbortSignal.timeout(BANK_RATES_TIMEOUT_MS),
     redirect: "error",
@@ -121,8 +124,26 @@ async function fetchBankRates({ now = new Date(), fetchImpl = fetch }: Options):
   });
   if (!res.ok) throw new Error(`datos.gov.co answered ${res.status}`);
   const body = await res.text();
-  if (body.length > MAX_BODY_CHARS) throw new Error("datos.gov.co answered with far more than asked for");
-  const snapshot = parseBankRateRows(JSON.parse(body), bogotaToday(now), now.toISOString());
+  if (body.length > BANK_RATES_MAX_PAGE_CHARS) throw new Error("datos.gov.co answered with far more than asked for");
+  return JSON.parse(body);
+}
+
+/** The rows of the newest weekly cutoffs, page by page. Throws on unusable answers; stored data is untouched. */
+async function fetchBankRates({ now = new Date(), fetchImpl = fetch }: Options): Promise<BankRatesSnapshot> {
+  const latest = parseLatestCut(await fetchBankJson(latestCutRequestUrl(), fetchImpl));
+  if (!latest) throw new Error("datos.gov.co has no usable observed bank rates");
+  const rows: unknown[] = [];
+  for (let week = 0; week < BANK_RATES_CUTS; week++) {
+    const cut = new Date(Date.parse(`${latest}T00:00:00Z`) - week * 7 * 86_400_000).toISOString().slice(0, 10);
+    for (let page = 0; ; page++) {
+      if (page >= BANK_RATES_MAX_PAGES) throw new Error("datos.gov.co answered with far more than asked for");
+      const answer = await fetchBankJson(bankRatesPageUrl(cut, page), fetchImpl);
+      if (!Array.isArray(answer)) throw new Error("datos.gov.co has no usable observed bank rates");
+      rows.push(...answer);
+      if (answer.length < BANK_RATES_PAGE_SIZE) break;
+    }
+  }
+  const snapshot = parseBankRateRows(rows, bogotaToday(now), now.toISOString());
   if (!snapshot) throw new Error("datos.gov.co has no usable observed bank rates");
   return snapshot;
 }

@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import {
   availableProducts,
   bankRatesAgeDays,
-  bankRatesRequestUrl,
+  bankRatesPageUrl,
+  latestCutRequestUrl,
   compareLoanToBankRates,
   estimateRefinance,
   isBankRatesStale,
@@ -282,7 +283,14 @@ describe("refreshBankRates", () => {
     await db.insert(appSettings).values({ key: "default_currency", value }).onConflictDoUpdate({ target: appSettings.key, set: { value } });
   }
   const store = () => import("@/lib/rate-reference-store");
-  const answers = (text: string, status = 200) => vi.fn<typeof fetch>(async () => new Response(text, { status }));
+  // The portal: the newest cutoff first, then one page of rows per weekly cutoff. The rows
+  // come with the newest one; the week before has none.
+  const answers = (text: string, status = 200, latest = "2026-12-11") =>
+    vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("$select") === "max(fecha_corte) as latest") return new Response(JSON.stringify([{ latest: `${latest}T00:00:00.000` }]), { status });
+      return new Response(url.searchParams.get("$where")!.includes(latest) ? text : "[]", { status });
+    });
   const refresh = async (fetchImpl: typeof fetch, now: string) => (await store()).refreshBankRates({ fetchImpl, now: new Date(now) });
   const body = JSON.stringify(aggregatedFixture);
 
@@ -293,20 +301,33 @@ describe("refreshBankRates", () => {
     expect(stored?.asOfDate).toBe("2026-12-11");
     expect(stored?.rows).toHaveLength(4);
     expect(await refresh(fetchImpl, "2027-01-05T12:00:00Z")).toBe("not-due");
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it("sends a fixed SoQL query to qzsc-9esp with zero household data", async () => {
     const fetchImpl = answers(body);
     await refresh(fetchImpl, "2026-12-25T12:00:00Z");
-    const [url, init] = fetchImpl.mock.calls[0];
-    expect(String(url)).toBe(bankRatesRequestUrl());
+    expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([latestCutRequestUrl(), bankRatesPageUrl("2026-12-11", 0), bankRatesPageUrl("2026-12-04", 0)]);
+    const [url, init] = fetchImpl.mock.calls[1];
     const parsed = new URL(String(url));
     expect(parsed.origin + parsed.pathname).toBe("https://www.datos.gov.co/resource/qzsc-9esp.json");
-    expect([...parsed.searchParams.keys()]).toEqual(["$select", "$where", "$group", "$order", "$limit"]);
+    expect([...parsed.searchParams.keys()]).toEqual(["$select", "$where", "$order", "$limit", "$offset"]);
     expect(init?.headers).toEqual({ Accept: "application/json", "User-Agent": "rate-reference/1.0" });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(init?.body).toBeUndefined();
+  });
+
+  it("reads every page of a cutoff", async () => {
+    const full = JSON.stringify(Array.from({ length: 5_000 }, () => ({ nombre_entidad: "Banco Norte", producto_de_cr_dito: "Libranza otros", fecha_corte: "2026-12-11T00:00:00.000", tasa_efectiva_promedio: "15", montos_desembolsados: "1000", numero_de_creditos: "1" })));
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("$select") === "max(fecha_corte) as latest") return new Response('[{"latest":"2026-12-11T00:00:00.000"}]');
+      const first = url.searchParams.get("$offset") === "0" && url.searchParams.get("$where")!.includes("2026-12-11");
+      return new Response(first ? full : "[]");
+    });
+    expect(await refresh(fetchImpl, "2026-12-25T12:00:00Z")).toBe("updated");
+    expect(fetchImpl).toHaveBeenCalledWith(bankRatesPageUrl("2026-12-11", 1), expect.anything());
+    expect((await (await store()).getBankRates())?.rows).toMatchObject([{ bank: "Banco Norte", ea: 15, credits: 5_000 }]);
   });
 
   it("asks nothing in another currency", async () => {
@@ -326,7 +347,7 @@ describe("refreshBankRates", () => {
       answers("down", 503),
       answers("<html>challenge</html>"),
       answers("[]"),
-      answers(" ".repeat(100_001)),
+      answers(" ".repeat(3_000_001)),
     ];
     for (const [i, fails] of failures.entries()) {
       expect(await refresh(fails, `2027-01-${10 + i}T12:00:00Z`), `failure ${i}`).toBe("failed");
@@ -340,7 +361,7 @@ describe("refreshBankRates", () => {
 
     // Newer cutoff date updates the stored snapshot.
     const newerBody = JSON.stringify(aggregatedFixture.map((r) => ({ ...r, to_date: "2026-12-25T00:00:00.000" })));
-    expect(await refresh(answers(newerBody), "2027-01-17T12:00:00Z")).toBe("updated");
+    expect(await refresh(answers(newerBody, 200, "2026-12-25"), "2027-01-17T12:00:00Z")).toBe("updated");
     expect((await (await store()).getBankRates())?.asOfDate).toBe("2026-12-25");
   });
 });

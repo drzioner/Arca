@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.34.4 — 2026-12-25
+Las tasas de los bancos se piden por partes
+
+### 🐛 Correcciones
+- El portal no respondía a la consulta agrupada. Ahora se leen las filas de las dos últimas semanas publicadas, por páginas, y el promedio se calcula en la app. El portal no publica «compra de cartera» como producto aparte: la comparación usa libre inversión y libranza.
+
 ## 1.34.3 — 2026-12-25
 Las tasas de los bancos esperan lo que tarde el portal
 
@@ -27,7 +33,7 @@ Las tasas de los bancos llegan aunque el portal tarde
 Tu crédito frente a lo que cobran los bancos, y nada se pierde sin conexión
 
 ### ✨ Novedades
-- Deudas › ¿Cuánto me cuesta? compara la tasa de tu crédito con la promedio que cobró cada banco en los últimos dos meses (libre inversión, compra de cartera y libranza), con cuota e intereses estimados. Fuente: Superintendencia Financiera, CC BY-SA 4.0. No es una oferta ni incluye comisiones.
+- Deudas › ¿Cuánto me cuesta? compara la tasa de tu crédito con la promedio que cobró cada banco en las dos últimas semanas publicadas (libre inversión, compra de cartera y libranza), con cuota e intereses estimados. Fuente: Superintendencia Financiera, CC BY-SA 4.0. No es una oferta ni incluye comisiones.
 
 ### 🐛 Correcciones
 - Un gasto anotado sin conexión ya no se descarta si la sesión o el PIN caducaron: queda pendiente y se envía al volver a la app.

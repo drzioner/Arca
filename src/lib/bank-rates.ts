@@ -4,8 +4,8 @@
  * cost view and the tests. Fetching and storing: rate-reference-store.ts.
  *
  * Source: Superintendencia Financiera de Colombia, dataset "Tasas de interés activas por
- * tipo de crédito" on datos.gov.co, id qzsc-9esp, CC BY-SA 4.0 (last two months of
- * disbursed credit, consulted 2026-12-25).
+ * tipo de crédito" on datos.gov.co, id qzsc-9esp, CC BY-SA 4.0 (the last two weekly
+ * cutoffs of disbursed credit, consulted 2026-12-25).
  */
 import { amortizationSchedule, monthlyRate } from "@/lib/debt-interest";
 import { amortizedInstalment, effectiveAnnualToNominal, nominalToEffectiveAnnual } from "@/lib/debt-rate";
@@ -140,35 +140,48 @@ function parseDay(value: unknown): string | null {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day ? null : day;
 }
 
+/** How many published weekly cutoffs are read, newest first. */
+export const BANK_RATES_CUTS = 2;
+/** Rows asked per request; a week of these products is some 25 000. */
+export const BANK_RATES_PAGE_SIZE = 5_000;
+
+/** Fixed query for the newest weekly cutoff. Sends zero user data. */
+export function latestCutRequestUrl(): string {
+  return `${BANK_RATES_DATASET_URL}?${new URLSearchParams({ $select: "max(fecha_corte) as latest" })}`;
+}
+
 /**
- * Fixed Socrata SoQL query that aggregates the two-month dataset server-side into one
- * disbursed-amount-weighted row per bank and refinancing product. Sends zero user data.
+ * Fixed query for one page of one cutoff's plain rows. The portal answers these in seconds,
+ * while asking it to group the rows took minutes or never answered, so they are weighted
+ * here (parseBankRateRows). Sends zero user data.
  */
-export function bankRatesRequestUrl(): string {
+export function bankRatesPageUrl(cutDate: string, page: number): string {
   const products = SFC_REFINANCE_PRODUCTS.map((p) => `'${p}'`).join(",");
   const query = new URLSearchParams({
     $select: [
-      "codigo_entidad",
       "nombre_entidad",
       "producto_de_cr_dito",
-      "min(fecha_corte) as from_date",
-      "max(fecha_corte) as to_date",
-      "sum(tasa_efectiva_promedio * montos_desembolsados) as weighted_sum",
-      "sum(montos_desembolsados) as total_amount",
-      "sum(numero_de_creditos) as credit_count",
+      "fecha_corte",
+      "tasa_efectiva_promedio",
+      "montos_desembolsados",
+      "numero_de_creditos",
     ].join(","),
     $where: [
+      `fecha_corte='${cutDate}T00:00:00.000'`,
       `tipo_de_cr_dito='${CONSUMER_CREDIT_TYPE}'`,
       `tipo_entidad='${BANK_ENTITY_TYPE}'`,
       `producto_de_cr_dito in(${products})`,
-      "montos_desembolsados > 0",
-      "tasa_efectiva_promedio > 0",
     ].join(" AND "),
-    $group: "codigo_entidad,nombre_entidad,producto_de_cr_dito",
-    $order: "producto_de_cr_dito ASC,nombre_entidad ASC",
-    $limit: "200",
+    $order: ":id",
+    $limit: String(BANK_RATES_PAGE_SIZE),
+    $offset: String(page * BANK_RATES_PAGE_SIZE),
   });
   return `${BANK_RATES_DATASET_URL}?${query}`;
+}
+
+/** The newest cutoff in the answer to latestCutRequestUrl, or null when it isn't a date. */
+export function parseLatestCut(rows: unknown): string | null {
+  return Array.isArray(rows) ? parseDay((rows[0] as { latest?: unknown } | undefined)?.latest) : null;
 }
 
 /**
