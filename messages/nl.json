@@ -4847,7 +4847,7 @@
         "overBudget": "Over budget",
         "unbudgeted": {
           "title": "Uitgaven zonder budget",
-          "bodyFree": "Categorieën zonder budget · gaat af van de vrije {amount}",
+          "bodyFree": "Categorieën zonder budget · gaat af van het niet-toegewezen {amount}",
           "body": "Categorieën zonder budget · buiten dit budget"
         },
         "editAll": "Alles bewerken"

@@ -237,9 +237,10 @@ same function.
 - A movement tagged with the debt settles the **oldest unpaid instalment** up to the one
   its date points to: the next due date when it falls within 20 days before it, else the
   month of its own date. Instalments start at `firstPaymentMonth` (when tracking began);
-  an overdue one is always paid before the next one, and only the payments left after that
-  settle the next instalment one by one. A payment once everything up to its month is
-  settled is an extra and pays no new instalment.
+  without one, the balance already assumed earlier months were paid, so tracking starts at
+  the earliest mark or tagged movement. An overdue one is always paid before the next one,
+  and only the payments left after that settle the next instalment one by one. A payment
+  once everything up to its month is settled is an extra and pays no new instalment.
 - A "minimum" mark logged on the debt (or anything logged on an irregular debt) settles
   its own month. A movement in a manually marked month is its evidence, not a new
   instalment.

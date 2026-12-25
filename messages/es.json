@@ -4270,7 +4270,7 @@
         "showBreakdown": "Ver desglose",
         "breakdownTitle": "Libre hasta el próximo pago",
         "accounts": "En tus cuentas",
-        "bills": "Facturas antes del próximo pago",
+        "bills": "Recibos antes del próximo pago",
         "categories": "Presupuestos por categoría",
         "categoryLine": "Límite {limit} · Gastado {spent} · Resta {left}",
         "total": "Libre"
@@ -4806,7 +4806,7 @@
         "freeSub": "Fuera de categoría",
         "billsLeft": "Recibos por venir",
         "billsLeftSub": "{count, plural, one {# por pagar} other {# por pagar}}",
-        "perDay": "Seguro por día",
+        "perDay": "Disponible por día",
         "until": "Hasta {date}",
         "endedUnder": "Dentro del presupuesto",
         "endedOver": "Fuera de presupuesto",
@@ -4847,7 +4847,7 @@
         "overBudget": "Fuera de presupuesto",
         "unbudgeted": {
           "title": "Gastos sin presupuesto",
-          "bodyFree": "Categorías sin presupuesto · salen del libre {amount}",
+          "bodyFree": "Categorías sin presupuesto · salen de lo sin asignar {amount}",
           "body": "Categorías sin presupuesto · por fuera de este presupuesto"
         },
         "editAll": "Editar todos"

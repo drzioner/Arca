@@ -4847,7 +4847,7 @@
         "overBudget": "Over budget",
         "unbudgeted": {
           "title": "Unbudgeted spending",
-          "bodyFree": "Categories without a budget · comes out of the free {amount}",
+          "bodyFree": "Categories without a budget · comes out of the unassigned {amount}",
           "body": "Categories without a budget · outside this budget"
         },
         "editAll": "Edit all"
