@@ -14,6 +14,11 @@ Arca guarda ahora el archivo original de cada extracto importado (CSV o TXT del 
 - El original se guarda únicamente al confirmar la importación, con los bytes exactos tal como se subieron (un PDF protegido con contraseña sigue protegido y la contraseña nunca se guarda) y deduplicado por su contenido: subir dos veces el mismo archivo deja un solo original.
 - Los archivos viven en la carpeta de datos de la app (la misma que respalda la copia de /data), con un límite de 10 MB y verificación de tipo y cabecera del archivo.
 
+### 🐛 Correcciones
+- Un pago de una deuda cubre primero la cuota vencida más antigua sin pagar y solo después la siguiente.
+- Textos: «Recibos antes del próximo pago» (antes «Facturas»), «Disponible por día» en el presupuesto y «salen de lo sin asignar».
+
+
 ## 1.32.1 — 2026-12-25
 «Libre» queda solo para el dinero hasta el próximo pago
 
