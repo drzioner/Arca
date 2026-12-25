@@ -4,6 +4,18 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.34.0 — 2026-12-25
+Tu crédito frente a lo que cobran los bancos, y nada se pierde sin conexión
+
+### ✨ Novedades
+- Deudas › ¿Cuánto me cuesta? compara la tasa de tu crédito con la promedio que cobró cada banco en los últimos dos meses (libre inversión, compra de cartera y libranza), con cuota e intereses estimados. Fuente: Superintendencia Financiera, CC BY-SA 4.0. No es una oferta ni incluye comisiones.
+
+### 🐛 Correcciones
+- Un gasto anotado sin conexión ya no se descarta si la sesión o el PIN caducaron: queda pendiente y se envía al volver a la app.
+- Borrar un movimiento es todo o nada.
+- Cambiar el número de una cuenta mueve sus movimientos; si hay meses cerrados, se avisa y no cambia nada.
+- Ajustes › Cuentas ya no corta el nombre del titular.
+
 ## 1.33.0 — 2026-12-25
 Tus extractos importados se guardan tal como los subiste
 
