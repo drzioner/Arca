@@ -58,6 +58,53 @@ export function isRemoteProvider(provider: AiProvider): boolean {
   return provider === "gemini" || provider === "opencode";
 }
 
+/** True when an IPv6 literal is loopback (::1), unique local (fc00::/7), or link-local (fe80::/10). */
+function isLocalIpv6(rawHost: string): boolean {
+  const stripped = rawHost.replace(/^\[|\]$/g, "");
+  const zoneIdx = stripped.indexOf("%");
+  const addr = zoneIdx >= 0 ? stripped.slice(0, zoneIdx) : stripped;
+  const halves = addr.split("::");
+  if (halves.length > 2) return false;
+  const parsePart = (part: string): number[] | null => {
+    if (!part) return [];
+    const tokens = part.split(":");
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.includes(".")) {
+        // Dotted-quad tail (e.g. ::ffff:192.0.2.1): only in last position.
+        if (i !== tokens.length - 1) return null;
+        const octets = tok.split(".").map((n) => (/^\d{1,3}$/.test(n) ? Number(n) : -1));
+        if (octets.length !== 4 || octets.some((n) => n < 0 || n > 255)) return null;
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+        out.push(parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+  const left = parsePart(halves[0]);
+  const right = halves.length === 2 ? parsePart(halves[1]) : [];
+  if (!left || !right) return false;
+  let groups: number[];
+  if (halves.length === 2) {
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return false;
+    groups = [...left, ...new Array<number>(missing).fill(0), ...right];
+  } else {
+    if (left.length !== 8) return false;
+    groups = left;
+  }
+  // ::1 loopback
+  if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) return true;
+  // fc00::/7 unique local address (fc00..fdff)
+  if ((groups[0] & 0xfe00) === 0xfc00) return true;
+  // fe80::/10 link-local address (fe80..febf)
+  if ((groups[0] & 0xffc0) === 0xfe80) return true;
+  return false;
+}
+
 /** True when an address points to a public/remote host rather than localhost or a LAN IP. */
 export function isRemoteHostUrl(baseUrl: string | null | undefined): boolean {
   if (!baseUrl) return false;
@@ -68,7 +115,11 @@ export function isRemoteHostUrl(baseUrl: string | null | undefined): boolean {
     return false;
   }
   if (!host) return false;
-  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "0.0.0.0") return false;
+  // IPv6 literals must be checked before the `!host.includes(".")` LAN-hostname rule.
+  if (host.startsWith("[") || host.includes(":")) {
+    return !isLocalIpv6(host);
+  }
+  if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") return false;
   if (host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa") || host.endsWith(".internal")) return false;
   // Single-label Docker/LAN hostnames (e.g. "ollama", "dr-server").
   if (!host.includes(".")) return false;

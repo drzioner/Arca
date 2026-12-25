@@ -154,6 +154,16 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
   };
 
   function switchProvider(next: AiProvider) {
+    const nextRemote = isRemoteProvider(next) || (next === "local" && isRemoteHostUrl(baseUrl.trim()));
+    if (!isRemote && nextRemote) {
+      setFeatureOverrides((prev) => {
+        const updated = { ...prev };
+        for (const key of AI_FEATURE_KEYS) {
+          if (AI_FEATURE_META[key].sendsMerchantNames) updated[key] = null;
+        }
+        return updated;
+      });
+    }
     setProvider(next);
     setStatus(null);
     if (next === "local" && localModels === null && baseUrl.trim()) void loadLocalModels(localInput);

@@ -5,6 +5,7 @@ import { generateGeminiJson } from "@/lib/gemini";
 import { generateOpenCodeSessionId, generateLocalJson, isOpenCodeUrl, normalizeBaseUrl, type LocalAiConfig } from "@/lib/openai-compatible";
 import {
   AI_FEATURE_KEYS,
+  AI_FEATURE_META,
   OPENCODE_GO_BASE_URL,
   OPENCODE_GO_DEFAULT_MODEL,
   aiFeatureSettingKey,
@@ -228,7 +229,12 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
   const baseUrl = typedUrl ? normalizeBaseUrl(typedUrl) : null;
   if (typedUrl && !baseUrl) return { ok: false, error: "badAddress" };
 
+  const previous = await getAiSettings();
+  const wasRemote = isRemoteAiSettings(previous);
   const provider: AiProvider = parseProvider(input.provider);
+  const nextRemote = isRemoteProvider(provider) || (provider === "local" && isRemoteHostUrl(baseUrl));
+  const localToRemote = !wasRemote && nextRemote;
+
   await setSetting(KEYS.provider, provider);
   if (input.gemini.apiKey !== undefined) await setSetting(KEYS.geminiKey, input.gemini.apiKey?.trim() || null);
   await setSetting(KEYS.geminiModel, input.gemini.model?.trim() || null);
@@ -245,13 +251,16 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
     }
   }
 
-  if (input.features) {
-    for (const key of AI_FEATURE_KEYS) {
-      if (!(key in input.features)) continue;
-      const val = input.features[key];
-      if (val === undefined) continue;
-      await setSetting(aiFeatureSettingKey(key), val === null ? null : val ? "1" : "0");
+  for (const key of AI_FEATURE_KEYS) {
+    if (localToRemote && AI_FEATURE_META[key].sendsMerchantNames) {
+      // Clear overrides so features sending merchant names revert to OFF until re-enabled on the remote provider.
+      await setSetting(aiFeatureSettingKey(key), null);
+      continue;
     }
+    if (!input.features || !(key in input.features)) continue;
+    const val = input.features[key];
+    if (val === undefined) continue;
+    await setSetting(aiFeatureSettingKey(key), val === null ? null : val ? "1" : "0");
   }
 
   const saved = await getAiSettings();
@@ -278,8 +287,9 @@ export async function generateJson<T>(
 ): Promise<AiResult<T> & { model?: string }> {
   if (override?.provider === "gemini") return generateGeminiJson<T>(prompt, schema, { apiKey: override.apiKey, model: override.model });
   if (override?.provider === "local") {
-    const sessionId = isOpenCodeUrl(override.baseUrl) ? await getOrCreateOpenCodeSessionId() : null;
-    return generateLocalJson<T>({ ...override, opencodeSessionId: sessionId }, prompt, schema);
+    const normalized = normalizeBaseUrl(override.baseUrl) ?? override.baseUrl;
+    const sessionId = isOpenCodeUrl(normalized) ? await getOrCreateOpenCodeSessionId() : null;
+    return generateLocalJson<T>({ ...override, baseUrl: normalized, opencodeSessionId: sessionId }, prompt, schema);
   }
   if (override?.provider === "opencode") {
     const sessionId = await getOrCreateOpenCodeSessionId();
@@ -294,8 +304,9 @@ export async function generateJson<T>(
   if (!settings.enabled || !isProviderConfigured(settings)) return { ok: false, error: "notConfigured" };
   if (settings.provider === "local") {
     const { baseUrl, model, apiKey } = settings.local;
-    const sessionId = isOpenCodeUrl(baseUrl!) ? await getOrCreateOpenCodeSessionId() : null;
-    return generateLocalJson<T>({ baseUrl: baseUrl!, model: model!, apiKey, opencodeSessionId: sessionId }, prompt, schema);
+    const normalized = normalizeBaseUrl(baseUrl!) ?? baseUrl!;
+    const sessionId = isOpenCodeUrl(normalized) ? await getOrCreateOpenCodeSessionId() : null;
+    return generateLocalJson<T>({ baseUrl: normalized, model: model!, apiKey, opencodeSessionId: sessionId }, prompt, schema);
   }
   if (settings.provider === "opencode") {
     const sessionId = await getOrCreateOpenCodeSessionId();

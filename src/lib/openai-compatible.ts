@@ -30,11 +30,16 @@ const LIST_TIMEOUT_MS = 10_000;
 /** Descriptive generic User-Agent for OpenCode Go requests — no personal data or emails. */
 export const OPENCODE_USER_AGENT = `arca/${APP_VERSION}`;
 
-/** True only for opencode.ai and its subdomains (never matches lookalike hosts). */
+function isOpenCodeHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "opencode.ai" || host.endsWith(".opencode.ai");
+}
+
+/** True only for HTTPS URLs on opencode.ai and its subdomains (never matches lookalike hosts or HTTP). */
 export function isOpenCodeUrl(urlStr: string): boolean {
   try {
-    const host = new URL(urlStr).hostname.toLowerCase();
-    return host === "opencode.ai" || host.endsWith(".opencode.ai");
+    const url = new URL(urlStr);
+    return url.protocol === "https:" && isOpenCodeHost(url.hostname);
   } catch {
     return false;
   }
@@ -47,7 +52,8 @@ export function generateOpenCodeSessionId(): string {
 
 /**
  * A typed address in the form it is saved: trimmed, http:// added when no scheme was
- * given, no trailing slash. Null when it isn't an http(s) address at all.
+ * given (upgraded to https:// for opencode.ai and its subdomains so keys and session ids
+ * never travel in clear), no trailing slash. Null when it isn't an http(s) address at all.
  */
 export function normalizeBaseUrl(input: string): string | null {
   const trimmed = input.trim();
@@ -60,6 +66,9 @@ export function normalizeBaseUrl(input: string): string | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (isOpenCodeHost(url.hostname) && url.protocol === "http:") {
+    url.protocol = "https:";
+  }
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
 

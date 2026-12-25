@@ -173,10 +173,16 @@ describe("AI settings", () => {
     expect(await isAiFeatureOn("summary")).toBe(false);
     expect(await isAiFeatureOn("monthlyReview")).toBe(false);
 
-    // Local URL pointing at a public host counts as remote too.
+    // Local URL pointing at a public host counts as remote too (including public IPv6 literals).
     expect(isRemoteHostUrl("http://localhost:11434")).toBe(false);
     expect(isRemoteHostUrl("http://192.168.1.10:11434")).toBe(false);
     expect(isRemoteHostUrl("http://100.64.0.1:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://[::1]:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://[fc00::1]:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://[fd12:3456::1]:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://[fe80::1]:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://[2001:db8::1]:11434")).toBe(true);
+    expect(isRemoteHostUrl("https://[2606:4700:4700::1111]/v1")).toBe(true);
     expect(isRemoteHostUrl("https://opencode.ai/zen/go/v1")).toBe(true);
     expect(
       effectiveFeatures({
@@ -185,5 +191,44 @@ describe("AI settings", () => {
         featureOverrides: { categories: null, summary: null, monthlyReview: null },
       }),
     ).toEqual({ categories: false, summary: false, monthlyReview: true });
+  });
+
+  it("resets merchant-sending feature overrides when switching from local to a remote provider", async () => {
+    await saveAiSettings({
+      ...blank,
+      provider: "local",
+      enabled: true,
+      local: { baseUrl: "http://192.168.1.10:11434", model: "llama3.1:8b", visionModel: null },
+      features: { categories: true, summary: true, monthlyReview: false },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(true);
+    expect(await isAiFeatureOn("summary")).toBe(true);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(false);
+
+    // Switching local -> OpenCode Go clears categories/summary even if the form still carries true.
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      local: { baseUrl: "http://192.168.1.10:11434", model: "llama3.1:8b", visionModel: null },
+      opencode: { apiKey: "sk-oc-transition", model: "hy4-flash" },
+      features: { categories: true, summary: true, monthlyReview: false },
+    });
+    const afterRemote = await getAiSettings();
+    expect(afterRemote.featureOverrides).toEqual({ categories: null, summary: null, monthlyReview: false });
+    expect(await isAiFeatureOn("categories")).toBe(false);
+    expect(await isAiFeatureOn("summary")).toBe(false);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(false);
+
+    // Re-enabling on the already-remote provider is honored.
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      opencode: { model: "hy4-flash" },
+      features: { categories: true, summary: true, monthlyReview: true },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(true);
+    expect(await isAiFeatureOn("summary")).toBe(true);
   });
 });

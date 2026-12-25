@@ -208,12 +208,19 @@ describe("listLocalModels", () => {
 });
 
 describe("OpenCode Go headers", () => {
-  it("matches only opencode.ai and its subdomains", () => {
+  it("matches only HTTPS opencode.ai and its subdomains and upgrades opencode.ai URLs", () => {
     expect(isOpenCodeUrl("https://opencode.ai/zen/go/v1/chat/completions")).toBe(true);
     expect(isOpenCodeUrl("https://api.opencode.ai/v1/chat/completions")).toBe(true);
+    expect(isOpenCodeUrl("http://opencode.ai/zen/go/v1/chat/completions")).toBe(false);
+    expect(isOpenCodeUrl("http://api.opencode.ai/v1/chat/completions")).toBe(false);
     expect(isOpenCodeUrl("https://not-opencode.ai/v1/chat/completions")).toBe(false);
     expect(isOpenCodeUrl("https://opencode.ai.example.com/v1/chat/completions")).toBe(false);
     expect(isOpenCodeUrl("http://192.168.1.10:11434/v1/chat/completions")).toBe(false);
+
+    expect(normalizeBaseUrl("opencode.ai/zen/go/v1")).toBe("https://opencode.ai/zen/go/v1");
+    expect(normalizeBaseUrl("http://opencode.ai/zen/go/v1/")).toBe("https://opencode.ai/zen/go/v1");
+    expect(normalizeBaseUrl("http://api.opencode.ai/v1")).toBe("https://api.opencode.ai/v1");
+    expect(normalizeBaseUrl("192.168.1.10:11434")).toBe("http://192.168.1.10:11434");
   });
 
   it("sends x-opencode-session and generic User-Agent only to opencode.ai", async () => {
