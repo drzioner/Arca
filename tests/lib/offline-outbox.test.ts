@@ -116,6 +116,20 @@ describe("postWithOutbox", () => {
     expect(result).toEqual({ outcome: "queued", key: calls[0].key });
     expect(await store.list()).toHaveLength(1);
   });
+
+  it.each([401, 403])("keeps the entry queued on a %i (session or PIN lock expired)", async (status) => {
+    const store = memoryStore();
+    const { calls, fetchFn } = fakeFetch(status);
+
+    const result = await postWithOutbox("/api/transactions", BODY, deps(store, fetchFn));
+
+    expect(result).toEqual({ outcome: "queued", key: calls[0].key });
+    const pending = await store.list();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].id).toBe(calls[0].key);
+    expect(pending[0].status).toBe("pending");
+    expect(pending[0].lastError).toBe(`HTTP ${status}`);
+  });
 });
 
 describe("flushOutbox", () => {
@@ -224,6 +238,23 @@ describe("flushOutbox", () => {
     expect(calls).toHaveLength(1);
     expect(first).toEqual(second);
     expect(first).toMatchObject({ sent: 1, remaining: 0 });
+  });
+
+  it("still sends once when two flushes share a store but not a deps object", async () => {
+    const store = memoryStore();
+    const first = fakeFetch(201);
+    const second = fakeFetch(201);
+    await store.add(entry("key-3", 1));
+
+    const [a, b] = await Promise.all([
+      flushOutbox({ store, fetch: first.fetchFn as unknown as typeof fetch }),
+      flushOutbox({ store, fetch: second.fetchFn as unknown as typeof fetch }),
+    ]);
+
+    expect(first.calls.length + second.calls.length).toBe(1);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ sent: 1, remaining: 0 });
+    expect(await store.list()).toHaveLength(0);
   });
 
   it("announces each finished flush on window so the form can clear its notice", async () => {

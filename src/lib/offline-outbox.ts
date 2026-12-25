@@ -94,14 +94,15 @@ export async function postWithOutbox(url: string, body: unknown, deps: OutboxDep
     return { outcome: "queued", key };
   }
   if (response.ok) return { outcome: "sent" };
-  if (response.status >= 500) {
-    // The server is up but failing: the expense may not have been stored, so queue it
-    // under the same key — the resend replays the stored response instead of duplicating.
+  if (response.status >= 500 || response.status === 401 || response.status === 403) {
+    // The server is up but failing, or the session/PIN lock expired. The expense was not
+    // stored, so keep it under the same key — the resend replays the stored response
+    // instead of duplicating. A 401/403 stays pending and the pill shows it as waiting.
     await queueEntry(deps.store, key, url, body, `HTTP ${response.status}`);
     return { outcome: "queued", key };
   }
-  // A 4xx is a rejected request (validation, auth…): resending would fail the same way.
-  // The server's error code (e.g. month_closed) lets the screen show the right message.
+  // Any other 4xx is a rejected request (validation, month closed…): resending would
+  // fail the same way. The server's error code lets the screen show the right message.
   let reason: string | undefined;
   try {
     const parsed = (await response.clone().json()) as { error?: unknown };
