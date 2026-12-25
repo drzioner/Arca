@@ -171,22 +171,23 @@ describe("updateAvailable", () => {
 describe("budgetNearLimit and budgetExceeded", () => {
   const cat = (over: Partial<BudgetCategoryInput> = {}): BudgetCategoryInput => ({ categoryId: 3, name: "Mercado", limit: 500, spent: 400, ...over });
 
-  it("announces near the limit from 80 % up to and including 100 % of the cycle budget", () => {
-    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 399.99 })] })).toEqual([]);
-    expect(budgetNotices({ key: "2026-10-30", categories: [cat()] })).toEqual([
-      { kind: "budgetNearLimit", subject: "3:2026-10-30", params: { name: "Mercado", limit: 500, spent: 400, left: 100, pct: 80 }, href: "/budget" },
+  it("announces near the limit from 80 % up to and including 100 % of the period budget", () => {
+    expect(budgetNotices({ from: "2026-10-01", categories: [cat({ spent: 399.99 })] })).toEqual([]);
+    expect(budgetNotices({ from: "2026-10-01", categories: [cat()] })).toEqual([
+      { kind: "budgetNearLimit", subject: "3:2026-10-01", params: { name: "Mercado", limit: 500, spent: 400, left: 100, pct: 80 }, href: "/budget" },
     ]);
-    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 500 })] })[0]?.params).toMatchObject({ pct: 100, left: 0 });
+    expect(budgetNotices({ from: "2026-10-01", categories: [cat({ spent: 500 })] })[0]?.params).toMatchObject({ pct: 100, left: 0 });
   });
 
-  it("announces only budgetExceeded past the budget, once per category per cycle", () => {
+  it("announces only budgetExceeded past the budget, once per category per period", () => {
     // A category that jumps straight past 100 % never gets the near-limit notice.
-    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 650 })] })).toEqual([
-      { kind: "budgetExceeded", subject: "3:2026-10-30", params: { name: "Mercado", limit: 500, over: 150 }, href: "/budget" },
+    expect(budgetNotices({ from: "2026-10-01", categories: [cat({ spent: 650 })] })).toEqual([
+      { kind: "budgetExceeded", subject: "3:2026-10-01", params: { name: "Mercado", limit: 500, over: 150 }, href: "/budget" },
     ]);
-    // The next cycle (a new payday) is a new subject; a category without a budget never speaks.
-    expect(budgetNotices({ key: "2026-11-30", categories: [cat({ spent: 650 })] })[0]?.subject).toBe("3:2026-11-30");
-    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ limit: 0, spent: 10 })] })).toEqual([]);
+    // The next period (a new financial month, or the next week of a weekly budget) is a
+    // new subject; a category without a budget never speaks.
+    expect(budgetNotices({ from: "2026-11-01", categories: [cat({ spent: 650 })] })[0]?.subject).toBe("3:2026-11-01");
+    expect(budgetNotices({ from: "2026-10-01", categories: [cat({ limit: 0, spent: 10 })] })).toEqual([]);
     expect(budgetNotices(null)).toEqual([]);
   });
 });
@@ -215,7 +216,7 @@ describe("dueNotices", () => {
       forecast: null,
       forecastState: null,
       payday: null,
-      budget: { key: "2026-10-01", categories: [{ categoryId: 3, name: "Mercado", limit: 500, spent: 400 }] },
+      budget: { from: "2026-10-01", categories: [{ categoryId: 3, name: "Mercado", limit: 500, spent: 400 }] },
       connections: [],
       imports: null,
       update: null,

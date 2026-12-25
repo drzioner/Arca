@@ -6195,15 +6195,15 @@
       },
       "budgetNearLimit": {
         "title": "{name} va por el {pct} % de su presupuesto",
-        "body": "Llevas {spent} de {limit} en este ciclo de pago; te quedan {left}.",
+        "body": "Llevas {spent} de {limit} en este periodo; te quedan {left}.",
         "label": "Categoría cerca de su presupuesto",
-        "hint": "Cuando el gasto de una categoría llega al 80 % de su presupuesto del ciclo de pago."
+        "hint": "Cuando el gasto de una categoría llega al 80 % de su presupuesto del periodo."
       },
       "budgetExceeded": {
         "title": "{name} pasó su presupuesto",
-        "body": "Vas {over} por encima de los {limit} de este ciclo de pago.",
+        "body": "Vas {over} por encima de los {limit} de este periodo.",
         "label": "Categoría por encima del presupuesto",
-        "hint": "Cuando el gasto de una categoría supera su presupuesto del ciclo de pago."
+        "hint": "Cuando el gasto de una categoría supera su presupuesto del periodo."
       },
       "paydayCheckIn": {
         "title": "Día de pago",
@@ -6630,11 +6630,7 @@
     }
   },
   "budgetFeedback": {
-    "left": "Te quedan {amount} en {category} para {days, plural, one {# día} other {# días}} de ciclo.",
-    "over": "Te pasaste por {amount} en {category}; el ciclo termina en {days, plural, one {# día} other {# días}}.",
-    "multiLeft": "{category}: quedan {amount}",
-    "multiOver": "{category}: {amount} por encima",
-    "multiDays": "{days, plural, one {Queda # día} other {Quedan # días}} de ciclo.",
-    "splitSkipped": "Lo repartiste entre varias categorías con presupuesto; mira cada una en Plan › Presupuesto."
+    "left": "Te quedan {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
+    "over": "Te pasaste por {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}."
   }
 }

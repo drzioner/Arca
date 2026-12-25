@@ -370,12 +370,13 @@ export function AddTransactionClient({
     // Clear the form in both remaining paths: pressing Save again after a queued save
     // would file the same expense a second time (the queued leg already has its key).
     clearForm();
-    // A categorised expense just landed: what its budget still leaves in the payday
-    // cycle, and how many days that cycle has left (lib/budget-feedback.ts, the same
-    // figures as Home). Best effort — offline, or without a budget, there is nothing
-    // to say. The toast lives in the shell, so it outlives this dialog closing.
+    // A categorised expense just landed: what its budget still leaves in the current
+    // budget period, and how many days that period has left (lib/budget-feedback.ts,
+    // the Budget page's own figures). Best effort — offline, outside the period, or
+    // without a budget, there is nothing to say. The toast lives in the shell, so it
+    // outlives this dialog closing.
     if (!queued && mode === "expense" && categoryId) {
-      void budgetFeedbackAction({ categoryIds: [parseInt(categoryId, 10)] })
+      void budgetFeedbackAction({ categoryId: parseInt(categoryId, 10), date })
         .then((feedback) => feedback && showBudgetFeedback(feedback))
         .catch(() => {});
     }

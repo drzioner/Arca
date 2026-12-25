@@ -78,6 +78,41 @@ describe("withdrawing stale notifications", () => {
     expect(rows[0].clearedAt).not.toBeNull();
   });
 
+  it("hides a superseded budget notice instead of deleting it, so the same period never pushes it twice", async () => {
+    const { db } = await import("@/db");
+    const { notifications } = await import("@/db/schema");
+    const { listNotifications, withdrawStaleNotices, writeNotice, countUnreadNotifications } = await import("@/lib/notifications");
+    await db.delete(notifications);
+    // The subject names the budget period, so it stays the same all month.
+    const near = {
+      kind: "budgetNearLimit" as const,
+      subject: "3:2026-12-01",
+      params: { name: "Mercado", limit: 500_000, spent: 400_000, left: 100_000, pct: 80 },
+      href: "/budget",
+    };
+    const exceeded = {
+      kind: "budgetExceeded" as const,
+      subject: "3:2026-12-01",
+      params: { name: "Mercado", limit: 500_000, over: 50_000 },
+      href: "/budget",
+    };
+    expect(await writeNotice(userId, near, "2026-12-24")).not.toBeNull();
+    // The spend passes the budget: budgetExceeded supersedes the near-limit notice.
+    expect(await writeNotice(userId, exceeded, "2026-12-24")).not.toBeNull();
+    expect(await withdrawStaleNotices([exceeded])).toBe(1);
+    expect((await listNotifications(userId, "en")).items.map((i) => i.kind)).toEqual(["budgetExceeded"]);
+    // The unread near-limit row was hidden, not deleted — it still counts as announced.
+    const rows = await db.select({ kind: notifications.kind, subject: notifications.subject, clearedAt: notifications.clearedAt }).from(notifications);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.kind === "budgetNearLimit")?.clearedAt).not.toBeNull();
+    // The spend drops back into the near-limit range: neither kind is pushed a second
+    // time for the same period — the hidden rows keep counting as announced.
+    expect(await withdrawStaleNotices([near])).toBe(1);
+    expect(await writeNotice(userId, near, "2026-12-24")).toBeNull();
+    expect(await writeNotice(userId, exceeded, "2026-12-24")).toBeNull();
+    expect(await countUnreadNotifications(userId)).toBe(0);
+  });
+
   it("the notification job withdraws an unread bill notice after the bill is paused", async () => {
     const { db } = await import("@/db");
     const s = await import("@/db/schema");

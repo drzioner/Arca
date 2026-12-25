@@ -55,10 +55,10 @@ export interface PaydayInput {
   safeToSpend: number | null;
 }
 
-/** One category's figures for the current payday cycle, as Home's "Libre hasta el
- *  próximo pago" breakdown computes them (lib/free-money.ts): the effective limit
- *  (the funds month's target, else the default) and the cycle's spending with the same
- *  effective-amount rule as the Budget screen. */
+/** One category's figures for the current budget period, as the Budget page computes
+ *  them (getBudgetOverview, lib/budget-overview.ts): the saved category budget and the
+ *  period's spending, with a subcategory's spend rolled into its parent's when only the
+ *  parent carries a budget. */
 export interface BudgetCategoryInput {
   categoryId: number;
   name: string;
@@ -66,10 +66,11 @@ export interface BudgetCategoryInput {
   spent: number;
 }
 
-/** The payday cycle the budget figures cover. `key` names the cycle (the payday it
- *  started at), so each category is only ever announced once per cycle. */
-export interface BudgetCycleInput {
-  key: string;
+/** The budget period the figures cover (the financial month, or the Monday–Sunday week
+ *  for a weekly budget). `from` names the period, so each category is only ever
+ *  announced once per period. */
+export interface BudgetPeriodInput {
+  from: string;
   categories: readonly BudgetCategoryInput[];
 }
 
@@ -106,7 +107,7 @@ export interface RuleInputs {
   forecast: ForecastInput | null;
   forecastState: ForecastState | null;
   payday: PaydayInput | null;
-  budget: BudgetCycleInput | null;
+  budget: BudgetPeriodInput | null;
   connections: readonly ConnectionInput[];
   imports: ImportInput | null;
   update: UpdateInput | null;
@@ -129,7 +130,7 @@ export const BILL_DUE_SOON_DAYS = 3;
 export const BILL_OVERDUE_WINDOW_DAYS = 7;
 /** How many days before a bank's consent ends it is announced. */
 export const CONSENT_WARNING_DAYS = 7;
-/** From this share of a category's cycle budget on (up to and including 100 %), the
+/** From this share of a category's period budget on (up to and including 100 %), the
  *  category counts as near its limit. Over 100 % only budgetExceeded is due. */
 export const BUDGET_NEAR_LIMIT_RATIO = 0.8;
 /** A payday found by a late sync still gets its check-in for this many days. */
@@ -212,17 +213,19 @@ export function paydayNotice(today: string, payday: PaydayInput | null): NoticeD
 }
 
 /**
- * One notice per category per payday cycle: near the limit while 80–100 % of it is
+ * One notice per category per budget period: near the limit while 80–100 % of it is
  * spent, over it from the first cent past. A category that jumps straight over 100 %
  * only ever gets budgetExceeded, because the two ranges do not overlap. A category
- * without a budget (limit 0) is never announced.
+ * without a budget (limit 0) is never announced. The subject names the period it
+ * started at, so the same period never announces a kind twice — even when the figures
+ * swing back and forth within it (a hidden row still counts as announced).
  */
-export function budgetNotices(budget: BudgetCycleInput | null): NoticeDraft[] {
+export function budgetNotices(budget: BudgetPeriodInput | null): NoticeDraft[] {
   if (!budget) return [];
   const out: NoticeDraft[] = [];
   for (const cat of budget.categories) {
     if (!(cat.limit > 0)) continue;
-    const subject = `${cat.categoryId}:${budget.key}`;
+    const subject = `${cat.categoryId}:${budget.from}`;
     if (cat.spent > cat.limit) {
       out.push({
         kind: "budgetExceeded",

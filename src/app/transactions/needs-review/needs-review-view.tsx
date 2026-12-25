@@ -306,10 +306,11 @@ export function NeedsReviewView({
       setTeach(withRule || current.recurringItemId != null ? null : { transactionId: current.id, categoryId: stagedId });
       markSorted(ids);
       // An expense just got its category: what that category's budget still leaves in
-      // the payday cycle (lib/budget-feedback.ts, Home's own figures). Income and the
-      // money moves above show nothing; best effort, never in the way of the next row.
+      // the current budget period (lib/budget-feedback.ts, the Budget page's own
+      // figures). Income and the money moves above show nothing; best effort, never in
+      // the way of the next row.
       if (current.direction === "expense") {
-        void budgetFeedbackAction({ categoryIds: [stagedId], transactionId: current.id })
+        void budgetFeedbackAction({ transactionId: current.id })
           .then((feedback) => feedback && showBudgetFeedback(feedback))
           .catch(() => {});
       }

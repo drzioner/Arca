@@ -6195,15 +6195,15 @@
       },
       "budgetNearLimit": {
         "title": "{name} is at {pct}% of its budget",
-        "body": "You've spent {spent} of {limit} this pay cycle; {left} left.",
+        "body": "You've spent {spent} of {limit} this period; {left} left.",
         "label": "Category near its budget",
-        "hint": "When a category's spending reaches 80% of its budget for the pay cycle."
+        "hint": "When a category's spending reaches 80% of its budget for the period."
       },
       "budgetExceeded": {
         "title": "{name} passed its budget",
-        "body": "You're {over} over the {limit} for this pay cycle.",
+        "body": "You're {over} over the {limit} for this period.",
         "label": "Category over its budget",
-        "hint": "When a category's spending passes its budget for the pay cycle."
+        "hint": "When a category's spending passes its budget for the period."
       },
       "paydayCheckIn": {
         "title": "Payday",
@@ -6630,11 +6630,7 @@
     }
   },
   "budgetFeedback": {
-    "left": "{amount} left in {category} for the {days, plural, one {# day} other {# days}} left in the cycle.",
-    "over": "You're {amount} over in {category}; the cycle ends in {days, plural, one {# day} other {# days}}.",
-    "multiLeft": "{category}: {amount} left",
-    "multiOver": "{category}: {amount} over",
-    "multiDays": "{days, plural, one {# day left} other {# days left}} in the cycle.",
-    "splitSkipped": "You split it across several categories with budgets; see each one in Plan › Budget."
+    "left": "{amount} left in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}.",
+    "over": "{amount} over in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}."
   }
 }

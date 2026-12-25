@@ -9,12 +9,11 @@ import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth
 import { rowCountsInPeriod } from "@/lib/funding-month";
 import { listBankConnections } from "@/lib/bank-sync";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
-import { getFreeMoneyState } from "@/lib/free-money";
 import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { setCurrentCurrency } from "@/lib/format";
 import { NOTIFICATION_KINDS, notificationKeys, parseDisabledKinds, type NotificationKind, type NotificationView } from "@/lib/notification-kinds";
-import { dueNotices, localDateOf, type BillInput, type BudgetCycleInput, type ForecastState, type NoticeDraft, type RuleInputs } from "@/lib/notification-rules";
+import { dueNotices, localDateOf, type BillInput, type BudgetPeriodInput, type ForecastState, type NoticeDraft, type RuleInputs } from "@/lib/notification-rules";
 import { renderNotice } from "@/lib/notification-text";
 import { sendPush } from "@/lib/push";
 
@@ -114,19 +113,21 @@ export async function paydayInput(month: string, financialMonth: FinancialMonthC
 }
 
 /**
- * Each category's budget and spend in the current payday cycle, straight from the one
- * computation behind Home's "Libre hasta el próximo pago" and the budget editor's live
- * preview (lib/free-money.ts, which builds on getBudgetOverview with the same
- * effective-amount rule as the Budget screen) — so the notices' numbers match those
- * screens. The cycle is named by the payday it started at; without a known payday cycle
- * (no starting balance, no salary to come) there is nothing to announce.
+ * Each category's budget and spend in the current budget period, straight from the one
+ * computation behind the Budget page and the hint on /transactions/add
+ * (getBudgetOverview, lib/budget-overview.ts: the financial month, or the week for a
+ * weekly budget) — so the notices' numbers match those screens. The period is named by
+ * the day it started at. A failure is not swallowed: when the computation throws the
+ * whole run fails, so existing budget notices are never withdrawn on an error.
  */
-export async function budgetInput(): Promise<BudgetCycleInput | null> {
-  const state = await getFreeMoneyState().catch(() => null);
-  if (!state) return null;
+export async function budgetInput(): Promise<BudgetPeriodInput> {
+  const financialMonth = await getFinancialMonthConfig();
+  const overview = await getBudgetOverview(financialMonth);
   return {
-    key: state.since,
-    categories: state.breakdown.categories.map((c) => ({ categoryId: c.categoryId, name: c.categoryName, limit: c.limit, spent: c.spent })),
+    from: overview.from,
+    categories: overview.categories
+      .filter((c) => (c.budget ?? 0) > 0)
+      .map((c) => ({ categoryId: c.categoryId, name: c.categoryName, limit: c.budget!, spent: c.spent })),
   };
 }
 
@@ -281,11 +282,19 @@ const CONDITIONAL_KINDS: NotificationKind[] = [
   "updateAvailable",
 ];
 
+/** Kinds whose subject names a whole budget period (`categoryId:period start`): when a
+ *  notice stops being due — budgetNearLimit superseded by budgetExceeded, or the spend
+ *  dropping back — the row is hidden instead of deleted, so the same period can never
+ *  push it a second time (a hidden row still counts as announced). */
+const PERIOD_SUBJECT_KINDS = new Set<string>(["budgetNearLimit", "budgetExceeded"]);
+
 /**
  * Withdraws notices whose condition no longer holds (a bill paused/paid/deleted, a
  * projection no longer under the line), read or not: they disappear from /notifications
  * and the unread count. Unread ones are deleted; read ones are hidden (clearedAt) so
- * they keep counting as announced without stating something that is no longer true.
+ * they keep counting as announced without stating something that is no longer true —
+ * except the budget kinds above, whose unread rows are hidden too, since their subject
+ * stays the same for the whole period.
  */
 export async function withdrawStaleNotices(
   drafts: readonly NoticeDraft[],
@@ -300,8 +309,10 @@ export async function withdrawStaleNotices(
     .where(and(isNull(notifications.clearedAt), inArray(notifications.kind, CONDITIONAL_KINDS)));
   const stale = rows.filter((r) => !fresh.has(`${r.kind}|${r.subject}`));
   if (stale.length === 0) return 0;
-  const unread = stale.filter((r) => r.read == null).map((r) => r.id);
-  const read = stale.filter((r) => r.read != null).map((r) => r.id);
+  const period = stale.filter((r) => PERIOD_SUBJECT_KINDS.has(r.kind));
+  const rest = stale.filter((r) => !PERIOD_SUBJECT_KINDS.has(r.kind));
+  const unread = rest.filter((r) => r.read == null).map((r) => r.id);
+  const read = [...period, ...rest.filter((r) => r.read != null)].map((r) => r.id);
   if (unread.length > 0) await db.delete(notifications).where(inArray(notifications.id, unread));
   if (read.length > 0) await db.update(notifications).set({ clearedAt: sql`(datetime('now'))` }).where(inArray(notifications.id, read));
   return stale.length;
