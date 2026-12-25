@@ -4239,6 +4239,7 @@
       "regenerate": "Regenerate",
       "generating": "Generating…",
       "enableInSettings": "Turn on in Settings › AI",
+      "dataChanged": "This month's data changed since this review was generated. Press Regenerate to refresh it.",
       "debtLegend": "Local debt reference (names stay on this server)",
       "emptyReady": "Inspect what will be sent above, then press Generate review to get a plain-language explanation of these numbers.",
       "emptyOff": "Turn on AI and the monthly review switch in Settings › AI to generate an explanation from these aggregates.",
@@ -6826,6 +6827,7 @@
       "title": "Spending pace",
       "bodyFast": "You have spent {spentPct}% of your day-to-day budget while only {elapsedPct}% of the period has passed ({ahead} ahead of an even pace). That leaves {perDay}/day for the next {days, plural, one {# day} other {# days}}.",
       "bodyOver": "Your budget for this period is already exceeded ({spentPct}% spent with {elapsedPct}% of the period elapsed, {ahead} ahead of an even pace).",
+      "bodyCommittedOver": "Between spending and bills still due, {committed} is already committed ({committedPct}% of your budget), which is {over} over the limit.",
       "why": "Pace separates fixed bills from daily spending so an early bill does not distort the signal.",
       "link": "View budget"
     },

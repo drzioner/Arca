@@ -22,6 +22,8 @@ export interface MonthlyReviewCategoryInput {
   avgMonthsCount: number;
 }
 
+export type AnnualRateBasis = "effectiveAnnual" | "nominal";
+
 export interface MonthlyReviewDebtInput {
   id: number;
   /** Local display name — NEVER included in the AI payload. */
@@ -29,6 +31,7 @@ export interface MonthlyReviewDebtInput {
   kind: "loan" | "credit card";
   balance: number;
   annualRate: number | null;
+  annualRateBasis?: AnnualRateBasis | null;
   instalment: number | null;
   monthsLeft: number | null;
 }
@@ -44,7 +47,7 @@ export interface MonthlyReviewBuildInput {
   fixedCommitments: { monthlyTotal: number; shareOfIncomePct: number | null };
   freeMoney: { amount: number | null; basis: "monthlyPlan" | "cashFlow" | null };
   debts: MonthlyReviewDebtInput[];
-  savingsCushion: { liquidSavings: number | null; monthlySpending: number | null; monthsCovered: number | null; targetMonths: number };
+  savingsCushion: { liquidSavings: number | null; monthsCovered: number | null; targetMonths: number };
   pendingAnomalies: { total: number; possibleDoubleCharge: number; unusualAmount: number; recurringPriceRise: number };
 }
 
@@ -61,6 +64,7 @@ export interface MonthlyReviewPayloadDebt {
   label: string;
   balance: number;
   annualRatePct: number | null;
+  annualRateBasis: AnnualRateBasis | null;
   monthlyInstalment: number | null;
   monthsLeft: number | null;
 }
@@ -104,6 +108,7 @@ export interface MonthlyReviewLocalDebt {
   kind: "loan" | "credit card";
   balance: number;
   annualRatePct: number | null;
+  annualRateBasis: AnnualRateBasis | null;
   monthlyInstalment: number | null;
   monthsLeft: number | null;
 }
@@ -136,12 +141,16 @@ export interface MonthlyReviewContent {
 export interface MonthlyReviewView extends MonthlyReviewContent {
   month: string;
   currency: string;
+  payloadHash: string;
+  categoryPlaceholderMap: Record<string, string>;
+  debts: MonthlyReviewLocalDebt[];
   model: string | null;
   createdAt: string;
 }
 
 export interface MonthlyReviewPreview {
   cacheKey: string;
+  payloadHash: string;
   payload: MonthlyReviewPayload;
   localMeta: MonthlyReviewLocalMeta;
   cached: MonthlyReviewView | null;
@@ -251,10 +260,12 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
     const label = debtPlaceholder(i + 1, debt.kind);
     const balance = round2(debt.balance);
     const annualRatePct = nullableRound2(debt.annualRate);
+    const annualRateBasis: AnnualRateBasis | null =
+      annualRatePct != null && annualRatePct > 0 ? (debt.annualRateBasis ?? "nominal") : null;
     const monthlyInstalment = nullableRound2(debt.instalment);
     const monthsLeft = debt.monthsLeft != null && Number.isFinite(debt.monthsLeft) && debt.monthsLeft >= 0 ? Math.round(debt.monthsLeft) : null;
-    payloadDebts.push({ label, balance, annualRatePct, monthlyInstalment, monthsLeft });
-    localDebts.push({ label, name: debt.name, kind: debt.kind, balance, annualRatePct, monthlyInstalment, monthsLeft });
+    payloadDebts.push({ label, balance, annualRatePct, annualRateBasis, monthlyInstalment, monthsLeft });
+    localDebts.push({ label, name: debt.name, kind: debt.kind, balance, annualRatePct, annualRateBasis, monthlyInstalment, monthsLeft });
   });
 
   const payload: MonthlyReviewPayload = {

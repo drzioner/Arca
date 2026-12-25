@@ -61,6 +61,29 @@ describe("notification check triggers", () => {
     expect(scheduleSpy).toHaveBeenCalledTimes(1);
     expect(runSpy).not.toHaveBeenCalled();
 
+    // POST income (non-manual-transfer) also schedules checks
+    scheduleSpy.mockClear();
+    const incomeRes = await route.POST(
+      send("POST", { date: "2026-12-20", description: "Salary", amount: 2500, direction: "income", type: "inkomen" }),
+    );
+    expect(incomeRes.status).toBe(201);
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+
+    // POST manual transfer does not schedule checks
+    scheduleSpy.mockClear();
+    const transferRes = await route.POST(
+      send("POST", {
+        date: "2026-12-20",
+        description: "Move to savings",
+        amount: 200,
+        direction: "expense",
+        type: "variabel",
+        isManualTransfer: true,
+      }),
+    );
+    expect(transferRes.status).toBe(201);
+    expect(scheduleSpy).not.toHaveBeenCalled();
+
     // Unrelated field (notes) does not trigger checks
     scheduleSpy.mockClear();
     expect((await route.PATCH(send("PATCH", { id: created.id, notes: "memo" }))).status).toBe(200);

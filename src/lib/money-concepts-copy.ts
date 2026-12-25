@@ -149,19 +149,25 @@ export function formatConceptItem(
     }
 
     case "learnBudgetPacing": {
-      const body = concept.isOver
-        ? t("budgetPacing.bodyOver", {
-            spentPct: concept.spentPct,
-            elapsedPct: concept.elapsedPct,
-            ahead: formatEurWhole(concept.aheadAmount),
+      const body = concept.overCommitted
+        ? t("budgetPacing.bodyCommittedOver", {
+            committedPct: concept.committedPct,
+            committed: formatEurWhole(concept.committedAmount),
+            over: formatEurWhole(concept.overAmount),
           })
-        : t("budgetPacing.bodyFast", {
-            spentPct: concept.spentPct,
-            elapsedPct: concept.elapsedPct,
-            ahead: formatEurWhole(concept.aheadAmount),
-            perDay: formatEurWhole(concept.perDay),
-            days: concept.daysLeft,
-          });
+        : concept.isOver
+          ? t("budgetPacing.bodyOver", {
+              spentPct: concept.spentPct,
+              elapsedPct: concept.elapsedPct,
+              ahead: formatEurWhole(concept.aheadAmount),
+            })
+          : t("budgetPacing.bodyFast", {
+              spentPct: concept.spentPct,
+              elapsedPct: concept.elapsedPct,
+              ahead: formatEurWhole(concept.aheadAmount),
+              perDay: formatEurWhole(concept.perDay),
+              days: concept.daysLeft,
+            });
       return {
         id: concept.id,
         title: t("budgetPacing.title"),

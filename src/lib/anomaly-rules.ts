@@ -241,26 +241,53 @@ export function detectDoubleCharges(
     if (list.length < 2) continue;
     const sorted = [...list].sort(byDateThenId);
 
-    // Measure whether repeats are already habitual in the loaded history so daily coffee,
-    // fares or parking do not flood the user. Different-day repeats and same-day repeats
+    // Measure whether repeats are already habitual using ONLY history older than the
+    // recent window under review (never the charges being evaluated), requiring repeats
+    // across at least two different calendar months. Different-day and same-day habits
     // are tracked separately so a genuine same-day double tap is still flagged even for a
-    // habitual daily expense (unless same-day repeats are habitual too).
-    const countByDate = new Map<string, number>();
+    // habitual daily expense, and a same-day burst above the usual daily count (e.g. a
+    // retry loop or a 3rd charge where 2/day is usual) is still flagged.
+    const historyCountByDate = new Map<string, number>();
+    const recentCountByDate = new Map<string, number>();
     for (const tx of sorted) {
-      countByDate.set(tx.date, (countByDate.get(tx.date) ?? 0) + 1);
+      recentCountByDate.set(tx.date, (recentCountByDate.get(tx.date) ?? 0) + 1);
+      if (tx.date < cutoff) {
+        historyCountByDate.set(tx.date, (historyCountByDate.get(tx.date) ?? 0) + 1);
+      }
     }
-    const uniqueDates = [...countByDate.keys()].sort();
+    const historyUniqueDates = [...historyCountByDate.keys()].sort();
     let differentDayRepeats = 0;
-    for (let i = 0; i < uniqueDates.length - 1; i++) {
-      const gap = daysBetween(uniqueDates[i], uniqueDates[i + 1]);
-      if (gap > 0 && gap <= DOUBLE_CHARGE_MAX_DAYS) differentDayRepeats++;
+    const differentDayMonths = new Set<string>();
+    for (let i = 0; i < historyUniqueDates.length - 1; i++) {
+      const gap = daysBetween(historyUniqueDates[i], historyUniqueDates[i + 1]);
+      if (gap > 0 && gap <= DOUBLE_CHARGE_MAX_DAYS) {
+        differentDayRepeats++;
+        differentDayMonths.add(historyUniqueDates[i + 1].slice(0, 7));
+      }
     }
-    let sameDayRepeatDates = 0;
-    for (const count of countByDate.values()) {
-      if (count >= 2) sameDayRepeatDates++;
+    const sameDayCounts: number[] = [];
+    const sameDayMonths = new Set<string>();
+    for (const [date, count] of historyCountByDate) {
+      if (count >= 2) {
+        sameDayCounts.push(count);
+        sameDayMonths.add(date.slice(0, 7));
+      }
     }
-    const differentDayHabitual = differentDayRepeats >= DOUBLE_CHARGE_HABIT_MIN_REPEATS;
-    const sameDayHabitual = sameDayRepeatDates >= DOUBLE_CHARGE_HABIT_MIN_REPEATS;
+    const differentDayHabitual =
+      differentDayRepeats >= DOUBLE_CHARGE_HABIT_MIN_REPEATS && differentDayMonths.size >= 2;
+    const sameDayHabitual =
+      sameDayCounts.length >= DOUBLE_CHARGE_HABIT_MIN_REPEATS && sameDayMonths.size >= 2;
+    const usualDailyCount = sameDayHabitual ? Math.max(2, Math.floor(median(sameDayCounts))) : 0;
+
+    // 1-based position of each charge within its calendar day (used to skip only the
+    // expected first `usualDailyCount` charges when same-day repeats are habitual).
+    const seenOnDate = new Map<string, number>();
+    const occurrenceOnDate = new Map<number, number>();
+    for (const tx of sorted) {
+      const n = (seenOnDate.get(tx.date) ?? 0) + 1;
+      seenOnDate.set(tx.date, n);
+      occurrenceOnDate.set(tx.id, n);
+    }
 
     for (let i = 0; i < sorted.length - 1; i++) {
       const a = sorted[i];
@@ -269,7 +296,13 @@ export function detectDoubleCharges(
       if (a.id === b.id) continue;
       const gap = daysBetween(a.date, b.date);
       if (gap < 0 || gap > DOUBLE_CHARGE_MAX_DAYS) continue;
-      if (gap === 0 ? sameDayHabitual : differentDayHabitual) continue;
+      if (gap === 0) {
+        const dayTotal = recentCountByDate.get(b.date) ?? 0;
+        const bIndex = occurrenceOnDate.get(b.id) ?? 0;
+        if (sameDayHabitual && (dayTotal <= usualDailyCount || bIndex <= usualDailyCount)) continue;
+      } else if (differentDayHabitual) {
+        continue;
+      }
       // Exclude an expected daily recurring item that legitimately repeats within 2 days.
       if (a.recurringItemId != null && b.recurringItemId != null && a.recurringItemId === b.recurringItemId) {
         const item = recurringById.get(a.recurringItemId);

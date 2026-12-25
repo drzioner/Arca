@@ -95,8 +95,15 @@ export function CostView({
   const outcome = card && valid ? cardCost(input, card.costs) : null;
   const result = outcome && !("missingRate" in outcome) ? outcome : null;
   const missingRate = outcome && "missingRate" in outcome ? outcome.missingRate : null;
-  const activeRateEa = result?.rate ?? card?.costs.rates.deferred ?? card?.costs.rates.advance ?? loans[0]?.ea ?? null;
-  const rateLabel = result || card?.costs.rates.deferred || card?.costs.rates.advance ? card?.name : loans[0]?.name;
+  const rateCandidates: { rate: number | null | undefined; label: string | undefined }[] = [
+    { rate: result?.rate, label: card?.name },
+    { rate: card?.costs.rates.deferred, label: card?.name },
+    { rate: card?.costs.rates.advance, label: card?.name },
+    ...loans.map((loan) => ({ rate: loan.ea, label: loan.name })),
+  ];
+  const pickedRate = rateCandidates.find((entry) => typeof entry.rate === "number" && Number.isFinite(entry.rate) && entry.rate > 0);
+  const activeRateEa = pickedRate?.rate ?? null;
+  const rateLabel = pickedRate?.label ?? null;
   const conceptItems = compactConcepts([
     buildEffectiveRateConcept({
       effectiveAnnualPercent: activeRateEa,

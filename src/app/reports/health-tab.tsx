@@ -258,9 +258,11 @@ export async function HealthTab() {
   const top = health.opportunities[0] ?? null;
   const measured = health.categories.filter((c) => c.available).length;
   const conceptItems = compactConcepts([
+    // Match the Emergency Fund card's basis (average total monthly expenses) so both
+    // cards on the Health tab report the exact same months of cover.
     buildEmergencyCushionConcept({
       liquidSavings: health.liquidSavings,
-      avgEssentialMonthly: health.avgEssentialMonthly,
+      avgEssentialMonthly: null,
       avgAllMonthly: avg.expenses > 0 ? avg.expenses : null,
       targetMonths: EMERGENCY_FUND_TARGET,
     }),

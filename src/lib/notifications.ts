@@ -30,6 +30,7 @@ const disabledKey = (userId: number) => `notify_off_${userId}`;
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 const FIRST_CHECK_MS = 2 * 60 * 1000;
 const SCHEDULED_CHECK_DEBOUNCE_MS = 500;
+const SCHEDULED_CHECK_MAX_WAIT_MS = 5_000;
 const ANOMALY_NOTICE_KIND_SET = new Set<string>(["possibleDoubleCharge", "unusualAmount", "recurringPriceRise"]);
 
 /** The "income" recurring types in bill statuses. */
@@ -365,19 +366,31 @@ const jobState = globalThis as typeof globalThis & {
   __arcaNotifyAgain?: boolean;
   __arcaNotifyScheduler?: boolean;
   __arcaNotifyTimer?: ReturnType<typeof setTimeout>;
+  __arcaNotifyFirstQueuedAt?: number;
 };
 
 /**
  * Schedules a notification check after a short debounce so responses return first and
- * bursts of edits/imports collapse into one run. The timer is unref'd so it never keeps
- * a shutting-down process alive.
+ * bursts of edits/imports collapse into one run, bounded by a maximum wait so a
+ * continuous stream cannot starve checks. The timer is unref'd so it never keeps a
+ * shutting-down process alive.
  */
-export function scheduleNotificationChecks(delayMs = SCHEDULED_CHECK_DEBOUNCE_MS): void {
+export function scheduleNotificationChecks(
+  delayMs = SCHEDULED_CHECK_DEBOUNCE_MS,
+  maxWaitMs = Math.max(delayMs, SCHEDULED_CHECK_MAX_WAIT_MS),
+): void {
+  const now = Date.now();
+  if (jobState.__arcaNotifyFirstQueuedAt == null) {
+    jobState.__arcaNotifyFirstQueuedAt = now;
+  }
+  const remainingMax = Math.max(0, maxWaitMs - (now - jobState.__arcaNotifyFirstQueuedAt));
+  const waitMs = Math.min(delayMs, remainingMax);
   if (jobState.__arcaNotifyTimer) clearTimeout(jobState.__arcaNotifyTimer);
   jobState.__arcaNotifyTimer = setTimeout(() => {
     jobState.__arcaNotifyTimer = undefined;
+    jobState.__arcaNotifyFirstQueuedAt = undefined;
     void runNotificationChecks();
-  }, delayMs);
+  }, waitMs);
   jobState.__arcaNotifyTimer.unref?.();
 }
 

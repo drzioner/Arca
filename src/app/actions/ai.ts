@@ -192,12 +192,14 @@ export async function getMonthlyReviewPreviewAction(month: string): Promise<{ pr
 }
 
 /** Sends the anonymized aggregate payload for `month` to the configured AI provider and caches the answer. */
-export async function generateMonthlyReviewAction(month: string): Promise<{ review: MonthlyReviewView } | Failure> {
+export async function generateMonthlyReviewAction(
+  month: string,
+): Promise<{ review: MonthlyReviewView; preview: MonthlyReviewPreview } | Failure> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
   if (!MONTH_RE.test(month)) return { error: "badResponse" };
   const settings = await getAiSettings();
   if (!settings.enabled || !isProviderConfigured(settings)) return { error: "notConfigured" };
   if (!(await isAiFeatureOn("monthlyReview", settings))) return { error: "featureDisabled" };
   const result = await generateMonthlyReview(month, await getLocale());
-  return result.ok ? { review: result.value } : { error: result.error };
+  return result.ok ? result.value : { error: result.error };
 }

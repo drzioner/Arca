@@ -133,9 +133,10 @@ export function buildDebtCostConcept(input: {
   if (servicePayment <= 0) return null;
 
   const monthlyInterest = round2(focus.balance * rate);
-  const principalPart = Math.max(0, round2(Math.min(focus.balance, servicePayment - monthlyInterest)));
-  const interestSharePct = Math.min(100, Math.round((monthlyInterest / servicePayment) * 100));
-  const coversInterest = paymentCoversInterest(focus.balance, servicePayment, rate);
+  const effectivePayment = round2(Math.min(servicePayment, focus.balance + monthlyInterest));
+  const principalPart = Math.max(0, round2(Math.min(focus.balance, effectivePayment - monthlyInterest)));
+  const interestSharePct = effectivePayment > 0 ? Math.min(100, Math.round((monthlyInterest / effectivePayment) * 100)) : 0;
+  const coversInterest = paymentCoversInterest(focus.balance, effectivePayment, rate);
 
   // Use the app's own payoff simulator for a realistic small extra payment.
   const totalMonthly = active.reduce((s, d) => s + d.payment, 0);
@@ -152,12 +153,14 @@ export function buildDebtCostConcept(input: {
       .map((d) => d.id);
     const base = simulatePayoff(active, 0, 600, order);
     const withExtra = simulatePayoff(active, candidateExtra, 600, order, { rollover: true });
-    const mSaved = base.months != null && withExtra.months != null ? Math.max(0, base.months - withExtra.months) : null;
-    const iSaved = Math.max(0, round2(base.interest - withExtra.interest));
-    if ((mSaved != null && mSaved > 0) || iSaved > 0) {
-      smallExtra = candidateExtra;
-      monthsSaved = mSaved;
-      interestSaved = iSaved;
+    if (base.months != null && withExtra.months != null) {
+      const mSaved = Math.max(0, base.months - withExtra.months);
+      const iSaved = Math.max(0, round2(base.interest - withExtra.interest));
+      if (mSaved > 0 || iSaved > 0) {
+        smallExtra = candidateExtra;
+        monthsSaved = mSaved;
+        interestSaved = iSaved;
+      }
     }
   }
 
@@ -166,7 +169,7 @@ export function buildDebtCostConcept(input: {
     debtId: focus.id,
     debtName: focus.name?.trim() || "",
     balance: round2(focus.balance),
-    payment: servicePayment,
+    payment: effectivePayment,
     annualRate: round2(focus.annualRate!),
     monthlyInterest,
     principalPart,
@@ -266,6 +269,11 @@ export function buildFixedCommitmentsConcept(input: {
 export interface BudgetPacingConcept {
   id: "learnBudgetPacing";
   isOver: boolean;
+  /** True when spent + reserved bills exceed the budget even though spending alone has not. */
+  overCommitted: boolean;
+  committedAmount: number;
+  committedPct: number;
+  overAmount: number;
   spentPct: number;
   elapsedPct: number;
   aheadAmount: number;
@@ -282,21 +290,31 @@ export function buildBudgetPacingConcept(input: {
   if (!f || input.ended || f.pace === "onPace") return null;
   if (!isPositiveFinite(f.target) || !isPositiveFinite(f.totalDays)) return null;
   const isOver = f.pace === "over";
-  if (!isOver && (!Number.isFinite(f.elapsed) || f.elapsed <= 0)) return null;
+  // Allow elapsed === 0 (day 1) when spending is already ahead of pace.
+  if (!isOver && (!Number.isFinite(f.elapsed) || f.elapsed < 0)) return null;
 
   const aheadAmount = Math.max(0, round2(f.spent - f.even));
   if (!isOver && aheadAmount <= 0) return null;
 
+  const committedAmount = round2(f.spent + f.reserved);
+  const overAmount = Math.max(0, round2(committedAmount - f.target));
+  const overCommitted = isOver && f.spent < f.target && committedAmount > f.target;
+  const committedPct = Math.round((committedAmount / f.target) * 100);
+
   const dayToDayBudget = Math.max(0, f.target - f.billsSpent - f.reserved);
   const dayToDaySpent = Math.max(0, f.spent - f.billsSpent);
   const rawSpentPct = dayToDayBudget > 0 ? (dayToDaySpent / dayToDayBudget) * 100 : (f.spent / f.target) * 100;
-  if (!Number.isFinite(rawSpentPct)) return null;
+  if (!Number.isFinite(rawSpentPct) || !Number.isFinite(committedPct)) return null;
 
   const daysLeft = isPositiveFinite(input.daysLeft) ? Math.max(1, Math.round(input.daysLeft)) : 1;
 
   return {
     id: "learnBudgetPacing",
     isOver,
+    overCommitted,
+    committedAmount,
+    committedPct,
+    overAmount,
     spentPct: Math.max(0, Math.round(rawSpentPct)),
     elapsedPct: Math.round(clamp01(f.elapsed) * 100),
     aheadAmount,

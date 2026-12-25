@@ -581,7 +581,7 @@ async function handlePost(req: NextRequest) {
   }
   // The sidebar's account balances (root layout) include this row now.
   revalidatePath("/", "layout");
-  if (row.direction === "expense" && !row.isManualTransfer) scheduleNotificationChecks();
+  if (!row.isManualTransfer) scheduleNotificationChecks();
   if (idempotencyKey) {
     // Stored only after everything above succeeded, so a crash in between (documented
     // limitation) may duplicate on resend instead of losing the expense.

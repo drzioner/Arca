@@ -33,7 +33,7 @@ function monthLabel(month: string, locale: string): string {
  * caches the answer per month, and clearly states it is guidance only.
  */
 export function MonthlyReviewCard({
-  preview,
+  preview: initialPreview,
   aiFeatureReady,
   className,
 }: {
@@ -43,15 +43,18 @@ export function MonthlyReviewCard({
 }) {
   const t = useTranslations("insights.monthlyReview");
   const locale = useLocale();
-  const [review, setReview] = useState<MonthlyReviewView | null>(preview.cached);
+  const [preview, setPreview] = useState<MonthlyReviewPreview>(initialPreview);
+  const [review, setReview] = useState<MonthlyReviewView | null>(initialPreview.cached);
   const [showPayload, setShowPayload] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [prevKey, setPrevKey] = useState(preview.cacheKey);
-  if (preview.cacheKey !== prevKey) {
-    setPrevKey(preview.cacheKey);
-    setReview(preview.cached);
+  const [prevSync, setPrevSync] = useState(`${initialPreview.cacheKey}|${initialPreview.payloadHash}`);
+  const syncKey = `${initialPreview.cacheKey}|${initialPreview.payloadHash}`;
+  if (syncKey !== prevSync) {
+    setPrevSync(syncKey);
+    setPreview(initialPreview);
+    setReview(initialPreview.cached);
     setError(null);
   }
 
@@ -60,14 +63,20 @@ export function MonthlyReviewCard({
     setError(null);
     const result = await generateMonthlyReviewAction(preview.payload.month).catch(() => ({ error: "unavailable" as const }));
     setBusy(false);
-    if ("review" in result) setReview(result.review);
-    else setError(t.has(`errors.${result.error}`) ? t(`errors.${result.error}`) : t("errors.unavailable"));
+    if ("review" in result) {
+      setPreview(result.preview);
+      setReview(result.review);
+    } else {
+      setError(t.has(`errors.${result.error}`) ? t(`errors.${result.error}`) : t("errors.unavailable"));
+    }
   }
 
   const { payload, localMeta } = preview;
   const restored = review
-    ? { ...review, ...restoreMonthlyReviewPlaceholders(review, localMeta.categoryPlaceholderMap) }
+    ? { ...review, ...restoreMonthlyReviewPlaceholders(review, review.categoryPlaceholderMap) }
     : null;
+  const dataChanged = review != null && review.payloadHash !== preview.payloadHash;
+  const legendDebts = restored ? restored.debts : localMeta.debts;
   const exactJson = JSON.stringify(payload, null, 2);
 
   return (
@@ -101,17 +110,25 @@ export function MonthlyReviewCard({
       </div>
 
       {/* Local legend so the user recognizes which debt is "Debt 1 (loan)" without sending its name. */}
-      {localMeta.debts.length > 0 && (
+      {legendDebts.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-clear-muted">
           <span className="font-bold text-clear-ink-2">{t("debtLegend")}:</span>
-          {localMeta.debts.map((d) => (
+          {legendDebts.map((d) => (
             <span key={d.label}>
               <b className="font-semibold text-clear-ink-2">{d.label}</b> = {d.name} (
               <MoneyText>{formatEurWhole(d.balance)}</MoneyText>
-              {d.annualRatePct != null ? `, ${d.annualRatePct}%` : ""}
+              {d.annualRatePct != null
+                ? `, ${d.annualRatePct}%${d.annualRateBasis === "effectiveAnnual" ? " E.A." : ""}`
+                : ""}
               {d.monthsLeft != null ? `, ${t("metrics.months", { count: d.monthsLeft })}` : ""})
             </span>
           ))}
+        </div>
+      )}
+
+      {dataChanged && (
+        <div role="status" className="rounded-clear-tile bg-clear-butter px-3.5 py-2.5 text-xs font-semibold text-clear-butter-ink">
+          {t("dataChanged")}
         </div>
       )}
 

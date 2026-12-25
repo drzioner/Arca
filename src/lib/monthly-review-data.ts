@@ -1,13 +1,13 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, banks, budgetTargets, categories, debtRecurring, recurringItems } from "@/db/schema";
+import { appSettings, budgetTargets, categories, debtRecurring, recurringItems } from "@/db/schema";
+import { loadDebtsData } from "@/app/debts/load-debts";
 import { getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { getActiveAnomalies } from "@/lib/anomalies";
 import { generateJson, type AiResult } from "@/lib/ai-provider";
-import { cardOfDebt } from "@/lib/card-debts";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth } from "@/lib/date-range";
-import { getDebtSummary } from "@/lib/debt-calculations";
-import { instalmentOn, instalmentSchedule } from "@/lib/debt-terms";
+import { nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { EMERGENCY_FUND_TARGET } from "@/lib/financial-health";
 import { getFinancialHealth } from "@/lib/financial-health-data";
 import { toMonthly } from "@/lib/format";
@@ -21,8 +21,11 @@ import {
   buildMonthlyReviewPrompt,
   monthlyReviewCacheKey,
   toMonthlyReviewContent,
+  type AnnualRateBasis,
   type MonthlyReviewCategoryInput,
   type MonthlyReviewDebtInput,
+  type MonthlyReviewLocalDebt,
+  type MonthlyReviewPayload,
   type MonthlyReviewPreview,
   type MonthlyReviewView,
 } from "@/lib/monthly-review";
@@ -41,6 +44,44 @@ interface StoredMonthlyReview extends MonthlyReviewView {
   key: string;
 }
 
+export function hashMonthlyReviewPayload(payload: MonthlyReviewPayload): string {
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16);
+}
+
+function parseStringMap(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === "string") out[k] = v;
+  }
+  return out;
+}
+
+function parseLocalDebts(raw: unknown): MonthlyReviewLocalDebt[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MonthlyReviewLocalDebt[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const d = entry as Record<string, unknown>;
+    if (typeof d.label !== "string" || typeof d.name !== "string") continue;
+    if (d.kind !== "loan" && d.kind !== "credit card") continue;
+    if (typeof d.balance !== "number" || !Number.isFinite(d.balance)) continue;
+    const annualRateBasis: AnnualRateBasis | null =
+      d.annualRateBasis === "effectiveAnnual" || d.annualRateBasis === "nominal" ? d.annualRateBasis : null;
+    out.push({
+      label: d.label,
+      name: d.name,
+      kind: d.kind,
+      balance: d.balance,
+      annualRatePct: typeof d.annualRatePct === "number" && Number.isFinite(d.annualRatePct) ? d.annualRatePct : null,
+      annualRateBasis,
+      monthlyInstalment: typeof d.monthlyInstalment === "number" && Number.isFinite(d.monthlyInstalment) ? d.monthlyInstalment : null,
+      monthsLeft: typeof d.monthsLeft === "number" && Number.isFinite(d.monthsLeft) ? d.monthsLeft : null,
+    });
+  }
+  return out;
+}
+
 async function readStoredReviews(): Promise<Record<string, StoredMonthlyReview>> {
   const [row] = await db.select().from(appSettings).where(eq(appSettings.key, MONTHLY_REVIEWS_KEY)).limit(1);
   if (!row?.value) return {};
@@ -52,12 +93,23 @@ async function readStoredReviews(): Promise<Record<string, StoredMonthlyReview>>
       if (!entry || typeof entry !== "object") continue;
       const e = entry as Record<string, unknown>;
       const content = toMonthlyReviewContent(e);
-      if (!content || typeof e.createdAt !== "string" || typeof e.month !== "string" || typeof e.currency !== "string") continue;
+      if (
+        !content ||
+        typeof e.createdAt !== "string" ||
+        typeof e.month !== "string" ||
+        typeof e.currency !== "string" ||
+        typeof e.payloadHash !== "string"
+      ) {
+        continue;
+      }
       out[key] = {
         key,
         ...content,
         month: e.month,
         currency: e.currency,
+        payloadHash: e.payloadHash,
+        categoryPlaceholderMap: parseStringMap(e.categoryPlaceholderMap),
+        debts: parseLocalDebts(e.debts),
         model: typeof e.model === "string" ? e.model : null,
         createdAt: e.createdAt,
       };
@@ -68,9 +120,11 @@ async function readStoredReviews(): Promise<Record<string, StoredMonthlyReview>>
   }
 }
 
-export async function getCachedMonthlyReview(cacheKey: string): Promise<MonthlyReviewView | null> {
+export async function getCachedMonthlyReview(cacheKey: string, currency?: string): Promise<MonthlyReviewView | null> {
   const stored = (await readStoredReviews())[cacheKey];
   if (!stored) return null;
+  // Invalidate cached review whenever the household currency changes.
+  if (currency && stored.currency !== currency) return null;
   return {
     overview: stored.overview,
     observations: stored.observations,
@@ -78,6 +132,9 @@ export async function getCachedMonthlyReview(cacheKey: string): Promise<MonthlyR
     concept: stored.concept,
     month: stored.month,
     currency: stored.currency,
+    payloadHash: stored.payloadHash,
+    categoryPlaceholderMap: stored.categoryPlaceholderMap,
+    debts: stored.debts,
     model: stored.model,
     createdAt: stored.createdAt,
   };
@@ -117,8 +174,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     targets,
     storedRecurring,
     estimates,
-    debtSummary,
-    bankRows,
+    debtsData,
     health,
     anomalies,
     freePlan,
@@ -130,6 +186,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
       .select({
         id: categories.id,
         name: categories.name,
+        parentCategoryId: categories.parentCategoryId,
         isDefault: categories.isDefault,
         configKey: categories.configKey,
         isGroup: categories.isGroup,
@@ -149,20 +206,13 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
         ),
       ),
     loadRecurringEstimates(financialMonth),
-    getDebtSummary(),
-    db
-      .select({
-        id: banks.id,
-        cardType: banks.cardType,
-        accountNumber: banks.accountNumber,
-        displayName: banks.displayName,
-        startingBalance: banks.startingBalance,
-      })
-      .from(banks),
+    // Reuse /debts calculation: deduplicates card debts via cardDebtsOnce, includes revolving
+    // credit cards, and passes remaining term to instalmentSchedule.
+    loadDebtsData(),
     getFinancialHealth(financialMonth),
     getActiveAnomalies(),
     month === currentMonth ? getMonthlyFreeToSpend(financialMonth).catch(() => null) : Promise.resolve(null),
-    getCachedMonthlyReview(cacheKey),
+    getCachedMonthlyReview(cacheKey, currency),
   ]);
 
   // Month totals (same money-kind rule as Insights and Month close).
@@ -198,15 +248,53 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     if (row.year === 0 && row.month === 0) defaultBudget.set(row.categoryId, row.targetAmount);
     else if (row.year === year && row.month === monthNumber) monthBudget.set(row.categoryId, row.targetAmount);
   }
+  const budgetOf = (id: number) => monthBudget.get(id) ?? defaultBudget.get(id) ?? null;
 
-  const categoryInputs: MonthlyReviewCategoryInput[] = allCategories
-    .filter((c) => !c.isGroup && c.group !== "income" && c.group !== "savings")
+  // Respect group-level budgets the same way getBudgetOverview does: a budgeted parent
+  // rolls up spending from children without their own budget (and those children are not
+  // emitted separately so spending is never double-counted).
+  const expenseCategories = allCategories.filter((c) => c.group !== "income" && c.group !== "savings");
+  const childrenByParent = new Map<number, typeof expenseCategories>();
+  for (const c of expenseCategories) {
+    if (c.parentCategoryId == null) continue;
+    const list = childrenByParent.get(c.parentCategoryId) ?? [];
+    list.push(c);
+    childrenByParent.set(c.parentCategoryId, list);
+  }
+  const budgetedParentIds = new Set(
+    expenseCategories
+      .filter((c) => c.parentCategoryId == null && (budgetOf(c.id) ?? 0) > 0)
+      .map((c) => c.id),
+  );
+  const rolledSpent = (catId: number, map: Map<number, number>): number => {
+    const own = map.get(catId) ?? 0;
+    const children = childrenByParent.get(catId) ?? [];
+    const childSum = children
+      .filter((child) => budgetOf(child.id) == null)
+      .reduce((s, child) => s + (map.get(child.id) ?? 0), 0);
+    return own + childSum;
+  };
+
+  const categoryInputs: MonthlyReviewCategoryInput[] = expenseCategories
+    .filter((c) => {
+      const budget = budgetOf(c.id);
+      if (c.parentCategoryId == null) {
+        return !c.isGroup || (budget != null && budget > 0);
+      }
+      // Child of a budgeted parent with no budget of its own is rolled into its parent.
+      if (budgetedParentIds.has(c.parentCategoryId) && budget == null) return false;
+      return true;
+    })
     .map((c) => {
-      const spent = spentByCategory.get(c.id) ?? 0;
-      const budget = monthBudget.get(c.id) ?? defaultBudget.get(c.id) ?? null;
+      const budget = budgetOf(c.id);
+      const rollUp = c.parentCategoryId == null && budgetedParentIds.has(c.id);
+      const spent = rollUp ? round2(rolledSpent(c.id, spentByCategory)) : (spentByCategory.get(c.id) ?? 0);
       const avgPrevMonths =
         activePrevMaps.length > 0
-          ? round2(activePrevMaps.reduce((s, map) => s + (map.get(c.id) ?? 0), 0) / activePrevMaps.length)
+          ? round2(
+              activePrevMaps.reduce((s, map) => s + (rollUp ? rolledSpent(c.id, map) : (map.get(c.id) ?? 0)), 0) /
+                activePrevMaps.length,
+            )
           : null;
       return {
         id: c.id,
@@ -225,23 +313,44 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
   const fixedMonthlyTotal = round2(recurring.reduce((s, item) => s + toMonthly(item.amount, item.frequency), 0));
   const fixedSharePct = totals.income > 0 ? Math.round((fixedMonthlyTotal / totals.income) * 100) : null;
 
-  // Debts (only debts you owe with remaining balance).
-  const debtInputs: MonthlyReviewDebtInput[] = (debtSummary?.debts ?? [])
-    .filter((d) => d.debt.direction !== "owed" && d.currentBalance > 0)
-    .map((d) => {
-      const isCard = cardOfDebt(d.debt, bankRows) !== null;
-      const instalment = instalmentOn(d.debt, d.currentBalance);
-      const schedule = instalmentSchedule(d.debt, d.currentBalance);
-      return {
-        id: d.debt.id,
-        name: d.debt.name,
-        kind: isCard ? "credit card" : "loan",
-        balance: d.owedBalance,
-        annualRate: d.debt.interestRate ?? null,
-        instalment: instalment > 0 ? instalment : null,
-        monthsLeft: schedule.length > 0 ? schedule.length : null,
-      };
-    });
+  // Debts (loans + revolving credit cards, deduplicated exactly as /debts does).
+  const cop = currency === "COP";
+  const debtInputs: MonthlyReviewDebtInput[] = [
+    ...debtsData.computed
+      .filter((d) => d.currentBalance > 0)
+      .map((d): MonthlyReviewDebtInput => {
+        const storedRate = d.debt.interestRate;
+        const hasRate = storedRate != null && Number.isFinite(storedRate) && storedRate > 0;
+        const annualRate =
+          storedRate == null ? null : cop && hasRate ? round2(nominalToEffectiveAnnual(storedRate)) : round2(storedRate);
+        const annualRateBasis: AnnualRateBasis | null = hasRate ? (cop ? "effectiveAnnual" : "nominal") : null;
+        return {
+          id: d.debt.id,
+          name: d.debt.name,
+          kind: "loan",
+          balance: d.owedBalance,
+          annualRate,
+          annualRateBasis,
+          instalment: d.instalment > 0 ? d.instalment : null,
+          monthsLeft: d.monthsRemaining,
+        };
+      }),
+    ...debtsData.cardDebts
+      .filter((c) => c.owed > 0)
+      .map((c): MonthlyReviewDebtInput => {
+        const hasRate = c.deferredEaPercent != null && Number.isFinite(c.deferredEaPercent) && c.deferredEaPercent > 0;
+        return {
+          id: -c.bankId,
+          name: c.name,
+          kind: "credit card",
+          balance: c.owed,
+          annualRate: hasRate ? round2(c.deferredEaPercent!) : null,
+          annualRateBasis: hasRate ? "effectiveAnnual" : null,
+          instalment: null,
+          monthsLeft: null,
+        };
+      }),
+  ];
 
   // Pending anomalies counts (never titles, merchants, descriptions or ids).
   const anomalyCounts = {
@@ -279,18 +388,21 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     debts: debtInputs,
     savingsCushion: {
       liquidSavings: health.liquidSavings,
-      monthlySpending: health.avgEssentialMonthly,
       monthsCovered: health.metrics.emergencyFundMonths,
       targetMonths: EMERGENCY_FUND_TARGET,
     },
     pendingAnomalies: anomalyCounts,
   });
 
-  return { cacheKey, payload, localMeta, cached };
+  const payloadHash = hashMonthlyReviewPayload(payload);
+  return { cacheKey, payloadHash, payload, localMeta, cached };
 }
 
 /** Generates a fresh monthly AI review from the exact anonymized aggregate payload and caches it. */
-export async function generateMonthlyReview(month: string, locale: string): Promise<AiResult<MonthlyReviewView>> {
+export async function generateMonthlyReview(
+  month: string,
+  locale: string,
+): Promise<AiResult<{ review: MonthlyReviewView; preview: MonthlyReviewPreview }>> {
   const preview = await loadMonthlyReviewPreview(month, locale);
   const prompt = buildMonthlyReviewPrompt(preview.payload, locale);
   const result = await generateJson<unknown>(prompt, MONTHLY_REVIEW_SCHEMA);
@@ -301,9 +413,12 @@ export async function generateMonthlyReview(month: string, locale: string): Prom
     ...content,
     month,
     currency: preview.payload.currency,
+    payloadHash: preview.payloadHash,
+    categoryPlaceholderMap: preview.localMeta.categoryPlaceholderMap,
+    debts: preview.localMeta.debts,
     model: result.model ?? null,
     createdAt: new Date().toISOString(),
   };
   await saveCachedMonthlyReview(preview.cacheKey, review);
-  return { ok: true, value: review };
+  return { ok: true, value: { review, preview: { ...preview, cached: review } } };
 }

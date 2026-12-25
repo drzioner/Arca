@@ -8,8 +8,8 @@ import { getDefaultCurrency } from "@/lib/app-settings";
 import { getCachedSummary } from "@/lib/ai-features";
 import { setCurrentCurrency } from "@/lib/format";
 import { loadMonthlyReviewPreview } from "@/lib/monthly-review-data";
-import { currentFinancialMonth } from "@/lib/date-range";
-import { buildSummaryFacts, monthOfPeriod } from "@/lib/period-facts";
+import { currentFinancialMonth, financialMonthForDate } from "@/lib/date-range";
+import { buildSummaryFacts, isWholeFinancialMonth, monthOfPeriod } from "@/lib/period-facts";
 import { getOverviewData, loadBudgetOverview } from "./load-overview";
 import { SummaryCard } from "./summary-card";
 import { MonthlyReviewCard } from "./monthly-review-card";
@@ -156,7 +156,9 @@ export async function AnalyticsTab({
     largest: data.largest ? { name: data.largest.name, amount: data.largest.amount, category: data.largest.categoryName } : null,
     uncategorised: data.uncategorised.count,
   });
-  const reviewMonth = monthOfPeriod(from, to) ?? currentFinancialMonth(financialMonth);
+  const reviewMonth = isWholeFinancialMonth(from, to, financialMonth)
+    ? financialMonthForDate(from, financialMonth)
+    : (monthOfPeriod(from, to) ?? currentFinancialMonth(financialMonth));
   const [cachedSummary, monthlyReviewPreview] = await Promise.all([
     aiSummaryReady ? getCachedSummary(summaryKey) : Promise.resolve(null),
     loadMonthlyReviewPreview(reviewMonth, locale),

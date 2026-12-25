@@ -4239,6 +4239,7 @@
       "regenerate": "Regenerar",
       "generating": "Generando…",
       "enableInSettings": "Activar en Ajustes › IA",
+      "dataChanged": "Los datos de este mes cambiaron desde que se generó esta revisión. Pulsa Regenerar para actualizarla.",
       "debtLegend": "Referencia local de deudas (los nombres se quedan en este servidor)",
       "emptyReady": "Revisa arriba qué se enviará y pulsa Generar revisión para obtener una explicación clara de estos números.",
       "emptyOff": "Activa la IA y el interruptor de revisión mensual en Ajustes › IA para generar una explicación a partir de estos agregados.",
@@ -6826,6 +6827,7 @@
       "title": "Ritmo de gasto",
       "bodyFast": "Ya gastaste el {spentPct}% de tu presupuesto diario cuando solo ha pasado el {elapsedPct}% del periodo ({ahead} por encima del ritmo parejo). Para llegar al final quedan {perDay}/día durante {days, plural, one {# día} other {# días}}.",
       "bodyOver": "Tu presupuesto del periodo ya quedó superado ({spentPct}% gastado con el {elapsedPct}% del tiempo transcurrido, {ahead} por encima del ritmo parejo).",
+      "bodyCommittedOver": "Entre lo gastado y los recibos pendientes ya hay {committed} comprometidos ({committedPct}% del presupuesto), lo que supera tu límite en {over}.",
       "why": "El ritmo separa los recibos fijos del gasto diario, así un pago puntual al inicio del mes no distorsiona el cálculo.",
       "link": "Ver presupuesto"
     },

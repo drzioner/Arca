@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 import { db } from "@/db";
-import { banks, budgetTargets, categories, debts, goals, merchants, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
+import { appSettings, banks, budgetTargets, categories, debts, goals, merchants, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
 import { saveAiSettings } from "@/lib/ai-provider";
 import {
   buildMonthlyReviewPayload,
@@ -50,7 +50,7 @@ describe("monthly-review pure helpers", () => {
         { id: 10, name: "Family Car Loan BankOne", kind: "loan", balance: 8500, annualRate: 7.2, instalment: 280, monthsLeft: 34 },
         { id: 11, name: "Gold Card 4499 NorthBank", kind: "credit card", balance: 1200, annualRate: 24.5, instalment: 150, monthsLeft: 9 },
       ],
-      savingsCushion: { liquidSavings: 4800, monthlySpending: 2100, monthsCovered: 2.3, targetMonths: 6 },
+      savingsCushion: { liquidSavings: 4800, monthsCovered: 2.3, targetMonths: 6 },
       pendingAnomalies: { total: 2, possibleDoubleCharge: 1, unusualAmount: 1, recurringPriceRise: 0 },
     });
 
@@ -122,7 +122,7 @@ describe("monthly-review pure helpers", () => {
       fixedCommitments: { monthlyTotal: 400, shareOfIncomePct: 40 },
       freeMoney: { amount: 300, basis: "cashFlow" },
       debts: [],
-      savingsCushion: { liquidSavings: 1500, monthlySpending: 700, monthsCovered: 2.1, targetMonths: 6 },
+      savingsCushion: { liquidSavings: 1500, monthsCovered: 2.1, targetMonths: 6 },
       pendingAnomalies: { total: 0, possibleDoubleCharge: 0, unusualAmount: 0, recurringPriceRise: 0 },
     });
     expect(buildMonthlyReviewPrompt(payload, "es").system).toContain("Spanish");
@@ -325,9 +325,14 @@ describe("monthly-review database integration", () => {
     expect(headers["User-Agent"]).toMatch(/^arca\//);
     expect(headers.Authorization).toBe("Bearer sk-oc-mock");
 
-    const cached = await getCachedMonthlyReview("v1|en|2026-11");
+    const cached = await getCachedMonthlyReview("v1|en|2026-11", "EUR");
     expect(cached?.overview).toBe(validContent.overview);
     expect(cached?.model).toBe("hy4-flash");
+    expect(cached?.payloadHash).toMatch(/^[0-9a-f]{16}$/);
+    expect(cached?.categoryPlaceholderMap).toBeDefined();
+    expect(cached?.debts.map((d) => d.name)).toContain("Loan from Uncle Victor");
+    // Invalidate cache when currency changes.
+    expect(await getCachedMonthlyReview("v1|en|2026-11", "COP")).toBeNull();
 
     // 429 quota limit.
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -357,5 +362,82 @@ describe("monthly-review database integration", () => {
       ),
     );
     expect(await generateMonthlyReview("2026-11", "en")).toEqual({ ok: false, error: "badResponse" });
+  });
+
+  it("matches /debts (COP E.A. basis, revolving card deduplication, remaining term) and group-level budgets", async () => {
+    await db.insert(appSettings).values({ key: "default_currency", value: "COP" });
+
+    // Credit card account with starting balance (revolving balance owed = 400_000).
+    const [card] = await db
+      .insert(banks)
+      .values({
+        accountNumber: "CARD-7788",
+        displayName: "Visa Gold",
+        cardType: "creditcard",
+        startingBalance: -400_000,
+        startingDate: "2026-11-01",
+      })
+      .returning();
+
+    // Typed debt tied to that card: must be skipped to avoid double counting.
+    await db.insert(debts).values({
+      name: "Visa Gold 7788",
+      direction: "owe",
+      bankId: card.id,
+      startingBalance: 500_000,
+      minimumPayment: 50_000,
+      interestRate: 24,
+      startMonth: "2026-01",
+      balanceDate: "2026-11-01",
+    });
+
+    // Standalone loan with stored 24% nominal annual -> COP displays 26.82% E.A.
+    // Remaining term ends in 2027-06 (much shorter than the original 36-month term).
+    await db.insert(debts).values({
+      name: "Auto Loan",
+      direction: "owe",
+      startingBalance: 2_000_000,
+      minimumPayment: 200_000,
+      interestRate: 24,
+      startMonth: "2024-07",
+      balanceDate: "2026-11-01",
+      termMonths: 36,
+      endMonth: "2027-06",
+    });
+
+    // Group-level budget rollup: parent group is budgeted; unbudgeted child rolls in.
+    const [groupCat] = await db
+      .insert(categories)
+      .values({ name: "Custom Home Group", group: "", budgetType: "nodig", isDefault: false, configKey: null, isGroup: true })
+      .returning();
+    const [childCat] = await db
+      .insert(categories)
+      .values({ name: "Custom Repair Child", parentCategoryId: groupCat.id, group: "", budgetType: "nodig", isDefault: false, configKey: null, isGroup: false })
+      .returning();
+    await db.insert(budgetTargets).values({ year: 0, month: 0, categoryId: groupCat.id, targetAmount: 500_000 });
+    await db.insert(transactions).values({
+      date: "2026-11-10",
+      direction: "expense",
+      type: "variabel",
+      amount: 150_000,
+      description: "Fix leak",
+      categoryId: childCat.id,
+    });
+
+    const preview = await loadMonthlyReviewPreview("2026-11", "es");
+
+    // Card included once (revolving card), not duplicated by typed debt.
+    expect(preview.payload.debts).toHaveLength(2);
+    const loan = preview.payload.debts.find((d) => d.label.includes("(loan)"));
+    const creditCard = preview.payload.debts.find((d) => d.label.includes("(credit card)"));
+    expect(loan).toMatchObject({ annualRatePct: 26.82, annualRateBasis: "effectiveAnnual" });
+    expect(loan?.monthsLeft).not.toBeNull();
+    expect(loan!.monthsLeft!).toBeLessThan(36);
+    expect(creditCard).toMatchObject({ balance: 400_000 });
+
+    // Group budget row carries child spending rolled up; unbudgeted child is not emitted separately.
+    expect(preview.payload.categories).toHaveLength(1);
+    expect(preview.payload.categories[0]).toMatchObject({ spent: 150_000, budget: 500_000 });
+    expect(preview.localMeta.categoryPlaceholderMap[preview.payload.categories[0].category]).toBe("Custom Home Group");
   });
 });

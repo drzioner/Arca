@@ -129,6 +129,28 @@ describe("buildDebtCostConcept", () => {
     expect(result?.interestSaved).toBeNull();
   });
 
+  it("caps payment at balance + interest and skips savings when a simulation does not finish", () => {
+    const payoffThisMonth = buildDebtCostConcept({
+      debts: [{ id: 1, name: "Almost paid", balance: 100, payment: 500, annualRate: 12 }],
+      currency: "EUR",
+    });
+    expect(payoffThisMonth).not.toBeNull();
+    expect(payoffThisMonth?.monthlyInterest).toBe(1);
+    expect(payoffThisMonth?.payment).toBe(101);
+    expect(payoffThisMonth?.principalPart).toBe(100);
+    expect(payoffThisMonth?.interestSharePct).toBe(1);
+
+    // Extremely slow payoff that exceeds the 600-month simulation cap: no fake savings.
+    const exceedsCap = buildDebtCostConcept({
+      debts: [{ id: 1, name: "Perpetual", balance: 100_000, payment: 1000.5, annualRate: 12 }],
+      currency: "EUR",
+    });
+    expect(exceedsCap?.coversInterest).toBe(true);
+    expect(exceedsCap?.smallExtra).toBeNull();
+    expect(exceedsCap?.monthsSaved).toBeNull();
+    expect(exceedsCap?.interestSaved).toBeNull();
+  });
+
   it("returns null when no debt carries interest, balance, or payment", () => {
     expect(buildDebtCostConcept({ debts: [], currency: "EUR" })).toBeNull();
     expect(buildDebtCostConcept({ debts: [{ id: 1, balance: 1000, payment: 100, annualRate: 0 }], currency: "EUR" })).toBeNull();
@@ -203,6 +225,10 @@ describe("buildBudgetPacingConcept", () => {
     expect(result).toEqual({
       id: "learnBudgetPacing",
       isOver: false,
+      overCommitted: false,
+      committedAmount: 700,
+      committedPct: 70,
+      overAmount: 0,
       spentPct: 63,
       elapsedPct: 30,
       aheadAmount: 250,
@@ -211,21 +237,52 @@ describe("buildBudgetPacingConcept", () => {
     });
   });
 
-  it("reports over-budget state even on day 0", () => {
+  it("reports over-budget state even on day 0 and flags over-committed bills distinctly", () => {
     const result = buildBudgetPacingConcept({
       figures: makeSafeToSpend({ pace: "over", spent: 1100, elapsed: 0, even: 100, amount: -100, perDay: 0 }),
       daysLeft: 20,
     });
     expect(result?.isOver).toBe(true);
+    expect(result?.overCommitted).toBe(false);
     expect(result?.aheadAmount).toBe(1000);
     expect(result?.perDay).toBe(0);
+
+    const billsOver = buildBudgetPacingConcept({
+      figures: makeSafeToSpend({
+        target: 1000,
+        spent: 0,
+        billsSpent: 0,
+        reserved: 1200,
+        even: 0,
+        amount: -200,
+        elapsed: 0,
+        perDay: 0,
+        pace: "over",
+      }),
+      daysLeft: 30,
+    });
+    expect(billsOver?.isOver).toBe(true);
+    expect(billsOver?.overCommitted).toBe(true);
+    expect(billsOver?.committedAmount).toBe(1200);
+    expect(billsOver?.committedPct).toBe(120);
+    expect(billsOver?.overAmount).toBe(200);
   });
 
-  it("returns null when on pace, ended, missing, or at start of period with no overspend", () => {
+  it("shows fast pacing on day 1 (elapsed === 0) when spending exceeds even pace", () => {
+    const dayOne = buildBudgetPacingConcept({
+      figures: makeSafeToSpend({ elapsed: 0, spent: 200, even: 50, pace: "fast" }),
+      daysLeft: 30,
+    });
+    expect(dayOne).not.toBeNull();
+    expect(dayOne?.isOver).toBe(false);
+    expect(dayOne?.aheadAmount).toBe(150);
+  });
+
+  it("returns null when on pace, ended, missing, or not ahead of even pace", () => {
     expect(buildBudgetPacingConcept({ figures: makeSafeToSpend({ pace: "onPace" }), daysLeft: 15 })).toBeNull();
     expect(buildBudgetPacingConcept({ figures: makeSafeToSpend(), daysLeft: 15, ended: true })).toBeNull();
     expect(buildBudgetPacingConcept({ figures: null, daysLeft: 15 })).toBeNull();
-    expect(buildBudgetPacingConcept({ figures: makeSafeToSpend({ elapsed: 0 }), daysLeft: 30 })).toBeNull();
+    expect(buildBudgetPacingConcept({ figures: makeSafeToSpend({ elapsed: -0.1 }), daysLeft: 30 })).toBeNull();
     expect(buildBudgetPacingConcept({ figures: makeSafeToSpend({ spent: 300, even: 350 }), daysLeft: 15 })).toBeNull();
     expect(buildBudgetPacingConcept({ figures: makeSafeToSpend({ target: 0 }), daysLeft: 15 })).toBeNull();
   });

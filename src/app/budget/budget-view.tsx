@@ -676,11 +676,19 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
         title={<span id="budget-categories-title">{t("title")}</span>}
         subtitle={<MoneyText>{data.rows.length > 0 ? t("subtitle", { spent: formatEurWhole(spent), allocated: formatEurWhole(data.allocated) }) : undefined}</MoneyText>}
         action={
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={editor.openAll} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={editor.openAll}
+              className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "h-auto min-h-9 max-w-full shrink py-1.5 text-left whitespace-normal")}
+            >
               {t("editAll")}
             </button>
-            <button type="button" onClick={editor.openManage} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
+            <button
+              type="button"
+              onClick={editor.openManage}
+              className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "h-auto min-h-9 max-w-full shrink py-1.5 text-left whitespace-normal")}
+            >
               <IconPlus aria-hidden />
               {t("add")}
             </button>

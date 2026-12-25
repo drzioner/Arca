@@ -4239,6 +4239,7 @@
       "regenerate": "Opnieuw genereren",
       "generating": "Genereren…",
       "enableInSettings": "Aanzetten bij Instellingen › AI",
+      "dataChanged": "De gegevens van deze maand zijn gewijzigd sinds deze evaluatie is gemaakt. Druk op Opnieuw genereren om bij te werken.",
       "debtLegend": "Lokale schuldreferentie (namen blijven op deze server)",
       "emptyReady": "Bekijk hierboven wat er wordt verzonden en druk op Evaluatie genereren voor een duidelijke uitleg bij deze cijfers.",
       "emptyOff": "Zet AI en de schakelaar voor de maandelijkse evaluatie aan bij Instellingen › AI om uitleg bij deze totalen te genereren.",
@@ -6826,6 +6827,7 @@
       "title": "Uitgaventempo",
       "bodyFast": "Je hebt {spentPct}% van je dagelijkse budget uitgegeven terwijl pas {elapsedPct}% van de periode voorbij is ({ahead} voor op een gelijkmatig tempo). Dat laat {perDay}/dag over voor de komende {days, plural, one {# dag} other {# dagen}}.",
       "bodyOver": "Je budget voor deze periode is al overschreden ({spentPct}% uitgegeven na {elapsedPct}% van de tijd, {ahead} boven het gelijke tempo).",
+      "bodyCommittedOver": "Tussen uitgaven en openstaande rekeningen staat al {committed} vast ({committedPct}% van je budget), dat is {over} boven de limiet.",
       "why": "Het tempo scheidt vaste rekeningen van dagelijkse uitgaven, zodat een vroege rekening het beeld niet vertekent.",
       "link": "Bekijk budget"
     },

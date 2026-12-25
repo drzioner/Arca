@@ -170,8 +170,30 @@ describe("detectAnomalies", () => {
       expect(findings).toEqual([]);
     });
 
-    it("does not flag different-day pairs when repeats are habitual, but still flags a same-day pair", () => {
+    it("does not flag different-day pairs when repeats are habitual across 2+ prior months, but still flags a same-day pair", () => {
       const commuter = [
+        tx({ id: 1, date: "2026-10-02", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 2, date: "2026-10-03", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 3, date: "2026-10-04", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 4, date: "2026-11-02", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 5, date: "2026-11-03", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 6, date: "2026-12-20", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 7, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: commuter })).toEqual([]);
+
+      // Adding a same-day duplicate still flags that same-day pair because same-day repeats are not habitual.
+      const withSameDay = [
+        ...commuter,
+        tx({ id: 8, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: withSameDay }).map((f) => f.key)).toEqual([
+        "doubleCharge:7:8",
+      ]);
+    });
+
+    it("does not build a habit from a single month or from the recent window under review", () => {
+      const singleMonthHistory = [
         tx({ id: 1, date: "2026-11-02", amount: 3.5, description: "Metro Fare" }),
         tx({ id: 2, date: "2026-11-03", amount: 3.5, description: "Metro Fare" }),
         tx({ id: 3, date: "2026-11-04", amount: 3.5, description: "Metro Fare" }),
@@ -179,28 +201,41 @@ describe("detectAnomalies", () => {
         tx({ id: 5, date: "2026-12-20", amount: 3.5, description: "Metro Fare" }),
         tx({ id: 6, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
       ];
-      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: commuter })).toEqual([]);
-
-      // Adding a same-day duplicate still flags that same-day pair because same-day repeats are not habitual.
-      const withSameDay = [
-        ...commuter,
-        tx({ id: 7, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
-      ];
-      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: withSameDay }).map((f) => f.key)).toEqual([
-        "doubleCharge:6:7",
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: singleMonthHistory }).map((f) => f.key)).toEqual([
+        "doubleCharge:5:6",
       ]);
+
+      // Retry loop of 4 identical charges inside the recent window must always be flagged.
+      const retryLoop = [
+        tx({ id: 10, date: "2026-12-20", amount: 19, description: "Cloud App" }),
+        tx({ id: 11, date: "2026-12-20", amount: 19, description: "Cloud App" }),
+        tx({ id: 12, date: "2026-12-20", amount: 19, description: "Cloud App" }),
+        tx({ id: 13, date: "2026-12-20", amount: 19, description: "Cloud App" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: retryLoop }).length).toBeGreaterThan(0);
     });
 
-    it("does not flag same-day pairs when same-day repeats are also habitual", () => {
+    it("does not flag usual same-day pairs across 2+ prior months, but flags a triple charge above the usual count", () => {
       const twiceDaily = [
-        tx({ id: 1, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
-        tx({ id: 2, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
-        tx({ id: 3, date: "2026-11-03", amount: 3.5, description: "Bus Pass" }),
-        tx({ id: 4, date: "2026-11-03", amount: 3.5, description: "Bus Pass" }),
-        tx({ id: 5, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
-        tx({ id: 6, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 1, date: "2026-10-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 2, date: "2026-10-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 3, date: "2026-10-03", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 4, date: "2026-10-03", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 5, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 6, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 7, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 8, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
       ];
       expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: twiceDaily })).toEqual([]);
+
+      // A 3rd charge on a day where 2/day is usual must be flagged.
+      const withTriple = [
+        ...twiceDaily,
+        tx({ id: 9, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: withTriple }).map((f) => f.key)).toEqual([
+        "doubleCharge:8:9",
+      ]);
     });
 
     it("still flags consecutive charges when there is no habitual history (single 3-day burst)", () => {

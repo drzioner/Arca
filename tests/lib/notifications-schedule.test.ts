@@ -39,4 +39,27 @@ describe("scheduleNotificationChecks", () => {
 
     warnSpy.mockRestore();
   });
+
+  it("flushes after maxWaitMs even under a continuous burst", async () => {
+    vi.useFakeTimers();
+    const notifications = await import("@/lib/notifications");
+    const anomalies = await import("@/lib/anomalies");
+    const gatherSpy = vi.spyOn(anomalies, "getActiveAnomalies").mockRejectedValue(new Error("stop early"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    notifications.scheduleNotificationChecks(100, 250);
+    await vi.advanceTimersByTimeAsync(80);
+    notifications.scheduleNotificationChecks(100, 250);
+    await vi.advanceTimersByTimeAsync(80);
+    notifications.scheduleNotificationChecks(100, 250);
+    await vi.advanceTimersByTimeAsync(80);
+    notifications.scheduleNotificationChecks(100, 250);
+    expect(gatherSpy).not.toHaveBeenCalled();
+
+    // Reaches maxWaitMs (250ms total elapsed) even though debounce keeps resetting.
+    await vi.advanceTimersByTimeAsync(20);
+    expect(gatherSpy).toHaveBeenCalledTimes(1);
+
+    warnSpy.mockRestore();
+  });
 });
