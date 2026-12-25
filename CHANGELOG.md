@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.33.0 — 2026-12-25
+Tus extractos importados se guardan tal como los subiste
+
+Arca guarda ahora el archivo original de cada extracto importado (CSV o TXT del banco, PDF o XLSX de ahorros o tarjeta, y cada archivo de una importación con varios extractos) y lo lista en Ajustes › Importar, con descarga y borrado del archivo sin tocar los movimientos que añadió.
+
+### ✨ Novedades
+- Ajustes › Importar muestra los originales guardados con su cuenta, el período que cubren, cuántos movimientos añadieron y la fecha de subida. Se pueden descargar (con sesión iniciada y nombre de archivo seguro) o borrar solo el archivo; los movimientos se quedan. El borrado queda en el registro de cambios.
+- El original se guarda únicamente al confirmar la importación, con los bytes exactos tal como se subieron (un PDF protegido con contraseña sigue protegido y la contraseña nunca se guarda) y deduplicado por su contenido: subir dos veces el mismo archivo deja un solo original.
+- Los archivos viven en la carpeta de datos de la app (la misma que respalda la copia de /data), con un límite de 10 MB y verificación de tipo y cabecera del archivo.
+
 ## 1.32.1 — 2026-12-25
 «Libre» queda solo para el dinero hasta el próximo pago
 

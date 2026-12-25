@@ -2301,6 +2301,21 @@
       "entry": "{imported, plural, =0 {niets nieuws} one {# nieuw} other {# nieuw}}{skipped, plural, =0 {} one { · # was er al} other { · # waren er al}}",
       "allBanks": "Alle banken",
       "failed": "Mislukt"
+    },
+    "originals": {
+      "title": "Originelen van je afschriften",
+      "body": "Elk geïmporteerd bestand wordt bewaard zoals je het hebt geüpload. Downloaden verandert niets; verwijderen haalt alleen het bestand weg — de transacties blijven staan.",
+      "empty": "Nog geen originelen bewaard. Ze worden opgeslagen wanneer je een import bevestigt.",
+      "download": "Downloaden",
+      "deleteAria": "Het origineel {name} verwijderen",
+      "unknownAccount": "Onbekende rekening",
+      "noPeriod": "Geen periode",
+      "added": "{count, plural, =0 {Geen nieuwe transacties} one {# transactie toegevoegd} other {# transacties toegevoegd}}",
+      "uploaded": "Geüpload op {date}",
+      "deleteTitle": "Dit origineel verwijderen?",
+      "deleteBody": "Het bestand “{name}” wordt verwijderd. De transacties die het opleverde blijven in Arca.",
+      "deleteConfirm": "Bestand verwijderen",
+      "failed": "Het bestand kon niet worden verwijderd. Probeer het opnieuw."
     }
   },
   "importMapping": {
@@ -2421,7 +2436,8 @@
         "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand",
         "monthClosed": "Sloot de maand {month}",
         "monthReopened": "Heropende de maand {month}",
-        "budgetsEdited": "Wijzigde {count, plural, one {# categoriebudget} other {# categoriebudgetten}}"
+        "budgetsEdited": "Wijzigde {count, plural, one {# categoriebudget} other {# categoriebudgetten}}",
+        "statementFileDeleted": "Verwijderde het origineel “{name}” van een geïmporteerd afschrift"
       },
       "someBank": "een bank",
       "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."

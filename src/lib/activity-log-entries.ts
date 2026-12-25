@@ -27,7 +27,10 @@ export type ActivityKind =
   | "monthClosed"
   | "monthReopened"
   // All category budgets saved at once from Plan › Budget.
-  | "budgetsEdited";
+  | "budgetsEdited"
+  // The original file of an imported statement deleted from Settings › Import (the
+  // movements it added stay; nothing to undo).
+  | "statementFileDeleted";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -45,6 +48,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "monthClosed",
   "monthReopened",
   "budgetsEdited",
+  "statementFileDeleted",
 ];
 
 export type DbValue = string | number | null;
@@ -455,6 +459,17 @@ export function ownMoneyReclassifiedEntry(
     affectedCount: changes.length,
     refs: { transactions: changes.map((c) => c.id) },
     undoData: { ops: [{ op: "update", table: "transactions", rows: changes }] },
+  };
+}
+
+/** A kept statement original deleted from Settings › Import; the movements stay. */
+export function statementFileDeletedEntry(name: string): ActivityEntryInput {
+  return {
+    kind: "statementFileDeleted",
+    params: { name },
+    affectedCount: 1,
+    refs: {},
+    undoData: null,
   };
 }
 

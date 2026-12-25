@@ -2301,6 +2301,21 @@
       "entry": "{imported, plural, =0 {nothing new} one {# new} other {# new}}{skipped, plural, =0 {} one { · # already there} other { · # already there}}",
       "allBanks": "All banks",
       "failed": "Failed"
+    },
+    "originals": {
+      "title": "Originals of your statements",
+      "body": "Every imported file is kept exactly as you uploaded it. Downloading changes nothing; deleting removes only the file — the movements stay.",
+      "empty": "No originals kept yet. They are saved when you confirm an import.",
+      "download": "Download",
+      "deleteAria": "Delete the original {name}",
+      "unknownAccount": "Unknown account",
+      "noPeriod": "No period",
+      "added": "{count, plural, =0 {No new movements} one {# movement added} other {# movements added}}",
+      "uploaded": "Uploaded {date}",
+      "deleteTitle": "Delete this original?",
+      "deleteBody": "The file “{name}” will be deleted. The movements it brought stay in Arca.",
+      "deleteConfirm": "Delete file",
+      "failed": "Could not delete the file. Try again."
     }
   },
   "importMapping": {
@@ -2421,7 +2436,8 @@
         "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month",
         "monthClosed": "Closed the month {month}",
         "monthReopened": "Reopened the month {month}",
-        "budgetsEdited": "Changed {count, plural, one {# category budget} other {# category budgets}}"
+        "budgetsEdited": "Changed {count, plural, one {# category budget} other {# category budgets}}",
+        "statementFileDeleted": "Deleted the original “{name}” of an imported statement"
       },
       "someBank": "a bank",
       "monthClosed": "That month is closed. Reopen it in Month close."

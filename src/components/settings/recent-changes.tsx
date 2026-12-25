@@ -12,6 +12,7 @@ import {
   IconBuildingStore,
   IconCalendarMonth,
   IconFileImport,
+  IconFileX,
   IconFolderX,
   IconHistory,
   IconLock,
@@ -50,6 +51,7 @@ const KIND_LOOK: Record<ActivityKind, { icon: React.ComponentType<{ stroke?: num
   monthClosed: { icon: IconLock, tone: "sky" },
   monthReopened: { icon: IconLockOpen, tone: "butter" },
   budgetsEdited: { icon: IconWallet, tone: "lilac" },
+  statementFileDeleted: { icon: IconFileX, tone: "rose" },
 };
 
 /** Entries shown before "Show all". */

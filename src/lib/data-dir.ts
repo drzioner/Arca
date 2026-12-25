@@ -47,6 +47,14 @@ export function getPayslipDocumentsDir(): string {
   return dir;
 }
 
+// The original file of every imported statement (lib/statement-files.ts), in the same
+// data dir as the payslip originals: backing up /data backs it up too.
+export function getStatementDocumentsDir(): string {
+  const dir = path.join(getDataDir(), "statement-documents");
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  return dir;
+}
+
 // Receipt photos are stored in the database as "/uploads/receipts/<file>" (the URL the
 // serving route answers on). This turns that URL back into the bare filename on disk, or
 // null when it isn't a plain filename — so a stored value can never reach outside the

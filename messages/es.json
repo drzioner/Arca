@@ -2301,6 +2301,21 @@
       "entry": "{imported, plural, =0 {nada nuevo} one {# nuevo} other {# nuevos}}{skipped, plural, =0 {} one { · # ya estaba} other { · # ya estaban}}",
       "allBanks": "Todos los bancos",
       "failed": "Fallida"
+    },
+    "originals": {
+      "title": "Originales de tus extractos",
+      "body": "Cada archivo importado se guarda tal como lo subiste. Descargarlo no cambia nada; borrarlo quita solo el archivo, los movimientos se quedan.",
+      "empty": "Todavía no hay originales guardados. Se guardan cuando confirmas una importación.",
+      "download": "Descargar",
+      "deleteAria": "Borrar el original {name}",
+      "unknownAccount": "Cuenta desconocida",
+      "noPeriod": "Sin período",
+      "added": "{count, plural, =0 {Sin movimientos nuevos} one {# movimiento añadido} other {# movimientos añadidos}}",
+      "uploaded": "Subido el {date}",
+      "deleteTitle": "¿Borrar este original?",
+      "deleteBody": "Se borrará el archivo «{name}». Los movimientos que trajo se quedan en Arca.",
+      "deleteConfirm": "Borrar archivo",
+      "failed": "No se pudo borrar el archivo. Inténtalo de nuevo."
     }
   },
   "importMapping": {
@@ -2421,7 +2436,8 @@
         "fundsMonthChanged": "El dinero de {count, plural, one {# movimiento} other {# movimientos}} pasó a otro mes",
         "monthClosed": "Cerró el mes {month}",
         "monthReopened": "Reabrió el mes {month}",
-        "budgetsEdited": "Cambió {count, plural, one {# presupuesto de categoría} other {# presupuestos de categoría}}"
+        "budgetsEdited": "Cambió {count, plural, one {# presupuesto de categoría} other {# presupuestos de categoría}}",
+        "statementFileDeleted": "Borró el original «{name}» de un extracto importado"
       },
       "someBank": "un banco",
       "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."

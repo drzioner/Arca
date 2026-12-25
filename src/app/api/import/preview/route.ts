@@ -7,6 +7,8 @@ import { isCardStatementText } from "@/lib/card-statement";
 import { parseSavingsStatementFromXlsx, parseSavingsStatementPdf } from "@/lib/savings-statement";
 import { MAX_XLSX_BYTES, XlsxError } from "@/lib/xlsx";
 import { requireAuth } from "@/lib/auth";
+import { MAX_STATEMENT_FILE_BYTES, statementFileTypeForName } from "@/lib/statement-files";
+import type { RawImportSource } from "@/lib/import-raw-cache";
 
 /**
  * The Import page's first step: read the uploaded file and say what importing it would
@@ -46,13 +48,19 @@ export async function POST(req: NextRequest) {
   }
 
   // A card statement PDF or a savings statement PDF: extract its text and review it
-  // — nothing here writes.
+  // — nothing here writes. The uploaded bytes are kept in the raw cache (with the text)
+  // so the original is saved only if the import is confirmed.
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+    if (file.size > MAX_STATEMENT_FILE_BYTES) {
+      return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const source: RawImportSource = { bytes, name: file.name, mimeType: "application/pdf" };
     const passwordField = formData.get("password");
     const password = typeof passwordField === "string" ? passwordField : undefined;
     let text: string;
     try {
-      text = await extractPdfText(new Uint8Array(await file.arrayBuffer()), password || undefined);
+      text = await extractPdfText(bytes, password || undefined);
     } catch (error) {
       if (error instanceof PdfPasswordError) {
         return NextResponse.json(
@@ -66,10 +74,10 @@ export async function POST(req: NextRequest) {
     if (text.trim().length < 50) {
       return NextResponse.json({ error: "pdfNoText" }, { status: 422 });
     }
-    const cardPreview = isCardStatementText(text) ? await buildStatementPreview(text, null) : null;
+    const cardPreview = isCardStatementText(text) ? await buildStatementPreview(text, null, undefined, source) : null;
     if (cardPreview) return NextResponse.json(cardPreview);
     const savingsStatement = parseSavingsStatementPdf(text);
-    if (savingsStatement) return NextResponse.json(await buildSavingsStatementPreview(savingsStatement, null));
+    if (savingsStatement) return NextResponse.json(await buildSavingsStatementPreview(savingsStatement, null, undefined, source));
     return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });
   }
 
@@ -81,9 +89,15 @@ export async function POST(req: NextRequest) {
     if (file.size > MAX_XLSX_BYTES) {
       return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
     }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const source: RawImportSource = {
+      bytes,
+      name: file.name,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
     let statement;
     try {
-      statement = parseSavingsStatementFromXlsx(new Uint8Array(await file.arrayBuffer()));
+      statement = parseSavingsStatementFromXlsx(bytes);
     } catch (err) {
       if (err instanceof XlsxError && err.code === "tooLarge") {
         return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
@@ -91,14 +105,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "xlsxUnrecognised" }, { status: 422 });
     }
     if (!statement) return NextResponse.json({ error: "xlsxUnrecognised" }, { status: 422 });
-    return NextResponse.json(await buildSavingsStatementPreview(statement, null));
+    return NextResponse.json(await buildSavingsStatementPreview(statement, null, undefined, source));
   }
 
-  const text = await file.text();
+  if (file.size > MAX_STATEMENT_FILE_BYTES) {
+    return NextResponse.json({ error: "fileTooLarge" }, { status: 413 });
+  }
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  const text = new TextDecoder().decode(rawBytes);
+  const source: RawImportSource = {
+    bytes: rawBytes,
+    name: file.name,
+    mimeType: statementFileTypeForName(file.name)?.mime ?? "text/csv",
+  };
 
   if (formData.get("map") === "1") {
     const profile = await findMatchingProfile(text);
-    const request = mappingRequest(text, profile?.mapping);
+    const request = mappingRequest(text, profile?.mapping, source);
     if (!request) return NextResponse.json({ error: "emptyFile" }, { status: 422 });
     return NextResponse.json(request);
   }
@@ -111,7 +134,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (resolved.kind === "needsMapping") {
-    const request = mappingRequest(text, resolved.prefill);
+    const request = mappingRequest(text, resolved.prefill, source);
     if (!request) return NextResponse.json({ error: "emptyFile" }, { status: 422 });
     return NextResponse.json(request);
   }
@@ -120,5 +143,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "noRows" }, { status: 422 });
   }
 
-  return NextResponse.json(await buildImportPreview(text, resolved.rows, resolved.source));
+  return NextResponse.json(await buildImportPreview(text, resolved.rows, resolved.source, source));
 }

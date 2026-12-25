@@ -19,7 +19,7 @@ import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
 import { registerSearchFunctions } from "@/lib/search-text";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, STATEMENT_FILES_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 import { ensureMonthLock } from "@/lib/month-lock-sql";
 import { ensureUserAppLocks } from "@/lib/user-app-lock-sql";
 
@@ -772,6 +772,9 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // Auto-migrate: payroll statements ("Mi nómina"). Creates the payslip tables when
   // missing (and their indexes when not already created by the upgrade above).
   sqlite.exec(PAYSLIP_TABLES_SQL);
+
+  // 1.33.0: the original of every imported statement (lib/statement-files.ts).
+  sqlite.exec(STATEMENT_FILES_TABLE_SQL);
 
   // 1.24.0: month close tables and lock triggers. Runs after every boot migration and
   // backfill above, so an existing database upgrades its old rows before the triggers

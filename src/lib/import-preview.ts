@@ -5,7 +5,7 @@ import { detectAndParse, type ParsedRow } from "@/lib/bank-parsers";
 import { cleanLines, splitDelimited } from "@/lib/bank-parsers/types";
 import { findMatchingProfile, parseWithMapping, type ColumnMapping } from "@/lib/import-profiles";
 import { HEADER_ROW_CHOICES, detectCsvLayout } from "@/lib/import-parse";
-import { cacheRawImport } from "@/lib/import-raw-cache";
+import { cacheRawImport, type RawImportSource } from "@/lib/import-raw-cache";
 import { normalizeAccountNumber } from "@/lib/internal-transfers";
 import { isValidISODate } from "@/lib/date-valid";
 import { maskAccountNumber } from "@/lib/format";
@@ -63,7 +63,7 @@ const MAPPING_PREVIEW_ROWS = 5;
 
 /** The file handed back to the client so the user can map its columns; null for an
  *  empty file. */
-export function mappingRequest(text: string, prefill?: ColumnMapping): MappingRequest | null {
+export function mappingRequest(text: string, prefill?: ColumnMapping, source?: RawImportSource): MappingRequest | null {
   const lines = cleanLines(text).filter((l) => l.trim());
   if (lines.length === 0) return null;
   const { delimiter, headerRow: detected } = detectCsvLayout(lines);
@@ -71,7 +71,7 @@ export function mappingRequest(text: string, prefill?: ColumnMapping): MappingRe
   const headerRow = typeof prefillRow === "number" && prefillRow >= 0 && prefillRow < Math.min(lines.length, HEADER_ROW_CHOICES) ? prefillRow : detected;
   return {
     needsMapping: true,
-    rawId: cacheRawImport(text),
+    rawId: cacheRawImport(text, "csv", source),
     delimiter,
     headerRow,
     rows: lines.slice(0, HEADER_ROW_CHOICES + MAPPING_PREVIEW_ROWS).map((l) => splitDelimited(l, delimiter)),
@@ -115,7 +115,7 @@ export interface ImportPreview {
  * which are already in the database (or repeated in the file — the import's unique
  * hash skips those just the same) and which carry a date that can't be read.
  */
-export async function buildImportPreview(text: string, rows: ParsedRow[], source: ImportSource): Promise<ImportPreview> {
+export async function buildImportPreview(text: string, rows: ParsedRow[], source: ImportSource, fileSource?: RawImportSource): Promise<ImportPreview> {
   const hashes = [...new Set(rows.map((r) => r.hash))];
   const existing = new Set<string>();
   for (let i = 0; i < hashes.length; i += 500) {
@@ -161,7 +161,7 @@ export async function buildImportPreview(text: string, rows: ParsedRow[], source
 
   return {
     preview: true,
-    rawId: cacheRawImport(text),
+    rawId: cacheRawImport(text, "csv", fileSource),
     source,
     total: rows.length,
     newCount,

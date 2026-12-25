@@ -668,6 +668,8 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(CARD_STATEMENTS_TABLE_SQL);
   // 1.14.0: payroll statements ("Mi nómina"), see PAYSLIP_TABLES_SQL below.
   sqlite.exec(PAYSLIP_TABLES_SQL);
+  // 1.33.0: the originals of imported statements (statement_files).
+  sqlite.exec(STATEMENT_FILES_TABLE_SQL);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
   // fresh database gets the tables and triggers once, idempotently.
   ensureMonthLock(sqlite);
@@ -1040,4 +1042,27 @@ export const PAYSLIP_TABLES_SQL = `
     created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_payslip_files_payslip ON payslip_files(payslip_id);
+`;
+
+// 1.33.0: the original of every imported statement (bank CSV/XLSX/PDF, savings and card
+// statements, multi-file import), stored under the data dir like the payslip originals
+// (src/lib/statement-files.ts). Metadata only; deduplicated by content hash. Shared with
+// the runtime auto-migrate in src/db/index.ts.
+export const STATEMENT_FILES_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS statement_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    bank_id       INTEGER REFERENCES banks(id) ON DELETE SET NULL,
+    account       TEXT,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    sha256        TEXT    NOT NULL,
+    period_from   TEXT,
+    period_to     TEXT,
+    added_count   INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS statement_files_sha256_unique ON statement_files(sha256);
 `;

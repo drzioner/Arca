@@ -1102,6 +1102,31 @@ export const payslipLines = sqliteTable("payslip_lines", {
 export type PayslipLine = typeof payslipLines.$inferSelect;
 export type NewPayslipLine = typeof payslipLines.$inferInsert;
 
+// The original file of an imported statement (CSV/TXT, savings or card PDF/XLSX), kept
+// exactly as uploaded (1.33.0), under the data dir like the payslip originals
+// (lib/statement-files.ts). Only metadata here: the name on disk is generated, the
+// file is served authenticated from /api/import/files/[id] and deleted on its own
+// (movements stay). `sha256` deduplicates by content.
+export const statementFiles = sqliteTable("statement_files", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  bankId: integer("bank_id").references(() => banks.id, { onDelete: "set null" }),
+  account: text("account"),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  sha256: text("sha256").notNull(),
+  periodFrom: text("period_from"),
+  periodTo: text("period_to"),
+  addedCount: integer("added_count").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex("statement_files_sha256_unique").on(t.sha256),
+]);
+export type StatementFile = typeof statementFiles.$inferSelect;
+export type NewStatementFile = typeof statementFiles.$inferInsert;
+
 // ─── Month close ─────────────────────────────────────────────────────────────
 // One row per closed financial month (YYYY-MM), with the real date range it covers (the
 // financial month may not start on the 1st), who closed it, when, and the JSON snapshot

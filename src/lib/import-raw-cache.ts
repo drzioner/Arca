@@ -10,7 +10,19 @@ import crypto from "crypto";
 const TTL_MS = 15 * 60 * 1000;
 /** What the cached text is: a CSV, a card statement PDF's extracted text, or a parsed savings XLSX statement. */
 export type RawImportKind = "csv" | "cardStatement" | "savingsStatement";
-const cache = new Map<string, { text: string; kind: RawImportKind; expiresAt: number }>();
+
+/**
+ * The uploaded file itself, kept in memory next to its parsed text so the original can be
+ * saved once the import is confirmed (lib/statement-files.ts) — never written before,
+ * and dropped with the entry after the TTL. Password-protected PDFs arrive already
+ * decrypted only for reading; these bytes are the upload exactly as sent (no password).
+ */
+export interface RawImportSource {
+  bytes: Uint8Array;
+  name: string;
+  mimeType: string;
+}
+const cache = new Map<string, { text: string; kind: RawImportKind; expiresAt: number; source?: RawImportSource }>();
 
 function evictExpired() {
   const now = Date.now();
@@ -19,11 +31,18 @@ function evictExpired() {
   }
 }
 
-export function cacheRawImport(text: string, kind: RawImportKind = "csv"): string {
+export function cacheRawImport(text: string, kind: RawImportKind = "csv", source?: RawImportSource): string {
   evictExpired();
   const id = crypto.randomUUID();
-  cache.set(id, { text, kind, expiresAt: Date.now() + TTL_MS });
+  cache.set(id, { text, kind, expiresAt: Date.now() + TTL_MS, source });
   return id;
+}
+
+/** The original upload bytes of a cached entry, when the upload carried them. */
+export function peekRawSource(rawId: string): RawImportSource | null {
+  evictExpired();
+  const entry = cache.get(rawId);
+  return entry?.source ?? null;
 }
 
 /**

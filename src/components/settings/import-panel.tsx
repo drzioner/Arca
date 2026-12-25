@@ -9,6 +9,7 @@ import { PanelHeader } from "@/components/settings/settings-panel-chrome";
 import { BankConnectionSection } from "@/components/settings/bank-connection-section";
 import { useBankErrorText } from "@/components/settings/bank-error-text";
 import { ImportFlow, useCsvImport, type CsvImporter, type ImportStep } from "@/components/import-csv-card";
+import { StatementOriginalsTile } from "@/components/settings/statement-originals-tile";
 import { ContextualTip } from "@/components/contextual-tip";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Segmented } from "@/components/clear/segmented";
@@ -88,6 +89,7 @@ export function ImportPanel({ overview, bankSync }: { overview: ImportOverview; 
               <ProfilesTile overview={overview} importer={importer} />
               <RecentTile recent={overview.recent} />
             </div>
+            <StatementOriginalsTile files={overview.statementFiles} />
           </>
         ) : (
           <>

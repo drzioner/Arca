@@ -30,7 +30,7 @@ import {
   type SavingsStatement,
   type SavingsWarning,
 } from "@/lib/savings-statement";
-import { cacheRawImport, peekRawStatementEntry } from "@/lib/import-raw-cache";
+import { cacheRawImport, peekRawStatementEntry, type RawImportSource } from "@/lib/import-raw-cache";
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
 import { deniesOwnMoney, ownMoneyKind } from "@/lib/own-money";
@@ -387,7 +387,7 @@ function shiftDays(iso: string, days: number): string {
  * the account chosen for this card — matching stays pending until one is picked; the
  * client then re-asks by rawId (see the preview route) without re-uploading.
  */
-export async function buildStatementPreview(text: string, bankId: number | null, existingRawId?: string): Promise<StatementPreview | null> {
+export async function buildStatementPreview(text: string, bankId: number | null, existingRawId?: string, source?: RawImportSource): Promise<StatementPreview | null> {
   const statement = parseCardStatement(text);
   if (!statement) return null;
 
@@ -396,7 +396,7 @@ export async function buildStatementPreview(text: string, bankId: number | null,
   const creditCards = accounts.filter((a) => a.cardType === "creditcard");
   const suggestedBankId = remembered ?? (creditCards.length === 1 ? creditCards[0].id : null);
 
-  const rawId = existingRawId ?? cacheRawImport(text, "cardStatement");
+  const rawId = existingRawId ?? cacheRawImport(text, "cardStatement", source);
 
   const base: StatementPreview = {
     cardStatement: true,
@@ -436,10 +436,11 @@ export async function buildSavingsStatementPreview(
   statement: SavingsStatement,
   bankId: number | null,
   existingRawId?: string,
+  source?: RawImportSource,
 ): Promise<StatementPreview> {
   const accounts = await listAccounts();
   const suggestedBankId = await suggestedSavingsBankId(statement.accountNumber, accounts);
-  const rawId = existingRawId ?? cacheRawImport(serializeSavingsStatement(statement), "savingsStatement");
+  const rawId = existingRawId ?? cacheRawImport(serializeSavingsStatement(statement), "savingsStatement", source);
 
   const base: StatementPreview = {
     savingsStatement: true,
