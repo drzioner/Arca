@@ -68,10 +68,12 @@ export function BudgetAllDialog({
       .flatMap((c) => [c, ...(children.get(c.categoryId) ?? [])]);
     const seen = new Set(list.map((c) => c.categoryId));
     const all = [...list, ...data.categories.filter((c) => !seen.has(c.categoryId))];
-    const budgeted = all.filter((c) => (draft[c.categoryId] ?? "").trim() !== "" && parseAmount(draft[c.categoryId] ?? "") > 0);
+    // The saved budgets decide the order, so typing in an unbudgeted category does not
+    // make its row jump while the person is still typing.
+    const budgeted = all.filter((c) => (c.budget ?? 0) > 0);
     const rest = all.filter((c) => !budgeted.includes(c));
     return [...budgeted, ...rest];
-  }, [data.categories, draft]);
+  }, [data.categories]);
 
   const matches = normalize(query.trim());
   const visible = ordered.filter((c) => !matches || normalize(c.categoryName).includes(matches));
