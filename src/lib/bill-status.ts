@@ -191,7 +191,7 @@ export async function getBillStatuses(
         lte(transactions.date, shiftDate(to, 2 * MATCH_CONTEXT_DAYS)),
       )),
     db.select().from(billPayments).where(eq(billPayments.month, month)),
-    db.select({ id: categories.id, icon: categories.icon, color: categories.color }).from(categories),
+    db.select({ id: categories.id, icon: categories.icon, color: categories.color, configKey: categories.configKey, isGroup: categories.isGroup }).from(categories),
     db.select({ recurringItemId: billSkips.recurringItemId }).from(billSkips).where(eq(billSkips.month, month)),
     loadRecurringEstimates(financialMonth),
     db.select().from(debts),
@@ -203,6 +203,9 @@ export async function getBillStatuses(
 
   const paymentByItem = new Map(payments.map((p) => [p.recurringItemId, p]));
   const categoriesById = new Map(cats.map((c) => [c.id, { icon: c.icon, color: c.color }]));
+  // A loan instalment without a linked recurring item has no category of its own: file
+  // it under the Loans default so its pending amount meets that category's budget.
+  const loansCategoryId = cats.find((c) => !c.isGroup && c.configKey === "Loans")?.id ?? null;
 
   // Every loaded item competes for the payments, whatever `types` asks to report, so a
   // due date reads the same on every screen. Only transactions moving the way an item
@@ -345,6 +348,7 @@ export async function getBillStatuses(
           // So nothing announces a next date after the loan's last instalment.
           endDate: lastMonth != null ? paymentDateIn(debt, lastMonth) : null,
           budgetType: "schulden",
+          categoryId: loansCategoryId,
           icon: debt.icon,
           iconColor: debt.color,
         });
