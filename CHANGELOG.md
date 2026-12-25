@@ -4,6 +4,18 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.31.0 — 2026-12-24
+Las cifras coinciden en todas las pantallas
+
+### 🐛 Correcciones
+- Análisis › Resumen aparta los mismos recibos que Inicio y Presupuesto (también los marcados pagados sin movimiento) y dice cuánto de lo apartado está sin registrar: lo que «queda para lo demás» es el mismo disponible para gastar.
+- Patrimonio neto › Qué cambió ya no presenta el paso al saldo según el banco como deuda pagada: las deudas se comparan con la misma base y el cambio de base se muestra aparte.
+- Actividad › Por venir ya no sugiere un pago que un elemento recurrente existente ya nombra, aunque esté pausado o empiece el próximo mes; reconoce prefijos de pasarela como PAYU*NETFLIX.
+- Inicio distingue «Saldos de cuentas» (con las tarjetas) de «Activos» en la tarjeta de patrimonio neto, en español, inglés y neerlandés.
+- Los avisos de condiciones que ya no se cumplen se retiran también si ya se habían leído.
+- Los comercios derivados de «Pago a <beneficiario>» usan el beneficiario («Banco Davivienda») en lugar de «Pago A Banco», también en los ya guardados, sin tocar meses cerrados ni renombres del usuario.
+- La foto diaria del patrimonio neto redondea a centavos igual que la pantalla.
+
 ## 1.30.2 — 2026-12-24
 Un extracto pagado ya no anuncia cuotas ni cobros
 

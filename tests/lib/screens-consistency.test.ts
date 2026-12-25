@@ -69,7 +69,7 @@ beforeAll(async () => {
     account: CARD, categoryId: groceries.id, source: "bank", importHash: "card-purchase",
   });
 
-  const [internet, luz, agua] = await db.insert(s.recurringItems).values([
+  const [internet, luz] = await db.insert(s.recurringItems).values([
     { name: "Internet", type: "bill", amount: 150_000, frequency: "monthly", dueDay: 10, startDate: "2026-01-10", categoryId: bills.id, budgetType: "nodig" },
     { name: "Luz", type: "bill", amount: 100_000, frequency: "monthly", dueDay: 8, startDate: "2026-01-08", categoryId: bills.id, budgetType: "nodig" },
     { name: "Agua", type: "bill", amount: 80_000, frequency: "monthly", dueDay: 20, startDate: "2026-01-20", categoryId: bills.id, budgetType: "nodig" },
