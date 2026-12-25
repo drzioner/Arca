@@ -342,23 +342,33 @@ calcula):
 
 - **Ciclo:** `[último pago, próximo pago)`. El próximo pago es la próxima ocurrencia de
   ingreso sin pagar de la categoría Salary (o de cualquier ingreso si no hay ninguna en
-  Salary), la misma regla que la cuenta atrás de Inicio. El último pago es el último
-  movimiento de ingreso salarial que llegó (con su `funds_month`); sin movimiento, la
-  última ocurrencia salarial anterior al próximo pago.
+  Salary), la misma regla que la cuenta atrás de Inicio; un sueldo atrasado hasta 10 días y
+  sin llegar se espera con fecha efectiva mañana, sin saltar al mes siguiente. El último
+  pago es el último movimiento de ingreso de la categoría Salary que llegó (con su
+  `funds_month`, incluidas las que financian el mes siguiente); sin movimiento, la última
+  ocurrencia salarial anterior al próximo pago. El gasto de hoy cuenta en el ciclo aunque
+  hoy sea el día de pago y el sueldo no haya llegado. Sin saldo inicial en todas las
+  cuentas (`hasStartingBalance` falso) no hay cifra.
 - **En cuentas:** el saldo de hoy de todas las cuentas, tarjetas incluidas, tal como lo
   calcula la proyección (`getCashFlowForecast().current`).
-- **Recibos antes del pago:** la propia lista de eventos de la proyección (`events`) con
-  importe negativo, fecha anterior al próximo pago y que mueven el saldo (`affectsBalance`
-  no es falso). Cada evento lleva su `categoryId`; los pagos de tarjeta no cuentan.
+- **Recibos antes del pago:** los eventos de la proyección (`events`) con importe negativo,
+  fecha anterior al próximo pago y que mueven el saldo (`affectsBalance` no es falso); más
+  los recibos sin pagar vencidos hoy o atrasados dentro del ciclo; y los marcados pagados
+  sin movimiento solo si su fecha es igual o posterior a la última fecha en que se fijó o
+  concilió un saldo (si el saldo se puso después, el dinero ya salió y reservarlo lo
+  restaría dos veces). Cada recibo lleva su `categoryId` (las cuotas de préstamos sin
+  recibo enlazado, el de la categoría Loans); los pagos de tarjeta no cuentan. Inicio
+  muestra todo junto en una sola línea de recibos.
 - **Presupuesto por categoría:** el límite es el del mes financiero al que va el último
   sueldo (regla de `funds_month`: objetivo de ese mes si existe, si no el predeterminado).
   El gasto de la categoría es el del ciclo, con las mismas reglas de importe efectivo que
   la pantalla de Presupuesto (repartos, coste compartido, modo de recibos recurrentes y
   suma de subcategorías sin presupuesto propio).
-- `left = max(0, límite − gastado en el ciclo)`. Una categoría con presupuesto y recibos
-  pendientes en el ciclo reserva `max(left, recibos pendientes)`, nunca la suma: los
-  recibos ya están restados una vez en la lista de la proyección y la categoría solo añade
-  lo que queda por encima de ellos.
+- `left = max(0, límite − gastado en el ciclo)`. Cuando los recibos recurrentes cuentan
+  en la categoría, reserva `max(left, recibos pendientes)`, nunca la suma: los recibos ya
+  están restados una vez en la lista y la categoría solo añade lo que queda por encima de
+  ellos. Cuando no cuentan en esa categoría (modo de recibos en `exclude`), reserva
+  `left + recibos pendientes`: su límite entero queda libre además de los recibos.
 - `libre = cuentas − recibos antes del pago − Σ max(0, left − recibos pendientes de la
   categoría)`. Puede ser negativo: Inicio muestra «Te faltan X». Sin próximo pago conocido
   no hay cifra y Inicio queda como estaba.

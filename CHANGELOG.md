@@ -10,13 +10,15 @@ Lo que te queda libre hasta el próximo pago
 Inicio responde cuánto dinero te queda libre hasta el próximo día de pago, con el desglose a un toque, y Plan › Presupuesto permite ajustar todos los presupuestos de categoría en una sola pantalla.
 
 ### ✨ Novedades
-- Inicio muestra «Libre hasta el <fecha>»: el saldo de todas tus cuentas (tarjetas incluidas) menos los recibos que Pronóstico espera antes del próximo pago, menos lo que todavía queda en cada presupuesto de categoría del ciclo. Cada categoría reserva lo mayor entre lo que le queda y sus recibos pendientes, nunca la suma. Si no alcanza, dice «Te faltan <monto>».
+- Inicio muestra «Libre hasta el <fecha>»: el saldo de todas tus cuentas (tarjetas incluidas) menos los recibos antes del próximo pago (los que Pronóstico espera, los vencidos hoy o atrasados y los marcados pagados sin movimiento si su fecha es del último saldo o conciliación en adelante), menos lo que todavía queda en cada presupuesto de categoría del ciclo. Cada categoría reserva lo que le queda por encima de sus recibos pendientes; si los recibos recurrentes no cuentan en esa categoría, reserva su límite completo además de ellos. Si no alcanza, dice «Te faltan <monto>».
 - Toca «Ver desglose» en la tarjeta para ver el saldo en cuentas, los recibos antes del pago, el límite, lo gastado y lo que queda de cada categoría, y el total libre. «Te queda del presupuesto» sigue como línea secundaria.
 - Sin próximo día de pago conocido, Inicio se ve igual que antes.
 - Plan › Presupuesto › «Editar todos»: una sola pantalla con todas las categorías (primero las que ya tienen presupuesto y luego el resto, con buscador), un campo por categoría, total en vivo y el libre resultante. Cada categoría ofrece su promedio de los últimos 3 meses en un toque. Un solo Guardar almacena todo y queda en el registro de cambios.
 
 ### 🐛 Correcciones
 - Los eventos de Pronóstico llevan la categoría del recibo o del gasto agendado, para reservar por categoría sin duplicar.
+- «Libre hasta el próximo pago» cuenta el gasto de hoy aunque hoy sea el día de pago y el sueldo no haya llegado, espera un sueldo atrasado hasta 10 días para mañana en lugar de saltar al mes siguiente, y toma como último pago solo ingresos de la categoría Salario.
+- Las cuotas de préstamos sin recibo enlazado se atribuyen a la categoría Préstamos, y los nuevos comercios por defecto solo aplican a gastos, sin nombres de personas ni transferencias.
 
 ## 1.31.1 — 2026-12-25
 El ingreso sin asignar deja de llamarse «Disponible para gastar»
