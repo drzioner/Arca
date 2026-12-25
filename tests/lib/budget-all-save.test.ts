@@ -71,7 +71,7 @@ describe("saveAllCategoryBudgetsAction", () => {
     expect(log).toHaveLength(1);
     expect(await undoActivity(log[0]!.id)).toMatchObject({ ok: true });
     const rows = await db.select().from(s.budgetTargets);
-    expect(rows.map((r) => [r.categoryId, r.targetAmount]).sort((a, z) => a[0] - z[0])).toEqual([
+    expect(rows.map((r) => [r.categoryId, r.targetAmount]).sort((a, z) => (a[0] ?? 0) - (z[0] ?? 0))).toEqual([
       [groceriesId, 500_000],
       [billsId, 150_000],
     ]);
