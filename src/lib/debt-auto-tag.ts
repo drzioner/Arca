@@ -6,8 +6,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, categories, debtPayments, debtRecurring, debts, transactions, type Debt } from "@/db/schema";
 import { computeDebt, computeDebtPayoffSchedule } from "@/app/debts/debt-shared";
-import { debtSettlements, firstInstalmentMonth, upcomingDueDate } from "@/lib/debt-month-paid";
-import { addMonths } from "@/lib/debt-rate";
+import { debtSettlements, upcomingDueDate } from "@/lib/debt-month-paid";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { dateInRanges, listClosedRanges } from "@/lib/month-lock";
 
@@ -107,15 +106,9 @@ export async function autoTagDebtPayments(ids: readonly number[]): Promise<numbe
       .from(transactions)
       .where(and(eq(transactions.debtId, debt.id), eq(transactions.direction, "expense")));
     // Only when it settles an instalment not yet paid (the oldest overdue one first).
-    const settled = debtSettlements(debt, marks, already, lastMonth);
-    let unpaid = false;
-    for (let m = firstInstalmentMonth(debt); m <= due.slice(0, 7); m = addMonths(m, 1)) {
-      if (!settled.has(m)) {
-        unpaid = true;
-        break;
-      }
-    }
-    if (!unpaid) continue;
+    const before = debtSettlements(debt, marks, already, lastMonth);
+    const after = debtSettlements(debt, marks, [...already, { debtId: debt.id, direction: "expense", date: row.date, amount: row.amount }], lastMonth);
+    if ([...after.keys()].every((m) => before.has(m))) continue;
     // The same shape as a repayment picked in Needs review (resolve-movement.ts); a
     // category the owner chose stays.
     await db

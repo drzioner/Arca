@@ -47,11 +47,6 @@ export function settlingDate(debt: ScheduledDebt, date: string, lastMonth: strin
   return upcomingDueDate(debt, date, lastMonth) ?? date;
 }
 
-/** The month the debt's instalments start (when tracking began). */
-export function firstInstalmentMonth(debt: ScheduledDebt): string {
-  return debt.firstPaymentMonth ?? firstScheduledMonth(debt);
-}
-
 /**
  * Every settled instalment of a debt, by its calendar month (YYYY-MM).
  * A "minimum" mark (or anything logged, on an irregular debt) settles its own month.
@@ -81,7 +76,17 @@ export function debtSettlements(
     return result;
   }
 
-  const firstMonth = firstInstalmentMonth(debt);
+  // Tracking starts at the first payment month. Without one, the balance already
+  // assumed every earlier month was paid, so tracking starts at the earliest record.
+  let firstMonth = debt.firstPaymentMonth ?? null;
+  if (firstMonth == null) {
+    const seen = [
+      ...own.filter((p) => p.kind === "minimum").map((p) => monthOf(p.date)),
+      ...ownTx.map((t) => monthOf(settlingDate(debt, t.date, lastMonth))),
+    ];
+    if (seen.length === 0) return result;
+    firstMonth = seen.reduce((a, b) => (a < b ? a : b));
+  }
   const inRange = (m: string) => m >= firstMonth && (lastMonth == null || m <= lastMonth);
   const manualByMonth = new Map<string, DebtPaymentRow[]>();
   for (const p of own) {
