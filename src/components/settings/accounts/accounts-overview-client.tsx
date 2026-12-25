@@ -197,6 +197,9 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           onClick={() => setEditingBank(b)}
           icon={<AccountGlyph icon={b.icon} color={b.color ?? DEFAULT_BANK_COLOR} fallback={IconBuildingBank} />}
           title={name}
+          wrapTitle
+          wrapMeta
+          className="py-2"
           meta={[
             labels.bankType(b.cardType),
             holderLabel(b),
@@ -219,6 +222,9 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         onClick={() => setEditingAsset(a)}
         icon={<AccountGlyph icon={a.icon} color={a.color ?? DEFAULT_ASSET_COLOR} fallback={assetGlyph(a.type)} />}
         title={a.name}
+        wrapTitle
+        wrapMeta
+        className="py-2"
         meta={[
           tail(a.accountNumber),
           empty
