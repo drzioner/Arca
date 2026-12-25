@@ -34,8 +34,10 @@ import { formatRate } from "@/lib/debt-rate";
 import { formatEurWhole } from "@/lib/format";
 import { parseMoneyInput } from "@/lib/money-input";
 import { exceedsUsury, isReferenceStale, type RateReference } from "@/lib/rate-reference";
+import type { BankRatesSnapshot, ComparableLoan } from "@/lib/bank-rates";
 import { cn } from "@/lib/utils";
 import { CardRatesDialog } from "./card-rates-dialog";
+import { LoanRatesSection } from "./loan-rates-section";
 
 const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
@@ -55,17 +57,23 @@ function useDayLabel() {
  */
 export function CostView({
   cards,
+  loans,
   reference,
+  bankRates,
   today,
   initialCardId,
   initialKind,
+  initialLoanId,
 }: {
   cards: CostCard[];
+  loans: ComparableLoan[];
   reference: RateReference | null;
+  bankRates: BankRatesSnapshot | null;
   /** Today in Colombia, YYYY-MM-DD. */
   today: string;
   initialCardId: number | null;
   initialKind: CostKind;
+  initialLoanId: number | null;
 }) {
   const t = useTranslations("cardCost");
   const [cardId, setCardId] = useState(initialCardId);
@@ -100,98 +108,111 @@ export function CostView({
       </div>
 
       {!card ? (
-        <EmptyCard />
-      ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          <ClearCard data-tip-anchor="costForm" aria-label={t("form.title")}>
-            <Segmented
-              label={t("form.kind")}
-              surface="tile"
-              value={kind}
-              onChange={setKind}
-              className="w-full max-sm:flex-col max-sm:rounded-clear-tile [&>button]:flex-1 [&>button]:px-2 max-sm:[&>button]:flex-none"
-              items={COST_KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`) }))}
-            />
-
-            <div data-tip-anchor="costCard" className="flex flex-col gap-1.5">
-              <span id="cost-card" className={LABEL}>{t("form.card")}</span>
-              <ClearSelect value={card.id} onChange={setCardId} ariaLabelledBy="cost-card" options={cards.map((c) => ({ value: c.id, label: c.name }))} />
-              <button
-                type="button"
-                onClick={() => setRatesOpen(true)}
-                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 self-start text-sm font-bold text-clear-ember-text hover:underline"
-              >
-                <IconPencil aria-hidden size={16} stroke={2} />
-                {t("form.editRates")}
-              </button>
-            </div>
-
-            <ClearField label={t(`form.amount.${kind}`)} htmlFor="cost-amount">
-              <MoneyInput id="cost-amount" value={amountText} onChange={setAmountText} allowNegative={false} placeholder="0" />
-            </ClearField>
-
-            <ClearField label={t("form.instalments")} htmlFor="cost-instalments" hint={t("form.instalmentsHint", { max: MAX_INSTALMENTS })}>
-              <ClearInput
-                id="cost-instalments"
-                inputMode="numeric"
-                autoComplete="off"
-                value={countText}
-                onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
-                  setCountText(digits === "" ? "" : String(Math.min(MAX_INSTALMENTS, Math.max(1, Number(digits)))));
-                }}
-                className="font-extrabold tabular-nums"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_INSTALMENTS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={t("form.instalmentsPick", { count: n })}
-                    aria-pressed={countText === String(n)}
-                    onClick={() => setCountText(String(n))}
-                    className={cn(
-                      "h-9 min-w-11 cursor-pointer rounded-full px-3 text-[13px] font-bold tabular-nums transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
-                      countText === String(n) ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-tile text-clear-ink-2 hover:bg-clear-line",
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </ClearField>
-
-            {kind === "advance" && (
-              <div className="flex flex-col gap-1.5">
-                <span id="cost-channel" className={LABEL}>{t("form.channel")}</span>
-                <ClearSelect value={channel} onChange={setChannel} ariaLabelledBy="cost-channel" options={ADVANCE_CHANNELS.map((c) => ({ value: c, label: t(`channels.${c}`) }))} />
-              </div>
-            )}
-
-            <div role="group" aria-labelledby="cost-date" className="flex flex-col gap-1.5">
-              <span id="cost-date" className={LABEL}>{t("form.date")}</span>
-              <DatePicker value={date} onChange={setDate} triggerClassName={DATE_TRIGGER} />
-            </div>
-          </ClearCard>
-
-          <div className="flex min-w-0 flex-col gap-5">
-            <ClearCard hero data-tip-anchor="costResult" aria-live="polite" aria-label={t("result.label")}>
-              {result ? (
-                <Answer result={result} card={card} kind={kind} amount={input.amount} instalments={input.instalments} date={date} />
-              ) : missingRate ? (
-                <>
-                  <p className="m-0 text-[17px] font-bold">{t(`result.missing.${missingRate}`)}</p>
-                  <button type="button" onClick={() => setRatesOpen(true)} className={cn(clearButtonVariants({ variant: "ember" }), "self-start")}>
-                    {t("result.addRates")}
-                  </button>
-                </>
-              ) : (
-                <p className="m-0 text-[17px] font-bold">{t("result.start")}</p>
-              )}
-            </ClearCard>
-            <RatesCard card={card} reference={reference} today={today} />
+        loans.length > 0 ? (
+          <>
+            <LoanRatesSection loans={loans} bankRates={bankRates} today={today} initialLoanId={initialLoanId} />
+            <EmptyCard />
+          </>
+        ) : (
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <EmptyCard />
+            <LoanRatesSection loans={loans} bankRates={bankRates} today={today} initialLoanId={initialLoanId} />
           </div>
-        </div>
+        )
+      ) : (
+        <>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <ClearCard data-tip-anchor="costForm" aria-label={t("form.title")}>
+              <Segmented
+                label={t("form.kind")}
+                surface="tile"
+                value={kind}
+                onChange={setKind}
+                className="w-full max-sm:flex-col max-sm:rounded-clear-tile [&>button]:flex-1 [&>button]:px-2 max-sm:[&>button]:flex-none"
+                items={COST_KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`) }))}
+              />
+
+              <div data-tip-anchor="costCard" className="flex flex-col gap-1.5">
+                <span id="cost-card" className={LABEL}>{t("form.card")}</span>
+                <ClearSelect value={card.id} onChange={setCardId} ariaLabelledBy="cost-card" options={cards.map((c) => ({ value: c.id, label: c.name }))} />
+                <button
+                  type="button"
+                  onClick={() => setRatesOpen(true)}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 self-start text-sm font-bold text-clear-ember-text hover:underline"
+                >
+                  <IconPencil aria-hidden size={16} stroke={2} />
+                  {t("form.editRates")}
+                </button>
+              </div>
+
+              <ClearField label={t(`form.amount.${kind}`)} htmlFor="cost-amount">
+                <MoneyInput id="cost-amount" value={amountText} onChange={setAmountText} allowNegative={false} placeholder="0" />
+              </ClearField>
+
+              <ClearField label={t("form.instalments")} htmlFor="cost-instalments" hint={t("form.instalmentsHint", { max: MAX_INSTALMENTS })}>
+                <ClearInput
+                  id="cost-instalments"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={countText}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+                    setCountText(digits === "" ? "" : String(Math.min(MAX_INSTALMENTS, Math.max(1, Number(digits)))));
+                  }}
+                  className="font-extrabold tabular-nums"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_INSTALMENTS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-label={t("form.instalmentsPick", { count: n })}
+                      aria-pressed={countText === String(n)}
+                      onClick={() => setCountText(String(n))}
+                      className={cn(
+                        "h-9 min-w-11 cursor-pointer rounded-full px-3 text-[13px] font-bold tabular-nums transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
+                        countText === String(n) ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-tile text-clear-ink-2 hover:bg-clear-line",
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </ClearField>
+
+              {kind === "advance" && (
+                <div className="flex flex-col gap-1.5">
+                  <span id="cost-channel" className={LABEL}>{t("form.channel")}</span>
+                  <ClearSelect value={channel} onChange={setChannel} ariaLabelledBy="cost-channel" options={ADVANCE_CHANNELS.map((c) => ({ value: c, label: t(`channels.${c}`) }))} />
+                </div>
+              )}
+
+              <div role="group" aria-labelledby="cost-date" className="flex flex-col gap-1.5">
+                <span id="cost-date" className={LABEL}>{t("form.date")}</span>
+                <DatePicker value={date} onChange={setDate} triggerClassName={DATE_TRIGGER} />
+              </div>
+            </ClearCard>
+
+            <div className="flex min-w-0 flex-col gap-5">
+              <ClearCard hero data-tip-anchor="costResult" aria-live="polite" aria-label={t("result.label")}>
+                {result ? (
+                  <Answer result={result} card={card} kind={kind} amount={input.amount} instalments={input.instalments} date={date} />
+                ) : missingRate ? (
+                  <>
+                    <p className="m-0 text-[17px] font-bold">{t(`result.missing.${missingRate}`)}</p>
+                    <button type="button" onClick={() => setRatesOpen(true)} className={cn(clearButtonVariants({ variant: "ember" }), "self-start")}>
+                      {t("result.addRates")}
+                    </button>
+                  </>
+                ) : (
+                  <p className="m-0 text-[17px] font-bold">{t("result.start")}</p>
+                )}
+              </ClearCard>
+              <RatesCard card={card} reference={reference} today={today} />
+            </div>
+          </div>
+          <LoanRatesSection loans={loans} bankRates={bankRates} today={today} initialLoanId={initialLoanId} />
+        </>
       )}
 
       {card && <CardRatesDialog card={card} open={ratesOpen} onOpenChange={setRatesOpen} />}

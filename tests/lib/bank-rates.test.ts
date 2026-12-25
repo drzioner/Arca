@@ -1,6 +1,7 @@
 // Observed bank lending rates (qzsc-9esp): parsing, disbursed-amount weighting,
 // refinancing savings, staleness gate and scheduled refresh against a throwaway DB.
 // All banks, amounts and rates in this file are invented fixtures.
+import fs from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   availableProducts,
@@ -341,5 +342,38 @@ describe("refreshBankRates", () => {
     const newerBody = JSON.stringify(aggregatedFixture.map((r) => ({ ...r, to_date: "2026-12-25T00:00:00.000" })));
     expect(await refresh(answers(newerBody), "2027-01-17T12:00:00Z")).toBe("updated");
     expect((await (await store()).getBankRates())?.asOfDate).toBe("2026-12-25");
+  });
+});
+
+describe("loan cost view integration and i18n", () => {
+  const section = fs.readFileSync("src/app/debts/cost/loan-rates-section.tsx", "utf8");
+
+  it("gates savings behind ready status and shows disclaimer, source and licence", () => {
+    expect(section).toContain('comparison.status === "ready"');
+    expect(section).toContain('comparison.status === "stale"');
+    expect(section).toContain('comparison.status === "missing"');
+    expect(section).toContain("BANK_RATES_DATASET_ID");
+    expect(section).toContain("BANK_RATES_LICENSE");
+    expect(section).toContain('t("disclaimer")');
+  });
+
+  it("carries disclaimer, source attribution and Spanish accents across es/en/nl", () => {
+    for (const locale of ["es", "en", "nl"] as const) {
+      const messages = JSON.parse(fs.readFileSync(`messages/${locale}.json`, "utf8")) as {
+        cardCost: { loanRates: { disclaimer: string; sourceWithDates: string; products: { free_investment: string } } };
+      };
+      const lr = messages.cardCost.loanRates;
+      expect(lr.disclaimer.length, locale).toBeGreaterThan(20);
+      expect(lr.sourceWithDates, locale).toContain("{dataset}");
+      expect(lr.sourceWithDates, locale).toContain("{from}");
+      expect(lr.sourceWithDates, locale).toContain("{to}");
+      expect(lr.sourceWithDates, locale).toContain("{license}");
+    }
+    const es = JSON.parse(fs.readFileSync("messages/es.json", "utf8")) as {
+      cardCost: { loanRates: { title: string; products: { free_investment: string }; sourceWithDates: string } };
+    };
+    expect(es.cardCost.loanRates.title).toContain("préstamo");
+    expect(es.cardCost.loanRates.products.free_investment).toBe("Libre inversión");
+    expect(es.cardCost.loanRates.sourceWithDates).toContain("Atribución");
   });
 });

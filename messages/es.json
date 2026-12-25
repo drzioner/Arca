@@ -5370,7 +5370,7 @@
   },
   "cardCost": {
     "title": "¿Cuánto me cuesta?",
-    "subtitle": "Lo que terminas pagando por una compra a cuotas, un avance o una compra de cartera con tu tarjeta de crédito.",
+    "subtitle": "Lo que terminas pagando con tu tarjeta de crédito y cómo se compara la tasa de tus préstamos con las tasas observadas en otros bancos.",
     "open": "¿Cuánto me cuesta?",
     "back": "Volver a Deudas",
     "kinds": {
@@ -5487,6 +5487,45 @@
       "title": "Primero agrega tu tarjeta de crédito",
       "body": "Crea una cuenta de tipo tarjeta de crédito en Ajustes y vuelve para guardar sus tasas.",
       "action": "Ir a Cuentas"
+    },
+    "loanRates": {
+      "title": "Compara tu préstamo con otros bancos",
+      "subtitle": "Compara la tasa E.A. de tu préstamo con los bancos de menor tasa promedio observada para el saldo y plazo que te quedan.",
+      "loanLabel": "Préstamo",
+      "productLabel": "Tipo de crédito",
+      "products": {
+        "free_investment": "Libre inversión",
+        "balance_transfer": "Compra de cartera",
+        "payroll": "Libranza"
+      },
+      "yourRate": "Tu tasa actual",
+      "remainingBalance": "Saldo pendiente",
+      "remainingTerm": "Plazo restante",
+      "eaValue": "{rate}% E.A.",
+      "months": "{count, plural, one {# mes} other {# meses}}",
+      "missing": "Todavía no tenemos las tasas observadas de los bancos (datos.gov.co, qzsc-9esp), así que no mostramos estimaciones de ahorro.",
+      "stale": "Las tasas observadas de los bancos son del {date}, hace más de 45 días. No mostramos estimaciones de ahorro hasta tener datos recientes.",
+      "bestSummary": "Tu préstamo tiene {loanEa}% E.A. frente a {bankEa}% E.A. observado en {bank}. Si trasladaras el saldo y plazo restantes:",
+      "estimatedMonthly": "Cuota mensual estimada",
+      "monthlyLess": "−{amount}/mes",
+      "estimatedInterestSaved": "Intereses totales ahorrados",
+      "alreadyLowest": "Tu tasa ({loanEa}% E.A.) ya está igual o por debajo del promedio observado más bajo ({bank}: {bankEa}% E.A.).",
+      "noProductRows": "No hay datos observados de bancos para este tipo de crédito.",
+      "columns": {
+        "bank": "Banco",
+        "observedEa": "Tasa E.A. observada",
+        "monthlyInstalment": "Cuota estimada",
+        "interestSaved": "Intereses ahorrados"
+      },
+      "rateDelta": "−{diff}%",
+      "noSaving": "Sin ahorro",
+      "showAll": "Ver los {count} bancos",
+      "showLowest": "Ver solo los {count} más bajos",
+      "disclaimer": "Promedio observado, no es una oferta; no incluye comisiones ni seguros.",
+      "sourceWithDates": "Fuente: Superintendencia Financiera de Colombia (datos.gov.co, conjunto {dataset}), ponderado por monto desembolsado ({from} – {to}). Atribución: {license}.",
+      "sourceNoDates": "Fuente: Superintendencia Financiera de Colombia (datos.gov.co, conjunto {dataset}). Atribución: {license}.",
+      "emptyLoans": "Agrega un préstamo en Deudas con su tasa de interés y plazo para compararlo con las tasas observadas de otros bancos.",
+      "goToDebts": "Ir a Deudas"
     }
   },
   "debtForm": {
@@ -6034,8 +6073,8 @@
           "body": "Tu navegador le pregunta a OpenStreetMap por un lugar, o abre Google, solo cuando presionas el botón."
         },
         "usury": {
-          "title": "Tasa de usura (Colombia)",
-          "body": "Con pesos colombianos, el servidor le pide a datos.gov.co la tasa del mes, más o menos una vez al mes. Ningún dato tuyo viaja con eso."
+          "title": "Tasas de referencia (Colombia)",
+          "body": "Con pesos colombianos, el servidor consulta datos.gov.co para traer la tasa de usura del mes y las tasas observadas de crédito de los bancos. Ningún dato tuyo viaja con eso."
         },
         "update": {
           "title": "Verificación de actualizaciones",

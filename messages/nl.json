@@ -5370,7 +5370,7 @@
   },
   "cardCost": {
     "title": "Wat kost het me?",
-    "subtitle": "Wat je uiteindelijk betaalt voor een aankoop in termijnen, een geldopname of een saldo-overdracht met je creditcard.",
+    "subtitle": "Wat je uiteindelijk betaalt met je creditcard en hoe de rente van je leningen zich verhoudt tot waargenomen bankrentes.",
     "open": "Wat kost het me?",
     "back": "Terug naar Schulden",
     "kinds": {
@@ -5487,6 +5487,45 @@
       "title": "Voeg eerst je creditcard toe",
       "body": "Maak in Instellingen een rekening van het type creditcard en kom terug om de rentes op te slaan.",
       "action": "Naar Rekeningen"
+    },
+    "loanRates": {
+      "title": "Vergelijk je lening met banken",
+      "subtitle": "Vergelijk de E.A.-rente van je lening met de laagste waargenomen bankgemiddelden voor je resterende saldo en looptijd.",
+      "loanLabel": "Lening",
+      "productLabel": "Soort krediet",
+      "products": {
+        "free_investment": "Persoonlijke lening",
+        "balance_transfer": "Schuldovername",
+        "payroll": "Lening via salaris"
+      },
+      "yourRate": "Je huidige rente",
+      "remainingBalance": "Resterend saldo",
+      "remainingTerm": "Resterende looptijd",
+      "eaValue": "{rate}% E.A.",
+      "months": "{count, plural, one {# maand} other {# maanden}}",
+      "missing": "We hebben nog geen waargenomen bankrentes (datos.gov.co, qzsc-9esp), dus er wordt geen besparing getoond.",
+      "stale": "De waargenomen bankrentes zijn van {date}, meer dan 45 dagen geleden. Er wordt geen besparing getoond tot er nieuwere gegevens zijn.",
+      "bestSummary": "Je lening staat op {loanEa}% E.A. tegenover {bankEa}% E.A. waargenomen bij {bank}. Bij oversluiten met het resterende saldo en de resterende looptijd:",
+      "estimatedMonthly": "Geschatte maandtermijn",
+      "monthlyLess": "−{amount}/mnd",
+      "estimatedInterestSaved": "Totale rentebesparing",
+      "alreadyLowest": "Je rente ({loanEa}% E.A.) is al gelijk aan of lager dan het laagste waargenomen bankgemiddelde ({bank}: {bankEa}% E.A.).",
+      "noProductRows": "Er zijn geen waargenomen bankrentes beschikbaar voor dit soort krediet.",
+      "columns": {
+        "bank": "Bank",
+        "observedEa": "Waargenomen E.A.",
+        "monthlyInstalment": "Geschatte maandtermijn",
+        "interestSaved": "Rentebesparing"
+      },
+      "rateDelta": "−{diff}%",
+      "noSaving": "Geen besparing",
+      "showAll": "Alle {count} banken tonen",
+      "showLowest": "Alleen de {count} laagste tonen",
+      "disclaimer": "Waargenomen gemiddelde, geen aanbod; kosten niet inbegrepen.",
+      "sourceWithDates": "Bron: Superintendencia Financiera de Colombia (datos.gov.co, dataset {dataset}), gewogen op verstrekt bedrag ({from} – {to}). Licentie: {license}.",
+      "sourceNoDates": "Bron: Superintendencia Financiera de Colombia (datos.gov.co, dataset {dataset}). Licentie: {license}.",
+      "emptyLoans": "Voeg een lening met rente en looptijd toe bij Schulden om die te vergelijken met waargenomen bankrentes.",
+      "goToDebts": "Naar Schulden"
     }
   },
   "debtForm": {
@@ -6034,8 +6073,8 @@
           "body": "Je browser vraagt OpenStreetMap naar een plek, of opent Google, alleen als jij op de knop drukt."
         },
         "usury": {
-          "title": "Woekerrente (Colombia)",
-          "body": "Met Colombiaanse peso's vraagt de server datos.gov.co om de rente van de maand, ongeveer één keer per maand. Er gaat niets van jou mee."
+          "title": "Referentierentes (Colombia)",
+          "body": "Met Colombiaanse peso's vraagt de server datos.gov.co om de woekerrente van de maand en waargenomen bankrentes. Er gaat niets van jou mee."
         },
         "update": {
           "title": "Updatecontrole",

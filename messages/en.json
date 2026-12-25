@@ -5370,7 +5370,7 @@
   },
   "cardCost": {
     "title": "What will it cost me?",
-    "subtitle": "What you end up paying for a purchase in instalments, a cash advance or a balance transfer on your credit card.",
+    "subtitle": "What you end up paying on your credit card, and how your loans compare with observed bank lending rates.",
     "open": "What will it cost me?",
     "back": "Back to Debts",
     "kinds": {
@@ -5487,6 +5487,45 @@
       "title": "Add your credit card first",
       "body": "Create an account of the credit card type in Settings, then come back to save its rates.",
       "action": "Go to Accounts"
+    },
+    "loanRates": {
+      "title": "Compare your loan with banks",
+      "subtitle": "Compare your loan's E.A. against the lowest observed bank averages for your remaining balance and term.",
+      "loanLabel": "Loan",
+      "productLabel": "Credit type",
+      "products": {
+        "free_investment": "Personal loan",
+        "balance_transfer": "Debt consolidation",
+        "payroll": "Payroll loan"
+      },
+      "yourRate": "Your current rate",
+      "remainingBalance": "Remaining balance",
+      "remainingTerm": "Remaining term",
+      "eaValue": "{rate}% E.A.",
+      "months": "{count, plural, one {# month} other {# months}}",
+      "missing": "We don't have observed bank lending rates yet (datos.gov.co, qzsc-9esp), so no savings estimate is shown.",
+      "stale": "The observed bank rates are from {date}, more than 45 days ago. No savings estimate is shown until newer data arrives.",
+      "bestSummary": "Your loan is at {loanEa}% E.A. vs {bankEa}% E.A. observed at {bank}. If moved with the remaining balance and term:",
+      "estimatedMonthly": "Estimated monthly instalment",
+      "monthlyLess": "−{amount}/mo",
+      "estimatedInterestSaved": "Total interest saved",
+      "alreadyLowest": "Your rate ({loanEa}% E.A.) is already at or below the lowest observed bank average ({bank}: {bankEa}% E.A.).",
+      "noProductRows": "No observed bank rates are available for this credit type.",
+      "columns": {
+        "bank": "Bank",
+        "observedEa": "Observed E.A.",
+        "monthlyInstalment": "Estimated monthly",
+        "interestSaved": "Interest saved"
+      },
+      "rateDelta": "−{diff}%",
+      "noSaving": "No saving",
+      "showAll": "Show all {count} banks",
+      "showLowest": "Show lowest {count}",
+      "disclaimer": "Observed average, not an offer; fees not included.",
+      "sourceWithDates": "Source: Superintendencia Financiera de Colombia (datos.gov.co, dataset {dataset}), weighted by disbursed amount ({from} – {to}). Attribution: {license}.",
+      "sourceNoDates": "Source: Superintendencia Financiera de Colombia (datos.gov.co, dataset {dataset}). Attribution: {license}.",
+      "emptyLoans": "Add a loan in Debts with an interest rate and term to compare it against observed bank lending rates.",
+      "goToDebts": "Go to Debts"
     }
   },
   "debtForm": {
@@ -6034,8 +6073,8 @@
           "body": "Your browser asks OpenStreetMap for a place, or opens Google, only when you press the button."
         },
         "usury": {
-          "title": "Usury rate (Colombia)",
-          "body": "With Colombian pesos, the server asks datos.gov.co for the month's rate, about once a month. Nothing of yours goes along."
+          "title": "Reference rates (Colombia)",
+          "body": "With Colombian pesos, the server asks datos.gov.co for the month's usury rate and observed bank lending rates. Nothing of yours goes along."
         },
         "update": {
           "title": "Update check",
