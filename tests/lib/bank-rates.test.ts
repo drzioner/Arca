@@ -316,7 +316,7 @@ describe("refreshBankRates", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("keeps the last good snapshot on failure, backs off a day, and ignores unchanged cutoffs", async () => {
+  it("keeps the last good snapshot on failure, backs off an hour, and ignores unchanged cutoffs", async () => {
     await refresh(answers(body), "2026-12-25T12:00:00Z");
     const good = await (await store()).getBankRates();
 
@@ -334,7 +334,7 @@ describe("refreshBankRates", () => {
     }
 
     const sameCutoff = answers(body);
-    expect(await refresh(sameCutoff, "2027-01-15T13:00:00Z")).toBe("not-due");
+    expect(await refresh(sameCutoff, "2027-01-15T12:30:00Z")).toBe("not-due");
     expect(await refresh(sameCutoff, "2027-01-16T12:00:00Z")).toBe("unchanged");
     expect(await (await store()).getBankRates()).toEqual(good);
 

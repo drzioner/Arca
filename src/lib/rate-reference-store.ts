@@ -29,6 +29,10 @@ const FIRST_CHECK_MS = 60 * 1000;
 const RETRY_AFTER_MS = 23.5 * 60 * 60 * 1000;
 const BANK_RATES_REFRESH_MS = 14 * 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 20_000;
+// The bank rates are aggregated by the portal on request, which can take far longer than a
+// plain read when nothing is cached there; a failed one is retried the same day.
+const BANK_RATES_TIMEOUT_MS = 90_000;
+const BANK_RATES_RETRY_MS = 60 * 60 * 1000;
 const MAX_BODY_CHARS = 100_000;
 
 const state = globalThis as typeof globalThis & { __arcaRateReferenceScheduler?: boolean };
@@ -110,7 +114,7 @@ export async function refreshRateReference(options: Options = {}): Promise<Refre
 async function fetchBankRates({ now = new Date(), fetchImpl = fetch }: Options): Promise<BankRatesSnapshot> {
   const res = await fetchImpl(bankRatesRequestUrl(), {
     headers: { Accept: "application/json", "User-Agent": "rate-reference/1.0" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(BANK_RATES_TIMEOUT_MS),
     redirect: "error",
     cache: "no-store",
   });
@@ -132,7 +136,7 @@ export async function refreshBankRates(options: Options = {}): Promise<RefreshOu
     return "not-due";
   }
   const attempt = await readSetting(BANK_RATES_ATTEMPT_KEY);
-  if (attempt && now.getTime() - Date.parse(attempt) < RETRY_AFTER_MS) return "not-due";
+  if (attempt && now.getTime() - Date.parse(attempt) < BANK_RATES_RETRY_MS) return "not-due";
 
   await writeSetting(BANK_RATES_ATTEMPT_KEY, now.toISOString());
   let snapshot: BankRatesSnapshot;
