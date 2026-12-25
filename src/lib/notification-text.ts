@@ -27,12 +27,14 @@ export function parseParams(value: string | null | undefined): NoticeParams {
 
 function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
   const out: NoticeParams = { ...params };
-  // Money params: the forecast's amount/threshold and the budget notices' figures.
-  for (const key of ["amount", "threshold", "limit", "spent", "left", "over"]) {
+  // Money params: the forecast's amount/threshold, budget figures, and anomaly reference amounts.
+  for (const key of ["amount", "threshold", "limit", "spent", "left", "over", "referenceAmount"]) {
     if (typeof out[key] === "number") out[key] = formatSignedEur(out[key] as number);
   }
-  if (typeof out.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out.date)) {
-    out.date = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(new Date(`${out.date}T12:00:00`));
+  for (const key of ["date", "previousDate"]) {
+    if (typeof out[key] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out[key] as string)) {
+      out[key] = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(new Date(`${out[key]}T12:00:00`));
+    }
   }
   return out;
 }

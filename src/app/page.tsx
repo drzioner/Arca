@@ -11,10 +11,11 @@ import { getFreeMoneyState } from "@/lib/free-money";
 import { isBankCardType, totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
+import { getActiveAnomalies } from "@/lib/anomalies";
 import { billsDueTotal } from "@/lib/bill-amounts";
 import { expectedFlowByDay } from "@/lib/expected-flow";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
-import { accountNumberSuffix, isInternalAccountNumber } from "@/lib/format";
+import { accountNumberSuffix, formatEur, isInternalAccountNumber } from "@/lib/format";
 import { getSettingsPanelContent } from "@/app/settings-panel-content";
 import { DashboardReadySignal } from "@/components/dashboard-ready-signal";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
@@ -35,6 +36,7 @@ import { HomeRecentActivity } from "@/app/_home/home-recent-activity";
 import { GetStartedCard } from "@/app/_home/get-started";
 import { SetSalaryButton } from "@/app/_home/set-salary-button";
 import { HomeTips } from "@/app/_home/home-tips";
+import { HomeReviewCard, type HomeReviewItem } from "@/app/_home/home-review";
 import { APP_VERSION } from "@/lib/app-version";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { getBuildInfo } from "@/lib/build-info";
@@ -66,10 +68,11 @@ export default async function HomePage({
   const currentMonth = financialMonthRange(financialMonth, 0);
 
   const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id)]);
-  const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth, freeState] = await Promise.all([
+  const [data, billStatuses, needsReview, anomalies, budgetOverview, bankBalances, netWorth, freeState] = await Promise.all([
     getHomeData(from, to, financialMonth),
     getBillStatuses(billMonth, financialMonth, UPCOMING_TYPES),
     getNeedsReviewTransactions(),
+    getActiveAnomalies().catch(() => []),
     getBudgetOverview(financialMonth),
     getBankBalances(),
     // The same figures Insights › Net worth draws, over the last six months.
@@ -85,6 +88,65 @@ export default async function HomePage({
   const tNav = await getTranslations("nav");
   const today = todayStr();
   const shortDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
+
+  const reviewItems: HomeReviewItem[] = anomalies.map((item) => {
+    if (item.kind === "doubleCharge") {
+      const sameDay = !item.previousDate || item.previousDate === item.date;
+      return {
+        key: item.key,
+        kind: item.kind,
+        sentence: sameDay
+          ? t("anomalies.doubleCharge.sentenceSameDay", {
+              name: item.name,
+              amount: formatEur(item.amount),
+              date: shortDate(item.date),
+            })
+          : t("anomalies.doubleCharge.sentence", {
+              name: item.name,
+              amount: formatEur(item.amount),
+              previousDate: shortDate(item.previousDate!),
+              date: shortDate(item.date),
+            }),
+        why: t("anomalies.doubleCharge.why"),
+        href: item.href,
+        actionLabel: t("anomalies.viewMovements"),
+      };
+    }
+    if (item.kind === "unusualAmount") {
+      return {
+        key: item.key,
+        kind: item.kind,
+        sentence: item.basis === "category"
+          ? t("anomalies.unusualAmount.sentenceCategory", {
+              name: item.name,
+              category: item.categoryName ?? "",
+              amount: formatEur(item.amount),
+              typical: formatEur(item.referenceAmount),
+            })
+          : t("anomalies.unusualAmount.sentenceMerchant", {
+              name: item.name,
+              amount: formatEur(item.amount),
+              typical: formatEur(item.referenceAmount),
+            }),
+        why: t("anomalies.unusualAmount.why"),
+        href: item.href,
+        actionLabel: t("anomalies.viewMovement"),
+      };
+    }
+    return {
+      key: item.key,
+      kind: item.kind,
+      sentence: t("anomalies.recurringPriceRise.sentence", {
+        name: item.name,
+        previous: formatEur(item.referenceAmount),
+        amount: formatEur(item.amount),
+        pct: item.pct ?? 0,
+      }),
+      why: t("anomalies.recurringPriceRise.why"),
+      href: item.href,
+      actionLabel: t("anomalies.viewMovement"),
+    };
+  });
 
   // Bills with a due date this financial month that aren't paid yet, soonest first.
   // Income stays on the list but out of the total — see billsDueTotal.
@@ -219,6 +281,8 @@ export default async function HomePage({
           <ReviewLink count={needsReview.length} />
         </div>
       </div>
+
+      <HomeReviewCard items={reviewItems} />
 
       {/* One grid for every card, so columns line up from row to row: three columns from
           xl (two from lg). Safe to spend, this month and income vs spending on top; then

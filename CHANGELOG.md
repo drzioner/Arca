@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.36.0 — 2026-12-25
+Arca te avisa si algo se sale de lo normal
+
+### ✨ Novedades
+- Bloque «Para revisar» en Inicio (solo visible cuando hay algo por comprobar) con tres reglas deterministas sobre los gastos recientes (últimos 30 días): posibles cobros duplicados (mismo importe, comercio/descripción y cuenta en hasta 2 días), gastos más altos de lo habitual frente al historial del comercio o de la categoría (mediana y MAD, mínimo 4 muestras previas y diferencia mínima escalada a tu propio gasto mediano) y subidas en pagos fijos o suscripciones frente a los cobros anteriores de la misma racha.
+- Cada aviso explica en una frase qué se detectó y por qué puede importar, enlaza al movimiento o movimientos y tiene el botón «Está bien» para descartarlo de forma permanente (nueva tabla `anomaly_dismissals`). Los importes respetan el modo privacidad y la moneda configurada.
+- Tres tipos nuevos de notificación (`possibleDoubleCharge`, `unusualAmount`, `recurringPriceRise`) con su interruptor en Ajustes › Notificaciones; se ocultan al descartarlos o cuando dejan de cumplirse, y un fallo en el cálculo nunca retira avisos existentes.
+- Las comprobaciones de notificaciones también se ejecutan en segundo plano (sin frenar la respuesta ni duplicar avisos) al registrar un gasto manual, al asignar una categoría y al recibir una alerta bancaria en `/api/ingest`.
+
 ## 1.35.0 — 2026-12-25
 Arca te guía mientras anotas
 

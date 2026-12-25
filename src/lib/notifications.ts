@@ -4,6 +4,7 @@ import { activityLog, appSettings, banks, notifications, transactions, users, ty
 import { getBudgetRecurringMode, getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
+import { getActiveAnomalies } from "@/lib/anomalies";
 import { getCashFlowForecast } from "@/lib/cash-flow-forecast";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { rowCountsInPeriod } from "@/lib/funding-month";
@@ -163,13 +164,15 @@ async function gatherInputs(): Promise<RuleInputs> {
   const today = todayStr();
   const financialMonth = await getFinancialMonthConfig();
   const month = currentFinancialMonth(financialMonth);
-  const [current, next, forecast, forecastState, budget, connections, imports, update] = await Promise.all([
+  const [current, next, forecast, forecastState, budget, anomalies, connections, imports, update] = await Promise.all([
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     // A bill due early next financial month is "due soon" at the end of this one.
     getBillStatuses(offsetFinancialMonth(month, 1), financialMonth),
     getCashFlowForecast(financialMonth).catch(() => null),
     readSetting(FORECAST_STATE_KEY),
     budgetInput(),
+    // Like budgetInput, errors are not swallowed so existing anomaly notices are never withdrawn on failure.
+    getActiveAnomalies({ today }),
     listBankConnections(),
     importInput(today),
     getUpdateCheckState(),
@@ -197,6 +200,7 @@ async function gatherInputs(): Promise<RuleInputs> {
     forecastState: state,
     payday,
     budget,
+    anomalies,
     connections: connections.map((c) => ({
       id: c.id,
       name: c.aspspName,
@@ -277,16 +281,24 @@ const CONDITIONAL_KINDS: NotificationKind[] = [
   "forecastShortfall",
   "budgetNearLimit",
   "budgetExceeded",
+  "possibleDoubleCharge",
+  "unusualAmount",
+  "recurringPriceRise",
   "bankConsentExpiring",
   "bankSyncFailed",
   "updateAvailable",
 ];
 
-/** Kinds whose subject names a whole budget period (`categoryId:period start`): when a
- *  notice stops being due — budgetNearLimit superseded by budgetExceeded, or the spend
- *  dropping back — the row is hidden instead of deleted, so the same period can never
- *  push it a second time (a hidden row still counts as announced). */
-const PERIOD_SUBJECT_KINDS = new Set<string>(["budgetNearLimit", "budgetExceeded"]);
+/** Kinds whose subject stays fixed across withdrawals (budget periods, anomaly keys):
+ *  when a notice stops being due — superseded, recovered or dismissed — the row is
+ *  hidden instead of deleted, so it can never be pushed a second time. */
+const PERIOD_SUBJECT_KINDS = new Set<string>([
+  "budgetNearLimit",
+  "budgetExceeded",
+  "possibleDoubleCharge",
+  "unusualAmount",
+  "recurringPriceRise",
+]);
 
 /**
  * Withdraws notices whose condition no longer holds (a bill paused/paid/deleted, a

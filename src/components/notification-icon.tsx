@@ -1,15 +1,18 @@
 import {
+  IconAlertCircle,
   IconAlertTriangle,
   IconBuildingBank,
   IconCalendarDue,
   IconChartPie,
   IconCoin,
+  IconCopy,
   IconCreditCard,
   IconFileImport,
   IconGauge,
   IconRefreshAlert,
   IconSparkles,
   IconTrendingDown,
+  IconTrendingUp,
 } from "@tabler/icons-react";
 import { IconTile } from "@/components/clear/icon-tile";
 import { NOTIFICATION_TONE, type NotificationKind } from "@/lib/notification-kinds";
@@ -21,6 +24,9 @@ const ICONS: Record<NotificationKind, typeof IconCoin> = {
   forecastShortfall: IconTrendingDown,
   budgetNearLimit: IconGauge,
   budgetExceeded: IconChartPie,
+  possibleDoubleCharge: IconCopy,
+  unusualAmount: IconAlertCircle,
+  recurringPriceRise: IconTrendingUp,
   paydayCheckIn: IconCoin,
   bankConsentExpiring: IconBuildingBank,
   bankSyncFailed: IconRefreshAlert,

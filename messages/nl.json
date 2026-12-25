@@ -4242,6 +4242,29 @@
     },
     "subtitle": "{date} · {count, plural, =0 {vandaag betaaldag} one {morgen betaaldag} other {betaaldag over # dagen}}",
     "review": "Bekijken",
+    "anomalies": {
+      "title": "Om na te kijken",
+      "subtitle": "{count, plural, one {# punt om te controleren} other {# punten om te controleren}}",
+      "moreCount": "5 getoond · nog {#} om na te kijken",
+      "dismiss": "Is goed",
+      "dismissFailed": "Kon dit niet opslaan. Probeer het opnieuw.",
+      "viewMovement": "Bekijk transactie",
+      "viewMovements": "Bekijk transacties",
+      "doubleCharge": {
+        "sentence": "Twee gelijke afschrijvingen van {amount} bij {name} tussen {previousDate} en {date}.",
+        "sentenceSameDay": "Twee gelijke afschrijvingen van {amount} bij {name} op {date}.",
+        "why": "Dit kan een dubbele afschrijving van de bank zijn of een dubbel ingevoerde uitgave."
+      },
+      "unusualAmount": {
+        "sentenceMerchant": "Je betaalde {amount} bij {name}, ruim boven wat je daar normaal uitgeeft ({typical}).",
+        "sentenceCategory": "Je betaalde {amount} bij {name}, ruim boven wat je normaal in {category} uitgeeft ({typical}).",
+        "why": "Dit kan een foutief bedrag zijn of een eenmalige uitgave die je budget raakt."
+      },
+      "recurringPriceRise": {
+        "sentence": "{name} steeg van {previous} naar {amount} (+{pct}%).",
+        "why": "Een hogere vaste last laat elke maand minder ruimte over."
+      }
+    },
     "hero": {
       "title": "Beschikbaar om uit te geven",
       "pace": {
@@ -6204,6 +6227,24 @@
         "body": "Je zit {over} boven de {limit} voor deze periode.",
         "label": "Categorie over zijn budget",
         "hint": "Als een categorie zijn budget voor de periode overschrijdt."
+      },
+      "possibleDoubleCharge": {
+        "title": "Mogelijk dubbele afschrijving bij {name}",
+        "body": "{sameDay, select, yes {Twee gelijke afschrijvingen van {amount} op {date}.} other {Twee gelijke afschrijvingen van {amount} tussen {previousDate} en {date}.}} Controleer dit op Home.",
+        "label": "Mogelijk dubbele afschrijving",
+        "hint": "Als twee gelijke uitgaven binnen twee dagen bij dezelfde winkel en rekening verschijnen."
+      },
+      "unusualAmount": {
+        "title": "Ongebruikelijk bedrag bij {name}",
+        "body": "Je betaalde {amount}, ruim boven wat je normaal uitgeeft ({referenceAmount}).",
+        "label": "Ongebruikelijk uitgavebedrag",
+        "hint": "Als een uitgave ruim boven ligt wat je normaal bij die winkel of categorie betaalt."
+      },
+      "recurringPriceRise": {
+        "title": "{name} is duurder geworden",
+        "body": "Het bedrag steeg van {referenceAmount} naar {amount} (+{pct}%).",
+        "label": "Prijsstijging vaste last",
+        "hint": "Als een vast abonnement of rekening meer afschrijft dan de vorige betalingen."
       },
       "paydayCheckIn": {
         "title": "Betaaldag",

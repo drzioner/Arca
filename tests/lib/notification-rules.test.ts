@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  anomalyNotices,
   billNotices,
   budgetNotices,
   cardNotices,
@@ -255,5 +256,83 @@ describe("cardPaymentDue", () => {
       { kind: "cardPaymentDue", subject: "4:2026-10-18", params: { name: "Visa", date: "2026-10-18", days: 3 }, href: "/settings?panel=accounts" },
     ]);
     expect(cardNotices(TODAY, [card("2026-10-15"), card("2026-10-19"), card("2026-10-14")])).toEqual([]);
+  });
+});
+
+describe("anomalyNotices", () => {
+  it("maps each anomaly finding kind into its matching notification draft", () => {
+    const drafts = anomalyNotices([
+      {
+        key: "doubleCharge:1:2",
+        kind: "doubleCharge",
+        date: "2026-12-21",
+        previousDate: "2026-12-20",
+        name: "Harbor Shop",
+        amount: 55,
+        referenceAmount: 55,
+        href: "/transactions?direction=expense",
+        transactionIds: [1, 2],
+      },
+      {
+        key: "doubleCharge:3:4",
+        kind: "doubleCharge",
+        date: "2026-12-22",
+        previousDate: "2026-12-22",
+        name: "Corner Cafe",
+        amount: 12,
+        referenceAmount: 12,
+        href: "/transactions?direction=expense",
+        transactionIds: [3, 4],
+      },
+      {
+        key: "unusualAmount:5",
+        kind: "unusualAmount",
+        date: "2026-12-22",
+        name: "Green Market",
+        amount: 120,
+        referenceAmount: 40,
+        pct: 200,
+        href: "/transactions?direction=expense",
+        transactionIds: [5],
+      },
+      {
+        key: "recurringPriceRise:7:9",
+        kind: "recurringPriceRise",
+        date: "2026-12-20",
+        name: "Music Plus",
+        amount: 12,
+        referenceAmount: 10,
+        pct: 20,
+        href: "/transactions?direction=expense&recurring=1",
+        transactionIds: [9],
+        recurringItemId: 7,
+      },
+    ]);
+    expect(drafts).toEqual([
+      {
+        kind: "possibleDoubleCharge",
+        subject: "doubleCharge:1:2",
+        params: { name: "Harbor Shop", amount: 55, date: "2026-12-21", previousDate: "2026-12-20", sameDay: "no" },
+        href: "/transactions?direction=expense",
+      },
+      {
+        kind: "possibleDoubleCharge",
+        subject: "doubleCharge:3:4",
+        params: { name: "Corner Cafe", amount: 12, date: "2026-12-22", previousDate: "2026-12-22", sameDay: "yes" },
+        href: "/transactions?direction=expense",
+      },
+      {
+        kind: "unusualAmount",
+        subject: "unusualAmount:5",
+        params: { name: "Green Market", amount: 120, referenceAmount: 40, pct: 200 },
+        href: "/transactions?direction=expense",
+      },
+      {
+        kind: "recurringPriceRise",
+        subject: "recurringPriceRise:7:9",
+        params: { name: "Music Plus", amount: 12, referenceAmount: 10, pct: 20 },
+        href: "/transactions?direction=expense&recurring=1",
+      },
+    ]);
   });
 });

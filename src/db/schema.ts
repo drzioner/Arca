@@ -1127,6 +1127,18 @@ export const statementFiles = sqliteTable("statement_files", {
 export type StatementFile = typeof statementFiles.$inferSelect;
 export type NewStatementFile = typeof statementFiles.$inferInsert;
 
+// ─── Anomaly dismissals ──────────────────────────────────────────────────────
+// Persistent "It's fine" answers for proactive checks on Home (double charges, unusual
+// amounts, recurring price rises). `key` is the stable finding key produced by
+// src/lib/anomaly-rules.ts (also used as the notification `subject`).
+export const anomalyDismissals = sqliteTable("anomaly_dismissals", {
+  key: text("key").primaryKey(),
+  kind: text("kind").notNull(),
+  dismissedBy: integer("dismissed_by").references(() => users.id, { onDelete: "set null" }),
+  dismissedAt: text("dismissed_at").notNull().default(sql`(datetime('now'))`),
+});
+export type AnomalyDismissal = typeof anomalyDismissals.$inferSelect;
+
 // ─── Month close ─────────────────────────────────────────────────────────────
 // One row per closed financial month (YYYY-MM), with the real date range it covers (the
 // financial month may not start on the 1st), who closed it, when, and the JSON snapshot

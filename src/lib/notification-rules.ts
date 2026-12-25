@@ -1,3 +1,4 @@
+import type { AnomalyFinding } from "@/lib/anomaly-rules";
 import type { NotificationKind } from "@/lib/notification-kinds";
 
 // Which notices are due, given what the app knows today. Pure: the hourly job in
@@ -108,6 +109,7 @@ export interface RuleInputs {
   forecastState: ForecastState | null;
   payday: PaydayInput | null;
   budget: BudgetPeriodInput | null;
+  anomalies?: readonly AnomalyFinding[];
   connections: readonly ConnectionInput[];
   imports: ImportInput | null;
   update: UpdateInput | null;
@@ -251,6 +253,53 @@ export function budgetNotices(budget: BudgetPeriodInput | null): NoticeDraft[] {
   return out;
 }
 
+export function anomalyNotices(anomalies: readonly AnomalyFinding[] | undefined): NoticeDraft[] {
+  if (!anomalies || anomalies.length === 0) return [];
+  const out: NoticeDraft[] = [];
+  for (const a of anomalies) {
+    if (a.kind === "doubleCharge") {
+      const sameDay = !a.previousDate || a.previousDate === a.date;
+      out.push({
+        kind: "possibleDoubleCharge",
+        subject: a.key,
+        params: {
+          name: a.name,
+          amount: a.amount,
+          date: a.date,
+          previousDate: a.previousDate ?? a.date,
+          sameDay: sameDay ? "yes" : "no",
+        },
+        href: a.href,
+      });
+    } else if (a.kind === "unusualAmount") {
+      out.push({
+        kind: "unusualAmount",
+        subject: a.key,
+        params: {
+          name: a.name,
+          amount: a.amount,
+          referenceAmount: a.referenceAmount,
+          ...(a.pct != null ? { pct: a.pct } : {}),
+        },
+        href: a.href,
+      });
+    } else if (a.kind === "recurringPriceRise") {
+      out.push({
+        kind: "recurringPriceRise",
+        subject: a.key,
+        params: {
+          name: a.name,
+          amount: a.amount,
+          referenceAmount: a.referenceAmount,
+          ...(a.pct != null ? { pct: a.pct } : {}),
+        },
+        href: a.href,
+      });
+    }
+  }
+  return out;
+}
+
 export function connectionNotices(today: string, connections: readonly ConnectionInput[]): NoticeDraft[] {
   const out: NoticeDraft[] = [];
   for (const c of connections) {
@@ -293,6 +342,7 @@ export function dueNotices(input: RuleInputs): { notices: NoticeDraft[]; forecas
     ...cardNotices(input.today, input.cards ?? []),
     forecast.notice,
     ...budgetNotices(input.budget),
+    ...anomalyNotices(input.anomalies),
     paydayNotice(input.today, input.payday),
     ...connectionNotices(input.today, input.connections),
     importNotice(input.today, input.imports),

@@ -4242,6 +4242,29 @@
     },
     "subtitle": "{date} · payday {count, plural, =0 {today} one {tomorrow} other {in # days}}",
     "review": "Review",
+    "anomalies": {
+      "title": "To review",
+      "subtitle": "{count, plural, one {# item to double-check} other {# items to double-check}}",
+      "moreCount": "Showing 5 · {#} more to review",
+      "dismiss": "It's fine",
+      "dismissFailed": "Couldn't save that. Try again.",
+      "viewMovement": "View movement",
+      "viewMovements": "View movements",
+      "doubleCharge": {
+        "sentence": "Two identical charges of {amount} at {name} between {previousDate} and {date}.",
+        "sentenceSameDay": "Two identical charges of {amount} at {name} on {date}.",
+        "why": "This could be a duplicate bank charge or an expense recorded twice."
+      },
+      "unusualAmount": {
+        "sentenceMerchant": "You paid {amount} at {name}, well above what you normally spend there ({typical}).",
+        "sentenceCategory": "You paid {amount} at {name}, well above what you normally spend in {category} ({typical}).",
+        "why": "This could be a billing mistake or a one-off expense affecting your budget."
+      },
+      "recurringPriceRise": {
+        "sentence": "{name} went up from {previous} to {amount} (+{pct}%).",
+        "why": "A higher recurring charge leaves less available each month."
+      }
+    },
     "hero": {
       "title": "Available to spend",
       "pace": {
@@ -6204,6 +6227,24 @@
         "body": "You're {over} over the {limit} for this period.",
         "label": "Category over its budget",
         "hint": "When a category's spending passes its budget for the period."
+      },
+      "possibleDoubleCharge": {
+        "title": "Possible double charge at {name}",
+        "body": "{sameDay, select, yes {Two identical charges of {amount} on {date}.} other {Two identical charges of {amount} between {previousDate} and {date}.}} Check it on Home.",
+        "label": "Possible double charge",
+        "hint": "When two identical expenses hit the same merchant and account within two days."
+      },
+      "unusualAmount": {
+        "title": "Unusual charge at {name}",
+        "body": "You paid {amount}, well above what you normally spend ({referenceAmount}).",
+        "label": "Unusual expense amount",
+        "hint": "When an expense is well above what you normally pay at that merchant or category."
+      },
+      "recurringPriceRise": {
+        "title": "{name} increased in price",
+        "body": "It went from {referenceAmount} to {amount} (+{pct}%).",
+        "label": "Recurring price increase",
+        "hint": "When a fixed subscription or bill charges more than its previous payments."
       },
       "paydayCheckIn": {
         "title": "Payday",

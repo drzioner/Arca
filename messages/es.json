@@ -4242,6 +4242,29 @@
     },
     "subtitle": "{date} · día de pago {count, plural, =0 {hoy} one {mañana} other {en # días}}",
     "review": "Revisar",
+    "anomalies": {
+      "title": "Para revisar",
+      "subtitle": "{count, plural, one {# detalle para comprobar} other {# detalles para comprobar}}",
+      "moreCount": "Mostrando 5 · {#} más por revisar",
+      "dismiss": "Está bien",
+      "dismissFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "viewMovement": "Ver movimiento",
+      "viewMovements": "Ver movimientos",
+      "doubleCharge": {
+        "sentence": "Dos cobros iguales de {amount} en {name} entre el {previousDate} y el {date}.",
+        "sentenceSameDay": "Dos cobros iguales de {amount} en {name} el {date}.",
+        "why": "Puede ser un cobro duplicado del banco o un gasto registrado dos veces."
+      },
+      "unusualAmount": {
+        "sentenceMerchant": "Pagaste {amount} en {name}, muy por encima de lo habitual allí ({typical}).",
+        "sentenceCategory": "Pagaste {amount} en {name}, muy por encima de lo habitual en {category} ({typical}).",
+        "why": "Puede ser un error de cobro o un gasto puntual que mueva tu presupuesto."
+      },
+      "recurringPriceRise": {
+        "sentence": "{name} subió de {previous} a {amount} (+{pct} %).",
+        "why": "Un pago fijo más caro reduce lo que te queda disponible cada mes."
+      }
+    },
     "hero": {
       "title": "Disponible para gastar",
       "pace": {
@@ -6204,6 +6227,24 @@
         "body": "Vas {over} por encima de los {limit} de este periodo.",
         "label": "Categoría por encima del presupuesto",
         "hint": "Cuando el gasto de una categoría supera su presupuesto del periodo."
+      },
+      "possibleDoubleCharge": {
+        "title": "Posible cobro duplicado en {name}",
+        "body": "{sameDay, select, yes {Dos cobros iguales de {amount} el {date}.} other {Dos cobros iguales de {amount} entre el {previousDate} y el {date}.}} Revísalo en Inicio.",
+        "label": "Posible cobro duplicado",
+        "hint": "Cuando aparecen dos gastos iguales del mismo comercio y cuenta en menos de dos días."
+      },
+      "unusualAmount": {
+        "title": "Gasto inusual en {name}",
+        "body": "Pagaste {amount}, muy por encima de lo habitual ({referenceAmount}).",
+        "label": "Gasto más alto de lo habitual",
+        "hint": "Cuando un gasto supera claramente lo que normalmente pagas en ese comercio o categoría."
+      },
+      "recurringPriceRise": {
+        "title": "{name} subió de precio",
+        "body": "Pasó de {referenceAmount} a {amount} (+{pct} %).",
+        "label": "Subida en un pago fijo",
+        "hint": "Cuando una suscripción o gasto fijo cobra más que en sus pagos anteriores."
       },
       "paydayCheckIn": {
         "title": "Día de pago",

@@ -670,6 +670,8 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(PAYSLIP_TABLES_SQL);
   // 1.33.0: the originals of imported statements (statement_files).
   sqlite.exec(STATEMENT_FILES_TABLE_SQL);
+  // 1.36.0: dismissed proactive anomaly findings (lib/anomalies.ts).
+  sqlite.exec(ANOMALY_DISMISSALS_TABLE_SQL);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
   // fresh database gets the tables and triggers once, idempotently.
   ensureMonthLock(sqlite);
@@ -1065,4 +1067,15 @@ export const STATEMENT_FILES_TABLE_SQL = `
     created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
   );
   CREATE UNIQUE INDEX IF NOT EXISTS statement_files_sha256_unique ON statement_files(sha256);
+`;
+
+// 1.36.0: dismissed proactive review findings ("It's fine" on Home, lib/anomalies.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const ANOMALY_DISMISSALS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS anomaly_dismissals (
+    key          TEXT    PRIMARY KEY,
+    kind         TEXT    NOT NULL,
+    dismissed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    dismissed_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
 `;

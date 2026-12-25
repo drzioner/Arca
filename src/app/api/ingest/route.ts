@@ -11,6 +11,7 @@ import { recordReportedBalance } from "@/lib/reported-balances";
 import { isValidISODate } from "@/lib/date-valid";
 import { isMonthClosedError } from "@/lib/month-closed";
 import { convertUsdToCop, getUsdCopTrm } from "@/lib/fx-trm";
+import { runNotificationChecks } from "@/lib/notifications";
 import type { ParsedRow } from "@/lib/bank-parsers";
 
 /**
@@ -160,6 +161,7 @@ export async function POST(req: NextRequest) {
   if (result.imported > 0) {
     if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType), b.occurredAt as string);
     revalidatePath("/", "layout");
+    void runNotificationChecks();
     return NextResponse.json({ status: "created" });
   }
   if (result.skipped > 0) return NextResponse.json({ status: "duplicate" });

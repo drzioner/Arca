@@ -19,6 +19,7 @@ import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } 
 import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
+import { runNotificationChecks } from "@/lib/notifications";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
 // can never touch `id`, `importHash`, `reportedBalance` or `createdAt`.
@@ -305,6 +306,7 @@ async function handlePatch(req: NextRequest) {
     // A date, category or recurring link change recalculates the automatic funds months.
     if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
     const activityId = await recordActivity(moveEntry);
+    if (data.categoryId !== undefined && result.length > 0) void runNotificationChecks();
     return NextResponse.json({ updated: result.length, activityId });
   }
 
@@ -333,7 +335,10 @@ async function handlePatch(req: NextRequest) {
       .where(whereClause)
       .returning({ id: transactions.id });
     // Filing by description is a category change: the automatic funds months follow.
-    if (result.length > 0) await recalculateFundsMonths(result.map((row) => row.id));
+    if (result.length > 0) {
+      await recalculateFundsMonths(result.map((row) => row.id));
+      void runNotificationChecks();
+    }
     return NextResponse.json({ updated: result.length });
   }
 
@@ -417,6 +422,7 @@ async function handlePatch(req: NextRequest) {
   if (row.goalId) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }
+  if (data.categoryId !== undefined) void runNotificationChecks();
 
   // The stored, recalculated row: a date or category change may have moved the funds
   // month after the update above, and the client shows what the server keeps.
@@ -552,6 +558,7 @@ async function handlePost(req: NextRequest) {
   }
   // The sidebar's account balances (root layout) include this row now.
   revalidatePath("/", "layout");
+  if (row.direction === "expense" && !row.isManualTransfer) void runNotificationChecks();
   if (idempotencyKey) {
     // Stored only after everything above succeeded, so a crash in between (documented
     // limitation) may duplicate on resend instead of losing the expense.
