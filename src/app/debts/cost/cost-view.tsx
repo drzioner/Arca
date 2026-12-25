@@ -14,6 +14,9 @@ import { MoneyInput } from "@/components/clear/money-input";
 import { Segmented } from "@/components/clear/segmented";
 import { DatePicker } from "@/components/date-picker";
 import { PageTour } from "@/components/page-tour";
+import { ConceptCard } from "@/components/concept-card";
+import { buildEffectiveRateConcept, compactConcepts } from "@/lib/money-concepts";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import {
@@ -76,6 +79,8 @@ export function CostView({
   initialLoanId: number | null;
 }) {
   const t = useTranslations("cardCost");
+  const tConcepts = useTranslations("concepts");
+  const locale = useLocale();
   const [cardId, setCardId] = useState(initialCardId);
   const [kind, setKind] = useState<CostKind>(initialKind);
   const [amountText, setAmountText] = useState("");
@@ -90,6 +95,14 @@ export function CostView({
   const outcome = card && valid ? cardCost(input, card.costs) : null;
   const result = outcome && !("missingRate" in outcome) ? outcome : null;
   const missingRate = outcome && "missingRate" in outcome ? outcome.missingRate : null;
+  const activeRateEa = result?.rate ?? card?.costs.rates.deferred ?? card?.costs.rates.advance ?? loans[0]?.ea ?? null;
+  const rateLabel = result || card?.costs.rates.deferred || card?.costs.rates.advance ? card?.name : loans[0]?.name;
+  const conceptItems = compactConcepts([
+    buildEffectiveRateConcept({
+      effectiveAnnualPercent: activeRateEa,
+      label: rateLabel,
+    }),
+  ]).map((c) => formatConceptItem(c, (key, values) => tConcepts(key, values), locale, { includeLink: false }));
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -216,6 +229,7 @@ export function CostView({
       )}
 
       {card && <CardRatesDialog card={card} open={ratesOpen} onOpenChange={setRatesOpen} />}
+      {conceptItems.length > 0 && <ConceptCard items={conceptItems} />}
       <PageTour id="cardCost" ready={card != null} />
     </div>
   );

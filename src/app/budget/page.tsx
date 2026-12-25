@@ -11,6 +11,8 @@ import { summarizeNeedsReview } from "@/lib/needs-review-summary";
 import { byDueDate } from "@/lib/bill-groups";
 import { BudgetEditorProvider } from "./budget-editor";
 import { getCategoryAverages, getFreeMoneyState } from "@/lib/free-money";
+import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
+import { buildBudgetPacingConcept, buildFixedCommitmentsConcept, compactConcepts } from "@/lib/money-concepts";
 import { BudgetView, type BudgetBill, type BudgetSuggestion, type BudgetViewData } from "./budget-view";
 import { isVariableAmount } from "@/lib/amount-mode";
 
@@ -30,7 +32,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) && sp.month < current && sp.month >= oldest ? sp.month : current;
   const isCurrent = month === current;
 
-  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview, freeState, averages] = await Promise.all([
+  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview, freeState, averages, monthlyPlan] = await Promise.all([
     getBudgetOverview(financialMonth, { month }),
     getBudgetData(month, financialMonth),
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
@@ -39,6 +41,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     getNeedsReviewTransactions(),
     getFreeMoneyState(financialMonth),
     getCategoryAverages(financialMonth),
+    getMonthlyFreeToSpend(financialMonth),
   ]);
 
   const today = todayStr();
@@ -202,6 +205,13 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           prev: month > oldest ? offsetFinancialMonth(month, -1) : null,
           next: isCurrent ? null : offsetFinancialMonth(month, 1) === current ? "" : offsetFinancialMonth(month, 1),
         },
+    concepts: compactConcepts([
+      buildBudgetPacingConcept({ figures, daysLeft, ended }),
+      buildFixedCommitmentsConcept({
+        income: monthlyPlan.income > 0 ? monthlyPlan.income : overview.income > 0 ? overview.income : null,
+        fixedMonthly: monthlyPlan.recurring + monthlyPlan.covered,
+      }),
+    ]),
   };
 
   return (

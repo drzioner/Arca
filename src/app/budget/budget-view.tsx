@@ -17,6 +17,9 @@ import { setDebtMinimumPaidForMonthAction } from "@/app/debts/actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import { PageTour } from "@/components/page-tour";
+import { ConceptCard } from "@/components/concept-card";
+import type { MoneyConcept } from "@/lib/money-concepts";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 import { BillStatusControl } from "@/components/bill-status-control";
 import { CategoryDetailPortal } from "@/components/category-detail-portal";
 import type { FinancialMonthConfig } from "@/lib/date-range";
@@ -117,6 +120,8 @@ export interface BudgetViewData {
   periodNav: { prev: string | null; next: string | null } | null;
   /** For the category detail's period picker. */
   financialMonth: FinancialMonthConfig;
+  /** Contextual money concepts ordered by priority (at most one shown). */
+  concepts: MoneyConcept[];
 }
 
 const KIND_FILL: Record<BudgetPart, string> = {
@@ -149,6 +154,14 @@ function dayAfter(date: string) {
  * suggestion, bills, categories, then the strategy.
  */
 export function BudgetView({ data }: { data: BudgetViewData }) {
+  const tConcepts = useTranslations("concepts");
+  const locale = useLocale();
+  const conceptItems = data.concepts.map((c) =>
+    formatConceptItem(c, (key, values) => tConcepts(key, values), locale, {
+      linkHref: c.id === "learnFixedCommitments" ? "/settings?panel=recurring" : undefined,
+    }),
+  );
+
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
       <BudgetHeader data={data} />
@@ -157,6 +170,7 @@ export function BudgetView({ data }: { data: BudgetViewData }) {
         {data.figures ? <HeroCard data={data} figures={data.figures} /> : <EmptyHeroCard />}
         <StrategyCard strategy={data.strategy} base={data.strategyBase} actuals={data.actuals} />
         <SuggestionCard data={data} />
+        {conceptItems.length > 0 && <ConceptCard items={conceptItems} className="order-2 col-span-full lg:order-none" />}
         <CategoryBudgetsCard data={data} />
         <div className="order-1 flex min-w-0 flex-col gap-5 self-start lg:order-none lg:col-start-1 xl:col-start-auto">
           <BillsCard data={data} />

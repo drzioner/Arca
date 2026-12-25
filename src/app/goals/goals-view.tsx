@@ -15,6 +15,8 @@ import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import { PageTour } from "@/components/page-tour";
+import { ConceptCard } from "@/components/concept-card";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 import type { GoalsPageData } from "./load-goals";
 import { GOAL_COLORS, addMonths, goalColor, goalProgressPct, linkedAccount, monthsLeft } from "./goal-shared";
 import { ContributionBars, GoalIcon, JarIllustration, MiniBars, ProgressRing } from "./goal-visuals";
@@ -57,6 +59,8 @@ function useFormats() {
  */
 export function GoalsView({ data, initialForm }: { data: GoalsPageData; initialForm: GoalFormTarget | null }) {
   const router = useRouter();
+  const tConcepts = useTranslations("concepts");
+  const locale = useLocale();
   const [detailId, setDetailId] = useState<number | null>(null);
   const [form, setForm] = useState<{ key: number; open: boolean; target: GoalFormTarget }>(() =>
     initialForm ? { key: 1, open: true, target: initialForm } : { key: 0, open: false, target: { mode: "new", type: "savings" } },
@@ -67,6 +71,12 @@ export function GoalsView({ data, initialForm }: { data: GoalsPageData; initialF
 
   const goals = data.goals;
   const detail = detailId != null ? (goals.find((g) => g.id === detailId) ?? null) : null;
+  const conceptItems = data.concepts.map((c) =>
+    formatConceptItem(c, (key, values) => tConcepts(key, values), locale, {
+      linkHref: c.id === "learnEmergencyCushion" ? "/reports?tab=health" : undefined,
+      includeLink: c.id === "learnEmergencyCushion",
+    }),
+  );
 
   function openForm(target: GoalFormTarget) {
     setForm((f) => ({ key: f.key + 1, open: true, target }));
@@ -107,6 +117,8 @@ export function GoalsView({ data, initialForm }: { data: GoalsPageData; initialF
           <RecentCard data={data} />
         </div>
       )}
+
+      {conceptItems.length > 0 && <ConceptCard items={conceptItems} />}
 
       <SavingsGoalDetailDialog goal={detail} data={data} onClose={() => setDetailId(null)} />
       <GoalFormDialog key={form.key} target={form.target} open={form.open} onOpenChange={formOpenChange} categories={data.categories} />

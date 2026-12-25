@@ -6673,5 +6673,83 @@
   "budgetFeedback": {
     "left": "{amount} left in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}.",
     "over": "{amount} over in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}."
+  },
+  "concepts": {
+    "kicker": "What does this mean?",
+    "gotIt": "Got it",
+    "emergencyCushion": {
+      "title": "Emergency cushion",
+      "body": {
+        "essential": "Your liquid savings ({savings}) cover about {months} months of essential spending ({monthly}/month). A {target}-month buffer still needs {gap}.",
+        "all": "Your liquid savings ({savings}) cover about {months} months of spending ({monthly}/month). A {target}-month buffer still needs {gap}."
+      },
+      "reached": {
+        "essential": "Your liquid savings ({savings}) cover about {months} months of essential spending ({monthly}/month). That meets a {target}-month benchmark.",
+        "all": "Your liquid savings ({savings}) cover about {months} months of spending ({monthly}/month). That meets a {target}-month benchmark."
+      },
+      "whyEssential": "This uses your needs and fixed commitments: easy-to-reach cash that gives you breathing room when something unexpected happens.",
+      "whyAll": "Once you tag categories as needs or commitments, this calculation will focus on essential spending.",
+      "link": "View my goals"
+    },
+    "debtCost": {
+      "title": "How your payment splits",
+      "fallbackName": "your debt",
+      "body": "In the next payment on {name} ({payment}), about {interest} ({pct}%) goes to interest and only {principal} reduces what you owe.",
+      "bodyShort": "On {name}, your payment ({payment}) does not cover this month's interest ({interest}), so the balance does not shrink.",
+      "extraWithMonths": "Adding {extra} a month in the simulator would finish {months, plural, one {# month} other {# months}} sooner and save about {interest} in interest.",
+      "extraInterestOnly": "Adding {extra} a month in the simulator would save about {interest} in interest.",
+      "why": "Each month interest is charged on the remaining balance first; only what is left lowers the debt.",
+      "link": "Try the simulator"
+    },
+    "effectiveRate": {
+      "title": "Effective annual vs. monthly rate",
+      "body": "{monthly}% a month is not {simple}% a year ({monthly}% × 12): compounding brings it to {ea}% effective annual ({diff} points higher).",
+      "bodyLabeled": "On {label}, {monthly}% a month is not {simple}% a year ({monthly}% × 12): compounding brings it to {ea}% effective annual ({diff} points higher).",
+      "why": "Interest is charged on previous months' interest too. Always compare rates on the same basis (effective annual).",
+      "link": "Compare rates"
+    },
+    "fixedCommitments": {
+      "title": "Fixed commitments vs. income",
+      "body": "Your fixed monthly bills ({fixed}) already take {pct}% of your income ({income}). That leaves {left} for flexible spending and saving.",
+      "bodyOver": "Your fixed monthly bills ({fixed}) already exceed your income ({income}) at {pct}%.",
+      "status": {
+        "comfortable": "A lighter fixed load leaves room for surprises and saving.",
+        "moderate": "That is a moderate load. Check before adding new subscriptions or instalments.",
+        "heavy": "More than half of your income is already committed. Trimming a fixed cost would ease the month."
+      },
+      "link": "Review fixed bills"
+    },
+    "budgetPacing": {
+      "title": "Spending pace",
+      "bodyFast": "You have spent {spentPct}% of your day-to-day budget while only {elapsedPct}% of the period has passed ({ahead} ahead of an even pace). That leaves {perDay}/day for the next {days, plural, one {# day} other {# days}}.",
+      "bodyOver": "Your budget for this period is already exceeded ({spentPct}% spent with {elapsedPct}% of the period elapsed, {ahead} ahead of an even pace).",
+      "why": "Pace separates fixed bills from daily spending so an early bill does not distort the signal.",
+      "link": "View budget"
+    },
+    "cardFullVsMin": {
+      "title": "Paying in full vs. the minimum",
+      "fallbackName": "your card",
+      "body": "On {name}, paying the minimum ({minimum}) instead of the full statement ({total}) leaves {carried} accruing interest.",
+      "bodyWithDate": "On {name}, paying the minimum ({minimum}) instead of the full statement ({total}) by {date} leaves {carried} accruing interest.",
+      "interestWithRate": "At your saved rate ({ea}% E.A.), that unpaid balance adds about {interest} in interest in the first month alone.",
+      "interestGeneric": "Paying in full avoids interest. The minimum keeps the account current, but stretches the balance out for months.",
+      "link": "Estimate cost"
+    },
+    "payYourselfFirst": {
+      "title": "Pay yourself first",
+      "body": {
+        "before": "Payday is in {days, plural, one {# day} other {# days}} ({income}). Setting money aside right after you get paid — for instance 10% ({tenPct}) — avoids relying on what is left over.",
+        "after": "Your income ({income}) arrived {days, plural, one {# day} other {# days}} ago. Setting money aside now — for instance 10% ({tenPct}) — avoids relying on what is left over.",
+        "today": "Today is payday ({income}). Setting money aside first — for instance 10% ({tenPct}) — avoids relying on what is left over."
+      },
+      "bodyWithGoal": {
+        "before": "Payday is in {days, plural, one {# day} other {# days}} ({income}). Moving your {goal} for goals right when money arrives makes saving happen first.",
+        "after": "Your income ({income}) arrived {days, plural, one {# day} other {# days}} ago. If you have not yet, move your {goal} for goals before spending the rest.",
+        "today": "Today is payday ({income}). Moving your {goal} to your goals first makes the rest of the month easier to plan."
+      },
+      "alreadySaved": "You have already set aside {saved} this period.",
+      "why": "Moving savings at the start of the month works better than waiting to see what remains.",
+      "link": "Go to goals"
+    }
   }
 }

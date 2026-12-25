@@ -34,6 +34,9 @@ import { useConfirm } from "@/components/clear/confirm-dialog";
 import { Icon } from "@/components/icon";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import { PageTour } from "@/components/page-tour";
+import { ConceptCard } from "@/components/concept-card";
+import { buildCardFullVsMinConcept, buildDebtCostConcept, buildEffectiveRateConcept, compactConcepts } from "@/lib/money-concepts";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { IconTile } from "@/components/clear/icon-tile";
 import type { RecurringItem } from "@/db/schema";
@@ -209,6 +212,56 @@ export function DebtsView({
   // The slider starts at 0 and runs to the currency-scaled €500 (500.000 COP), or
   // further when the minimums are higher, in steps that make sense for the currency.
   const extraMax = debtExtraMax(totalMonthly, getCurrentCurrency());
+  const tConcepts = useTranslations("concepts");
+  const conceptLocale = useLocale();
+  const conceptItems = useMemo(() => {
+    const currency = getCurrentCurrency();
+    const cardWithStatement = cardDebts.find(
+      (c) => c.statement && c.statement.totalPayment > 0 && c.statement.minimumPayment != null && c.statement.minimumPayment > 0 && c.statement.minimumPayment < c.statement.totalPayment,
+    );
+    const highestRateDebt = [...active]
+      .filter((c) => (c.debt.interestRate ?? 0) > 0 && c.currentBalance > 0)
+      .sort((a, b) => (b.debt.interestRate ?? 0) - (a.debt.interestRate ?? 0))[0];
+    return compactConcepts([
+      cardWithStatement?.statement
+        ? buildCardFullVsMinConcept({
+            cardName: cardWithStatement.name,
+            totalPayment: cardWithStatement.statement.totalPayment,
+            minimumPayment: cardWithStatement.statement.minimumPayment,
+            payByDate: cardWithStatement.statement.payByDate,
+            deferredEaPercent: cardWithStatement.deferredEaPercent,
+          })
+        : null,
+      buildDebtCostConcept({
+        debts: active.map((c) => ({
+          id: c.debt.id,
+          name: c.debt.name,
+          balance: c.currentBalance,
+          payment: c.instalment,
+          annualRate: c.debt.interestRate,
+          principal: c.principal,
+          charges: c.debt.monthlyCharges,
+          monthsLeft: c.debt.endMonth || c.debt.termMonths ? c.monthsRemaining : null,
+          startsIn: c.startsIn,
+        })),
+        currency,
+      }),
+      highestRateDebt
+        ? buildEffectiveRateConcept({
+            annualNominalPercent: highestRateDebt.debt.interestRate,
+            label: highestRateDebt.debt.name,
+          })
+        : null,
+    ]).map((c) =>
+      formatConceptItem(c, (key, values) => tConcepts(key, values), conceptLocale, {
+        linkHref: c.id === "learnEffectiveRate" && currency === "COP"
+          ? "/debts/cost"
+          : c.id === "learnDebtCost"
+            ? "#debts-sim-title"
+            : undefined,
+      }),
+    );
+  }, [active, cardDebts, conceptLocale, tConcepts]);
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -239,6 +292,8 @@ export function DebtsView({
               sim={sim}
             />
             <CardDebtsCard cards={cardDebts} className="max-lg:order-4 lg:col-span-2 xl:col-span-3" />
+
+            {conceptItems.length > 0 && <ConceptCard items={conceptItems} className="max-lg:order-4 lg:col-span-2 xl:col-span-3" />}
 
             {active.length > 0 && (
               <SimulatorCard

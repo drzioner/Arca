@@ -6673,5 +6673,83 @@
   "budgetFeedback": {
     "left": "Je hebt nog {amount} in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}.",
     "over": "Je zit {amount} over in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}."
+  },
+  "concepts": {
+    "kicker": "Wat betekent dit?",
+    "gotIt": "Begrepen",
+    "emergencyCushion": {
+      "title": "Noodbuffer",
+      "body": {
+        "essential": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan vaste lasten en basisuitgaven ({monthly}/mnd). Voor {target} maanden mis je nog {gap}.",
+        "all": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan uitgaven ({monthly}/mnd). Voor {target} maanden mis je nog {gap}."
+      },
+      "reached": {
+        "essential": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan basisuitgaven ({monthly}/mnd). Dat haalt een richtlijn van {target} maanden.",
+        "all": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan uitgaven ({monthly}/mnd). Dat haalt een richtlijn van {target} maanden."
+      },
+      "whyEssential": "Dit gebruikt je basisbehoeften en vaste verplichtingen: geld waar je snel bij kunt bij een tegenvaller.",
+      "whyAll": "Zodra je categorieën als behoefte of verplichting markeert, richt deze berekening zich op je basisuitgaven.",
+      "link": "Bekijk mijn doelen"
+    },
+    "debtCost": {
+      "title": "Hoe je betaling is opgebouwd",
+      "fallbackName": "je schuld",
+      "body": "Van de volgende betaling voor {name} ({payment}) gaat ongeveer {interest} ({pct}%) naar rente en slechts {principal} naar aflossing.",
+      "bodyShort": "Bij {name} dekt je betaling ({payment}) de rente van deze maand ({interest}) niet, waardoor de schuld niet daalt.",
+      "extraWithMonths": "Met {extra} extra per maand in de simulator ben je {months, plural, one {# maand} other {# maanden}} eerder klaar en bespaar je ongeveer {interest} aan rente.",
+      "extraInterestOnly": "Met {extra} extra per maand in de simulator bespaar je ongeveer {interest} aan rente.",
+      "why": "Elke maand wordt eerst de rente over het openstaande saldo betaald; alleen de rest verlaagt de schuld.",
+      "link": "Probeer de simulator"
+    },
+    "effectiveRate": {
+      "title": "Effectieve jaarrente vs. maandrente",
+      "body": "{monthly}% per maand is niet {simple}% per jaar ({monthly}% × 12): door rente-op-rente is het {ea}% effectief per jaar ({diff} punt hoger).",
+      "bodyLabeled": "Bij {label} is {monthly}% per maand niet {simple}% per jaar ({monthly}% × 12): door rente-op-rente is het {ea}% effectief per jaar ({diff} punt hoger).",
+      "why": "Rente wordt ook over eerdere rente berekend. Vergelijk tarieven altijd op dezelfde basis (effectief per jaar).",
+      "link": "Tarieven vergelijken"
+    },
+    "fixedCommitments": {
+      "title": "Vaste lasten ten opzichte van inkomen",
+      "body": "Je vaste maandlasten ({fixed}) nemen al {pct}% van je inkomen ({income}) in beslag. Er blijft {left} over voor flexibele uitgaven en sparen.",
+      "bodyOver": "Je vaste maandlasten ({fixed}) zijn al hoger dan je inkomen ({income}): {pct}%.",
+      "status": {
+        "comfortable": "Lagere vaste lasten geven ruimte voor tegenvallers en sparen.",
+        "moderate": "Dit is een gemiddelde belasting. Let op voordat je nieuwe abonnementen of termijnen toevoegt.",
+        "heavy": "Meer dan de helft van je inkomen ligt al vast. Een vaste last schrappen geeft meteen lucht."
+      },
+      "link": "Vaste lasten bekijken"
+    },
+    "budgetPacing": {
+      "title": "Uitgaventempo",
+      "bodyFast": "Je hebt {spentPct}% van je dagelijkse budget uitgegeven terwijl pas {elapsedPct}% van de periode voorbij is ({ahead} voor op een gelijkmatig tempo). Dat laat {perDay}/dag over voor de komende {days, plural, one {# dag} other {# dagen}}.",
+      "bodyOver": "Je budget voor deze periode is al overschreden ({spentPct}% uitgegeven na {elapsedPct}% van de tijd, {ahead} boven het gelijke tempo).",
+      "why": "Het tempo scheidt vaste rekeningen van dagelijkse uitgaven, zodat een vroege rekening het beeld niet vertekent.",
+      "link": "Bekijk budget"
+    },
+    "cardFullVsMin": {
+      "title": "Volledig betalen vs. minimum",
+      "fallbackName": "je kaart",
+      "body": "Bij {name} blijft er {carried} rente opbouwen als je het minimum ({minimum}) betaalt in plaats van het hele afschrift ({total}).",
+      "bodyWithDate": "Bij {name} blijft er {carried} rente opbouwen als je vóór {date} het minimum ({minimum}) betaalt in plaats van het hele afschrift ({total}).",
+      "interestWithRate": "Met je opgeslagen tarief ({ea}% E.A.) kost dat openstaande bedrag alleen al de eerste maand ongeveer {interest} aan rente.",
+      "interestGeneric": "Volledig betalen voorkomt rente. Het minimum voorkomt een achterstand, maar rekt de schuld maandenlang op.",
+      "link": "Kosten berekenen"
+    },
+    "payYourselfFirst": {
+      "title": "Eerst jezelf betalen",
+      "body": {
+        "before": "Over {days, plural, one {# dag} other {# dagen}} komt je inkomen ({income}) binnen. Direct iets apart zetten — bijvoorbeeld 10% ({tenPct}) — voorkomt dat je wacht op wat er overblijft.",
+        "after": "Je inkomen ({income}) kwam {days, plural, one {# dag} other {# dagen}} geleden binnen. Zet nu alvast iets apart — bijvoorbeeld 10% ({tenPct}) — in plaats van te wachten op wat er overblijft.",
+        "today": "Vandaag komt je inkomen ({income}) binnen. Direct iets apart zetten — bijvoorbeeld 10% ({tenPct}) — voorkomt dat je wacht op wat er overblijft."
+      },
+      "bodyWithGoal": {
+        "before": "Over {days, plural, one {# dag} other {# dagen}} komt je inkomen ({income}) binnen. Zet je {goal} voor doelen meteen apart zodra het binnenkomt.",
+        "after": "Je inkomen ({income}) kwam {days, plural, one {# dag} other {# dagen}} geleden binnen. Heb je je {goal} voor doelen al apart gezet voordat je verder uitgeeft?",
+        "today": "Vandaag komt je inkomen ({income}) binnen. Eerst je {goal} naar je doelen zetten maakt de rest van de maand overzichtelijker."
+      },
+      "alreadySaved": "Deze periode heb je al {saved} apart gezet.",
+      "why": "Aan het begin van de maand sparen werkt beter dan afwachten wat er overblijft.",
+      "link": "Naar doelen"
+    }
   }
 }

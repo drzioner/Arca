@@ -5,7 +5,10 @@ import type { Category, Goal } from "@/db/schema";
 import { goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { getTransactionSplitTotal } from "@/lib/transaction-splits";
 import { getCurrentMonthIncome } from "@/lib/income-summary";
-import type { FinancialMonthConfig } from "@/lib/date-range";
+import { getFinancialHealth } from "@/lib/financial-health-data";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { daysInclusive, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { buildEmergencyCushionConcept, buildPayYourselfFirstConcept, compactConcepts, type MoneyConcept } from "@/lib/money-concepts";
 
 export interface GoalContribution {
   transactionId: number;
@@ -26,6 +29,8 @@ export interface GoalsPageData {
   byGoal: Record<number, number[]>;
   recent: GoalContribution[];
   income: number;
+  /** Contextual money concepts ordered by priority (at most one shown). */
+  concepts: MoneyConcept[];
 }
 
 function monthKey(d: Date) {
@@ -42,10 +47,12 @@ export async function loadGoalsData(financialMonth: FinancialMonthConfig): Promi
   const first = new Date(now.getFullYear(), now.getMonth() - 11, 1);
   const monthKeys = Array.from({ length: 12 }, (_, i) => monthKey(new Date(first.getFullYear(), first.getMonth() + i, 1)));
 
-  const [allGoals, cats, income] = await Promise.all([
+  const [allGoals, cats, income, health, freeState] = await Promise.all([
     db.select().from(goals).orderBy(asc(goals.name)),
     db.select().from(categories).orderBy(categories.group, categories.name),
     getCurrentMonthIncome(financialMonth),
+    getFinancialHealth(financialMonth).catch(() => null),
+    getFreeMoneyState(financialMonth).catch(() => null),
   ]);
   const savings = allGoals.filter((g) => g.active && g.goalType === "savings");
   const ids = savings.map((g) => g.id);
@@ -91,6 +98,30 @@ export async function loadGoalsData(financialMonth: FinancialMonthConfig): Promi
     byGoal[c.goalId][i] += c.amount;
   }
 
+  const activeMonths = health?.monthTotals.filter((m) => m.income > 0 || m.expenses > 0) ?? [];
+  const avgAllMonthly = activeMonths.length > 0
+    ? activeMonths.reduce((s, m) => s + m.expenses, 0) / activeMonths.length
+    : null;
+  const today = todayStr();
+  const daysToPayday = freeState ? Math.max(0, daysInclusive(today, freeState.until) - 1) : null;
+  const daysSincePayday = freeState ? Math.max(0, daysInclusive(freeState.since, today) - 1) : null;
+  const plannedMonthlySaving = savings.reduce((s, g) => s + (g.monthlyContribution ?? 0), 0);
+  const concepts = compactConcepts([
+    buildEmergencyCushionConcept({
+      liquidSavings: health?.liquidSavings ?? null,
+      avgEssentialMonthly: health?.avgEssentialMonthly ?? null,
+      avgAllMonthly,
+    }),
+    buildPayYourselfFirstConcept({
+      income: income > 0 ? income : null,
+      daysToPayday,
+      daysSincePayday,
+      plannedMonthlySaving: plannedMonthlySaving > 0 ? plannedMonthlySaving : null,
+      savedThisPeriod: totals[totals.length - 1] ?? 0,
+      hasGoals: savings.length > 0,
+    }),
+  ]);
+
   return {
     goals: savings,
     categories: cats,
@@ -98,5 +129,6 @@ export async function loadGoalsData(financialMonth: FinancialMonthConfig): Promi
     byGoal,
     recent: [...contributions].sort((a, z) => z.date.localeCompare(a.date) || z.transactionId - a.transactionId).slice(0, 5),
     income,
+    concepts,
   };
 }

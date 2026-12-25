@@ -36,6 +36,9 @@ import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import type { ClearTone } from "@/components/clear/tones";
 import { MoneyText } from "@/components/clear/money";
+import { ConceptCard } from "@/components/concept-card";
+import { buildEmergencyCushionConcept, compactConcepts } from "@/lib/money-concepts";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 
 // ─── Insights → Health ───────────────────────────────────────────────────────
 //
@@ -226,10 +229,11 @@ function areaStatus(ratio: number | null): { key: "good" | "fair" | "weak" | "no
 export async function HealthTab() {
   const financialMonth = await getFinancialMonthConfig();
   const currentMonth = currentFinancialMonth(financialMonth);
-  const [health, history, tRaw, locale] = await Promise.all([
+  const [health, history, tRaw, tConcepts, locale] = await Promise.all([
     getFinancialHealth(financialMonth),
     getHealthHistory(12),
     getTranslations("insights.health"),
+    getTranslations("concepts"),
     getLocale(),
   ]);
   const t = tRaw as Translate;
@@ -251,6 +255,14 @@ export async function HealthTab() {
 
   const top = health.opportunities[0] ?? null;
   const measured = health.categories.filter((c) => c.available).length;
+  const conceptItems = compactConcepts([
+    buildEmergencyCushionConcept({
+      liquidSavings: health.liquidSavings,
+      avgEssentialMonthly: health.avgEssentialMonthly,
+      avgAllMonthly: avg.expenses > 0 ? avg.expenses : null,
+      targetMonths: EMERGENCY_FUND_TARGET,
+    }),
+  ]).map((c) => formatConceptItem(c, tConcepts as Translate, dateLocale, { linkHref: "/goals" }));
 
   // Per-month income and expenses for the history table, on the same rules as the score.
   const historyMonths = [...new Set([...history.map((h) => h.month), currentMonth])].sort();
@@ -311,6 +323,7 @@ export async function HealthTab() {
         <h2 className="m-0 text-[22px] font-extrabold tracking-[-0.02em]">{t("areasTitle")}</h2>
         <span className="text-sm text-clear-ink-2">{t("areasSubtitle", { count: health.categories.length, points: HEALTH_MAX_POINTS })}</span>
       </div>
+      {conceptItems.length > 0 && <ConceptCard items={conceptItems} className="col-span-full" />}
       {health.categories.map((cat) => (
         <AreaCard key={cat.key} cat={cat} {...describeArea(cat, health, avg, t, decimal)} t={t} />
       ))}

@@ -52,6 +52,10 @@ import {
   IconRefresh,
   IconBell,
   IconDeviceMobileMessage,
+  IconBulb,
+  IconCreditCard,
+  IconPercentage,
+  IconUmbrella,
 } from "@tabler/icons-react";
 
 import type { TipId } from "@/lib/guide";
@@ -124,6 +128,13 @@ const TIP_ICONS: Record<TipId, ComponentType<{ className?: string }>> = {
   iconPickerAllIcons: IconCategory2,
   notifications: IconBell,
   pushDevice: IconDeviceMobileMessage,
+  learnEmergencyCushion: IconUmbrella,
+  learnDebtCost: IconScale,
+  learnEffectiveRate: IconPercentage,
+  learnFixedCommitments: IconCalendarEvent,
+  learnBudgetPacing: IconTrendingUp,
+  learnCardFullVsMin: IconCreditCard,
+  learnPayYourselfFirst: IconBulb,
 };
 
 /**

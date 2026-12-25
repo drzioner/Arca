@@ -43,6 +43,9 @@ import { getBuildInfo } from "@/lib/build-info";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { NotificationsBell } from "@/app/_home/notifications-bell";
 import { hasEstimate } from "@/lib/bill-groups";
+import { ConceptCard } from "@/components/concept-card";
+import { buildPayYourselfFirstConcept, compactConcepts } from "@/lib/money-concepts";
+import { formatConceptItem } from "@/lib/money-concepts-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +85,7 @@ export default async function HomePage({
   ]);
 
   const locale = await getLocale();
-  const t = await getTranslations("home");
+  const [t, tConcepts] = await Promise.all([getTranslations("home"), getTranslations("concepts")]);
   const tForms = await getTranslations("accountForms");
   const bankTypeLabel = (v: string | null) => (isBankCardType(v) ? tForms(`bankTypes.${v}`) : tForms("bankTypes.untyped"));
   const tNav = await getTranslations("nav");
@@ -219,6 +222,18 @@ export default async function HomePage({
   const daysToPayday = nextSalary
     ? Math.max(0, daysInclusive(today, nextSalary.dueDate!) - 1)
     : Math.max(1, daysInclusive(today < currentMonth.from ? currentMonth.from : today, currentMonth.to));
+  const daysSincePayday = freeState ? Math.max(0, daysInclusive(freeState.since, today) - 1) : null;
+  const plannedMonthlySaving = data.savingsGoals.reduce((s, g) => s + (g.monthlyContribution ?? 0), 0);
+  const homeConcepts = compactConcepts([
+    buildPayYourselfFirstConcept({
+      income: data.income > 0 ? data.income : null,
+      daysToPayday: nextSalary ? daysToPayday : null,
+      daysSincePayday,
+      plannedMonthlySaving: plannedMonthlySaving > 0 ? plannedMonthlySaving : null,
+      savedThisPeriod: data.saved,
+      hasGoals: data.savingsGoals.length > 0,
+    }),
+  ]).map((c) => formatConceptItem(c, (key, values) => tConcepts(key, values), locale, { linkHref: "/goals" }));
   const hour = new Date().getHours();
   const greetingKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   const firstName = user.firstName ?? user.name.split(" ")[0];
@@ -359,6 +374,8 @@ export default async function HomePage({
           </div>
         )}
       </div>
+
+      {hasTransactions && homeConcepts.length > 0 && <ConceptCard items={homeConcepts} />}
     </div>
   );
 }

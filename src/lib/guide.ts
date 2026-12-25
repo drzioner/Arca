@@ -111,6 +111,15 @@ export const TIP_IDS = [
   // Notifications: the sidebar row / Home's bell, and "Push to this device" in Settings
   "notifications",
   "pushDevice",
+  // Contextual money-concept explainers (components/concept-card.tsx, lib/money-concepts.ts).
+  // Kept in TIP_IDS so Settings › Help (Tips switch + "Show again") manages them too.
+  "learnEmergencyCushion",
+  "learnDebtCost",
+  "learnEffectiveRate",
+  "learnFixedCommitments",
+  "learnBudgetPacing",
+  "learnCardFullVsMin",
+  "learnPayYourselfFirst",
 ] as const;
 
 export type TipId = (typeof TIP_IDS)[number];

@@ -6673,5 +6673,83 @@
   "budgetFeedback": {
     "left": "Te quedan {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
     "over": "Te pasaste por {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}."
+  },
+  "concepts": {
+    "kicker": "¿Qué significa esto?",
+    "gotIt": "Entendido",
+    "emergencyCushion": {
+      "title": "Colchón de emergencia",
+      "body": {
+        "essential": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos esenciales ({monthly}/mes). Con una meta de {target} meses te faltan {gap}.",
+        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos ({monthly}/mes). Con una meta de {target} meses te faltan {gap}."
+      },
+      "reached": {
+        "essential": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos esenciales ({monthly}/mes). Ya alcanzas una referencia de {target} meses.",
+        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos ({monthly}/mes). Ya alcanzas una referencia de {target} meses."
+      },
+      "whyEssential": "Se calcula sobre tus necesidades y compromisos fijos: es el dinero fácil de retirar que te da margen si aparece un imprevisto.",
+      "whyAll": "Cuando marques tus categorías como necesidades o compromisos, este cálculo se centrará en tus gastos esenciales.",
+      "link": "Ver mis metas"
+    },
+    "debtCost": {
+      "title": "Cómo se reparte tu cuota",
+      "fallbackName": "tu deuda",
+      "body": "En la próxima cuota de {name} ({payment}), unos {interest} ({pct}%) pagan intereses y solo {principal} bajan lo que debes.",
+      "bodyShort": "En {name}, tu pago ({payment}) no cubre los intereses del mes ({interest}), así que la deuda no baja.",
+      "extraWithMonths": "Si añades {extra} al mes en el simulador, terminarías {months, plural, one {# mes} other {# meses}} antes y ahorrarías unos {interest} en intereses.",
+      "extraInterestOnly": "Si añades {extra} al mes en el simulador, ahorrarías unos {interest} en intereses.",
+      "why": "Cada mes primero se pagan los intereses sobre el saldo pendiente y solo el resto reduce la deuda.",
+      "link": "Probar en el simulador"
+    },
+    "effectiveRate": {
+      "title": "Tasa efectiva anual vs. mensual",
+      "body": "Una tasa del {monthly}% al mes no equivale a {simple}% al año ({monthly}% × 12): por el interés compuesto es {ea}% efectivo anual ({diff} puntos más).",
+      "bodyLabeled": "En {label}, {monthly}% al mes no equivale a {simple}% al año ({monthly}% × 12): por el interés compuesto es {ea}% efectivo anual ({diff} puntos más).",
+      "why": "El interés se calcula sobre los intereses de meses anteriores. Compara siempre las tasas en la misma base (anual efectiva).",
+      "link": "Comparar tasas"
+    },
+    "fixedCommitments": {
+      "title": "Compromisos fijos frente a ingresos",
+      "body": "Tus pagos fijos mensuales ({fixed}) ya ocupan el {pct}% de tus ingresos ({income}). Te quedan {left} para gastos variables y ahorro.",
+      "bodyOver": "Tus pagos fijos mensuales ({fixed}) ya superan tus ingresos ({income}) y llegan al {pct}%.",
+      "status": {
+        "comfortable": "Una carga fija baja te deja margen para imprevistos y ahorro.",
+        "moderate": "Es una carga moderada. Vigila nuevas suscripciones o cuotas antes de comprometerlas.",
+        "heavy": "Más de la mitad de tus ingresos ya está comprometida. Reducir algún fijo aliviaría el mes."
+      },
+      "link": "Revisar pagos fijos"
+    },
+    "budgetPacing": {
+      "title": "Ritmo de gasto",
+      "bodyFast": "Ya gastaste el {spentPct}% de tu presupuesto diario cuando solo ha pasado el {elapsedPct}% del periodo ({ahead} por encima del ritmo parejo). Para llegar al final quedan {perDay}/día durante {days, plural, one {# día} other {# días}}.",
+      "bodyOver": "Tu presupuesto del periodo ya quedó superado ({spentPct}% gastado con el {elapsedPct}% del tiempo transcurrido, {ahead} por encima del ritmo parejo).",
+      "why": "El ritmo separa los recibos fijos del gasto diario, así un pago puntual al inicio del mes no distorsiona el cálculo.",
+      "link": "Ver presupuesto"
+    },
+    "cardFullVsMin": {
+      "title": "Pagar el total vs. el mínimo",
+      "fallbackName": "tu tarjeta",
+      "body": "En {name}, si pagas el mínimo ({minimum}) en vez del total ({total}), quedan {carried} pendientes generando intereses.",
+      "bodyWithDate": "En {name}, si pagas el mínimo ({minimum}) en vez del total ({total}) antes del {date}, quedan {carried} pendientes generando intereses.",
+      "interestWithRate": "Con la tasa guardada ({ea}% E.A.), ese saldo pendiente generaría unos {interest} de intereses solo el primer mes.",
+      "interestGeneric": "Pagar el total evita esos intereses. El mínimo solo evita mora, pero alarga el saldo durante meses.",
+      "link": "Simular costo"
+    },
+    "payYourselfFirst": {
+      "title": "Págate primero",
+      "body": {
+        "before": "Faltan {days, plural, one {# día} other {# días}} para tu próximo ingreso ({income}). Apartar una parte nada más cobrar —por ejemplo el 10% ({tenPct})— evita depender de lo que sobre al final.",
+        "after": "Hace {days, plural, one {# día} other {# días}} que llegó tu ingreso ({income}). Apartar una parte ahora —por ejemplo el 10% ({tenPct})— evita depender de lo que sobre al final.",
+        "today": "Hoy es día de ingreso ({income}). Apartar una parte al principio —por ejemplo el 10% ({tenPct})— evita depender de lo que sobre al final."
+      },
+      "bodyWithGoal": {
+        "before": "Faltan {days, plural, one {# día} other {# días}} para tu próximo ingreso ({income}). Mover tus {goal} de metas nada más cobrar hace que el ahorro ocurra primero.",
+        "after": "Hace {days, plural, one {# día} other {# días}} que llegó tu ingreso ({income}). Si aún no lo hiciste, aparta tus {goal} de metas antes de seguir gastando.",
+        "today": "Hoy es día de ingreso ({income}). Si mueves primero tus {goal} a tus metas, el resto del mes es más fácil de planear."
+      },
+      "alreadySaved": "En este periodo ya llevas {saved} apartados.",
+      "why": "Separar el ahorro al comienzo del mes funciona mejor que esperar a ver cuánto queda.",
+      "link": "Ir a metas"
+    }
   }
 }

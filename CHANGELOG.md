@@ -4,6 +4,20 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.37.0 — 2026-12-25
+Aprende conceptos de dinero con tus propios números
+
+### ✨ Novedades
+- Tarjeta desplegable y no intrusiva «¿Qué significa esto?» (`ConceptCard`), una sola por pantalla y solo cuando tus datos hacen relevante el concepto, con botón «Entendido» que guarda el descarte en tu cuenta reutilizando el sistema de consejos existente (`TIP_IDS` en `users.guide_state`). Se puede volver a ver desde Ajustes › Ayuda («Mostrar de nuevo todos los consejos y recorridos») y respeta el interruptor de Consejos, el modo privacidad (`<MoneyText>`) y la moneda configurada.
+- Siete conceptos deterministas (`src/lib/money-concepts.ts`) explicados en lenguaje claro en español, inglés y neerlandés usando los cálculos propios de la app:
+  - **Colchón de emergencia** en Salud financiera y Metas (meses cubiertos de gastos esenciales —o gastos totales si aún no hay categorías marcadas— y cuánto falta para la referencia de 6 meses).
+  - **Ritmo de gasto** en Presupuesto (cuando vas por delante del ritmo parejo o superaste el presupuesto, separando pagos fijos del gasto diario).
+  - **Compromisos fijos frente a ingresos** en Presupuesto (qué porcentaje del ingreso ya está comprometido).
+  - **Pagar el total vs. el mínimo** en Deudas (saldo pendiente que genera intereses e interés estimado del primer mes cuando la tarjeta tiene tasa guardada).
+  - **Cómo se reparte tu cuota** en Deudas (interés frente a capital en la próxima cuota y cuánto tiempo e interés ahorra un pequeño pago extra según el simulador).
+  - **Tasa efectiva anual vs. mensual** en Costo de tarjeta/préstamo y Deudas (diferencia por interés compuesto frente a multiplicar la tasa mensual por 12).
+  - **Págate primero** en Inicio y Metas alrededor de la fecha de ingreso.
+
 ## 1.36.0 — 2026-12-25
 Arca te avisa si algo se sale de lo normal
 

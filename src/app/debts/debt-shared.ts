@@ -538,6 +538,8 @@ export interface CardDebtObligation {
   dueDay: number | null;
   /** Next payment due date on or after today (YYYY-MM-DD), when a due day is set. */
   dueDate: string | null;
+  /** Stored deferred purchase E.A. rate percentage (from card_costs), when known. */
+  deferredEaPercent?: number | null;
   /** The card's latest imported statement, when there is one. */
   statement?: {
     cutDate: string;

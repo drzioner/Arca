@@ -21,6 +21,7 @@ import { firstPaymentDate } from "@/lib/debt-terms";
 import { debtMonthPaid } from "@/lib/debt-month-paid";
 import { getDebtTrails } from "@/lib/debt-trail";
 import { getBankEstimator } from "@/lib/debt-bank-value-data";
+import { loadCostCards } from "@/lib/card-costs-store";
 import { computeDebt } from "./debt-shared";
 import type { CardDebtObligation, ComputedDebt, DebtMonthPayment, DebtsFreeToSpend, DebtsMonthPayments, DebtsPageData } from "./debt-shared";
 
@@ -48,13 +49,15 @@ export async function loadDebtBills(): Promise<RecurringItem[]> {
 // Loads + computes everything the Debts page needs: every debt with its payoff
 // figures, split by direction, and the totals the summary tiles show.
 export async function loadDebtsData(): Promise<DebtsPageData> {
-  const [rows, bills, financialMonth, trails, bankBalances] = await Promise.all([
+  const [rows, bills, financialMonth, trails, bankBalances, costCards] = await Promise.all([
     db.select().from(debts).orderBy(asc(debts.name)),
     loadDebtBills(),
     getFinancialMonthConfig(),
     getDebtTrails(),
     getBankBalances(),
+    loadCostCards(),
   ]);
+  const costRateByBank = new Map(costCards.map((c) => [c.id, c.costs.rates.deferred]));
 
   // Payoff progress comes from the paid-months history of each debt's linked
   // recurring bills (see lib/debt-recurring-paid.ts).
@@ -83,6 +86,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
     .map(async (b) => {
       const owed = Math.max(0, Math.round(-Number(b.balance ?? 0) * 100) / 100);
       const creditLimit = b.creditLimit ?? null;
+      const deferredEaPercent = costRateByBank.get(b.id);
       return {
         bankId: b.id,
         name: b.displayName ?? b.accountNumber ?? "Tarjeta",
@@ -94,6 +98,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
         statementDay: b.statementDay ?? null,
         dueDay: b.paymentDueDay ?? null,
         dueDate: nextCardDueDate(today, b.paymentDueDay),
+        ...(deferredEaPercent != null ? { deferredEaPercent } : {}),
         statement: await statementOf(b.id, b.accountNumber ?? null, owed),
       };
     }));
