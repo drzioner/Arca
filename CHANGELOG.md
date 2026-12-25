@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.35.0 — 2026-12-25
+Arca te guía mientras anotas
+
+### ✨ Novedades
+- Dos avisos nuevos en Notificaciones: una categoría avisa cuando llega al 80 % de su presupuesto del ciclo de pago (`budgetNearLimit`) y cuando lo supera (`budgetExceeded`), una vez por categoría y por ciclo. Cada uno con su interruptor en Ajustes › Notificaciones y su envío por push. Las cifras salen del mismo cálculo de «Libre hasta el próximo pago», así que coinciden con Inicio y Presupuesto.
+- Al anotar un gasto con categoría, o al asignarle una en «Necesita categoría», aparece un mensaje corto con lo que le queda a esa categoría en el ciclo y cuántos días faltan para que termine (o por cuánto se pasó). Ingresos, transferencias y movimientos sin categoría no dicen nada; un gasto repartido entre varias categorías con presupuesto se resume, y si son demasiadas solo se avisa de que es un reparto.
+
 ## 1.34.4 — 2026-12-25
 Las tasas de los bancos se piden por partes
 

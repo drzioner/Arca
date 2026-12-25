@@ -27,7 +27,8 @@ export function parseParams(value: string | null | undefined): NoticeParams {
 
 function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
   const out: NoticeParams = { ...params };
-  for (const key of ["amount", "threshold"]) {
+  // Money params: the forecast's amount/threshold and the budget notices' figures.
+  for (const key of ["amount", "threshold", "limit", "spent", "left", "over"]) {
     if (typeof out[key] === "number") out[key] = formatSignedEur(out[key] as number);
   }
   if (typeof out.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out.date)) {

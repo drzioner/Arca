@@ -17,6 +17,8 @@ import { ClearField, ClearInput } from "@/components/clear/field";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { resolveMovementAction } from "@/app/actions/money-moves";
+import { budgetFeedbackAction } from "@/app/actions/budget-feedback";
+import { showBudgetFeedback } from "@/components/budget-feedback-toast";
 import { MOVEMENT_NOTE_MAX, choiceTakesDebt, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { containsRuleFields, useSaveRule } from "@/components/rule-actions";
@@ -303,6 +305,14 @@ export function NeedsReviewView({
       }
       setTeach(withRule || current.recurringItemId != null ? null : { transactionId: current.id, categoryId: stagedId });
       markSorted(ids);
+      // An expense just got its category: what that category's budget still leaves in
+      // the payday cycle (lib/budget-feedback.ts, Home's own figures). Income and the
+      // money moves above show nothing; best effort, never in the way of the next row.
+      if (current.direction === "expense") {
+        void budgetFeedbackAction({ categoryIds: [stagedId], transactionId: current.id })
+          .then((feedback) => feedback && showBudgetFeedback(feedback))
+          .catch(() => {});
+      }
       await refresh();
     } catch (error) {
       setFailed(error instanceof Error && (error as Error & { code?: string }).code === "month_closed" ? "month_closed" : "failed");

@@ -6193,6 +6193,18 @@
         "label": "La proyección queda baja",
         "hint": "Una vez al mes, cuando la proyección baja de tu línea de aviso."
       },
+      "budgetNearLimit": {
+        "title": "{name} va por el {pct} % de su presupuesto",
+        "body": "Llevas {spent} de {limit} en este ciclo de pago; te quedan {left}.",
+        "label": "Categoría cerca de su presupuesto",
+        "hint": "Cuando el gasto de una categoría llega al 80 % de su presupuesto del ciclo de pago."
+      },
+      "budgetExceeded": {
+        "title": "{name} pasó su presupuesto",
+        "body": "Vas {over} por encima de los {limit} de este ciclo de pago.",
+        "label": "Categoría por encima del presupuesto",
+        "hint": "Cuando el gasto de una categoría supera su presupuesto del ciclo de pago."
+      },
       "paydayCheckIn": {
         "title": "Día de pago",
         "body": "Disponible para gastar este mes: {amount}.",
@@ -6616,5 +6628,13 @@
       "holder": "Titular: {name}",
       "joint": "Conjunta"
     }
+  },
+  "budgetFeedback": {
+    "left": "Te quedan {amount} en {category} para {days, plural, one {# día} other {# días}} de ciclo.",
+    "over": "Te pasaste por {amount} en {category}; el ciclo termina en {days, plural, one {# día} other {# días}}.",
+    "multiLeft": "{category}: quedan {amount}",
+    "multiOver": "{category}: {amount} por encima",
+    "multiDays": "{days, plural, one {Queda # día} other {Quedan # días}} de ciclo.",
+    "splitSkipped": "Lo repartiste entre varias categorías con presupuesto; mira cada una en Plan › Presupuesto."
   }
 }

@@ -6193,6 +6193,18 @@
         "label": "Forecast runs low",
         "hint": "Once a month when the forecast drops under your warning line."
       },
+      "budgetNearLimit": {
+        "title": "{name} is at {pct}% of its budget",
+        "body": "You've spent {spent} of {limit} this pay cycle; {left} left.",
+        "label": "Category near its budget",
+        "hint": "When a category's spending reaches 80% of its budget for the pay cycle."
+      },
+      "budgetExceeded": {
+        "title": "{name} passed its budget",
+        "body": "You're {over} over the {limit} for this pay cycle.",
+        "label": "Category over its budget",
+        "hint": "When a category's spending passes its budget for the pay cycle."
+      },
       "paydayCheckIn": {
         "title": "Payday",
         "body": "Available to spend this month: {amount}.",
@@ -6616,5 +6628,13 @@
       "holder": "Holder: {name}",
       "joint": "Joint"
     }
+  },
+  "budgetFeedback": {
+    "left": "{amount} left in {category} for the {days, plural, one {# day} other {# days}} left in the cycle.",
+    "over": "You're {amount} over in {category}; the cycle ends in {days, plural, one {# day} other {# days}}.",
+    "multiLeft": "{category}: {amount} left",
+    "multiOver": "{category}: {amount} over",
+    "multiDays": "{days, plural, one {# day left} other {# days left}} in the cycle.",
+    "splitSkipped": "You split it across several categories with budgets; see each one in Plan › Budget."
   }
 }

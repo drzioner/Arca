@@ -6193,6 +6193,18 @@
         "label": "Prognose wordt krap",
         "hint": "Eén keer per maand als de prognose onder je waarschuwingsgrens zakt."
       },
+      "budgetNearLimit": {
+        "title": "{name} staat op {pct}% van zijn budget",
+        "body": "Je hebt deze betaalcyclus {spent} van {limit} uitgegeven; er is nog {left} over.",
+        "label": "Categorie bijna op haar budget",
+        "hint": "Als een categorie op 80% van haar budget voor de betaalcyclus zit."
+      },
+      "budgetExceeded": {
+        "title": "{name} is over zijn budget heen",
+        "body": "Je zit {over} boven de {limit} voor deze betaalcyclus.",
+        "label": "Categorie over haar budget",
+        "hint": "Als een categorie haar budget voor de betaalcyclus overschrijdt."
+      },
       "paydayCheckIn": {
         "title": "Betaaldag",
         "body": "Beschikbaar om uit te geven deze maand: {amount}.",
@@ -6616,5 +6628,13 @@
       "holder": "Houder: {name}",
       "joint": "Gezamenlijk"
     }
+  },
+  "budgetFeedback": {
+    "left": "Je hebt nog {amount} in {category} voor de {days, plural, one {# dag} other {# dagen}} die de cyclus nog duurt.",
+    "over": "Je zit {amount} over in {category}; de cyclus eindigt over {days, plural, one {# dag} other {# dagen}}.",
+    "multiLeft": "{category}: nog {amount}",
+    "multiOver": "{category}: {amount} over",
+    "multiDays": "Nog {days, plural, one {# dag} other {# dagen}} in de cyclus.",
+    "splitSkipped": "Je hebt het verdeeld over meerdere categorieën met budget; bekijk ze bij Plan › Budget."
   }
 }

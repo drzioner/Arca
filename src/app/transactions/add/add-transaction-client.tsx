@@ -22,6 +22,8 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
+import { budgetFeedbackAction } from "@/app/actions/budget-feedback";
+import { showBudgetFeedback } from "@/components/budget-feedback-toast";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { DatePicker } from "@/components/date-picker";
 import { Icon } from "@/components/icon";
@@ -368,6 +370,15 @@ export function AddTransactionClient({
     // Clear the form in both remaining paths: pressing Save again after a queued save
     // would file the same expense a second time (the queued leg already has its key).
     clearForm();
+    // A categorised expense just landed: what its budget still leaves in the payday
+    // cycle, and how many days that cycle has left (lib/budget-feedback.ts, the same
+    // figures as Home). Best effort — offline, or without a budget, there is nothing
+    // to say. The toast lives in the shell, so it outlives this dialog closing.
+    if (!queued && mode === "expense" && categoryId) {
+      void budgetFeedbackAction({ categoryIds: [parseInt(categoryId, 10)] })
+        .then((feedback) => feedback && showBudgetFeedback(feedback))
+        .catch(() => {});
+    }
     if (queued) {
       // No router.refresh() here: offline it falls back to a full navigation, which
       // replaces the page with the browser's error page and loses the form.

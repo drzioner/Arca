@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   billNotices,
+  budgetNotices,
   cardNotices,
   connectionNotices,
   daysBetween,
@@ -11,6 +12,7 @@ import {
   paydayNotice,
   updateNotice,
   type BillInput,
+  type BudgetCategoryInput,
   type ConnectionInput,
   type ForecastInput,
 } from "@/lib/notification-rules";
@@ -166,6 +168,29 @@ describe("updateAvailable", () => {
   });
 });
 
+describe("budgetNearLimit and budgetExceeded", () => {
+  const cat = (over: Partial<BudgetCategoryInput> = {}): BudgetCategoryInput => ({ categoryId: 3, name: "Mercado", limit: 500, spent: 400, ...over });
+
+  it("announces near the limit from 80 % up to and including 100 % of the cycle budget", () => {
+    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 399.99 })] })).toEqual([]);
+    expect(budgetNotices({ key: "2026-10-30", categories: [cat()] })).toEqual([
+      { kind: "budgetNearLimit", subject: "3:2026-10-30", params: { name: "Mercado", limit: 500, spent: 400, left: 100, pct: 80 }, href: "/budget" },
+    ]);
+    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 500 })] })[0]?.params).toMatchObject({ pct: 100, left: 0 });
+  });
+
+  it("announces only budgetExceeded past the budget, once per category per cycle", () => {
+    // A category that jumps straight past 100 % never gets the near-limit notice.
+    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ spent: 650 })] })).toEqual([
+      { kind: "budgetExceeded", subject: "3:2026-10-30", params: { name: "Mercado", limit: 500, over: 150 }, href: "/budget" },
+    ]);
+    // The next cycle (a new payday) is a new subject; a category without a budget never speaks.
+    expect(budgetNotices({ key: "2026-11-30", categories: [cat({ spent: 650 })] })[0]?.subject).toBe("3:2026-11-30");
+    expect(budgetNotices({ key: "2026-10-30", categories: [cat({ limit: 0, spent: 10 })] })).toEqual([]);
+    expect(budgetNotices(null)).toEqual([]);
+  });
+});
+
 describe("dueNotices", () => {
   it("collects every kind and hands back the forecast state", () => {
     const { notices, forecastState } = dueNotices({
@@ -174,12 +199,30 @@ describe("dueNotices", () => {
       forecast: { month: "2026-10", dipped: true, lowest: null, threshold: 100 },
       forecastState: null,
       payday: { month: "2026-10", landedOn: TODAY, safeToSpend: 300 },
+      budget: null,
       connections: [],
       imports: { count: 1, waiting: 1 },
       update: { enabled: true, available: true, version: "1.7.0" },
     });
     expect(notices.map((n) => n.kind)).toEqual(["billDueSoon", "forecastShortfall", "paydayCheckIn", "importDone", "updateAvailable"]);
     expect(forecastState?.episode).toBe(1);
+  });
+
+  it("collects the budget notices with the rest", () => {
+    const { notices } = dueNotices({
+      today: TODAY,
+      bills: [],
+      forecast: null,
+      forecastState: null,
+      payday: null,
+      budget: { key: "2026-10-01", categories: [{ categoryId: 3, name: "Mercado", limit: 500, spent: 400 }] },
+      connections: [],
+      imports: null,
+      update: null,
+    });
+    expect(notices).toEqual([
+      { kind: "budgetNearLimit", subject: "3:2026-10-01", params: { name: "Mercado", limit: 500, spent: 400, left: 100, pct: 80 }, href: "/budget" },
+    ]);
   });
 });
 

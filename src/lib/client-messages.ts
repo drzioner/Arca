@@ -1,7 +1,7 @@
 import { isPublicPath } from "@/lib/public-paths";
 
 /** What the root layout itself can show on any page, and the error and 404 pages. */
-const LAYOUT = ["appLock", "confirmDialog", "onboarding", "outbox", "statusPages"];
+const LAYOUT = ["appLock", "budgetFeedback", "confirmDialog", "onboarding", "outbox", "statusPages"];
 
 /** Sign-in and the offline page. */
 export const SIGN_IN_NAMESPACES = [...LAYOUT, "auth"];

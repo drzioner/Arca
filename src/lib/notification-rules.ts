@@ -55,6 +55,24 @@ export interface PaydayInput {
   safeToSpend: number | null;
 }
 
+/** One category's figures for the current payday cycle, as Home's "Libre hasta el
+ *  próximo pago" breakdown computes them (lib/free-money.ts): the effective limit
+ *  (the funds month's target, else the default) and the cycle's spending with the same
+ *  effective-amount rule as the Budget screen. */
+export interface BudgetCategoryInput {
+  categoryId: number;
+  name: string;
+  limit: number;
+  spent: number;
+}
+
+/** The payday cycle the budget figures cover. `key` names the cycle (the payday it
+ *  started at), so each category is only ever announced once per cycle. */
+export interface BudgetCycleInput {
+  key: string;
+  categories: readonly BudgetCategoryInput[];
+}
+
 export interface ConnectionInput {
   id: number;
   name: string;
@@ -88,6 +106,7 @@ export interface RuleInputs {
   forecast: ForecastInput | null;
   forecastState: ForecastState | null;
   payday: PaydayInput | null;
+  budget: BudgetCycleInput | null;
   connections: readonly ConnectionInput[];
   imports: ImportInput | null;
   update: UpdateInput | null;
@@ -110,6 +129,9 @@ export const BILL_DUE_SOON_DAYS = 3;
 export const BILL_OVERDUE_WINDOW_DAYS = 7;
 /** How many days before a bank's consent ends it is announced. */
 export const CONSENT_WARNING_DAYS = 7;
+/** From this share of a category's cycle budget on (up to and including 100 %), the
+ *  category counts as near its limit. Over 100 % only budgetExceeded is due. */
+export const BUDGET_NEAR_LIMIT_RATIO = 0.8;
 /** A payday found by a late sync still gets its check-in for this many days. */
 const PAYDAY_GRACE_DAYS = 2;
 
@@ -129,6 +151,7 @@ export function localDateOf(iso: string): string {
 
 const UPCOMING_HREF = "/transactions/upcoming";
 const IMPORT_HREF = "/settings?panel=import";
+const BUDGET_HREF = "/budget";
 
 export function billNotices(today: string, bills: readonly BillInput[]): NoticeDraft[] {
   const out: NoticeDraft[] = [];
@@ -188,6 +211,43 @@ export function paydayNotice(today: string, payday: PaydayInput | null): NoticeD
   return { kind: "paydayCheckIn", subject: payday.month, params: { amount: payday.safeToSpend }, href: "/" };
 }
 
+/**
+ * One notice per category per payday cycle: near the limit while 80–100 % of it is
+ * spent, over it from the first cent past. A category that jumps straight over 100 %
+ * only ever gets budgetExceeded, because the two ranges do not overlap. A category
+ * without a budget (limit 0) is never announced.
+ */
+export function budgetNotices(budget: BudgetCycleInput | null): NoticeDraft[] {
+  if (!budget) return [];
+  const out: NoticeDraft[] = [];
+  for (const cat of budget.categories) {
+    if (!(cat.limit > 0)) continue;
+    const subject = `${cat.categoryId}:${budget.key}`;
+    if (cat.spent > cat.limit) {
+      out.push({
+        kind: "budgetExceeded",
+        subject,
+        params: { name: cat.name, limit: cat.limit, over: Math.round((cat.spent - cat.limit) * 100) / 100 },
+        href: BUDGET_HREF,
+      });
+    } else if (cat.spent >= BUDGET_NEAR_LIMIT_RATIO * cat.limit) {
+      out.push({
+        kind: "budgetNearLimit",
+        subject,
+        params: {
+          name: cat.name,
+          limit: cat.limit,
+          spent: Math.round(cat.spent * 100) / 100,
+          left: Math.round((cat.limit - cat.spent) * 100) / 100,
+          pct: Math.round((cat.spent / cat.limit) * 100),
+        },
+        href: BUDGET_HREF,
+      });
+    }
+  }
+  return out;
+}
+
 export function connectionNotices(today: string, connections: readonly ConnectionInput[]): NoticeDraft[] {
   const out: NoticeDraft[] = [];
   for (const c of connections) {
@@ -229,6 +289,7 @@ export function dueNotices(input: RuleInputs): { notices: NoticeDraft[]; forecas
     ...billNotices(input.today, input.bills),
     ...cardNotices(input.today, input.cards ?? []),
     forecast.notice,
+    ...budgetNotices(input.budget),
     paydayNotice(input.today, input.payday),
     ...connectionNotices(input.today, input.connections),
     importNotice(input.today, input.imports),

@@ -9,11 +9,12 @@ import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth
 import { rowCountsInPeriod } from "@/lib/funding-month";
 import { listBankConnections } from "@/lib/bank-sync";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
+import { getFreeMoneyState } from "@/lib/free-money";
 import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { setCurrentCurrency } from "@/lib/format";
 import { NOTIFICATION_KINDS, notificationKeys, parseDisabledKinds, type NotificationKind, type NotificationView } from "@/lib/notification-kinds";
-import { dueNotices, localDateOf, type BillInput, type ForecastState, type NoticeDraft, type RuleInputs } from "@/lib/notification-rules";
+import { dueNotices, localDateOf, type BillInput, type BudgetCycleInput, type ForecastState, type NoticeDraft, type RuleInputs } from "@/lib/notification-rules";
 import { renderNotice } from "@/lib/notification-text";
 import { sendPush } from "@/lib/push";
 
@@ -112,6 +113,23 @@ export async function paydayInput(month: string, financialMonth: FinancialMonthC
   return { month, landedOn, safeToSpend: figures ? Math.round(figures.amount * 100) / 100 : null };
 }
 
+/**
+ * Each category's budget and spend in the current payday cycle, straight from the one
+ * computation behind Home's "Libre hasta el próximo pago" and the budget editor's live
+ * preview (lib/free-money.ts, which builds on getBudgetOverview with the same
+ * effective-amount rule as the Budget screen) — so the notices' numbers match those
+ * screens. The cycle is named by the payday it started at; without a known payday cycle
+ * (no starting balance, no salary to come) there is nothing to announce.
+ */
+export async function budgetInput(): Promise<BudgetCycleInput | null> {
+  const state = await getFreeMoneyState().catch(() => null);
+  if (!state) return null;
+  return {
+    key: state.since,
+    categories: state.breakdown.categories.map((c) => ({ categoryId: c.categoryId, name: c.categoryName, limit: c.limit, spent: c.spent })),
+  };
+}
+
 /** New transactions today's imports and syncs brought in, and how many still wait for a category. */
 async function importInput(today: string): Promise<RuleInputs["imports"]> {
   const entries = await db
@@ -144,12 +162,13 @@ async function gatherInputs(): Promise<RuleInputs> {
   const today = todayStr();
   const financialMonth = await getFinancialMonthConfig();
   const month = currentFinancialMonth(financialMonth);
-  const [current, next, forecast, forecastState, connections, imports, update] = await Promise.all([
+  const [current, next, forecast, forecastState, budget, connections, imports, update] = await Promise.all([
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     // A bill due early next financial month is "due soon" at the end of this one.
     getBillStatuses(offsetFinancialMonth(month, 1), financialMonth),
     getCashFlowForecast(financialMonth).catch(() => null),
     readSetting(FORECAST_STATE_KEY),
+    budgetInput(),
     listBankConnections(),
     importInput(today),
     getUpdateCheckState(),
@@ -176,6 +195,7 @@ async function gatherInputs(): Promise<RuleInputs> {
         : null,
     forecastState: state,
     payday,
+    budget,
     connections: connections.map((c) => ({
       id: c.id,
       name: c.aspspName,
@@ -254,6 +274,8 @@ const CONDITIONAL_KINDS: NotificationKind[] = [
   "billOverdue",
   "cardPaymentDue",
   "forecastShortfall",
+  "budgetNearLimit",
+  "budgetExceeded",
   "bankConsentExpiring",
   "bankSyncFailed",
   "updateAvailable",
