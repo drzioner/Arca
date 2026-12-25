@@ -1,18 +1,27 @@
 import { shiftDate } from "@/lib/date-range";
+import { getCurrentCurrency } from "@/lib/format";
 
 // Pure due-date math for a recurring item — no db, so client components (the
 // transaction sheet's recurrence card) can use it. Two views of the same rules:
 // occurrencesBetween (every date in a range: the forecast, the bill tracker) and
 // nextOccurrence (the single next date). Month-based frequencies clamp their anchor day
-// to the length of each month; weekly and four-weekly walk forward from the start date
-// in steps of 7 or 28 days, so the weekday is preserved. A payment that falls on a
-// Saturday or Sunday is collected on the Monday after (banks don't book on weekends),
-// so both views move those dates to the Monday — except income (a weekend payday is
-// usually paid early, not late) and daily items.
+// to the length of each month; weekly, four-weekly and 30-day frequencies walk forward
+// from the start date in steps of 7, 28 or 30 days, so the weekday is preserved. A
+// payment that falls on a Saturday or Sunday is collected on the Monday after (a Dutch
+// bank assumption: banks don't book on weekends), so both views move those dates to the
+// Monday — except the kinds that really charge on the day: subscriptions and income (a
+// weekend payday is usually paid early, not late) and daily items. With the app currency
+// set to COP nothing moves at all: Colombian automatic debits and transfers also run on
+// weekends. The currency is the app-wide one (lib/format's module global, set from the
+// default_currency setting in the root layout and in notifications), so every consumer
+// of these functions agrees without threading it through each call.
 
 export type OccurrenceItem = {
   frequency: string;
-  /** The recurrence type; "income" keeps its weekend dates as they are. */
+  /**
+   * The recurrence type. "income" and "subscription" keep their weekend dates as they
+   * are; the other types follow the app currency (see weekendShifts).
+   */
   type?: string | null;
   dueDay?: number | null;
   startDate?: string | null;
@@ -23,8 +32,10 @@ export const FREQUENCY_LABELS: Record<string, string> = {
   daily: "Daily",
   weekly: "Weekly",
   four_weekly: "Every four weeks",
+  every_30_days: "Every 30 days",
   monthly: "Monthly",
   quarterly: "Quarterly",
+  semiannual: "Every six months",
   yearly: "Yearly",
   once: "One-off",
 };
@@ -44,18 +55,23 @@ export function weekendToMonday(date: string): string {
 }
 
 /** Whether this item's weekend dates move to the Monday after. */
-function shiftsWeekends(item: OccurrenceItem): boolean {
-  return item.frequency !== "daily" && item.type !== "income";
+export function weekendShifts(item: OccurrenceItem): boolean {
+  if (item.frequency === "daily" || item.type === "income") return false;
+  // Subscriptions (and Colombian items, below) really charge on their date: a digital
+  // debit runs on weekends too, so shifting would predict the wrong day and the
+  // imported transaction on the real date would land outside the match reach's intent.
+  if (item.type === "subscription") return false;
+  return getCurrentCurrency() !== "COP";
 }
 
 /** Days between occurrences for the frequencies that step by days, else null. */
 function dayStep(frequency: string): number | null {
-  return frequency === "weekly" ? 7 : frequency === "four_weekly" ? 28 : null;
+  return frequency === "weekly" ? 7 : frequency === "four_weekly" ? 28 : frequency === "every_30_days" ? 30 : null;
 }
 
 /** Months between occurrences for the month-based frequencies. */
 function monthStep(frequency: string): number {
-  return frequency === "quarterly" ? 3 : frequency === "yearly" ? 12 : 1;
+  return frequency === "quarterly" ? 3 : frequency === "semiannual" ? 6 : frequency === "yearly" ? 12 : 1;
 }
 
 /**
@@ -65,7 +81,7 @@ function monthStep(frequency: string): number {
  * due Saturday the 31st lands in the next period, on Monday the 2nd.
  */
 export function occurrencesBetween(item: OccurrenceItem, from: string, to: string): string[] {
-  if (!shiftsWeekends(item)) return scheduledBetween(item, from, to);
+  if (!weekendShifts(item)) return scheduledBetween(item, from, to);
   // A weekend date moves at most two days, so look two days back for dates that
   // land inside the range.
   return scheduledBetween(item, shiftDate(from, -2), to)
@@ -80,7 +96,7 @@ export function occurrencesBetween(item: OccurrenceItem, from: string, to: strin
  */
 export function nextOccurrence(item: OccurrenceItem, after?: string): string | null {
   const day = after ?? new Date().toISOString().slice(0, 10);
-  if (!shiftsWeekends(item)) return scheduledNext(item, day);
+  if (!weekendShifts(item)) return scheduledNext(item, day);
   // A date up to two days back can still land after `day` once it moves to Monday.
   let date = scheduledNext(item, shiftDate(day, -3));
   while (date != null && weekendToMonday(date) <= day) date = scheduledNext(item, date);
@@ -153,7 +169,8 @@ function scheduledNext(item: OccurrenceItem, after: string): string | null {
     case "daily":
       return withinPeriod(start) ? start : null;
     case "weekly":
-    case "four_weekly": {
+    case "four_weekly":
+    case "every_30_days": {
       // Anchored on the start date so the weekday is preserved; without one there's
       // nothing to anchor to, so the next occurrence is simply the next day.
       const days = dayStep(item.frequency)!;
@@ -190,4 +207,24 @@ function scheduledNext(item: OccurrenceItem, after: string): string | null {
       return null;
     }
   }
+}
+
+/** A payment this close before a due date settles that date: half the interval. */
+const SETTLES_DAYS: Record<string, number> = {
+  weekly: 3, four_weekly: 13, every_30_days: 14, monthly: 15, quarterly: 45, semiannual: 90, yearly: 180,
+};
+
+/** How many days before its due date a payment can still settle an occurrence. */
+export function settleWindowDays(frequency: string): number {
+  return SETTLES_DAYS[frequency] ?? 0;
+}
+
+/**
+ * The next date still to be paid: `due`, unless the latest payment already on record
+ * settles it (a salary that arrived a week early is not announced again).
+ */
+export function skipSettled(item: OccurrenceItem, due: string | null, lastPaid: string | null | undefined): string | null {
+  const window = settleWindowDays(item.frequency);
+  if (!due || !lastPaid || window <= 0) return due;
+  return lastPaid <= due && lastPaid >= shiftDate(due, -window) ? nextOccurrence(item, due) : due;
 }

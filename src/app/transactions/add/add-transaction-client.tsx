@@ -7,6 +7,7 @@ import {
   IconAlertTriangle,
   IconArrowsRightLeft,
   IconBackspace,
+  IconBell,
   IconBuildingStore,
   IconCalculator,
   IconCamera,
@@ -31,17 +32,23 @@ import { ClearField, ClearInput } from "@/components/clear/field";
 import { Segmented } from "@/components/clear/segmented";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { TONE_FILL, type ClearTone } from "@/components/clear/tones";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { ReceiptScanDialog, type ScannedReceipt } from "./receipt-scan-dialog";
+import { AlertCaptureDialog, type CapturedAlert } from "./alert-capture-dialog";
 import { acquireNavHidden } from "@/lib/nav-visibility";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useKeypadKeyboard } from "@/lib/use-keypad-keyboard";
-import { isOperator, evaluateExpression, formatAmount, pressKey } from "@/lib/amount-expression";
+import { isOperator, formatAmount, pressKey } from "@/lib/amount-expression";
+import { OUTBOX_CHANGED_EVENT, outboxSummary, postWithOutbox, type OutboxPostResult } from "@/lib/offline-outbox";
 import { financialMonthForDate, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
+import { computeFundsMonth, offsetMonth, SALARY_CONFIG_KEYS } from "@/lib/funding-month-rule";
 import { currencySymbol, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/db/schema";
 import type { ActivityContext } from "../_activity/context";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
 
 // Add transaction. Desktop: a centred dialog with the amount in a big input (it takes
 // arithmetic too: "12,50+3"), the fields in a two-column grid and a receipt scan box.
@@ -86,15 +93,6 @@ function AccountAvatar({ account, className }: { account: AccountOption; classNa
   );
 }
 
-/** Desktop amount typing → the keypad's characters (comma decimal, ÷ × − +). */
-function normalizeTyped(value: string): string {
-  return value
-    .replace(/\*/g, "×")
-    .replace(/\//g, "÷")
-    .replace(/-/g, "−")
-    .replace(/\./g, ",")
-    .replace(/[^0-9,×÷−+]/g, "");
-}
 
 function todayISO() {
   const d = new Date();
@@ -106,6 +104,7 @@ export function AddTransactionClient({
   calculatorEnabled: initialCalculatorEnabled,
   accounts,
   financialMonth,
+  funding,
   budgets,
   budgetPeriod,
   receiptScan,
@@ -115,6 +114,9 @@ export function AddTransactionClient({
   calculatorEnabled: boolean;
   accounts: AccountOption[];
   financialMonth: FinancialMonthConfig;
+  /** The income-funding window (lib/funding-month.ts): the last N days of the month,
+   * and the day the rule moved in — it never applies to rows dated before it. */
+  funding: { days: number; weekendRollback: boolean; since: string | null };
   budgets: ActivityContext["budgets"];
   budgetPeriod?: ActivityContext["budgetPeriod"];
   /** The local AI server has a vision model (Settings › AI); without one there is no scan button. */
@@ -123,6 +125,7 @@ export function AddTransactionClient({
   openScanner?: boolean;
 }) {
   const t = useTranslations("transactions.add");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -146,9 +149,27 @@ export function AddTransactionClient({
   const [merchantOpen, setMerchantOpen] = useState(false);
   const [calcEnabled, setCalcEnabled] = useState(initialCalculatorEnabled);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"failed" | "month_closed" | null>(null);
   const [savedOne, setSavedOne] = useState(false);
+  // A leg went to the offline outbox instead of the server: it is safe on this phone
+  // and OutboxSync sends it when the connection returns.
+  const [queuedSaved, setQueuedSaved] = useState(false);
+  // The notice stays until the outbox has sent everything, then it is no longer true.
+  useEffect(() => {
+    if (!queuedSaved) return;
+    const clearWhenSent = () => {
+      void outboxSummary().then(({ pending }) => {
+        if (pending === 0) setQueuedSaved(false);
+      });
+    };
+    window.addEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
+    return () => window.removeEventListener(OUTBOX_CHANGED_EVENT, clearWhenSent);
+  }, [queuedSaved]);
   const [scanOpen, setScanOpen] = useState(openScanner);
+  const [alertOpen, setAlertOpen] = useState(false);
+  // "Disponible en" override: the month picked by hand, or null for the automatic rule.
+  const [fundsOverride, setFundsOverride] = useState<string | null>(null);
+  const [fundsOpen, setFundsOpen] = useState(false);
 
   // The phone page is full screen: hide the tab bar while it is open.
   useEffect(() => {
@@ -162,8 +183,9 @@ export function AddTransactionClient({
   const toAccount = accounts.find((a) => a.accountNumber === transferTo);
   const modes: Mode[] = accounts.length > 1 ? ["expense", "income", "transfer"] : ["expense", "income"];
 
+  const moneyOptions = { allowExpressions: true, allowNegative: false, canonicalOperators: true, decimalCommaOnly: true } as const;
   const hasOps = expr.split("").some(isOperator);
-  const result = evaluateExpression(expr);
+  const result = parseMoneyInput(expr, moneyOptions);
 
   const relevantCats = categories.filter((c) => (direction === "income" ? c.group === "income" : c.group !== "income"));
   const selectedCategory = categories.find((c) => String(c.id) === categoryId);
@@ -202,6 +224,21 @@ export function AddTransactionClient({
     to: fmt(monthRange.to, { day: "numeric", month: "short" }),
   });
 
+  // ── When the money is available (income only): the salary paid in the last days of
+  //    the month is the next month's money (lib/funding-month.ts). The picker overrides
+  //    it; the server stores the same value for an income row.
+  const fundsLongMonth = (m: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${m}-01T12:00:00`));
+  const salaryCategory = mode === "income" && !!selectedCategory?.configKey && SALARY_CONFIG_KEYS.includes(selectedCategory.configKey);
+  const computedFundsMonth = mode === "income"
+    ? computeFundsMonth({ date, salaryLike: salaryCategory, days: funding.days, weekendRollback: funding.weekendRollback, since: funding.since })
+    : null;
+  // null = its own month.
+  const fundsMonth = fundsOverride ?? computedFundsMonth ?? date.slice(0, 7);
+  // For income the header says when the money counts (the same month the totals put it
+  // in), never a second, contradictory selector.
+  const headerSubtitle = mode === "income" ? t("fundsIn", { month: fundsLongMonth(fundsMonth) }) : countsTowards;
+  const fundingChoices = [offsetMonth(date.slice(0, 7), -1), date.slice(0, 7), offsetMonth(date.slice(0, 7), 1)];
+
   // "Today" / "Yesterday" / "Tomorrow", else "16 Jul" (with the year outside this one).
   function relativeDay(iso: string): string | null {
     const diff = Math.round((new Date(`${iso}T12:00:00`).getTime() - new Date(`${todayISO()}T12:00:00`).getTime()) / 86_400_000);
@@ -219,13 +256,29 @@ export function AddTransactionClient({
   }
 
   function press(key: string) {
-    setExpr((prev) => pressKey(prev, key));
+    setExpr((prev) => formatMoneyInput(pressKey(prev, key), { ...moneyOptions, previous: prev }));
   }
 
   function applyScan(fields: ScannedReceipt) {
     if (fields.name) setDescription(fields.name);
-    if (fields.amount != null && fields.amount > 0) setExpr(String(fields.amount).replace(".", ","));
+    if (fields.amount != null && fields.amount > 0) setExpr(formatMoneyInput(String(fields.amount).replace(".", ","), moneyOptions));
     if (fields.date) setDate(fields.date);
+    if (fields.categoryId != null) setCategoryId(String(fields.categoryId));
+  }
+
+  // Alert capture: same fields as the receipt scan, plus the direction and the account
+  // the alert named. A direction switch resets the category, so it is applied first and
+  // the parsed category (Salary for a payroll) last; a hand-set funds month belongs to
+  // nobody yet, so it resets to the automatic rule.
+  function applyAlert(fields: CapturedAlert) {
+    if (fields.direction) {
+      setMode(fields.direction);
+      setFundsOverride(null);
+    }
+    if (fields.amount != null && fields.amount > 0) setExpr(formatMoneyInput(String(fields.amount).replace(".", ","), moneyOptions));
+    if (fields.date) setDate(fields.date);
+    if (fields.name) setDescription(fields.name);
+    if (fields.accountId) setAccountNumber(fields.accountId);
     if (fields.categoryId != null) setCategoryId(String(fields.categoryId));
   }
 
@@ -234,6 +287,7 @@ export function AddTransactionClient({
     if (next === mode) return;
     setMode(next);
     setCategoryId("");
+    setFundsOverride(null);
   }
 
   async function toggleCalculator() {
@@ -246,20 +300,29 @@ export function AddTransactionClient({
     });
   }
 
-  async function post(body: Record<string, unknown>) {
-    const res = await fetch("/api/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return res.ok;
+  async function post(body: Record<string, unknown>): Promise<OutboxPostResult> {
+    // Generates the Idempotency-Key and queues the body when the network is down
+    // (see lib/offline-outbox.ts); the server replays a key it has already seen.
+    return postWithOutbox("/api/transactions", body);
+  }
+
+  function clearForm() {
+    // Keep the type, account and date — the next one is usually from the same day.
+    setExpr("");
+    setDescription("");
+    setNotes("");
+    setCategoryId("");
   }
 
   async function save(another = false) {
     if (!canSave || result === null) return;
     setLoading(true);
-    setError(false);
-    let ok: boolean;
+    setError(null);
+    setSavedOne(false);
+    setQueuedSaved(false);
+    let failed = false;
+    let queued = false;
+    let failureKind: "failed" | "month_closed" = "failed";
     if (mode === "transfer") {
       // A transfer needs a row on each side to keep both balances right — the same
       // shape as imported transfers, where each bank reports its own side.
@@ -271,9 +334,12 @@ export function AddTransactionClient({
         post({ ...base, description: desc, direction: "expense", account: transferFrom, counterAccount: transferTo }),
         post({ ...base, description: desc, direction: "income", account: transferTo, counterAccount: transferFrom }),
       ]);
-      ok = sides.every(Boolean);
+      const sideFailure = sides.find((side) => side.outcome === "failed");
+      failed = sideFailure != null;
+      if (sideFailure?.outcome === "failed" && sideFailure.reason === "month_closed") failureKind = "month_closed";
+      queued = sides.some((side) => side.outcome === "queued");
     } else {
-      ok = await post({
+      const outcome = await post({
         date,
         description: description.trim() || selectedCategory?.name || t("fallbackDescription"),
         amount: result,
@@ -283,21 +349,33 @@ export function AddTransactionClient({
         notes: notes.trim() || null,
         account: accountNumber,
         source: "manual",
+        // An explicit "Disponible en" pick is stored as-is; without one the server
+        // applies the automatic rule.
+        ...(direction === "income" && fundsOverride != null ? { fundsMonth: fundsOverride, fundsMonthManual: true } : {}),
       });
+      failed = outcome.outcome === "failed";
+      if (outcome.outcome === "failed" && outcome.reason === "month_closed") failureKind = "month_closed";
+      queued = outcome.outcome === "queued";
     }
-    // Balances changed: refresh the layout (the sidebar's accounts) too.
-    await refreshLayoutAction();
+    // Balances changed: refresh the layout (the sidebar's accounts) too. A queued save
+    // changed nothing on the server yet, and the refresh would fail offline anyway.
+    if (!queued) await refreshLayoutAction();
     setLoading(false);
-    if (!ok) {
-      setError(true);
+    if (failed) {
+      setError(failureKind);
+      return;
+    }
+    // Clear the form in both remaining paths: pressing Save again after a queued save
+    // would file the same expense a second time (the queued leg already has its key).
+    clearForm();
+    if (queued) {
+      // No router.refresh() here: offline it falls back to a full navigation, which
+      // replaces the page with the browser's error page and loses the form.
+      setQueuedSaved(true);
+      amountRef.current?.focus();
       return;
     }
     if (another) {
-      // Keep the type, account and date — the next one is usually from the same day.
-      setExpr("");
-      setDescription("");
-      setNotes("");
-      setCategoryId("");
       setSavedOne(true);
       router.refresh();
       amountRef.current?.focus();
@@ -320,9 +398,9 @@ export function AddTransactionClient({
     />
   );
 
-  const status = (error || savedOne) && (
+  const status = (error || savedOne || queuedSaved) && (
     <p role="status" className={cn("m-0 text-[13px] font-semibold", error ? "text-clear-negative" : "text-clear-positive")}>
-      {error ? t("saveFailed") : t("savedAnother")}
+      {error ? (error === "month_closed" ? t("monthClosed") : t("saveFailed")) : queuedSaved ? t("queuedSaved") : t("savedAnother")}
     </p>
   );
 
@@ -382,7 +460,7 @@ export function AddTransactionClient({
                   <AccountAvatar account={a} className="size-10 text-sm" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-bold">{accountLabel(a)}</span>
-                    <span className="text-[13px] tabular-nums text-clear-muted"><MoneyText>{formatBalance(a.balance)}</MoneyText></span>
+                    <span className="text-[13px] tabular-nums text-clear-muted">{typeLabels.bankType(a.cardType)} · <MoneyText>{formatBalance(a.balance)}</MoneyText></span>
                   </span>
                   {active && (
                     <span aria-hidden className="inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink">
@@ -396,7 +474,59 @@ export function AddTransactionClient({
         </DialogContent>
       </Dialog>
 
+      {/* "Disponible en": the automatic rule or a month picked by hand. One selector for
+          the money's month — the counts-towards line is replaced by it for income. */}
+      <Dialog open={fundsOpen} onOpenChange={(o) => !o && setFundsOpen(false)}>
+        <DialogContent hideHeaderRow title={t("fundsTitle")} className="gap-4 pt-7">
+          <ClearDialogHeader title={t("fundsTitle")} subtitle={t("fundsSubtitle")} onClose={() => setFundsOpen(false)} closeLabel={t("close")} />
+          <div role="listbox" aria-label={t("fundsTitle")} className="flex flex-col gap-1">
+            <button
+              type="button"
+              role="option"
+              aria-selected={fundsOverride == null}
+              onClick={() => {
+                setFundsOverride(null);
+                setFundsOpen(false);
+              }}
+              className={cn(
+                "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-clear-row px-3 text-left text-[15px] transition-colors",
+                fundsOverride == null ? "bg-clear-tile ring-2 ring-clear-ink ring-inset font-bold" : "hover:bg-clear-tile",
+              )}
+            >
+              {t("fundsAutomatic")}
+            </button>
+            {fundingChoices.map((m) => {
+              const active = fundsOverride === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    setFundsOverride(m);
+                    setFundsOpen(false);
+                  }}
+                  className={cn(
+                    "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-clear-row px-3 text-left text-[15px] transition-colors",
+                    active ? "bg-clear-tile ring-2 ring-clear-ink ring-inset font-bold" : "hover:bg-clear-tile",
+                  )}
+                >
+                  {fundsLongMonth(m)}
+                  {active && (
+                    <span aria-hidden className="ml-auto inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink">
+                      <IconCheck className="size-4" stroke={2.6} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <ReceiptScanDialog open={scanOpen} onOpenChange={setScanOpen} onApply={applyScan} />
+      <AlertCaptureDialog open={alertOpen} onOpenChange={setAlertOpen} onApply={applyAlert} accounts={accounts} />
     </>
   );
 
@@ -436,7 +566,7 @@ export function AddTransactionClient({
             </ClearDialogFooter>
           }
         >
-          <ClearDialogHeader title={t("title")} subtitle={countsTowards} onClose={close} closeLabel={t("close")} />
+          <ClearDialogHeader title={t("title")} subtitle={headerSubtitle} onClose={close} closeLabel={t("close")} />
 
           <form
             id={`${ids}-form`}
@@ -457,15 +587,17 @@ export function AddTransactionClient({
                 <span aria-hidden className="clear-amount text-[48px] leading-none tracking-[-0.035em] text-clear-muted">
                   {currencySymbol()}
                 </span>
-                <input
+                <MoneyTextInput
                   ref={amountRef}
                   id={`${ids}-amount`}
-                  inputMode="decimal"
-                  autoComplete="off"
                   autoFocus
                   value={expr}
                   placeholder="0"
-                  onChange={(e) => setExpr(normalizeTyped(e.target.value))}
+                  onChange={setExpr}
+                  allowExpressions
+                  allowNegative={false}
+                  canonicalOperators
+                  decimalCommaOnly
                   className="clear-amount h-[60px] min-w-0 flex-1 bg-transparent p-0 text-[48px] leading-none tracking-[-0.035em] text-clear-ink outline-none placeholder:text-clear-placeholder"
                 />
               </div>
@@ -546,25 +678,53 @@ export function AddTransactionClient({
                   triggerClassName="m-0 h-12 rounded-clear-row bg-clear-tile px-4 text-[15px] font-semibold text-clear-ink"
                 />
               </ClearField>
+              {mode === "income" && (
+                <ClearField label={t("fundsTitle")} htmlFor={`${ids}-funds`} className="col-span-2">
+                  <button id={`${ids}-funds`} type="button" onClick={() => setFundsOpen(true)} className={fieldButton}>
+                    <span className="min-w-0 flex-1 truncate">
+                      {fundsLongMonth(fundsMonth)}
+                      {fundsOverride == null && <span className="font-normal text-clear-muted"> · {t("fundsAutomatic")}</span>}
+                    </span>
+                    <IconChevronDown className="size-4 shrink-0 text-clear-muted" stroke={2.2} aria-hidden />
+                  </button>
+                </ClearField>
+              )}
               <ClearField label={t("note")} htmlFor={`${ids}-note`} className="col-span-2">
                 <ClearInput id={`${ids}-note`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notePlaceholder")} />
               </ClearField>
             </div>
 
-            {receiptScan && mode !== "transfer" && (
-              <button
-                type="button"
-                onClick={() => setScanOpen(true)}
-                className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
-              >
-                <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
-                  <IconCamera className="size-5" stroke={1.9} />
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[15px] font-bold">{t("scanTitle")}</span>
-                  <span className="text-[13px] text-clear-muted">{t("scanBody")}</span>
-                </span>
-              </button>
+            {mode !== "transfer" && (
+              <div className="flex flex-col gap-2">
+                {receiptScan && (
+                  <button
+                    type="button"
+                    onClick={() => setScanOpen(true)}
+                    className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
+                  >
+                    <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
+                      <IconCamera className="size-5" stroke={1.9} />
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-[15px] font-bold">{t("scanTitle")}</span>
+                      <span className="text-[13px] text-clear-muted">{t("scanBody")}</span>
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAlertOpen(true)}
+                  className="flex w-full cursor-pointer items-center gap-3.5 rounded-clear-tile border-2 border-dashed border-clear-line px-4 py-3.5 text-left transition-colors hover:bg-clear-tile"
+                >
+                  <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
+                    <IconBell className="size-5" stroke={1.9} />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-[15px] font-bold">{t("alertTitle")}</span>
+                    <span className="text-[13px] text-clear-muted">{t("alertBody")}</span>
+                  </span>
+                </button>
+              </div>
             )}
           </form>
 
@@ -578,7 +738,7 @@ export function AddTransactionClient({
   // ── phone ───────────────────────────────────────────────────────────────────
 
   // The big figure: what was typed (or the expression's result), cents at half size.
-  const shown = hasOps ? (result != null ? formatAmount(result) : "0") : expr || "0";
+  const shown = hasOps ? (result != null ? formatAmount(result) : "0") : formatMoneyInput(expr, moneyOptions) || "0";
   const comma = shown.indexOf(",");
   const whole = comma === -1 ? shown : shown.slice(0, comma);
   const cents = comma === -1 ? "" : shown.slice(comma);
@@ -627,6 +787,11 @@ export function AddTransactionClient({
             {budgetHint.warn && <IconAlertTriangle className="size-4 shrink-0" stroke={2} aria-hidden />}
             <MoneyText>{budgetHint.text}</MoneyText>
           </span>
+        )}
+        {mode === "income" && (
+          <button type="button" onClick={() => setFundsOpen(true)} className="text-[13px] font-semibold text-clear-ink-2 underline-offset-2 hover:underline">
+            {t("fundsIn", { month: fundsLongMonth(fundsMonth) })}
+          </button>
         )}
       </div>
 
@@ -707,6 +872,12 @@ export function AddTransactionClient({
           <button type="button" onClick={() => setScanOpen(true)} className={chip}>
             <IconCamera aria-hidden />
             {t("scanReceipt")}
+          </button>
+        )}
+        {mode !== "transfer" && (
+          <button type="button" onClick={() => setAlertOpen(true)} className={chip}>
+            <IconBell aria-hidden />
+            {t("captureAlert")}
           </button>
         )}
       </div>

@@ -5,7 +5,7 @@
       "label": "Over Arca",
       "title": "Weet wat je kunt uitgeven. Elke dag.",
       "body": "Arca maakt van je bankexports één rustig getal: wat je vandaag veilig kunt uitgeven, na vaste lasten en sparen. Gemaakt voor huishoudens die de kosten delen.",
-      "previewSafeToSpend": "Veilig te besteden",
+      "previewSafeToSpend": "Beschikbaar om uit te geven",
       "previewOnPace": "Op koers",
       "previewPerDay": "Ongeveer <b>{amount} per dag</b> tot de volgende salarisdag",
       "previewSaved": "{amount} gespaard · {percent}% van je inkomen",
@@ -52,6 +52,7 @@
     "errors": {
       "invalidCredentials": "Dit e-mailadres en wachtwoord horen niet bij elkaar.",
       "sessionExpired": "Je inlogpoging is verlopen. Log opnieuw in.",
+      "tooManyLogins": "Te veel pogingen. Probeer het over 15 minuten opnieuw.",
       "tooManyAttempts": "Te veel verkeerde codes. Log opnieuw in.",
       "wrongCode": "Die code klopt niet. Probeer het opnieuw."
     }
@@ -88,6 +89,10 @@
       "body": "Arca heeft een verbinding nodig om je gegevens te laden. Controleer je netwerk en probeer het opnieuw.",
       "tryAgain": "Opnieuw proberen"
     }
+  },
+  "outbox": {
+    "pending": "{count, plural, one {# transactie die nog verstuurd moet worden} other {# transacties die nog verstuurd moeten worden}}",
+    "rejected": "{count, plural, one {# transactie kon niet worden verstuurd} other {# transacties konden niet worden verstuurd}}"
   },
   "common": {
     "fields": {
@@ -263,11 +268,13 @@
       "budgetType": "Budgettype",
       "budgetTypes": {
         "nodig": "Nodig",
+        "schulden": "Schulden",
         "willen": "Willen",
         "sparen": "Sparen"
       },
       "budgetTypeHints": {
         "nodig": "Telt mee voor het deel 'nodig' van je budgetplan.",
+        "schulden": "Aflossingen: leningen, een achterstallig saldo of termijnen van een creditcard en andere schulden. Wat je met de kaart koopt houdt zijn eigen categorie. Telt mee voor het deel 'schulden' van je budgetplan.",
         "willen": "Telt mee voor het deel 'willen' van je budgetplan.",
         "sparen": "Telt mee voor wat je elke maand opzijzet."
       },
@@ -436,7 +443,7 @@
     },
     "financialMonth": {
       "title": "Je maand begint op",
-      "subtitle": "Budgetten, inzichten en vrij te besteden volgen allemaal deze periode.",
+      "subtitle": "Budgetten, inzichten en beschikbaar om uit te geven volgen allemaal deze periode.",
       "startDay": "Startdag",
       "startDayValue": "De {day}e",
       "dayLabel": "Dag {day}",
@@ -453,6 +460,17 @@
       "nextStarts": "Volgende periode begint {date}",
       "weekendLabel": "Verschuif de start naar vrijdag als die in het weekend valt",
       "weekendHint": "Voor een salaris dat vóór het weekend binnenkomt."
+    },
+    "incomeFunding": {
+      "title": "Wanneer een salaris beschikbaar is",
+      "subtitle": "Aan het eind van de maand betaald, geteld in de volgende",
+      "off": "Nooit",
+      "dayLabel": "{day, plural, one {# dag} other {# dagen}}",
+      "offShort": "Niet",
+      "hintOff": "Alles telt in de maand waarin het binnenkomt",
+      "hintDays": "Inkomen van de laatste {day, plural, one {dag} other {# dagen}} van de maand telt in de volgende",
+      "weekendLabel": "Terug naar de vrijdag",
+      "weekendHint": "Een venster dat op zaterdag of zondag begint, begint op de vrijdag ervoor"
     },
     "monthOverrides": {
       "title": "Uitzonderingen",
@@ -514,13 +532,15 @@
       "currentLanguage": "Huidige taal",
       "languages": {
         "en": "Engels",
-        "nl": "Nederlands"
+        "nl": "Nederlands",
+        "es": "Spaans"
       },
       "currencyLabel": "Valuta",
       "currencies": {
         "EUR": "Euro",
         "USD": "Amerikaanse dollar",
-        "GBP": "Brits pond"
+        "GBP": "Brits pond",
+        "COP": "Colombiaanse peso"
       },
       "currencyError": "De valuta kon niet worden opgeslagen. Probeer het opnieuw."
     },
@@ -551,7 +571,8 @@
       "dismissed": "Genegeerd",
       "pattern": "Patroon: {pattern}",
       "notDetectedAgain": "Wordt niet opnieuw herkend",
-      "planProgress": "{paid} van {parts} betaald · nog {left}"
+      "planProgress": "{paid} van {parts} betaald · nog {left}",
+      "estimated": "geschat"
     },
     "security": {
       "loading": "Laden…"
@@ -658,6 +679,10 @@
     "guide": {
       "title": "Tips en rondleidingen",
       "subtitle": "Opgeslagen bij je account, dus elke verschijnt één keer op al je apparaten.",
+      "all": {
+        "title": "Rondleidingen en tips",
+        "meta": "Een schakelaar voor alles wat Arca de eerste keer uitlegt"
+      },
       "tours": {
         "title": "Rondleidingen",
         "meta": "Een korte rondleiding de eerste keer dat je een pagina opent"
@@ -713,7 +738,7 @@
     "last7": "Laatste 7 dagen: {amount}",
     "removeBudget": "Budget verwijderen",
     "strategyTitle": "Budgetstrategie",
-    "strategyDesc": "Hoe je inkomen wordt verdeeld over Nodig, Willen en Sparen.",
+    "strategyDesc": "Hoe je inkomen wordt verdeeld over Nodig, Schulden, Willen en Sparen.",
     "strategyBasedOn": "{source, select, budget {Op basis van je totale budget van <b>{income}</b> per maand} recurring {Op basis van je vaste inkomen van <b>{income}</b> per maand} other {Op basis van <b>{income}</b> die deze maand binnenkwam}}",
     "strategyNoIncome": "Geen vast inkomen ingesteld en nog geen inkomen deze maand, dus nog geen bedragen.",
     "advisedBudget": "{source, select, recurring {Aanbevolen budget: <b>{amount}</b> per maand ({pct}% van je vaste inkomen van {income})} other {Aanbevolen budget: <b>{amount}</b> per maand ({pct}% van de {income} die deze maand binnenkwam)}}",
@@ -728,11 +753,22 @@
     "confirmDeleteBody": "Je categoriebudgetten worden ook gewist. Je transacties blijven in Activiteit staan.",
     "confirmRemoveCategory": "Het budget voor {name} verwijderen?",
     "confirmRemoveCategoryBody": "De categorie zelf blijft bestaan, alleen zonder budget.",
-    "strategyLabels": {
-      "nodig": "Nodig",
-      "willen": "Willen",
-      "sparen": "Sparen & schulden",
-      "mustTotal": "Samen moet het 100% zijn"
+    "all": {
+      "title": "Alle categoriebudgetten bewerken",
+      "subtitle": "Eén limiet per categorie. Bewaar in één keer en zie het totaal en hoeveel er vrij blijft.",
+      "close": "Sluiten",
+      "total": "Totaal: {amount}",
+      "resultFree": "Vrij tot volgende loondag: {amount}",
+      "resultShort": "Je komt {amount} tekort tot volgende loondag",
+      "search": "Categorieën zoeken",
+      "noMatches": "Geen categorieën met die naam.",
+      "average": "Gemiddelde van de laatste 3 maanden: {amount}",
+      "useAverage": "Gebruik {amount}",
+      "cancel": "Annuleren",
+      "save": "Bewaren",
+      "saving": "Bewaren…",
+      "error": "De budgetten konden niet worden bewaard. Probeer opnieuw.",
+      "monthClosed": "Die maand is afgesloten. Heropen ze in Maand afsluiten."
     }
   },
   "financialHealth": {
@@ -790,6 +826,7 @@
       "apply": "Toepassen",
       "period": "Periode",
       "needs": "Nodig",
+      "commitments": "Schulden",
       "wants": "Willen",
       "save": "Sparen",
       "amount": "Bedrag",
@@ -828,6 +865,10 @@
       "title": "Transactie toevoegen",
       "phoneTitle": "Nieuwe transactie",
       "countsTowards": "Telt mee voor {month} ({from} – {to})",
+      "fundsIn": "Beschikbaar in {month}",
+      "fundsTitle": "Beschikbaar in",
+      "fundsSubtitle": "Het salaris aan het eind van de maand is het geld van de volgende maand",
+      "fundsAutomatic": "Automatisch (de regel)",
       "type": "Soort transactie",
       "expense": "Uitgave",
       "income": "Inkomsten",
@@ -869,6 +910,9 @@
       "scanTitle": "Bon scannen",
       "scanBody": "Maak of kies een foto en winkel, bedrag en datum worden ingevuld",
       "scanReceipt": "Bon scannen",
+      "alertTitle": "Een bankmelding vastleggen",
+      "alertBody": "Een schermafbeelding van de e-mail, of de tekst ervan, en de velden worden ingevuld",
+      "captureAlert": "Melding vastleggen",
       "calculator": "Rekenmachine",
       "keypad": "Toetsenblok",
       "backspace": "Wissen",
@@ -881,10 +925,12 @@
       "saveAnother": "Opslaan en nog een",
       "savedAnother": "Opgeslagen. Klaar voor de volgende.",
       "saveFailed": "Opslaan is niet gelukt. Probeer het opnieuw.",
+      "queuedSaved": "Opgeslagen op deze telefoon. Wordt verstuurd zodra je weer online bent.",
       "done": "Klaar",
       "close": "Sluiten",
       "fallbackDescription": "Transactie",
-      "fallbackAccount": "Rekening"
+      "fallbackAccount": "Rekening",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     },
     "scan": {
       "title": "Bon scannen",
@@ -917,6 +963,42 @@
         "badResponse": "De server kon deze foto niet lezen met \"{model}\". Is het een beeldmodel?",
         "rateLimited": "Je AI-server heeft het druk. Probeer het zo opnieuw.",
         "unreadable": "De bon kon niet worden gelezen. Probeer een scherpere foto."
+      }
+    },
+    "alert": {
+      "title": "Een bankmelding vastleggen",
+      "subtitle": "Van een schermafbeelding van de e-mail of de geplakte tekst: het formulier wordt vooringevuld, jij bevestigt",
+      "pick": "Een schermafbeelding kiezen",
+      "local": "Gelezen op deze server, geen clouddienst; de afbeelding wordt niet bewaard",
+      "or": "of",
+      "paste": "Of plak de tekst van de e-mail",
+      "pastePlaceholder": "Plak hier de tekst van de bankmail…",
+      "read": "De tekst lezen",
+      "reading": "De afbeelding wordt gelezen…",
+      "slow": "De OCR draait op je server; het kan enkele seconden duren.",
+      "direction": "Richting",
+      "directionHint": "De melding zegt niet of het geld in of uit is: kies er een",
+      "expense": "Uitgave",
+      "income": "Inkomst",
+      "name": "Winkel of persoon",
+      "namePlaceholder": "Wie was het?",
+      "amount": "Bedrag",
+      "date": "Datum",
+      "review": "Controleer de gegevens: er wordt nog niets opgeslagen",
+      "accountResolved": "Rekening: {name}",
+      "categoryAssigned": "Categorie {category}, omdat het op salaris lijkt",
+      "detected": "Bedrag op de melding: {amount}",
+      "duplicate": "Er bestaat al een beweging met dit bedrag, deze datum en deze richting.",
+      "another": "Er nog een lezen",
+      "apply": "Deze gegevens gebruiken",
+      "retry": "Probeer het opnieuw",
+      "close": "Sluiten",
+      "errors": {
+        "missingInput": "Kies eerst een schermafbeelding of plak de tekst.",
+        "badType": "Alleen PNG-, JPG- en WEBP-schermafbeeldingen kunnen worden gelezen.",
+        "tooLarge": "Dit bestand is te groot (hooguit 10 MB).",
+        "ocrFailed": "De tekst op die schermafbeelding kon niet worden gelezen. Probeer een scherpere.",
+        "unreadable": "Geen bedrag of datum gevonden in die tekst. Controleer het en voeg de beweging met de hand toe."
       }
     },
     "split": {
@@ -954,7 +1036,8 @@
         "sumMismatch": "De delen samen moeten precies het totaal van de transactie zijn.",
         "saveFailed": "De splitsing kon niet worden opgeslagen.",
         "removeFailed": "De splitsing kon niet worden verwijderd.",
-        "share": "Jouw deel moet meer dan 0 zijn en niet meer dan het totaal."
+        "share": "Jouw deel moet meer dan 0 zijn en niet meer dan het totaal.",
+        "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
       }
     },
     "link": {
@@ -992,7 +1075,8 @@
       "prev-month": "Vorige maand",
       "half-year": "Half jaar",
       "year": "Jaar"
-    }
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "goals": {
     "recurrence": {
@@ -1225,7 +1309,7 @@
     },
     "budgetStrategy": {
       "title": "Budgetstrategie",
-      "body": "Verdeel je inkomen over nodig, willen en sparen. Arca maakt daar een geadviseerd maandbudget van."
+      "body": "Verdeel je inkomen over nodig, schulden, willen en sparen. Arca maakt daar een geadviseerd maandbudget van."
     },
     "importBalance": {
       "title": "Neem je saldo mee",
@@ -1448,7 +1532,7 @@
       "title": "Home",
       "steps": {
         "safeToSpend": {
-          "title": "Vrij te besteden",
+          "title": "Beschikbaar om uit te geven",
           "body": "Wat je tot je salaris nog kunt uitgeven: je budget min wat je hebt uitgegeven, met de rekeningen die nog komen al apart gezet. De lijn laat zien of je sneller uitgeeft dan een gelijkmatig tempo."
         },
         "thisMonth": {
@@ -1475,7 +1559,7 @@
         },
         "find": {
           "title": "Een transactie vinden",
-          "body": "Zoek op naam, of verfijn de lijst op rekening, categorie, nodig/willen/sparen, bedrag of terugkerend. Het getal laat zien hoeveel filters er aan staan."
+          "body": "Zoek op naam, of verfijn de lijst op rekening, categorie, nodig/schulden/willen/sparen, bedrag of terugkerend. Het getal laat zien hoeveel filters er aan staan."
         },
         "row": {
           "title": "Elke transactie",
@@ -1496,8 +1580,8 @@
           "body": "Kies een categorie en druk op Opslaan en volgende (of Enter). Zet de regel aan en vergelijkbare transacties krijgen die categorie voortaan vanzelf."
         },
         "transfer": {
-          "title": "Geld naar je eigen rekening",
-          "body": "Kies Eigen overboeking voor geld naar een van je eigen rekeningen, ook een die niet in Arca staat. Het telt niet mee in je budgetten en uitgaven."
+          "title": "Geld dat alleen van plek veranderde",
+          "body": "Tussen je eigen rekeningen, een creditcardbetaling, een lening of een aflossing: kies het hier, koppel de schuld en schrijf waar het voor was. Het telt nooit als inkomen."
         },
         "select": {
           "title": "Meerdere tegelijk",
@@ -1563,6 +1647,24 @@
         }
       }
     },
+    "cardCost": {
+      "page": "Wat kost het me?",
+      "title": "Schulden › Wat kost het me?",
+      "steps": {
+        "form": {
+          "title": "Vertel wat je gaat doen",
+          "body": "Kies een aankoop, geldopname of saldo-overdracht, het bedrag en het aantal termijnen."
+        },
+        "card": {
+          "title": "De rentes van je kaart",
+          "body": "Sla hier de rentes en kosten van je afschrift op. Elke kaart heeft zijn eigen."
+        },
+        "result": {
+          "title": "Wat je uiteindelijk betaalt",
+          "body": "De termijn, de rente, het totaal en hoeveel meer het kost dan in 1 termijn betalen. Het is een schatting."
+        }
+      }
+    },
     "goals": {
       "page": "Doelen",
       "title": "Plan › Doelen",
@@ -1602,6 +1704,28 @@
           "body": "Je grootste winkels deze periode, met hoeveel bezoeken elk totaal vormden."
         }
       }
+    },
+    "monthClose": {
+      "page": "Maandafsluiting",
+      "title": "Maandafsluiting",
+      "steps": {
+        "month": {
+          "title": "Kies de maand",
+          "body": "Bekijk één financiële maand tegelijk; hij begint op de vorige."
+        },
+        "status": {
+          "title": "Status en afsluiten",
+          "body": "Zie of de maand open of gesloten is. Bij sluiten worden de totalen bewaard en de maand vergrendeld; je kunt hem met bevestiging heropenen."
+        },
+        "checklist": {
+          "title": "Openstaande punten",
+          "body": "Elk openstaand punt linkt naar waar je het oplost."
+        },
+        "reconcile": {
+          "title": "Afstemming per rekening",
+          "body": "Vul het saldo in dat de bank op een datum toont: Arca vergelijkt het met zijn eigen saldo en toont het verschil en de bewegingen sinds de vorige afstemming."
+        }
+      }
     }
   },
   "categoryPicker": {
@@ -1632,7 +1756,8 @@
     "apply": "Toepassen op {count, plural, one {# transactie} other {# transacties}}",
     "applying": "Bezig…",
     "applyFailed": "De categorie kon niet worden ingesteld. Probeer het opnieuw.",
-    "transfer": "Eigen overboeking"
+    "transfer": "Eigen overboeking",
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "datePicker": {
     "chooseDate": "Kies een datum",
@@ -1925,9 +2050,13 @@
     },
     "actions": {
       "addTransaction": "Transactie toevoegen",
-      "importCsv": "CSV importeren",
       "budget": "Naar Budget",
-      "insights": "Naar Inzichten"
+      "insights": "Naar Inzichten",
+      "payroll": "Salarisstroken openen",
+      "import": "CSV importeren",
+      "settings": "Naar instellingen",
+      "notifications": "Naar meldingen",
+      "monthClose": "Ga naar Maandafsluiting"
     },
     "actionHints": {
       "budget": "Plan",
@@ -1968,12 +2097,12 @@
       "completed": "(klaar)"
     },
     "drop": {
-      "title": "Sleep een CSV hierheen of kies een bestand",
-      "titleAnother": "Sleep nog een CSV hierheen of kies een bestand",
-      "hint": "De CSV- of TXT-export van de website of app van je bank · er wordt niets geïmporteerd voordat je het controleert",
-      "choose": "Bestand kiezen",
+      "title": "Sleep een of meer CSV's, kaart- of spaarafschriften (PDF of XLSX) hierheen of kies bestanden",
+      "titleAnother": "Sleep nog een bestand of meerdere afschriften hierheen of kies bestanden",
+      "hint": "De CSV- of TXT-export van de website of app van je bank, het PDF-bestand van je kaartafschrift, of het spaarafschrift als PDF of XLSX · je kunt meerdere afschriften tegelijk neerzetten · er wordt niets geïmporteerd voordat je het controleert",
+      "choose": "Bestanden kiezen",
       "reading": "Je bestand wordt gelezen…",
-      "release": "Laat los om dit bestand te controleren"
+      "release": "Laat los om te controleren"
     },
     "check": {
       "label": "Controleer je import",
@@ -2008,6 +2137,112 @@
       "confirmNone": "Toch importeren",
       "importing": "Bezig met importeren…"
     },
+    "statement": {
+      "label": "Controleer je kaartafschrift",
+      "recognised": "Kaartafschrift",
+      "source": "{rows, plural, one {# beweging} other {# bewegingen}} · afschrift",
+      "card": "kaart ••{digits}",
+      "accountLabel": "Bij welke rekening hoort deze kaart?",
+      "accountPlaceholder": "Kies een rekening",
+      "accountHint": "Vergelijken gaat tegen wat al op die rekening staat — daar verandert niets",
+      "pickFirst": "Kies eerst de rekening: vergelijken gaat tegen wat je al hebt opgeschreven",
+      "matching": "Vergelijken met wat er al staat…",
+      "groups": {
+        "matched": "Al opgeschreven",
+        "new": "Nieuw — wordt toegevoegd",
+        "other": "Opgeschreven maar niet in dit afschrift"
+      },
+      "matchedMeta": "{count, plural, one {# beweging} other {# bewegingen}} · hier wordt niets weggeschreven",
+      "newMeta": "{count, plural, one {# beweging} other {# bewegingen}} · toegevoegd bij bevestigen",
+      "otherMeta": "{count, plural, one {# transactie} other {# transacties}}",
+      "matchedBody": "Gekoppeld op bedrag en datum; hun categorieën blijven onveranderd",
+      "newBody": "Je regels bepalen de categorie, zoals bij elke import",
+      "otherBody": "Deze blijven staan — van een eerder afschrift of met de hand ingetypt",
+      "savings": {
+        "label": "Controleer je spaarafschrift",
+        "recognised": "Spaarafschrift",
+        "account": "rekening ••{digits}",
+        "accountLabel": "Bij welke rekening hoort dit afschrift?"
+      },
+      "warnings": {
+        "title": "Het afschrift klopt niet",
+        "creditsMismatch": "De bijschrijvingen tellen op tot {actual}, maar TOTAL ABONOS zegt {expected}.",
+        "debitsMismatch": "De afschrijvingen tellen op tot {actual}, maar TOTAL CARGOS zegt {expected}.",
+        "closingMismatch": "Beginsaldo + bijschrijvingen − afschrijvingen geeft {expected}, maar SALDO ACTUAL zegt {actual}.",
+        "runningBalanceMismatch": "Het saldo op {date} klopt niet: de doorlopende som geeft {expected} en het afschrift zegt {actual}.",
+        "summaryMissing": "Ontbreekt in het overzicht: {fields}."
+      },
+      "summaryFields": {
+        "openingBalance": "SALDO ANTERIOR",
+        "totalCredits": "TOTAL ABONOS",
+        "totalDebits": "TOTAL CARGOS",
+        "closingBalance": "SALDO ACTUAL"
+      },
+      "columns": {
+        "date": "Datum",
+        "description": "Omschrijving",
+        "amount": "Bedrag",
+        "result": "Resultaat"
+      },
+      "status": {
+        "matched": "Al opgeschreven",
+        "new": "Nieuw"
+      },
+      "matchedTo": "komt overeen met die van {date}",
+      "noDescription": "(geen omschrijving)",
+      "matchedTitle": "{count, plural, =0 {Nog niets gekoppeld} one {# beweging al opgeschreven} other {# bewegingen al opgeschreven}}",
+      "newTitle": "{count, plural, =0 {Niets nieuws} one {# nieuwe beweging} other {# nieuwe bewegingen}}",
+      "otherTitle": "{count, plural, one {# transactie niet in het afschrift} other {# transacties niet in het afschrift}}",
+      "cancel": "Annuleren",
+      "confirm": "{count, plural, one {# beweging toevoegen} other {# bewegingen toevoegen}}",
+      "confirmNone": "Niets toe te voegen",
+      "importing": "Toevoegen…"
+    },
+    "batch": {
+      "title": "Geselecteerde afschriften",
+      "subtitle": "Controleer elk bestand en bevestig één keer: ze worden van oud naar nieuw geïmporteerd.",
+      "progress": "{done} van {total} gelezen…",
+      "reading": "Lezen…",
+      "queued": "In wachtrij",
+      "status": {
+        "queued": "In wachtrij",
+        "reading": "Lezen…",
+        "importing": "Toevoegen…",
+        "problem": "Kon niet worden gelezen",
+        "needsPassword": "Wachtwoord nodig",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "failed": "Kon niet worden geïmporteerd"
+      },
+      "accountLabel": "Rekening",
+      "accountPlaceholder": "Kies een rekening",
+      "pickAccount": "Kies een rekening om dit bestand te importeren, of haal het uit de lijst.",
+      "removeFile": "{file} verwijderen",
+      "retryPassword": "Wachtwoord invoeren",
+      "password": {
+        "title": "Wachtwoord van de PDF's",
+        "body": "Enkele geselecteerde afschriften zijn beveiligd. Hetzelfde wachtwoord wordt bij alle geprobeerd; het wordt nooit bewaard."
+      },
+      "problems": {
+        "csvAlone": "Een CSV importeer je apart, zodat je de kolommen kunt toewijzen."
+      },
+      "counts": {
+        "new": "{count, plural, =0 {Niets nieuws} one {# nieuw} other {# nieuw}}",
+        "matched": "{count, plural, =0 {Niets al vastgelegd} one {# al vastgelegd} other {# al vastgelegd}}",
+        "repeated": "{count, plural, one {# herhaald in een ander bestand} other {# herhaald in een ander bestand}}"
+      },
+      "confirm": "{count, plural, =0 {Afschriften opslaan} one {# transactie toevoegen} other {# transacties toevoegen}}",
+      "confirming": "Toevoegen…",
+      "cancel": "Annuleren",
+      "result": {
+        "imported": "{count, plural, =0 {Geen nieuwe transacties} one {# geïmporteerd} other {# geïmporteerd}}",
+        "skipped": "{count, plural, one {# overgeslagen} other {# overgeslagen}}",
+        "locked": "{count, plural, one {# uit een gesloten maand} other {# uit een gesloten maand}}",
+        "invalidDates": "{count, plural, one {# rij met onleesbare datum} other {# rijen met onleesbare datum}}"
+      },
+      "finishedMeta": "{files, plural, one {# bestand gecontroleerd} other {# bestanden gecontroleerd}}",
+      "someFailed": "{count, plural, one {# bestand kon niet worden geïmporteerd.} other {# bestanden konden niet worden geïmporteerd.}}",
+      "importAnother": "Andere bestanden importeren"
+    },
     "done": {
       "title": "{count, plural, =0 {Niets nieuws geïmporteerd} one {# transactie geïmporteerd} other {# transacties geïmporteerd}}",
       "body": "{total, plural, one {# rij} other {# rijen}} in het bestand",
@@ -2016,7 +2251,8 @@
       "skipped": "Dubbele overgeslagen",
       "importAnother": "Nog een bestand importeren",
       "openActivity": "Naar Activiteit",
-      "review": "{count, plural, one {# transactie} other {# transacties}} categoriseren"
+      "review": "{count, plural, one {# transactie} other {# transacties}} categoriseren",
+      "lockedBody": "{count, plural, one {# rij uit een gesloten maand is niet geïmporteerd. Heropen hem bij Maandafsluiting.} other {# rijen uit een gesloten maand zijn niet geïmporteerd. Heropen hem bij Maandafsluiting.}}"
     },
     "errors": {
       "title": "Importeren mislukt",
@@ -2026,6 +2262,11 @@
       "noRows": "Er zijn geen transacties in dit bestand gevonden.",
       "parseFailed": "Dit bestand kon niet worden gelezen als bankexport.",
       "expired": "De upload is verlopen. Kies het bestand opnieuw.",
+      "pdfNoText": "Deze PDF bevat alleen afbeeldingen (een afdruk of scan) en geen leesbare tekst. Upload het originele bestand zoals de bank het stuurt.",
+      "pdfUnrecognised": "Deze PDF is geen kaart- of spaarafschrift dat Arca kan lezen. Voor een spaarrekening kun je ook het XLSX-bestand uploaden.",
+      "xlsxUnrecognised": "Dit XLSX-bestand is geen spaarafschrift dat Arca kan lezen.",
+      "fileTooLarge": "Dit bestand is te groot (maximaal 10 MB).",
+      "noAccount": "Kies de rekening waar deze kaart of dit afschrift bij hoort.",
       "generic": "Er ging iets mis. Probeer het opnieuw."
     },
     "profiles": {
@@ -2051,7 +2292,7 @@
     },
     "tabs": {
       "label": "Hoe importeren",
-      "csv": "CSV-bestand",
+      "csv": "CSV of afschrift",
       "bank": "Bankkoppeling"
     },
     "syncLog": {
@@ -2060,6 +2301,21 @@
       "entry": "{imported, plural, =0 {niets nieuws} one {# nieuw} other {# nieuw}}{skipped, plural, =0 {} one { · # was er al} other { · # waren er al}}",
       "allBanks": "Alle banken",
       "failed": "Mislukt"
+    },
+    "originals": {
+      "title": "Originelen van je afschriften",
+      "body": "Elk geïmporteerd bestand wordt bewaard zoals je het hebt geüpload. Downloaden verandert niets; verwijderen haalt alleen het bestand weg — de transacties blijven staan.",
+      "empty": "Nog geen originelen bewaard. Ze worden opgeslagen wanneer je een import bevestigt.",
+      "download": "Downloaden",
+      "deleteAria": "Het origineel {name} verwijderen",
+      "unknownAccount": "Onbekende rekening",
+      "noPeriod": "Geen periode",
+      "added": "{count, plural, =0 {Geen nieuwe transacties} one {# transactie toegevoegd} other {# transacties toegevoegd}}",
+      "uploaded": "Geüpload op {date}",
+      "deleteTitle": "Dit origineel verwijderen?",
+      "deleteBody": "Het bestand “{name}” wordt verwijderd. De transacties die het opleverde blijven in Arca.",
+      "deleteConfirm": "Bestand verwijderen",
+      "failed": "Het bestand kon niet worden verwijderd. Probeer het opnieuw."
     }
   },
   "importMapping": {
@@ -2175,9 +2431,16 @@
         "categoryDeleted": "Categorie {name} verwijderd{transactions, plural, =0 {} one { met # transactie} other { met # transacties}}",
         "recurringDetected": "{count, plural, one {Vaste betaling gevonden: {name}} other {# vaste betalingen gevonden}}",
         "unknown": "Een wijziging",
-        "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}"
+        "recurringMigrated": "Eerder gevonden vaste lasten opnieuw gecontroleerd: {review, plural, =0 {allemaal nog regelmatig} one {# lijkt gewone uitgaven} other {# lijken gewone uitgaven}}",
+        "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee",
+        "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand",
+        "monthClosed": "Sloot de maand {month}",
+        "monthReopened": "Heropende de maand {month}",
+        "budgetsEdited": "Wijzigde {count, plural, one {# categoriebudget} other {# categoriebudgetten}}",
+        "statementFileDeleted": "Verwijderde het origineel “{name}” van een geïmporteerd afschrift"
       },
-      "someBank": "een bank"
+      "someBank": "een bank",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     },
     "regularPayments": {
       "title": "Vaste betalingen",
@@ -2208,6 +2471,51 @@
       "adminOnly": "Alleen een beheerder kan back-ups maken, downloaden of verwijderen.",
       "restoreHint": "Terugzetten: stop Arca, vervang finance.db in de datamap door de back-up en start Arca opnieuw. De handleiding loopt het met je door.",
       "error": "Dat lukte niet. Probeer het opnieuw."
+    },
+    "money": {
+      "noBalance": {
+        "title": "{count, plural, one {# rekening zonder echt saldo} other {# rekeningen zonder echt saldo}}",
+        "body": "Hun bedragen zijn alleen opgetelde transacties; de prognose beoordeelt niets tot ze zijn ingevuld.",
+        "action": "Saldi van vandaag invullen"
+      },
+      "differences": {
+        "title": "{count, plural, one {# rekening wijkt af van de bank} other {# rekeningen wijken af van de bank}}",
+        "body": "Zoek een transactie die ontbreekt, dubbel staat of is gecorrigeerd. Het bedrag van de bank verandert het saldo in Arca niet.",
+        "row": "{date}: bank {reported}, Arca {computed}"
+      },
+      "cardDebts": {
+        "title": "{count, plural, one {# schuld kan een dubbel getelde kaart zijn} other {# schulden kunnen een dubbel getelde kaart zijn}}",
+        "body": "Is het van een kaart onder Rekeningen, open dan de schuld en kies de kaartrekening.",
+        "action": "Schulden openen"
+      },
+      "title": "Geld om na te kijken",
+      "body": "Wat je cijfers nu niet zeker weten.",
+      "clear": "Elke transactie is verklaard, elke overboeking heeft beide kanten en elke betaalde rekening heeft een transactie.",
+      "unresolved": {
+        "title": "{count, plural, one {# transactie zonder uitleg} other {# transacties zonder uitleg}}",
+        "body": "Geld dat hier binnenkwam telt nog niet als inkomen.",
+        "action": "Zeggen wat het was"
+      },
+      "unpaired": {
+        "title": "{count, plural, one {# overboeking met één kant} other {# overboekingen met één kant}}",
+        "body": "Ze tellen niet als inkomen of uitgave, maar de andere rekening liet het geld nooit zien. Misschien ontbreekt een melding of afschrift."
+      },
+      "misfiled": {
+        "title": "{count, plural, one {# eigen overboeking telt als inkomen of uitgave} other {# eigen overboekingen tellen als inkomen of uitgave}}",
+        "body": "Hun tekst lijkt op een creditcardbetaling, geldopname op krediet of oplading. Opnieuw lezen verandert die zonder categorie; open de andere om te kiezen.",
+        "action": "Opnieuw lezen",
+        "done": "{count, plural, =0 {Niets veranderd: deze hebben een categorie, dus open ze om te kiezen.} one {# transactie veranderd. Bij Recente wijzigingen maak je het ongedaan.} other {# transacties veranderd. Bij Recente wijzigingen maak je het ongedaan.}}"
+      },
+      "bills": {
+        "title": "{count, plural, one {# rekening betaald zonder transactie} other {# rekeningen betaald zonder transactie}}",
+        "body": "Hun geld blijft gereserveerd en zit niet in wat je uitgaf.",
+        "action": "Vastleggen",
+        "actionLabel": "De betaling van {name} vastleggen"
+      },
+      "open": "{name} openen",
+      "more": "en nog {count}",
+      "error": "Dat lukte niet. Probeer het opnieuw.",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
     }
   },
   "importProfiles": {
@@ -2246,8 +2554,10 @@
     "bankTypes": {
       "debitcard": "Betaalrekening",
       "savings": "Spaarrekening",
+      "low_deposit": "Deposito van laag bedrag",
       "creditcard": "Creditcard",
-      "cash": "Contant"
+      "cash": "Contant",
+      "untyped": "Zonder type"
     },
     "assetTypes": {
       "spaarrekening": "Spaarrekening",
@@ -2275,6 +2585,9 @@
       "ibanHint": "Hiermee koppelen we geïmporteerde regels aan deze rekening",
       "ibanReadOnly": "{iban} · koppelt geïmporteerde regels",
       "type": "Soort rekening",
+      "typeHint": "Bepaalt in welke groep de rekening staat en hoe haar overschrijvingen tellen.",
+      "lowDepositHint": "Een portemonnee zoals Nequi of Daviplata: het depósito de bajo monto (Decreto 222 van 2020) is geen spaar- of betaalrekening, maar gedraagt zich als een debietrekening.",
+      "untypedHint": "Nog geen soort gekozen: kies er hier een zodat de rekening niet meer als “Zonder type” leest.",
       "startingBalance": "Beginsaldo",
       "startingBalanceHint": "Telt mee in het saldo van deze rekening, maar nooit in rapporten.",
       "balanceAsOf": "Saldo op",
@@ -2284,9 +2597,11 @@
       "balanceConfirm": "Het saldo van deze rekening corrigeren?",
       "balanceConfirmBody": "Je corrigeert het saldo van deze rekening rechtstreeks, je registreert geen transactie. Elk eerder en later saldo van deze rekening schuift hierdoor mee, dus controleer of het nieuwe bedrag klopt.",
       "balanceConfirmLabel": "Saldo corrigeren",
-      "expiry": "Vervaldatum",
+      "expiry": "Vervaldatum van de pas (plastic)",
       "transferKind": "Soort overboeking",
       "transferKindHint": "Overboekingen van en naar deze rekening krijgen dit soort in je transactielijsten.",
+      "setAside": "Geld hier is opzijgezet",
+      "setAsideHint": "Overboekingen hierheen tellen als gespaard. Laat dit uit voor de rekening waarmee je dagelijks betaalt.",
       "netWorthHint": "Telt het saldo van deze rekening mee in je vermogen",
       "add": "Rekening toevoegen",
       "confirmDelete": "Deze bankrekening verwijderen?",
@@ -2294,7 +2609,18 @@
       "confirmDeleteLabel": "Rekening verwijderen",
       "overdraft": "Rood staan tot",
       "overdraftHint": "Hoe ver je bank deze rekening onder nul laat gaan. Laat leeg als dat niet kan.",
-      "namesHint": "Andere namen waaronder hij in de transacties van je andere rekeningen staat, zoals Revolut**4527 voor de kaart waarmee je hem opwaardeert."
+      "namesHint": "Andere namen waaronder hij in de transacties van je andere rekeningen staat, zoals Revolut**4527 voor de kaart waarmee je hem opwaardeert.",
+      "creditLimit": "Kredietlimiet",
+      "creditLimitHint": "Het hoogste bedrag dat je met de kaart mag openstaan.",
+      "statementDay": "Afsluitdag van het overzicht",
+      "statementDayHint": "Dag van de maand, 1 tot 31.",
+      "paymentDueDay": "Uiterste betaaldag",
+      "paymentDueDayHint": "Je krijgt drie dagen ervoor een herinnering.",
+      "owed": "Wat je verschuldigd bent",
+      "owedHint": "Als positief bedrag. Wijzigen corrigeert het saldo van de kaart.",
+      "holder": "Houder",
+      "holderJoint": "Gezamenlijke rekening",
+      "holderHint": "Alleen ter informatie: het verandert geen rechten of rekeningen."
     },
     "asset": {
       "addTitle": "Zelf bijgehouden rekening toevoegen",
@@ -2355,12 +2681,22 @@
       "groups": {
         "checking": "Betaalrekeningen",
         "savings": "Sparen",
+        "low_deposit": "Deposito's van laag bedrag",
         "investments": "Beleggen",
         "joint": "Gezamenlijke rekeningen",
         "creditcard": "Creditcards",
         "cash": "Contant",
+        "untyped": "Zonder type",
         "possessions": "Bezittingen"
-      }
+      },
+      "creditLimitMeta": "Kredietlimiet {amount}",
+      "setBalances": "Saldi van vandaag invullen",
+      "owed": "je bent {amount} verschuldigd",
+      "unconfirmed": "geen saldo ingesteld",
+      "bankAgrees": "klopt met de bank op {date}",
+      "bankDiffers": "bank wijkt {amount} af op {date}",
+      "holderName": "Houder: {name}",
+      "joint": "Gezamenlijk"
     },
     "overdraftMode": {
       "title": "Rood staan meetellen als besteedbaar",
@@ -2372,7 +2708,8 @@
       "field": "Naam {number}",
       "remove": "Deze naam verwijderen",
       "add": "Naam toevoegen",
-      "tooShort": "Namen hebben minstens {count} tekens nodig, kortere tellen niet mee."
+      "tooShort": "Namen hebben minstens {count} tekens nodig, kortere tellen niet mee.",
+      "placeholder": "Revolut**1234"
     },
     "suggestions": {
       "title": "Gevonden in je transacties",
@@ -2430,12 +2767,14 @@
       "title": "Welkom bij {app}",
       "subtitle": "Richt je huishouden in zo'n vijf minuten in. Je kunt alles overslaan en er later op terugkomen.",
       "featuresLabel": "Wat {app} doet",
-      "safeToSpend": "Vrij te besteden",
+      "safeToSpend": "Beschikbaar om uit te geven",
       "example": "Voorbeeld",
       "exampleBar": "Voorbeeld: 58% van het maandbudget gebruikt",
       "safeToSpendBody": "Eén rustig getal: wat er over is na vaste lasten en sparen.",
       "importTitle": "Importeer de CSV van je bank",
       "importBody": "We herkennen je bank en koppelen de kolommen voor je. Inloggen bij je bank is niet nodig.",
+      "importTitleCop": "Haal je bewegingen binnen",
+      "importBodyCop": "De creditcardafschrift-PDF, het spaarafschrift-XLSX of de automatische e-mailcapture — alles wordt gelezen via Instellingen › Importeren.",
       "planTitle": "Budgetten, vaste lasten en doelen op één plek",
       "planBody": "Zie wat er moet worden betaald, wat er over is en waarvoor je spaart.",
       "start": "Aan de slag",
@@ -2455,8 +2794,11 @@
       "emailHint": "Hiermee log je in op je account.",
       "emailInvalid": "Vul een geldig e-mailadres in.",
       "emailTaken": "Dit e-mailadres is al geregistreerd.",
+      "firstNameMissing": "Vul je voornaam in.",
+      "lastNameMissing": "Vul je achternaam in.",
       "birthday": "Geboortedatum",
       "birthdayPlaceholder": "Kies je geboortedatum",
+      "birthdayHint": "Optioneel",
       "checking": "Controleren…"
     },
     "password": {
@@ -2535,7 +2877,8 @@
       "languageTitle": "Voorkeurstaal",
       "languageNative": {
         "en": "Interface in English",
-        "nl": "Interface in het Nederlands"
+        "nl": "Interface in het Nederlands",
+        "es": "Interfaz en español"
       },
       "languageHint": "Je kunt dit altijd wijzigen bij Instellingen."
     },
@@ -2556,11 +2899,11 @@
     },
     "strategy": {
       "title": "Je budgetverdeling",
-      "subtitle": "Hoe wil je je inkomen verdelen? 50 / 30 / 20 werkt voor de meeste huishoudens.",
+      "subtitle": "Hoe wil je je inkomen verdelen? Dit is de 50 / 30 / 20-regel, met de 20 verdeeld over schulden en sparen.",
       "presets": "Verdeling",
       "custom": "Eigen",
       "later": "Je kunt dit altijd bijstellen bij Plan, onder Budget.",
-      "mustTotal": "De drie delen moeten samen 100% zijn voordat je verder kunt."
+      "mustTotal": "De vier delen moeten samen 100% zijn voordat je verder kunt."
     },
     "bill": {
       "title": "Voeg een vaste last toe",
@@ -2599,6 +2942,8 @@
       "subtitle": "Upload de CSV-export van je bank — of sla het over en doe het later.",
       "choose": "Kies een CSV-bestand",
       "chooseHint": "Sleep het hierheen of klik om te bladeren. ING, Rabobank, ABN AMRO, bunq, Revolut en KNAB worden automatisch herkend; bij andere banken wijs je één keer de kolommen aan.",
+      "subtitleCop": "De creditcardafschrift-PDF, het spaarafschrift-XLSX en de automatische e-mailcapture halen je bewegingen binnen — die regel je later via Instellingen › Importeren.",
+      "chooseHintCop": "Sleep het hierheen of klik om te bladeren. De CSV van elke bank werkt — je wijst één keer de kolommen aan.",
       "importing": "{file} wordt geïmporteerd…",
       "resultLine": "{imported, plural, one {# transactie geïmporteerd} other {# transacties geïmporteerd}}{auto, plural, =0 {} other { · # automatisch gecategoriseerd}}",
       "skipped": "{count} overgeslagen (al aanwezig)",
@@ -2635,8 +2980,8 @@
       "bills": "{count, plural, =0 {Geen vaste lasten} one {# vaste last} other {# vaste lasten}}",
       "billsHint": "Toegevoegd aan Binnenkort",
       "billsNone": "Voeg ze later toe bij Binnenkort",
-      "strategy": "Verdeling {needs} / {wants} / {savings}",
-      "strategyHint": "Nodig, willen, sparen",
+      "strategy": "Verdeling {needs} / {commitments} / {wants} / {savings}",
+      "strategyHint": "Nodig, schulden, willen, sparen",
       "lockOn": "App-vergrendeling aan",
       "lockOnHint": "Pincode bij het openen van de app",
       "lockOff": "Geen app-vergrendeling",
@@ -2649,7 +2994,7 @@
       "welcomeNoName": "Welkom bij {app}",
       "ready": "Je huishouden staat klaar.",
       "transactions": "{count, plural, one {# transactie} other {# transacties}} gesorteerd",
-      "plan": "Plan {needs} / {wants} / {savings} staat klaar",
+      "plan": "Plan {needs} / {commitments} / {wants} / {savings} staat klaar",
       "bills": "{count, plural, one {# rekening} other {# rekeningen}} in Binnenkort"
     }
   },
@@ -2666,7 +3011,8 @@
     "hint": "Het beginsaldo telt alleen mee in het getoonde saldo van de rekening — rapporten veranderen nooit.",
     "later": "Later",
     "save": "{count, plural, one {Saldo opslaan} other {Saldi opslaan}}",
-    "saving": "Opslaan…"
+    "saving": "Opslaan…",
+    "owed": "Wat je verschuldigd bent"
   },
   "avatarCrop": {
     "title": "Foto bijsnijden",
@@ -2732,6 +3078,7 @@
     "income": "Inkomsten",
     "budgetTypes": {
       "need": "Nodig",
+      "commitment": "Schuld",
       "want": "Willen",
       "saving": "Sparen"
     },
@@ -2876,7 +3223,12 @@
     "planTotalValue": "{total} in {parts} termijnen",
     "planPaid": "{paid} van {parts} termijnen betaald",
     "planLeft": "Nog {left} van {total}",
-    "planNextPart": "Termijn {part} van {parts} op {date}"
+    "planNextPart": "Termijn {part} van {parts} op {date}",
+    "range": "Bereik",
+    "fundingMode": "Beschikbaar in",
+    "rangeValue": "{min} tot {max}",
+    "estimateNote": "Geschat: het laatst betaalde bedrag of, vóór de eerste betaling, het midden van het bereik.",
+    "scheduled": "Nog niet gestart"
   },
   "recurringForm": {
     "editTitle": "Vaste last bewerken",
@@ -2913,6 +3265,7 @@
     "budgetType": "Budgettype",
     "budgetTypes": {
       "needs": "Nodig",
+      "commitments": "Schulden",
       "wants": "Willen",
       "savings": "Sparen"
     },
@@ -2923,9 +3276,20 @@
       "weekly": "Wekelijks",
       "monthly": "Maandelijks",
       "quarterly": "Per kwartaal",
+      "semiannual": "Halfjaarlijks",
       "yearly": "Jaarlijks",
-      "four_weekly": "Elke 4 weken"
+      "four_weekly": "Elke 4 weken",
+      "every_30_days": "Elke 30 dagen"
     },
+    "fundingMode": "Wanneer het geld beschikbaar is",
+    "fundingModes": {
+      "automatic": "Automatisch",
+      "same_month": "Zelfde maand",
+      "next_month": "Volgende maand"
+    },
+    "nextDates": "Volgende afschrijvingen",
+    "nextDatesNote": "In {month} wordt het bedrag op de {day} afgeschreven.",
+    "nextDatesNote30": "In maanden van 30 dagen wordt op de 30 afgeschreven.",
     "endDate": "Stopt op een datum",
     "endHint": "Na deze datum zet de vaste last zichzelf uit.",
     "noEnd": "Geen einddatum — loopt door tot je hem stopt.",
@@ -2966,7 +3330,19 @@
     "planParts": "Aantal termijnen",
     "planPartsHint": "Tussen {min} en {max} termijnen, één per periode vanaf de startdatum.",
     "planSummary": "{count} termijnen van {amount} · de laatste op {date}",
-    "planHint": "Betaal één kostenpost in delen, zoals de tandarts. Elke termijn telt mee in de maand waarin hij valt."
+    "planHint": "Betaal één kostenpost in delen, zoals de tandarts. Elke termijn telt mee in de maand waarin hij valt.",
+    "amountMode": "Soort bedrag",
+    "amountModes": {
+      "fixed": "Vast",
+      "variable": "Variabel"
+    },
+    "rangeMin": "Minimum",
+    "rangeMax": "Maximum",
+    "rangeReversed": "Het minimum kan niet hoger zijn dan het maximum.",
+    "variableHint": "Een betaling binnen dit bereik wordt herkend. Zolang hij niet betaald is, wordt het bedrag geschat op de laatste betaling of, vóór de eerste, op het midden van het bereik.",
+    "matchAmountHint": "Optioneel: match alleen transacties met dit bedrag.",
+    "advanced": "Geavanceerd",
+    "nextDatesIncome": "Volgende inkomsten"
   },
   "sharedCost": {
     "row": "Gedeelde kosten",
@@ -3052,7 +3428,9 @@
       "branch": "Bèta · {ref} {sha}"
     },
     "notifications": "Meldingen",
-    "notificationsBadge": "{count, plural, one {# ongelezen melding} other {# ongelezen meldingen}}"
+    "notificationsBadge": "{count, plural, one {# ongelezen melding} other {# ongelezen meldingen}}",
+    "payroll": "Salarisstroken",
+    "monthClose": "Maandafsluiting"
   },
   "insights": {
     "title": "Inzichten",
@@ -3145,7 +3523,7 @@
       "noActivity": "Deze periode geen geld in of uit.",
       "leftPerDay": "Nog ongeveer <b>{amount} per dag</b> voor de resterende {days, plural, one {# dag} other {# dagen}}",
       "nothingLeft": "Niets meer te besteden voor de resterende {days, plural, one {# dag} other {# dagen}}",
-      "safeToSpend": "{amount} veilig te besteden",
+      "safeToSpend": "{amount} beschikbaar om uit te geven",
       "overBudget": "{amount} over budget",
       "topMerchants": "Topwinkels",
       "noMerchants": "Deze periode geen uitgaven bij een bekende winkel.",
@@ -3222,10 +3600,11 @@
         "incomeVs": "{change} t.o.v. {period, select, none {vorige periode} other {{period}}}",
         "incomeSame": "gelijk aan {period, select, none {vorige periode} other {{period}}}",
         "savedShare": "{pct}% van je inkomen",
-        "leftToSpend": "Nog te besteden",
+        "leftToSpend": "Beschikbaar om uit te geven",
         "perDayDays": "{amount} per dag · {count, plural, one {# dag} other {# dagen}}",
         "daysToGo": "nog {count, plural, one {# dag} other {# dagen}}",
-        "overDays": "over {count, plural, one {# dag} other {# dagen}}"
+        "overDays": "over {count, plural, one {# dag} other {# dagen}}",
+        "reservedUnrecorded": "Daarvan is {amount} aan rekeningen die als betaald zijn gemarkeerd zonder vastgelegde beweging."
       },
       "breakdown": {
         "title": "Waar het naartoe ging",
@@ -3255,10 +3634,10 @@
       "finishedOnly": "alleen afgeronde maanden",
       "noFinished": "Telt de lopende maand mee tot er een is afgerond",
       "split": "Verdeling tegenover je plan",
-      "splitPlan": "{needs} · {wants} · {savings}",
+      "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Sparen",
-      "splitDescription": "Nodig {needs}%, willen {wants}% en sparen {savings}% van inkomen",
-      "splitNone": "Geen inkomen in deze maanden om mee te vergelijken.",
+      "splitDescription": "Nodig {needs}%, schulden {commitments}%, willen {wants}% en sparen {savings}% van inkomen",
+      "splitNone": "Nog geen gegevens: geen afgeronde maand heeft salaris of terugkerend inkomen om mee te vergelijken.",
       "chartTitle": "Uitgaven per maand",
       "chartSubtitle": "Tegenover inkomen, met wat er overbleef eronder",
       "chartDescription": "Uitgaven en inkomen per maand: {months}",
@@ -3266,6 +3645,7 @@
       "chart": {
         "all": "Alle uitgaven",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "income": "Inkomen",
         "avgSpend": "Gem. uitgaven",
@@ -3283,6 +3663,7 @@
       "movers": {
         "title": "Grootste verschuivingen",
         "subtitle": "Per maand, {after} t.o.v. {before}",
+        "subtitleNoBefore": "Per maand, {after} (geen eerdere maanden om te vergelijken)",
         "up": "Gestegen",
         "down": "Gedaald",
         "fromTo": "{from} → {to}",
@@ -3306,6 +3687,7 @@
         "filter": "Filter op budgettype",
         "all": "Alles",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "seeTransactions": "Transacties bekijken",
         "category": "Categorie",
@@ -3322,6 +3704,7 @@
         "metaShare": "{pct}% van de uitgaven · {group}",
         "metaMerchants": "{pct}% · {merchants}",
         "groupNeeds": "nodig",
+        "groupCommitments": "schulden",
         "groupWants": "willen",
         "due": "verwacht {date}"
       },
@@ -3339,7 +3722,7 @@
         "body": "Importeer de transacties van je bank en Trends laat zien hoe uitgaven, inkomen en categorieën per maand bewegen.",
         "action": "Transacties importeren",
         "chart": "Uitgaven per maand verschijnen hier",
-        "chartBody": "Nodig en willen tegenover inkomen",
+        "chartBody": "Nodig, schulden en willen tegenover inkomen",
         "movers": "Grootste verschuivingen verschijnen hier",
         "moversBody": "Wat per maand steeg of daalde"
       },
@@ -3402,14 +3785,15 @@
         "spark": "{name}: van {from} naar {to}",
         "chipSynced": "{count} uit imports",
         "chipEntered": "{count} door jou ingevuld",
-        "chipLinked": "{count} uit Plan en Schulden",
+        "chipLinked": "{count} uit Schulden",
         "hint": "Tik op een rij om hem te openen",
         "cardTypes": {
-          "bank": "Bankrekening",
           "debitcard": "Betaalrekening",
+          "low_deposit": "Deposito van laag bedrag",
           "creditcard": "Creditcard",
           "savings": "Spaarrekening",
-          "cash": "Contant"
+          "cash": "Contant",
+          "untyped": "Zonder type"
         },
         "metaBank": "{kind} · uit imports · {suffix}",
         "metaBankNoNumber": "{kind} · uit imports",
@@ -3423,13 +3807,14 @@
         },
         "metaEntered": "{kind} · door jou ingevuld op {date}",
         "metaEnteredNoDate": "{kind} · door jou ingevuld",
-        "metaGoal": "Spaardoel · uit Plan",
-        "metaGoalMonthly": "Spaardoel · uit Plan · {amount}/mnd",
         "metaOwed": "Krijg je nog · uit Schulden",
         "perMonth": "{amount}/mnd",
         "rate": "{rate}% per jaar",
         "neverPaysOff": "in dit tempo nooit afbetaald",
-        "debtFree": "schuldvrij {date}"
+        "debtFree": "schuldvrij {date}",
+        "rateEa": "{rate}% E.A.",
+        "unconfirmed": "alleen uit transacties: stel het saldo in",
+        "bankEstimate": "≈ volgens de bank op {date}"
       },
       "changes": {
         "title": "Wat veranderde in {month}",
@@ -3437,13 +3822,11 @@
         "subtitleDue": "{amount} tot nu · {name} van {income} verwacht {date}",
         "none": "Deze maand is er nog niets veranderd.",
         "groups": {
-          "contributions": "Inleg",
           "debts": "Schuld afgelost",
           "manual": "Markt en handmatig",
-          "cash": "Geld"
+          "cash": "Geld",
+          "revaluation": "Grondslagwijziging (afwaarde bedrag bank)"
         },
-        "metaGoal": "Uit Plan",
-        "metaGoalDate": "Uit Plan · {date}",
         "metaPaidDown": "{amount} van het saldo af",
         "metaDebtUp": "Saldo is gestegen",
         "metaPaidBack": "Aan je terugbetaald",
@@ -3451,7 +3834,8 @@
         "metaUpdated": "Door jou bijgewerkt op {date}",
         "metaChanged": "Waarde veranderd",
         "metaSpending": "Rekeningen en uitgaven deze maand",
-        "metaIncome": "Inkomen en overboekingen deze maand"
+        "metaIncome": "Inkomen en overboekingen deze maand",
+        "metaBankBasis": "Nu geteld tegen het afwaarde bedrag van de bank ({date}), niet het kapitaal van het schema"
       },
       "update": {
         "title": "Saldi bijwerken",
@@ -3572,12 +3956,12 @@
         "incomeStability": "Je maandinkomen schommelt zo'n {pct} van maand tot maand."
       },
       "missing": {
-        "savingsRate": "Heeft minstens één afgesloten maand met inkomen nodig.",
+        "savingsRate": "Heeft minstens één afgesloten maand met salaris of terugkerend inkomen nodig.",
         "emergencyFund": "Heeft een spaar- of betaalrekening en wat uitgaven nodig.",
         "budgetAdherence": "Heeft een totaalbudget en minstens één afgesloten maand met uitgaven nodig.",
-        "recurringExpenses": "Heeft inkomen en minstens één actieve vaste last nodig.",
-        "debtRatio": "Heeft inkomen nodig om aflossingen mee te vergelijken.",
-        "incomeStability": "Heeft minstens drie afgesloten maanden met inkomen nodig."
+        "recurringExpenses": "Heeft salaris of terugkerend inkomen en minstens één actieve vaste last nodig.",
+        "debtRatio": "Heeft salaris of terugkerend inkomen nodig om aflossingen mee te vergelijken.",
+        "incomeStability": "Heeft minstens drie afgesloten maanden met salaris of terugkerend inkomen nodig."
       },
       "history": "Geschiedenis per maand",
       "historySubtitle": "Elke budgetmaand begint op de {day}e · de score wordt vastgelegd als de maand sluit",
@@ -3609,7 +3993,7 @@
         "title": "Verwacht saldo · {range, select, d30 {komende 30 dagen} other {komende 3 maanden}}",
         "subtitle": "Geplande rekeningen, verwacht inkomen en betalingen die je al hebt geboekt",
         "subtitleCumulative": "Er is geen rekeningsaldo ingesteld, dus dit telt de kasstroom vanaf vandaag op",
-        "balanceToday": "Saldo vandaag <b>{amount}</b>",
+        "balanceToday": "Saldo vandaag op alle rekeningen, inclusief kaarten <b>{amount}</b>",
         "cashFlowToday": "Kasstroom vanaf vandaag",
         "label": "Lijngrafiek van het verwachte saldo van {from} tot {to}. Het begint op {start}, is het laagst met {lowest} op {lowestDate} en eindigt op {end}.",
         "today": "Vandaag",
@@ -3652,14 +4036,17 @@
         "emptyTitle": "Nog niets om te voorspellen",
         "emptyBody": "Stel een beginsaldo in voor een rekening of voeg je rekeningen en inkomen toe, dan laat Arca zien waar je geld naartoe gaat.",
         "emptyAction": "Vaste post toevoegen",
-        "cumulative": "Er is geen rekeningsaldo ingesteld, dus deze cijfers tellen de kasstroom vanaf vandaag op.",
         "pastLimitTitle": "Je gaat over je roodlimiet op {date}",
         "pastLimitBody": "De prognose zakt tot <b>{amount}</b> op {date}, {diff} over je roodlimiet van {limit}. Verschuif een betaling of plan extra inkomen voor die tijd.",
         "inOverdraftTitle": "Je komt rood te staan",
         "inOverdraftBody": "Op {date} sta je op <b>{amount}</b>. Dat is {used} van je {limit} rood staan, er blijft {left} over.",
         "nearLimitTitle": "Je komt dicht bij je roodlimiet",
         "nearLimitBody": "Op {date} sta je op <b>{amount}</b>, nog maar {left} boven je roodlimiet van {limit}.",
-        "healthyOverdraftBody": "Op het laagste punt, op {date}, sta je op <b>{amount}</b>, nog {left} boven je roodlimiet van {limit}."
+        "healthyOverdraftBody": "Op het laagste punt, op {date}, sta je op <b>{amount}</b>, nog {left} boven je roodlimiet van {limit}.",
+        "unknown": "Saldi ontbreken",
+        "unknownTitle": "Stel eerst je echte saldi in",
+        "unknownBody": "Een rekening heeft nog geen saldo, dus Arca weet niet of het geld genoeg is. Voer eenmalig het saldo van vandaag van elke rekening in.",
+        "unknownAction": "Saldi van vandaag invullen"
       },
       "plan": {
         "title": "Plan voor {month}",
@@ -3685,7 +4072,7 @@
         "budgetOverallCovers": "Je totale budget, met {amount} aan vaste lasten erin",
         "debts": "Aflossingen",
         "debtsMeta": "Minimale aflossing van schulden zonder vaste last",
-        "free": "Vrij te besteden",
+        "free": "Niet toegewezen",
         "freeMeta": "Ongeveer {amount} per dag voor al het andere",
         "short": "Tekort",
         "shortMeta": "Dit plan geeft {amount} meer uit dan er binnenkomt",
@@ -3694,9 +4081,10 @@
       },
       "strategy": {
         "title": "Budgetverdeling",
-        "setTo": "Je budget staat op <b>{needs} / {wants} / {savings}</b>",
+        "setTo": "Je budget staat op <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Strategie aanpassen",
         "needs": "Nodig",
+        "commitments": "Schulden",
         "wants": "Willen",
         "savings": "Sparen",
         "ofTarget": "Doel {target}%",
@@ -3717,7 +4105,8 @@
         "nothing": "Niets gepland in de komende 3 maanden.",
         "calendarLabel": "Geld dat de komende vijf weken in- of uitgaat",
         "dayLabel": "{date}: {amount}",
-        "dayEmpty": "Op deze dag gebeurt er niets."
+        "dayEmpty": "Op deze dag gebeurt er niets.",
+        "whenEstimated": "{date} · {days, plural, =0 {vandaag} =1 {morgen} other {over # dagen}} · geschat"
       },
       "projection": {
         "title": "Verwacht vermogen · 12 maanden",
@@ -3749,6 +4138,7 @@
           "monthlyOn": "Maandelijks op de {day}e",
           "weekly": "{amount} per week",
           "quarterly": "{amount} per kwartaal",
+          "semiannual": "{amount} per half jaar",
           "yearly": "{amount} per jaar",
           "daily": "{amount} per dag",
           "once": "Eenmalig · {date}",
@@ -3757,8 +4147,12 @@
           "goalBy": "{current} van {target} · {date}",
           "budget": "Maandbudget",
           "subOf": "Onderdeel van {parent}",
-          "four_weekly": "{amount} per vier weken"
-        }
+          "four_weekly": "{amount} per vier weken",
+          "every_30_days": "{amount} elke 30 dagen"
+        },
+        "estimated": "geschat",
+        "fromDate": "vanaf {date}",
+        "notStartedIncluded": "Bevat {count, plural, one {# nog niet gestart} other {# nog niet gestart}}"
       },
       "override": {
         "kind": {
@@ -3818,7 +4212,7 @@
       "nothingSpent": "Nog geen uitgaven deze periode.",
       "other": "<b>{amount}</b> staat nog in Overig, {count, plural, one {# transactie} other {# transacties}} zonder categorie.",
       "otherNone": "Elke transactie in deze periode heeft een categorie.",
-      "left": "Nog te besteden: <b>{amount}</b> na de rekeningen die nog komen, zo'n <b>{perDay} per dag</b> voor {count, plural, one {# dag} other {# dagen}}.",
+      "left": "Beschikbaar om uit te geven: <b>{amount}</b> na de rekeningen die nog komen, zo'n <b>{perDay} per dag</b> voor {count, plural, one {# dag} other {# dagen}}.",
       "overBudget": "Je zit <b>{amount}</b> boven je budget, met nog {count, plural, one {# dag} other {# dagen}} te gaan.",
       "perDay": "Je gaf gemiddeld <b>{amount} per dag</b> uit.",
       "prevPerDay": "Vorige periode was dat gemiddeld {amount} per dag.",
@@ -3849,7 +4243,7 @@
     "subtitle": "{date} · {count, plural, =0 {vandaag betaaldag} one {morgen betaaldag} other {betaaldag over # dagen}}",
     "review": "Bekijken",
     "hero": {
-      "title": "Vrij te besteden",
+      "title": "Beschikbaar om uit te geven",
       "pace": {
         "onPace": "Op schema",
         "fast": "Gaat snel",
@@ -3868,7 +4262,19 @@
       "paceTitle": "Uitgaventempo",
       "underPace": "{amount} onder een gelijk tempo",
       "overPace": "{amount} boven een gelijk tempo",
-      "paceDescription": "Lijndiagram van wat je tot nu toe hebt uitgegeven, {spent}, tegenover een gelijk tempo door de budgetperiode, {even} tot vandaag."
+      "paceDescription": "Lijndiagram van wat je tot nu toe hebt uitgegeven, {spent}, tegenover een gelijk tempo door de budgetperiode, {even} tot vandaag.",
+      "free": {
+        "title": "Vrij tot {date}",
+        "missing": "Je komt {amount} tekort",
+        "budgetLeft": "Over van je budget: {amount}",
+        "showBreakdown": "Bekijk verdeling",
+        "breakdownTitle": "Vrij tot volgende loondag",
+        "accounts": "Op je rekeningen",
+        "bills": "Rekeningen vóór volgende loondag",
+        "categories": "Categoriebudgetten",
+        "categoryLine": "Limiet {limit} · Besteed {spent} · Over {left}",
+        "total": "Vrij"
+      }
     },
     "month": {
       "title": "Deze maand",
@@ -3881,7 +4287,10 @@
       "fixed": "waarvan {amount} vaste lasten",
       "ofIncome": "van je inkomen",
       "billsBefore": "{count, plural, one {# rekening} other {# rekeningen}} vóór {date}",
-      "noBills": "Niets meer te betalen"
+      "noBills": "Niets meer te betalen",
+      "commitments": "{amount} voor schulden",
+      "unresolved": "{amount} kwam binnen zonder uitleg",
+      "unresolvedLabel": "Zeg wat het was: {amount} kwam binnen en telt nog niet als inkomen"
     },
     "chart": {
       "title": "Inkomsten en uitgaven",
@@ -3902,8 +4311,7 @@
       "splitDescription": "Je bezit {assets} en hebt {debts} schuld.",
       "chartDescription": "Lijn van je vermogen over de laatste {months} maanden, van {from} naar {to}.",
       "rows": {
-        "accounts": "Rekeningen",
-        "goals": "Spaardoelen",
+        "accounts": "Bezittingen",
         "debts": "Schulden"
       },
       "empty": "Voeg je rekeningen, spaargeld en schulden toe om je vermogen te zien.",
@@ -3914,8 +4322,11 @@
       "due": "{amount} te betalen",
       "all": "Alle rekeningen",
       "empty": "Deze maand niets meer te betalen.",
-      "overdue": "Te laat",
-      "inDays": "{count, plural, =0 {Vandaag} =1 {Morgen} other {Over # dagen}} · {date}"
+      "inDays": "{count, plural, =0 {Vandaag} =1 {Morgen} other {Over # dagen}} · {date}",
+      "estimated": "geschat",
+      "overdueBy": "{count, plural, one {# dag te laat} other {# dagen te laat}} · {date}",
+      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}} · {date}",
+      "minimum": "minimum {amount}"
     },
     "activity": {
       "title": "Recente activiteit",
@@ -3936,7 +4347,7 @@
       }
     },
     "accounts": {
-      "title": "Rekeningen",
+      "title": "Rekeningstanden",
       "total": "{amount} totaal",
       "overdraftUsed": "{used} van {limit} rood",
       "available": "{amount} incl. rood"
@@ -3984,11 +4395,13 @@
     "whatsNew": {
       "title": "Arca {version} staat erop",
       "body": "{title}. Instellingen › Over Arca laat alles zien wat er veranderde.",
-      "bodyNoTitle": "Instellingen › Over Arca laat alles zien wat er veranderde."
+      "bodyNoTitle": "Instellingen › Over Arca laat alles zien wat er veranderde.",
+      "link": "Zie wat er veranderde"
     },
     "updateAvailable": {
       "title": "Arca {version} is uit",
-      "body": "Update wanneer het jou uitkomt; Arca maakt eerst een back-up van de database. Instellingen › Over Arca heeft de release-notes."
+      "body": "Update wanneer het jou uitkomt; Arca maakt eerst een back-up van de database. Instellingen › Over Arca heeft de release-notes.",
+      "link": "Bekijk wat er nieuw is"
     }
   },
   "billStatus": {
@@ -4009,7 +4422,19 @@
     "yesReceived": "Ja, ontvangen",
     "notYet": "Nog niet",
     "teach": "Leer Arca het patroon",
-    "teachHint": "Dan vinkt Arca dit de volgende keer zelf af"
+    "teachHint": "Dan vinkt Arca dit de volgende keer zelf af",
+    "exactTitle": "Hoeveel heb je betaald?",
+    "exactIncomeTitle": "Hoeveel kwam er binnen?",
+    "exactHint": "Begint met de schatting. Vul het precieze bedrag in.",
+    "exactSave": "Markeer als betaald",
+    "exactSaveIncome": "Markeer als ontvangen",
+    "record": {
+      "title": "De betaling van {name} ook vastleggen?",
+      "body": "Er is nog geen transactie van, dus {amount} blijft gereserveerd en telt niet als uitgegeven. Vastleggen voegt een transactie toe op {date}{account, select, none {} other { van {account}}}. Meldt je bank het later, dan komt het er niet dubbel bij.",
+      "confirm": "Vastleggen",
+      "cancel": "Niet nu"
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "activity": {
     "title": "Activiteit",
@@ -4026,7 +4451,8 @@
       "paidBack": "Terugbetaald",
       "split": "Gesplitst",
       "recurring": "Vast",
-      "notInReports": "Niet in rapporten"
+      "notInReports": "Niet in rapporten",
+      "fundsMonth": "In {month}"
     },
     "bulk": {
       "deselect": "Deselecteren"
@@ -4065,6 +4491,7 @@
       "unknown": "Onbekend, kies er een",
       "notLinked": "Niet gekoppeld",
       "addNote": "Notitie toevoegen",
+      "fundsAutomatic": "Automatisch",
       "chooseGoal": "Kies een spaardoel",
       "budgetTypeDefault": "Standaard ({type})",
       "transferAuto": "Automatisch (van rekening)",
@@ -4109,6 +4536,7 @@
       },
       "budgetType": {
         "needs": "Nodig",
+        "commitments": "Schuld",
         "wants": "Willen",
         "save": "Sparen"
       },
@@ -4120,13 +4548,17 @@
         "transferType": "Soort overboeking",
         "savingsGoal": "Spaardoel",
         "note": "Notitie",
-        "receipt": "Bon"
+        "fundsMonth": "Beschikbaar in",
+        "receipt": "Bon",
+        "debt": "Schuld",
+        "otherAccount": "Andere rekening",
+        "otherAccountNone": "Niet gekoppeld"
       },
       "actions": {
         "split": "Splitsen",
         "adjustSplit": "Splitsing aanpassen",
         "link": "Terugbetaling koppelen",
-        "linkHint": "Open het geld dat terugkwam (de Tikkie) om het aan deze uitgave te koppelen.",
+        "linkHint": "Open het geld dat terugkwam (de terugbetaling) om het aan deze uitgave te koppelen.",
         "recurring": "Vast maken",
         "rule": "Regel maken",
         "receipt": "Bon toevoegen",
@@ -4179,7 +4611,10 @@
         "description": "Omschrijving",
         "raw": "Bankregel",
         "copy": "{label} kopiëren",
-        "copied": "Gekopieerd"
+        "copied": "Gekopieerd",
+        "fxLabel": "In vreemde valuta",
+        "fx": "{original} naar {converted} (TRM van {date}), geschatte waarde",
+        "fxStatement": "{original} naar {converted} (TRM van {date})"
       },
       "left": "{amount} over",
       "nextCharge": "Volgende afschrijving",
@@ -4215,7 +4650,11 @@
       "nextPayment": "Volgende betaling",
       "incomeUp": "Inkomen ging {amount} omhoog in {month}",
       "incomeDown": "Inkomen ging {amount} omlaag in {month}",
-      "receivedInYear": "{amount} ontvangen in {year}"
+      "receivedInYear": "{amount} ontvangen in {year}",
+      "chooseDebt": "Bij welke schuld hoort het?",
+      "fundsAutomaticInline": "automatisch",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw."
     },
     "rule": {
       "titleCreate": "Regel maken",
@@ -4299,9 +4738,11 @@
       "weekly": "wekelijks",
       "monthly": "maandelijks",
       "quarterly": "per kwartaal",
+      "semiannual": "halfjaarlijks",
       "yearly": "jaarlijks",
       "once": "eenmalig",
-      "four_weekly": "elke vier weken"
+      "four_weekly": "elke vier weken",
+      "every_30_days": "elke 30 dagen"
     },
     "merchantPicker": {
       "title": "Winkel",
@@ -4361,7 +4802,7 @@
         "today": "Vandaag",
         "allocated": "Verdeeld",
         "categories": "{count, plural, one {# categorie} other {# categorieën}}",
-        "free": "Vrij",
+        "free": "Niet toegewezen",
         "freeSub": "Niet in een categorie",
         "billsLeft": "Nog te betalen",
         "billsLeftSub": "{count, plural, one {# rekening} other {# rekeningen}}",
@@ -4383,12 +4824,13 @@
         "subtitle": "Aandeel van je inkomen tot nu toe, tegen het doel",
         "adjust": "Aanpassen",
         "nodig": "Nodig",
+        "schulden": "Schulden",
         "willen": "Willen",
         "sparen": "Sparen",
         "of": "<b>{actual}</b> van {target}",
         "target": "Doel",
         "actual": "Werkelijk",
-        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, willen {wants}, sparen {savings}.} recurring {Bij je vaste inkomen van {income} per maand: nodig {needs}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand binnenkwam: nodig {needs}, willen {wants}, sparen {savings}.}}",
+        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} recurring {Bij je vaste inkomen van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand binnenkwam: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.}}",
         "noIncome": "Geen vast inkomen ingesteld en nog geen inkomen deze maand, dus er valt nog niets te verdelen. Voeg je salaris toe als vast inkomen, of de percentages gelden zodra er inkomen binnenkomt."
       },
       "categories": {
@@ -4405,9 +4847,10 @@
         "overBudget": "Over budget",
         "unbudgeted": {
           "title": "Uitgaven zonder budget",
-          "bodyFree": "Categorieën zonder budget · gaat af van de vrije {amount}",
+          "bodyFree": "Categorieën zonder budget · gaat af van het niet-toegewezen {amount}",
           "body": "Categorieën zonder budget · buiten dit budget"
-        }
+        },
+        "editAll": "Alles bewerken"
       },
       "suggestion": {
         "label": "Suggestie",
@@ -4459,13 +4902,17 @@
         "nextIncomeLabel": "Volgend inkomen",
         "nextIncomeValue": "{name} · {date} · {amount}",
         "nextIncomeNoAmount": "{name} · {date}",
+        "nextIncomePending": "in afwachting, nog niet beschikbaar",
         "frequency": {
           "daily": "dagelijks",
           "weekly": "wekelijks",
           "four_weekly": "elke vier weken",
+          "every_30_days": "elke 30 dagen",
           "quarterly": "per kwartaal",
+          "semiannual": "halfjaarlijks",
           "yearly": "jaarlijks"
-        }
+        },
+        "estimated": "geschat"
       },
       "needsCategory": {
         "title": "Zonder categorie",
@@ -4474,7 +4921,8 @@
         "more": "{count} meer",
         "sort": "Sorteren"
       },
-      "periodCurrent": "Nu"
+      "periodCurrent": "Nu",
+      "editAll": "Alle categoriebudgetten bewerken"
     },
     "debts": {
       "add": "Schuld toevoegen",
@@ -4549,10 +4997,12 @@
           "never": "Minimaal wordt het nooit afgelost",
           "now": "Nu",
           "allPaid": "Alles is afgelost",
-          "none": "Geen eigen schulden"
+          "none": "Geen eigen schulden",
+          "estimate": "schatting"
         },
         "interestToCome": "nog {amount} rente te gaan",
-        "freeWithExtra": "met {amount} extra · {date} met het minimum"
+        "freeWithExtra": "met {amount} extra · {date} met het minimum",
+        "totalEstimate": "≈ geschat met het saldo van de bank"
       },
       "tile": {
         "paidBy": "Betaald via “{name}”",
@@ -4571,7 +5021,9 @@
         "interest": "Rente",
         "perYear": "{rate}% p.j.",
         "noInterest": "Geen",
-        "extraPlus": "+{amount}"
+        "extraPlus": "+{amount}",
+        "perYearEa": "{rate}% E.A.",
+        "payoffInEstimate": "Vrij rond {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Hun} other {Je}} <b>{payment}</b> dekt <b>{interest}</b> rente. <b>{principal}</b> gaat van de schuld af.",
@@ -4579,7 +5031,10 @@
         "noInterest": "Geen rente: {dir, select, owed {hun} other {je}} volledige <b>{payment}</b> gaat van de schuld af.",
         "noPayment": "Geen maandbedrag ingesteld, dus er is nog geen einddatum.",
         "payoff": "{dir, select, owed {Terugbetaald} other {Schuldenvrij}} over <b>{count, plural, one {# maand} other {# maanden}}</b> (<b>{date}</b>).",
-        "payoffPast": "Met dit bedrag was {dir, select, owed {het terugbetaald} other {het afgelost}} in <b>{date}</b>."
+        "payoffPast": "Met dit bedrag was {dir, select, owed {het terugbetaald} other {het afgelost}} in <b>{date}</b>.",
+        "estimate": "Dit is een schatting.",
+        "chargesIncluded": "Inclusief {amount} aan verzekering en overige kosten.",
+        "chargesOnly": "{dir, select, owed {Hun} other {Je}} betaling van <b>{payment}</b> gaat volledig op aan verzekering en overige kosten: er blijft niets over voor rente of aflossing."
       },
       "owed": {
         "title": "Te ontvangen",
@@ -4632,7 +5087,7 @@
         "saved": "Rente bespaard",
         "months": "{count, plural, one {# maand} other {# maanden}}",
         "free": {
-          "title": "Vrij te besteden per maand",
+          "title": "Niet toegewezen per maand",
           "change": "{from} nu, {to} met het extra bedrag",
           "short": "Je komt {amount} per maand tekort",
           "stillLeft": "Elke maand blijft er nog geld over",
@@ -4664,7 +5119,8 @@
           "paidOffRolls": "afgelost {date}, gaat naar {name}",
           "paidOff": "afgelost {date}",
           "spreadOn": "zijn deel wordt verdeeld over de rest",
-          "none": "—"
+          "none": "—",
+          "rateEa": "{rate}% E.A."
         }
       },
       "sheet": {
@@ -4723,6 +5179,44 @@
           "notLinked": "Geen",
           "pctPaidOff": "<b>{pct}%</b> afgelost · {amount}",
           "pctReceived": "<b>{pct}%</b> terugontvangen · {amount}"
+        },
+        "perYearEa": "{rate}% E.A.",
+        "freeByEstimate": "Schuldenvrij rond {date}",
+        "updateRate": "Rente bijwerken",
+        "instalmentNow": "Volgende termijn",
+        "estimateNote": "Geschatte betalingen: de echte veranderen met de rente of met wat je betaalt.",
+        "trail": {
+          "title": "Wat er met dit geld gebeurde",
+          "received": "Geld ontvangen",
+          "receivedOwed": "Geld uitgeleend",
+          "payment": "Betaling",
+          "logged": "Betaling die je noteerde"
+        },
+        "estimatedToday": "Saldo vandaag (schatting)",
+        "estimatedTodayShort": "Hoofdsom {principal} + {interest} opgebouwde rente over {days, plural, one {# dag} other {# dagen}}.",
+        "estimatedTodayDetail": "Schatting: hoofdsom {principal} plus {interest} rente sinds {date} ({days, plural, one {# dag} other {# dagen}}). Totalen en nettowaarde blijven de hoofdsom gebruiken.",
+        "charges": "Verzekering en overige kosten",
+        "bankPayment": "Totaalbetaling volgens de bank",
+        "bankPaymentDiff": "Verschil met je aflossing",
+        "splitWithCharges": "{principal} naar saldo · {interest} rente · {charges} verzekering en kosten",
+        "documents": {
+          "title": "Documenten",
+          "privacy": "Deze documenten kunnen identificatienummers bevatten. Alleen ingelogde accounts kunnen ze zien.",
+          "upload": "Document uploaden",
+          "uploading": "Uploaden…",
+          "empty": "Nog geen documenten.",
+          "view": "Bekijken",
+          "viewLabel": "{name} bekijken",
+          "download": "Downloaden",
+          "downloadLabel": "{name} downloaden",
+          "delete": "Verwijderen",
+          "deleteLabel": "{name} verwijderen",
+          "deleteConfirmTitle": "“{name}” verwijderen?",
+          "deleteConfirmBody": "Het bestand wordt van schijf verwijderd en kan niet worden hersteld.",
+          "deleteConfirmLabel": "Document verwijderen",
+          "loadError": "De documenten konden niet worden geladen.",
+          "uploadError": "Het document kon niet worden geüpload.",
+          "deleteError": "Het document kon niet worden verwijderd."
         }
       },
       "logPayment": {
@@ -4755,7 +5249,11 @@
         "noBill": "Geen vaste last gekoppeld · rond de {day}e",
         "noBillNoDay": "Geen vaste last gekoppeld",
         "paid": "betaald",
-        "extraYear": "Extra afgelost dit jaar"
+        "extraYear": "Extra afgelost dit jaar",
+        "paidLogged": "Betaald {date} · door jou vastgelegd",
+        "irregular": "Wisselende termijn · leg vast wat je betaalt",
+        "log": "Vastleggen",
+        "estimated": "geschat"
       },
       "phone": {
         "heroLine": "{count, plural, one {# schuld} other {# schulden}} · {amount} per maand aan minimum",
@@ -4764,6 +5262,43 @@
         "payOffFirst": "Eerst aflossen",
         "orderResult": "Schuldenvrij {date}",
         "orderResultLess": "Schuldenvrij {date} · {amount} minder rente"
+      },
+      "cardDebts": {
+        "title": "Creditcards",
+        "subtitle": "Revolerende schuld uit het accountsaldo · niet in de simulator",
+        "owed": "Je bent verschuldigd",
+        "limit": "Kredietlimiet",
+        "available": "Beschikbaar",
+        "statementDay": "Afschrift op dag {day}",
+        "dueDate": "Vervalt {date}",
+        "dueDay": "Vervaldag {day}",
+        "note": "Revolerende schuld: volgt elke aankoop en betaling op de rekening en blijft buiten de aflossingssimulaties.",
+        "statementTitle": "Afschrift van {date}",
+        "totalPayment": "Totaal te betalen",
+        "minimumPayment": "Minimaal te betalen",
+        "payBy": "Betalen vóór",
+        "future": "Nog komende termijnen, volgens het afschrift van {date}",
+        "later": "Daarna: {count, plural, one {# maand} other {# maanden}}, {amount}",
+        "statementPaid": "Betaald. Aankopen na de afsluitdatum staan op het volgende overzicht."
+      },
+      "bank": {
+        "title": "Saldo volgens de bank",
+        "note": "≈ volgens de bank op {date}, met rente tot vandaag",
+        "capital": "Kapitaal in het schema: {amount}",
+        "hint": "Vul het aflosbedrag in dat de app van je bank toont, met de datum. Arca telt de rente tot vandaag erbij en trekt latere betalingen ervan af.",
+        "shown": "De bank toonde {amount} op {date}.",
+        "dailyHistory": "Stijgt {amount} per dag, op basis van je laatste twee saldi ({days, plural, one {# dag} other {# dagen}} sindsdien).",
+        "dailyRate": "Stijgt {amount} per dag, op basis van de rente over het kapitaal ({days, plural, one {# dag} other {# dagen}} sindsdien).",
+        "paidSince": "Afgetrokken betalingen sinds die datum: {amount}.",
+        "sameDay": "Er is een betaling op dezelfde dag als het saldo: aangenomen dat de bank die nog niet had verwerkt.",
+        "amount": "Aflosbedrag",
+        "date": "Datum",
+        "save": "Saldo opslaan",
+        "remove": "Dit saldo verwijderen",
+        "invalidAmount": "Vul een bedrag boven nul in.",
+        "futureDate": "De datum mag niet in de toekomst liggen.",
+        "error": "Opslaan is niet gelukt.",
+        "totalEstimate": "≈ geschat met het saldo van de bank"
       }
     },
     "goals": {
@@ -4833,6 +5368,127 @@
       }
     }
   },
+  "cardCost": {
+    "title": "Wat kost het me?",
+    "subtitle": "Wat je uiteindelijk betaalt voor een aankoop in termijnen, een geldopname of een saldo-overdracht met je creditcard.",
+    "open": "Wat kost het me?",
+    "back": "Terug naar Schulden",
+    "kinds": {
+      "purchase": "Aankoop",
+      "advance": "Geldopname",
+      "transfer": "Saldo-overdracht"
+    },
+    "channels": {
+      "branch": "Bankkantoor",
+      "app": "App of website",
+      "ownAtm": "Geldautomaat van de bank",
+      "otherAtm": "Geldautomaat van een ander netwerk",
+      "correspondent": "Bankagent (corresponsal)",
+      "otherBranch": "Kantoor van een ander netwerk",
+      "abroad": "Geldautomaat in het buitenland"
+    },
+    "form": {
+      "title": "De transactie",
+      "kind": "Wat je wilt doen",
+      "card": "Kaart",
+      "editRates": "Rentes en kosten van deze kaart",
+      "amount": {
+        "purchase": "Aankoopbedrag",
+        "advance": "Bedrag dat je opneemt",
+        "transfer": "Schuld die je overzet"
+      },
+      "instalments": "Aantal termijnen",
+      "instalmentsHint": "Van 1 tot {max} maanden.",
+      "instalmentsPick": "{count, plural, one {# termijn} other {# termijnen}}",
+      "channel": "Waar je het geld opneemt",
+      "date": "Datum"
+    },
+    "result": {
+      "label": "Resultaat",
+      "start": "Vul het bedrag in en zie wat je uiteindelijk betaalt.",
+      "missing": {
+        "single": "Deze kaart heeft nog geen rente voor een aankoop in één termijn.",
+        "deferred": "Deze kaart heeft nog geen rente voor aankopen in termijnen. Die staat op je afschrift of de website van de bank.",
+        "advance": "Deze kaart heeft nog geen rente voor geldopnames. Die staat op je afschrift of de website van de bank.",
+        "transfer": "Er is nog geen rente voor saldo-overdracht. Het is de rente van de bank die de schuld overneemt.",
+        "late": "Deze kaart heeft nog geen rente voor te late betaling."
+      },
+      "addRates": "Rentes toevoegen",
+      "instalment": "Maandelijkse termijn",
+      "firstInstalment": "Eerste termijn",
+      "payOnce": "Eén betaling",
+      "onceLine": "Je betaalt alles op het volgende afschrift.",
+      "fixedLine": "Je betaalt {count} termijnen van ongeveer hetzelfde bedrag.",
+      "fallingLine": "Het zijn {count} termijnen die steeds lager worden; de laatste is {last}.",
+      "noDates": "Vul de afschriftdag en uiterste betaaldag in bij de rekening van de kaart om de datums te zien.",
+      "dateOnce": "Je betaalt het rond {date}.",
+      "dates": "Eerste termijn rond {first}, de laatste rond {last}.",
+      "amount": "Bedrag",
+      "interest": "Totale rente",
+      "fee": "Kosten van de opname",
+      "feeUnknown": "Onbekend",
+      "total": "Je betaalt uiteindelijk",
+      "extra": "Je betaalt {extra} extra: {percent}% boven op het bedrag.",
+      "noExtra": "Je betaalt niets extra.",
+      "compare": "In 1 termijn zou je {single} betalen. Spreiden kost je {more} meer.",
+      "compareSame": "In 1 termijn zou je hetzelfde betalen: {single}.",
+      "singleAssumed": "Eén termijn telt als 0% rente, als je alles op tijd betaalt. Sommige kaarten rekenen wel rente; sla die dan op.",
+      "feeUnknownNote": "De kaart heeft geen kosten voor dit kanaal, dus het totaal telt ze niet mee.",
+      "monthlyFee": "Daarnaast rekent de kaart {fee} per maand aan vaste kosten, met of zonder deze transactie."
+    },
+    "about": {
+      "title": "Rentes van de kaart",
+      "savedOn": "Opgeslagen op {date}. De bank kan ze elke maand wijzigen.",
+      "rateValue": "{ea}% E.A. · {monthly}% per maand",
+      "aboveUsury": "Boven de woekerrente ({usury}% E.A.), het wettelijke maximum: {rates}. Kijk of je het goed hebt ingevuld; is dit wat je betaalt, vraag dan de bank om uitleg.",
+      "stale": "De woekerrente die we hebben geldt vanaf {date}, meer dan 45 dagen geleden. Die kan veranderd zijn.",
+      "reference": "Woekerrente: {usury}% E.A., geldig van {from} tot en met {to}. Het is 1,5 keer de officiële consumentenrente ({tibc}%) van de Colombiaanse Superintendencia Financiera (datos.gov.co).",
+      "noReference": "We hebben de woekerrente nog niet, dus we kunnen niet waarschuwen als een rente boven het wettelijke maximum ligt.",
+      "estimateTitle": "Dit is een schatting",
+      "method": {
+        "fixed": "We rekenen met elke maand dezelfde termijn, met rente over wat je nog schuldig bent en één maand rente per termijn. Het is niet bevestigd dat je bank zo rekent; die telt ook de precieze dagen, dus je afschrift kan afwijken.",
+        "constant_capital": "Elke maand los je hetzelfde deel van de schuld af plus rente over de rest, met één maand rente per termijn. Het is niet bevestigd dat je bank zo rekent; die telt ook de precieze dagen, dus je afschrift kan afwijken."
+      },
+      "notIncluded": "Schuldverzekering, rente bij te laat betalen en de 4x1000-belasting tellen niet mee."
+    },
+    "rates": {
+      "title": "Rentes en kosten",
+      "close": "Sluiten",
+      "cancel": "Annuleren",
+      "save": "Opslaan",
+      "error": "Opslaan is niet gelukt. Controleer de waarden en probeer het opnieuw.",
+      "intro": "Neem ze over van je afschrift of de website van de bank. Laat leeg wat je niet weet; een 0 betekent dat je niets betaalt.",
+      "ratesTitle": "Rentes",
+      "quote": "Hoe de rente is opgegeven",
+      "ea": "E.A.",
+      "monthly": "Per maand (M.V.)",
+      "equalsEa": "Komt neer op {rate}% E.A.",
+      "equalsMonthly": "Komt neer op {rate}% per maand",
+      "singleHint": "Bijna altijd 0.",
+      "fields": {
+        "single": "Aankopen in 1 termijn",
+        "deferred": "Aankopen in termijnen",
+        "advance": "Geldopnames",
+        "transfer": "Saldo-overdracht",
+        "late": "Te late betaling"
+      },
+      "feesTitle": "Kosten per geldopname",
+      "feesHint": "Wat de bank per keer rekent, per plek.",
+      "monthlyFee": "Vaste kosten per maand",
+      "monthlyFeeHint": "Telt niet mee in de kosten: je betaalt het met of zonder transactie.",
+      "methodTitle": "Hoe de termijnen worden berekend",
+      "methods": {
+        "fixed": "Gelijke termijn",
+        "constant_capital": "Gelijke aflossing"
+      },
+      "methodHint": "Kijk op je afschrift: is de aflossing van een aankoop elke maand gelijk en daalt de termijn, kies dan gelijke aflossing."
+    },
+    "empty": {
+      "title": "Voeg eerst je creditcard toe",
+      "body": "Maak in Instellingen een rekening van het type creditcard en kom terug om de rentes op te slaan.",
+      "action": "Naar Rekeningen"
+    }
+  },
   "debtForm": {
     "close": "Sluiten",
     "owe": "Ik ben schuldig",
@@ -4855,6 +5511,16 @@
     "paymentOverridden": "Je hebt dit bedrag zelf ingesteld. De gekoppelde {count, plural, one {vaste last komt} other {vaste lasten komen}} uit op {amount} per maand.",
     "useLinkedAmount": "Bedrag van gekoppelde vaste last gebruiken",
     "interestRate": "Jaarlijkse rente",
+    "rateType": "Rentesoort",
+    "rateEa": "E.A.",
+    "rateMonthly": "Maandelijks",
+    "equivalentMonthly": "Komt overeen met {rate}% per maand",
+    "equivalentEa": "Komt overeen met {rate}% E.A.",
+    "termMonths": "Looptijd (maanden)",
+    "termHint": "Eindigt {date}",
+    "monthsAtPayment": "Met deze betaling duurt het {count, plural, one {# maand} other {# maanden}} om af te lossen.",
+    "neverAtPayment": "Met deze betaling wordt het nooit afgelost tegen deze rente.",
+    "termNeedsPayment": "Bij deze looptijd is de betaling {amount} per maand; je hebt {payment} ingevuld.",
     "startDate": "Startdatum",
     "originalAmount": "Oorspronkelijk schuldbedrag",
     "originalHint": "Optioneel — alleen nodig als je pas bent gaan bijhouden nadat er al een deel was afgelost.",
@@ -4879,7 +5545,48 @@
     "delete": "Verwijderen",
     "confirmDelete": "Schuld “{name}” verwijderen?",
     "confirmDeleteBody": "De gekoppelde vaste betalingen blijven bestaan, maar horen niet meer bij deze schuld.",
-    "confirmDeleteLabel": "Schuld verwijderen"
+    "confirmDeleteLabel": "Schuld verwijderen",
+    "rateQuote": "Hoe de rente is uitgedrukt",
+    "rateFixed": "Vast",
+    "rateVariable": "Variabel",
+    "rateVariableHint": "Als hij verandert, gebruik je “Rente bijwerken” bij de schuld. Datums en rente zijn schattingen.",
+    "instalmentType": "Soort termijn",
+    "instalmentTypes": {
+      "fixed": {
+        "label": "Vast bedrag",
+        "hint": "Je betaalt elke maand hetzelfde."
+      },
+      "constant_capital": {
+        "label": "Lineair",
+        "hint": "Je lost elke maand hetzelfde bedrag af plus rente over wat er nog staat, dus de termijn daalt."
+      },
+      "irregular": {
+        "label": "Wisselend",
+        "hint": "Je betaalt elke keer een ander bedrag en legt vast wat je betaalde. Het saldo daalt alleen door die betalingen."
+      }
+    },
+    "minPaymentEstimate": "Minimale maandbetaling (voor schattingen)",
+    "firstInstalment": "Volgende termijn",
+    "constantNeedsTerm": "Vul de looptijd in om de termijn te berekenen.",
+    "constantDecreases": "Berekend uit saldo, looptijd en rente; daalt elke maand.",
+    "firstPayment": "Maand van de eerste betaling",
+    "firstPaymentAuto": "De maand na het saldo",
+    "firstPaymentInfo": "Over “Maand van de eerste betaling”",
+    "firstPaymentHint": "Optioneel. Kies hem als de eerste termijn niet de volgende maand valt. Looptijd, einddatum en herinneringen tellen vanaf die maand, op de dag van de startdatum. Over de maanden ervoor komt geen rente bij.",
+    "updateRate": {
+      "title": "Rente bijwerken",
+      "hint": "De nieuwe rente geldt vanaf deze maand. Eerdere maanden houden de rente die ze hadden.",
+      "save": "Rente opslaan",
+      "error": "Dat is niet opgeslagen. Probeer het opnieuw."
+    },
+    "card": "Creditcardrekening",
+    "cardNone": "Geen creditcardschuld",
+    "cardHint": "Een creditcardschuld telt één keer mee in het vermogen: via de kaartrekening zodra die een saldo heeft.",
+    "monthlyCharges": "Verzekering en overige kosten",
+    "monthlyChargesHint": "Vast bedrag per maand inbegrepen in de aflossing. Het verlaagt het saldo niet.",
+    "reportedPayment": "Totaalbetaling volgens de bank",
+    "reportedPaymentHint": "Optioneel. Om met je aflossing te vergelijken.",
+    "reportedPaymentDiff": "Verschilt {amount} van je aflossing."
   },
   "upcoming": {
     "title": "Binnenkort",
@@ -4904,7 +5611,7 @@
       "leftAfter": "{amount} over na deze rekeningen",
       "shortBy": "{amount} tekort na deze rekeningen",
       "inAccount": "{amount} nu op {name}",
-      "accounts": "{count, plural, =0 {je rekeningen} one {je rekening} other {je # betaalrekeningen}}",
+      "accounts": "{count, plural, =0 {je rekeningen} one {je rekening} other {je # rekeningen}}",
       "setBalance": "Stel het saldo van je rekening in om te zien wat er daarna over is",
       "nextIncome": "Volgend inkomen",
       "daysLeft": "{count, plural, one {dag te gaan} other {dagen te gaan}}",
@@ -4916,13 +5623,13 @@
     "balance": {
       "title": "Saldo door {month}",
       "subtitle": "{account} · alleen rekeningen en inkomen, dagelijkse uitgaven komen erbovenop",
-      "accounts": "{count, plural, =0 {Je rekeningen} one {Je rekening} other {Je # betaalrekeningen}}",
+      "accounts": "{count, plural, =0 {Je rekeningen} one {Je rekening} other {Je # rekeningen}}",
       "soFar": "Tot nu",
       "afterBills": "Na rekeningen",
-      "today": "Vandaag {amount}",
+      "today": "Vandaag op je rekeningen {amount}",
       "lowest": "Laagste {amount}",
       "description": "{account}: vandaag {now}, het laagst {lowest} op {date}, alleen rekeningen en inkomen meegeteld.",
-      "noBalance": "Stel het saldo van je betaalrekening één keer in, dan tekent Arca hoe het door de maand loopt, rekening voor rekening.",
+      "noBalance": "Stel het saldo van je rekening één keer in, dan tekent Arca hoe het door de maand loopt, rekening voor rekening.",
       "setBalance": "Saldo instellen"
     },
     "list": {
@@ -4958,7 +5665,12 @@
       "ends": "loopt tot {month}",
       "part": "termijn {part} van {parts}",
       "skip": "{month} overslaan",
-      "undoSkip": "Toch niet overslaan"
+      "undoSkip": "Toch niet overslaan",
+      "estimated": "geschat",
+      "expected": "Te ontvangen",
+      "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}}",
+      "cardPayment": "kaartbetaling",
+      "minimum": "minimum {amount}"
     },
     "calendar": {
       "label": "Rekeningenkalender, {month}",
@@ -5030,7 +5742,7 @@
     },
     "why": {
       "title": "Waarom dit ertoe doet",
-      "body": "Uitgaven zonder categorie tellen niet mee in je budgetten en inzichten tot ze een categorie hebben."
+      "body": "Geld dat zonder categorie binnenkwam telt pas als inkomen als je zegt wat het was, en uitgaven zonder categorie tellen niet mee in je categoriebudgetten."
     },
     "empty": {
       "title": "Niets te sorteren",
@@ -5063,7 +5775,6 @@
       "pickTitle": "Categorie voor {name}"
     },
     "transfer": {
-      "choice": "Eigen overboeking",
       "allTitle": "Alles van {name} als eigen overboeking markeren?",
       "allBody": "Er {count, plural, one {wacht # transactie} other {wachten # transacties}} van {name}. Eigen overboekingen tellen niet mee in je budgetten en uitgaven.",
       "all": "Alle {count}",
@@ -5075,7 +5786,8 @@
       "title": "Regel aanpassen",
       "subtitle": "Pas de regel aan voordat hij wordt gemaakt. Hij wordt gemaakt als je deze transactie opslaat.",
       "submit": "Deze regel gebruiken"
-    }
+    },
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
   },
   "categoryList": {
     "title": "Uitgaven per categorie",
@@ -5259,6 +5971,7 @@
       "monthly": "elke maand",
       "monthlyOn": "elke maand rond de {day}e",
       "quarterly": "elk kwartaal",
+      "semiannual": "elk half jaar",
       "yearly": "elk jaar"
     },
     "confidence": {
@@ -5302,7 +6015,7 @@
     },
     "network": {
       "title": "Wat je server verlaat",
-      "intro": "Elke verbinding staat uit tot jij hem aanzet. Verder verlaat niets ooit je datamap.",
+      "intro": "Elke verbinding staat uit tot jij hem aanzet, behalve de woekerrente, die alleen bij Colombiaanse peso's wordt opgehaald. Verder verlaat niets ooit je datamap.",
       "items": {
         "bank": {
           "title": "Bankkoppeling",
@@ -5319,6 +6032,10 @@
         "map": {
           "title": "Kaart en winkel opzoeken",
           "body": "Je browser vraagt OpenStreetMap naar een plek, of opent Google, alleen als jij op de knop drukt."
+        },
+        "usury": {
+          "title": "Woekerrente (Colombia)",
+          "body": "Met Colombiaanse peso's vraagt de server datos.gov.co om de rente van de maand, ongeveer één keer per maand. Er gaat niets van jou mee."
         },
         "update": {
           "title": "Updatecontrole",
@@ -5439,9 +6156,9 @@
       },
       "paydayCheckIn": {
         "title": "Betaaldag",
-        "body": "Vrij te besteden deze maand: {amount}.",
+        "body": "Beschikbaar om uit te geven deze maand: {amount}.",
         "label": "Betaaldag",
-        "hint": "Op de dag dat je hoofdinkomen binnenkomt, met wat vrij te besteden is."
+        "hint": "Op de dag dat je hoofdinkomen binnenkomt, met je beschikbare bedrag om uit te geven."
       },
       "bankConsentExpiring": {
         "title": "Je koppeling met {bank} loopt {days, plural, =0 {vandaag} one {morgen} other {over # dagen}} af",
@@ -5466,6 +6183,12 @@
         "body": "Kijk wat er nieuw is in Instellingen › Over Arca.",
         "label": "Nieuwe versie",
         "hint": "Alleen als de updatecontrole aanstaat (Instellingen › Over Arca)."
+      },
+      "cardPaymentDue": {
+        "title": "Betaling van {name} is {days, plural, one {morgen} other {over # dagen}}",
+        "body": "De uiterste datum is {date}. Kijk op je overzicht voor het bedrag.",
+        "label": "Kaartbetaling binnenkort",
+        "hint": "Drie dagen voor de uiterste betaaldag van een creditcard."
       }
     },
     "panel": {
@@ -5503,6 +6226,356 @@
     "test": {
       "title": "Test van Arca",
       "body": "Push werkt op dit apparaat."
+    },
+    "estimated": "{amount} (geschat)"
+  },
+  "pdfPassword": {
+    "title": "Deze PDF is beveiligd met een wachtwoord",
+    "body": "Voer het wachtwoord in dat het document vraagt, zodat Arca het kan lezen. Het wordt alleen voor dit bestand gebruikt en niet opgeslagen.",
+    "label": "Wachtwoord van de PDF",
+    "show": "Wachtwoord tonen",
+    "hide": "Wachtwoord verbergen",
+    "submit": "PDF openen",
+    "submitting": "Openen…",
+    "cancel": "Annuleren",
+    "wrong": "Dat wachtwoord is niet juist. Probeer het opnieuw.",
+    "bulkTitle": "Wachtwoord van de PDF's",
+    "bulkBody": "Enkele loonstroken van de selectie zijn beveiligd. Hetzelfde wachtwoord wordt bij alle geprobeerd; het wordt nooit bewaard."
+  },
+  "payroll": {
+    "title": "Salarisstroken",
+    "subtitle": "{count, plural, one {# salarisstrook bewaard} other {# salarisstroken bewaard}}",
+    "upload": "Salarisstrook uploaden",
+    "uploading": "De PDF wordt gelezen…",
+    "manual": "Handmatig",
+    "saving": "Opslaan…",
+    "cancel": "Annuleren",
+    "close": "Sluiten",
+    "emptyTitle": "Bewaar je eerste salarisstrook",
+    "emptyBody": "Upload de pdf van je loonstrook of vul die met de hand in. Hier staat per maand wat je verdiende, wat er is ingehouden (pensioen, zorg en loonheffing) en je nettoloon. Bij het opslaan van een salaris wordt de inkomst geboekt, of gekoppeld aan de bestaande, zonder dubbeling.",
+    "evolutionTitle": "Ontwikkeling",
+    "evolutionSubtitle": "Pensioen, zorg, loonbelasting en netto, maand na maand",
+    "evolutionEmpty": "De grafiek begint met twee stroken uit verschillende maanden.",
+    "ytdTitle": "Dit jaar",
+    "monthsTitle": "Maand na maand",
+    "monthsSubtitle": "Elke strook met al zijn regels",
+    "noPeriod": "Geen periode",
+    "noEmployer": "Geen werkgever",
+    "unknownNet": "niet gelezen",
+    "noLines": "Deze strook heeft geen leesbare regels.",
+    "net": "Netto",
+    "earned": "Vergoed",
+    "deducted": "Ingehouden",
+    "pension": "Pensioen",
+    "health": "Zorg",
+    "withholding": "Loonbelasting",
+    "totalEarned": "Totaal vergoed",
+    "totalDeducted": "Totaal ingehouden",
+    "sourceManual": "Handmatig",
+    "sourcePdf": "Uit de PDF",
+    "edit": "Bewerken",
+    "fixEmployer": "Werkgever aanpassen",
+    "fixEmployerTitle": "Werkgever op je salarisstroken aanpassen",
+    "fixEmployerSubtitle": "Wijzigt de werkgeversnaam op elke salarisstrook die je bewaarde. Handig als een eerdere PDF de naam van de werknemer opsloeg.",
+    "editTitle": "Salarisstrook bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "Deze salarisstrook verwijderen?",
+    "deleteBody": "Zijn regels gaan mee. Je transacties blijven staan.",
+    "concept": "Concept",
+    "quantity": "Aantal",
+    "unitValue": "Stuksprijs",
+    "chartDescription": "Maandelijkse ontwikkeling van pensioen, zorg, loonbelasting en netto uitbetaald",
+    "replaceTitle": "Je bewaart al een strook voor deze periode",
+    "replaceBody": "De strook met {net} netto, met al zijn regels, wordt vervangen.",
+    "replaceConfirm": "Vervangen",
+    "review": {
+      "title": "Salarisstrook controleren",
+      "save": "Opslaan",
+      "discard": "Weggooien",
+      "fixManually": "Handmatig corrigeren"
+    },
+    "form": {
+      "title": "Salarisstrook handmatig",
+      "subtitle": "Typ wat de PDF zegt, regel voor regel.",
+      "save": "Opslaan",
+      "employer": "Werkgever",
+      "from": "Van",
+      "to": "Tot",
+      "lineName": "Concept",
+      "addLine": "Regel toevoegen",
+      "removeLine": "Regel verwijderen",
+      "editSubtitle": "Pas aan wat nodig is en sla op: de strook wordt vervangen.",
+      "totalsNote": "Totalen en netto komen uit wat je typt. Opslaan raakt je transacties nooit.",
+      "totalsNoteSalary": "De totalen en het netto komen uit wat je typt. Bij het opslaan kan het salarisinkomen worden geboekt (of gekoppeld), met de datum en de rekening hierboven."
+    },
+    "warnings": {
+      "periodMissing": "De periode was niet leesbaar in de PDF; vul die aan bij het opslaan.",
+      "totalsMissing": "De PDF heeft geen totalen of netto: controleer de cijfers voor het opslaan.",
+      "earnedMismatch": "Het gedrukte totaal vergoed ({expected}) telt niet op tot de regels ({actual}).",
+      "deductedMismatch": "Het gedrukte totaal ingehouden ({expected}) telt niet op tot de regels ({actual}).",
+      "netMismatch": "Het gedrukte netto ({expected}) klopt niet met vergoed minus ingehouden ({actual})."
+    },
+    "errors": {
+      "noFile": "Er kwam geen bestand binnen.",
+      "tooLarge": "De PDF is te groot.",
+      "notPdf": "Dat bestand is geen PDF.",
+      "pdfUnreadable": "De PDF kon niet gelezen worden.",
+      "notPayslip": "De PDF lijkt geen salarisstrook.",
+      "invalid": "Er ontbreken gegevens om de strook op te slaan.",
+      "unknown": "Er ging iets mis. Probeer het opnieuw.",
+      "fileAttachFailed": "De loonstrook is opgeslagen, maar het originele bestand kon niet worden bewaard. Probeer het opnieuw bij te voegen.",
+      "incomeUnknownAccount": "De loonstrook is opgeslagen, maar de salarisrekening is niet een van jouw rekeningen: het inkomen is niet geboekt.",
+      "incomeInvalidNet": "De loonstrook is opgeslagen, maar het netto is niet positief: er is geen inkomen geboekt.",
+      "incomeAmbiguous": "De loonstrook is opgeslagen, maar het inkomen is niet gekoppeld: kies welke vastgelegde beweging het is.",
+      "emptyFiles": "De gekozen bestanden zijn leeg of konden niet worden geopend.",
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
+    },
+    "yearSubtitle": "In {year}: {count, plural, one {# loonstrook} other {# loonstroken}} · {total} in totaal bewaard",
+    "documentType": "Documenttype",
+    "type": {
+      "salary": "Maandsalaris",
+      "prima": "Prima (bonus)",
+      "cesantias": "Cesantías (ontslaguitkering)",
+      "cesantias_interest": "Cesantías-rente",
+      "other": "Andere betaling",
+      "vacations": "Vakantiegeld"
+    },
+    "income": {
+      "payDate": "Betaaldatum",
+      "payDateShort": "Betaald op",
+      "account": "Salarisrekening",
+      "accountNone": "Geen rekening",
+      "register": "Het inkomen boeken",
+      "registerNote": "Opslaan maakt (of koppelt) de inkomstenbeweging voor het netto: de categorie Salaris, het terugkerende salaris en deze rekening. Staat het geld er al (een bankmelding, het afschrift, of met de hand), dan wordt het gekoppeld en nooit dubbel geteld.",
+      "beforeSinceNote": "Deze periode is ouder dan het begin van de beschikbare-maandregel: standaard wordt geen beweging gemaakt. Vink het vak alleen aan als je het toch wilt boeken.",
+      "created": "Inkomsten aangemaakt door deze loonstrook",
+      "linked": "Inkomsten gekoppeld (stond al genoteerd)",
+      "matchLabel": "Vastgelegd salaris",
+      "matchHint": "Een al vastgelegde beweging lijkt het salaris van deze loonstrook. Koppel die of kies een nieuwe beweging.",
+      "matchChoose": "Kiezen…",
+      "matchExact": "{date} · {description} · {amount} (exacte overeenkomst)",
+      "matchNear": "{date} · {description} · {amount} (binnen 1%, bevestig)",
+      "matchExactShort": "Exacte overeenkomst",
+      "matchNearShort": "Bijna overeenkomst",
+      "matchNew": "Nieuwe beweging boeken",
+      "promptTitle": "Is dit salaris al vastgelegd?",
+      "promptBody": "De loonstrook is opgeslagen. Kies de bestaande beweging voor dit salaris of boek een nieuwe.",
+      "close": "Sluiten"
+    },
+    "deleteIncomeQuestion": "Ook de beweging verwijderen die deze loonstrook maakte",
+    "deleteIncomeNote": "Deze loonstrook is alleen gekoppeld aan een beweging die al bestond: die wordt nooit aangepast.",
+    "files": {
+      "warning": "Het bestand bevat het identiteitsnummer van de persoon op de loonstrook. Het hele huishouden kan het zien. Het staat in de datamap van de app en verdwijnt met de loonstrook.",
+      "attach": "De originele PDF bijvoegen",
+      "attachAnother": "Nog een bestand bijvoegen",
+      "view": "Bestand bekijken",
+      "download": "Downloaden",
+      "delete": "Bestand verwijderen"
+    },
+    "attach": {
+      "title": "Originalen bijvoegen",
+      "subtitle": "Kies de loonstroken die je zonder bestand bewaarde: elk wordt bijgevoegd bij de loonstrook waarvan de periode en het documenttype overeenkomen.",
+      "pickBody": "Je kunt er meerdere tegelijk kiezen. Vraagt een PDF om een wachtwoord, dan wordt dat één keer gesteld voor de hele selectie; het wordt nooit bewaard.",
+      "pick": "Bestanden kiezen",
+      "done": "Klaar",
+      "close": "Sluiten",
+      "status": {
+        "attached": "Bijgevoegd",
+        "noMatch": "Geen overeenkomst voor periode en type",
+        "notRecognised": "Niet herkend",
+        "needsPassword": "Vraagt wachtwoord",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "tooLarge": "Te groot",
+        "notPdf": "Geen PDF of afbeelding",
+        "pdfUnreadable": "Kon niet gelezen worden",
+        "error": "Mislukt"
+      },
+      "summary": "{attached} van {total} bijgevoegd.",
+      "working": "{total, plural, one {# bestand} other {# bestanden}} lezen…"
+    },
+    "bulk": {
+      "title": "Loonstroken nakijken",
+      "subtitle": "Eén bestand per regel; ze worden samen opgeslagen als je bevestigt. Stroken die je al hebt voor dezelfde periode en hetzelfde type worden gemarkeerd en met rust gelaten.",
+      "saveAll": "{count, plural, one {# loonstrook opslaan} other {# loonstroken opslaan}}",
+      "saving": "Opslaan…",
+      "retry": "Ander wachtwoord proberen",
+      "status": {
+        "reading": "Lezen…",
+        "ok": "Klaar om op te slaan",
+        "needsPassword": "Vraagt wachtwoord",
+        "wrongPassword": "Verkeerd wachtwoord",
+        "notRecognised": "Niet herkend",
+        "tooLarge": "Te groot",
+        "pdfUnreadable": "Kon niet gelezen worden",
+        "notPdf": "Geen PDF",
+        "duplicate": "Al opgeslagen",
+        "saved": "Opgeslagen",
+        "linked": "Opgeslagen · inkomen gekoppeld",
+        "error": "Mislukt"
+      }
+    },
+    "history": {
+      "link": "Historie",
+      "title": "Salarishistorie",
+      "back": "Mijn loonstroken",
+      "yearTitle": "Het jaar",
+      "monthsTitle": "Maand voor maand",
+      "monthsSubtitle": "De maanden van {year}",
+      "compareTitle": "Jaren vergelijken",
+      "compareSubtitle": "Netto, inhoudingen, pensioen, zorg en loonheffing, jaar na jaar",
+      "year": "Jaar",
+      "month": "Maand",
+      "docs": "{count, plural, one {# document} other {# documenten}}",
+      "typesTitle": "Per documenttype",
+      "typesSubtitle": "Wat elk type in het gekozen jaar bevat",
+      "noTypes": "Geen documenten per type in dit jaar.",
+      "noMonths": "Geen loonstroken van dit jaar.",
+      "emptyTitle": "Nog geen historie",
+      "emptyBody": "Zodra je loonstroken van meer dan één jaar bewaart, kun je ze hier jaar voor jaar bekijken en vergelijken.",
+      "documentsTitle": "Loonstroken van het jaar",
+      "documentsSubtitle": "Elke bewaarde loonstrook van {year} met het originele bestand"
+    },
+    "retryFile": "Opnieuw proberen bij te voegen",
+    "ownedBy": "Van {name}",
+    "people": {
+      "label": "Persoon",
+      "household": "Huishouden (som van iedereen)"
+    }
+  },
+  "moneyMoves": {
+    "types": {
+      "savings": "Sparen",
+      "investments": "Beleggingen",
+      "credit_card_payment": "Creditcardbetaling",
+      "cash_advance": "Geldopname op krediet",
+      "loan_received": "Lening ontvangen",
+      "cash_withdrawal": "Geldopname",
+      "shared_account": "Overboeking gedeelde rekening",
+      "other": "Tussen mijn rekeningen"
+    },
+    "title": "Of: het veranderde alleen van plek",
+    "help": "Geen inkomen en geen dagelijkse uitgave",
+    "choices": {
+      "own_account": "Tussen mijn rekeningen",
+      "credit_card_payment": "Creditcardbetaling",
+      "loan_received": "Lening ontvangen",
+      "debt_repayment": "Aflossing van een schuld"
+    },
+    "effect": {
+      "own_account": "Het telt niet als inkomen en niet als uitgave.",
+      "credit_card_payment": "Het telt niet mee: wat je met de kaart kocht telde al.",
+      "loan_received": "Het is geen inkomen: je bent het schuldig. Wat je ermee koopt telt als je het uitgeeft.",
+      "debt_repayment": "Het telt bij verplichtingen, niet als dagelijkse uitgave."
+    },
+    "debt": "Welke schuld?",
+    "debtHint": "Niet verplicht. De schuld toont deze transactie; het saldo verandert niet.",
+    "noDebt": "Niet aan een schuld gekoppeld",
+    "note": "Waar was het voor?",
+    "notePlaceholder": "Zodat je het later nog weet",
+    "otherAccount": "Andere rekening?",
+    "noOtherAccount": "Geen andere rekening gekoppeld",
+    "otherAccountHint": "Optioneel. Kies je hem, dan beweegt die rekening ook mee en telt het niet dubbel wanneer de andere beweging binnenkomt."
+  },
+  "setBalances": {
+    "title": "Saldi van vandaag invullen",
+    "subtitle": "Neem elk saldo over van je bank. Lege velden blijven zoals ze zijn.",
+    "close": "Sluiten",
+    "asOf": "Saldi per",
+    "dayQuestion": "Zitten de transacties van die dag erin?",
+    "included": "Ja, meegeteld",
+    "missing": "Nee, nog niet",
+    "includedHint": "Transacties van die dag die al in Arca staan tellen niet opnieuw. Latere meldingen wel.",
+    "missingHint": "Alle transacties van die dag komen bovenop deze saldi.",
+    "owedOn": "{name}: wat je verschuldigd bent",
+    "unknown": "Nog geen saldo",
+    "now": "Nu: {amount}",
+    "none": "Nog geen rekeningen.",
+    "failed": "De saldi konden niet worden opgeslagen. Probeer het opnieuw.",
+    "cancel": "Annuleren",
+    "save": "{count, plural, =0 {Opslaan} one {# saldo opslaan} other {# saldi opslaan}}"
+  },
+  "monthClose": {
+    "title": "Maandafsluiting",
+    "subtitle": "Controleer {period} en sluit de maand als alles klopt.",
+    "month": "Maand",
+    "previousMonth": "Vorige maand",
+    "nextMonth": "Volgende maand",
+    "cancel": "Annuleren",
+    "periodLabel": "Maandperiode",
+    "locked": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+    "status": {
+      "closed": "Gesloten",
+      "open": "Open",
+      "closedBy": "Gesloten door {name} op {date}.",
+      "someone": "Iemand uit het huishouden",
+      "close": "Maand sluiten",
+      "closeTitle": "{month} sluiten?",
+      "closeWithOpen": "Nog open: {items}. De maand toch sluiten?",
+      "closeBody": "Er wordt een momentopname van de totalen bewaard en de maand wordt vergrendeld voor wijzigingen.",
+      "reopen": "Maand heropenen",
+      "reopenTitle": "{month} heropenen?",
+      "reopenBody": "Je kunt de bewegingen weer aanpassen. Het heropenen komt in het wijzigingslogboek.",
+      "lockedHint": "Bewegingen in deze maand kunnen niet worden aangemaakt, aangepast of verwijderd zolang hij gesloten is.",
+      "snapshotDiffers": "De actuele totalen wijken af van de afsluiting:",
+      "snapshotMatches": "De actuele totalen komen overeen met de afsluiting.",
+      "incomeDiff": "Inkomsten: afgesloten op {closed}, nu {live}",
+      "expenseDiff": "Uitgaven: afgesloten op {closed}, nu {live}",
+      "accountDiff": "{name}: afgesloten op {closed}, nu {live}",
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw.",
+      "notEnded": "Je kunt hem sluiten zodra hij voorbij is, vanaf {date}."
+    },
+    "snapshot": {
+      "income": "Inkomsten",
+      "expense": "Uitgaven",
+      "accounts": "Rekeningen"
+    },
+    "checklist": {
+      "title": "Openstaand voor de maand",
+      "subtitle": "Wat je nog wilt afronden voordat je sluit.",
+      "lockedNote": "De maand is gesloten: heropen hem om deze punten af te ronden.",
+      "items": {
+        "needsReview": "Bewegingen zonder categorie of nog te controleren",
+        "unrecordedBills": "Rekeningen als betaald gemarkeerd zonder beweging",
+        "expectedIncome": "Verwacht inkomen dat niet is aangekomen",
+        "unpairedTransfers": "Eigen overboekingen of kaartbetalingen zonder tegenhanger",
+        "payslip": "Loonstrook van de maand ontbreekt"
+      },
+      "hints": {
+        "needsReview": "Controleer en geef de bewegingen een categorie.",
+        "unrecordedBills": "Registreer de betaling of corrigeer de markering.",
+        "expectedIncome": "Registreer het inkomen of pas de terugkerende datum aan.",
+        "unpairedTransfers": "Zoek de andere kant of markeer dat het geen overboeking is.",
+        "payslip": "Upload of bewaar de loonstrook van de periode."
+      }
+    },
+    "reconciliation": {
+      "title": "Afstemming per rekening",
+      "noAccounts": "Er zijn nog geen rekeningen om af te stemmen.",
+      "accountsLink": "Naar rekeningen",
+      "creditCard": "Creditcard",
+      "noStartingBalance": "Geen beginsaldo ingesteld: het saldo van de app op een datum kan leeg zijn.",
+      "appNow": "Beginsaldo: {amount}",
+      "date": "Datum",
+      "owed": "Wat je verschuldigd bent",
+      "bankBalance": "Saldo dat de bank toont",
+      "owedHint": "Vul in wat je verschuldigd bent; het wordt negatief opgeslagen en met Arca vergeleken.",
+      "save": "Afstemming opslaan",
+      "saving": "Opslaan…",
+      "saved": "Afstemming opgeslagen.",
+      "checking": "Berekenen…",
+      "previewFailed": "Het verschil kon niet worden berekend.",
+      "saveFailed": "De afstemming kon niet worden opgeslagen. Probeer het opnieuw.",
+      "bank": "Bank",
+      "app": "Arca",
+      "difference": "Verschil",
+      "noAppBalance": "Arca heeft geen saldo voor die datum: stel een beginsaldo in bij Instellingen › Rekeningen.",
+      "movements": "Bewegingen sinds de vorige afstemming ({count})",
+      "noMovements": "Er zijn geen bewegingen na de vorige afstemming.",
+      "lastTitle": "Laatste afstemmingen",
+      "rowMeta": "Bank {bank} · Arca {app}",
+      "unnamed": "Naamloze rekening",
+      "holder": "Houder: {name}",
+      "joint": "Gezamenlijk"
     }
   }
 }

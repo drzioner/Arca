@@ -30,6 +30,31 @@ export function getReceiptsDir(): string {
   return dir;
 }
 
+// Files attached to a debt (contract, insurance policy, statements). Same place and
+// permissions as receipts: under the data dir, so backing up /data backs them up too.
+export function getDebtDocumentsDir(): string {
+  const dir = path.join(getDataDir(), "debt-documents");
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  return dir;
+}
+
+// The original PDF of a payslip ("Mi nómina"), and anything attached to it later
+// (lib/payslip-documents.ts). Same place and permissions as the debt documents: under
+// the data dir, so backing up /data backs them up too.
+export function getPayslipDocumentsDir(): string {
+  const dir = path.join(getDataDir(), "payslip-documents");
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  return dir;
+}
+
+// The original file of every imported statement (lib/statement-files.ts), in the same
+// data dir as the payslip originals: backing up /data backs it up too.
+export function getStatementDocumentsDir(): string {
+  const dir = path.join(getDataDir(), "statement-documents");
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  return dir;
+}
+
 // Receipt photos are stored in the database as "/uploads/receipts/<file>" (the URL the
 // serving route answers on). This turns that URL back into the bare filename on disk, or
 // null when it isn't a plain filename — so a stored value can never reach outside the

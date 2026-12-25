@@ -5,14 +5,19 @@ import {
   dueKey,
   hasNoDueDates,
   matchBillPayments,
+  paidAmount,
   paymentFitsItem,
   paymentReachDays,
   type BillPaymentMatches,
+  type BillTx,
   type DirectionOf,
 } from "@/lib/bill-match";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { debtBalanceDate, type DebtExtraPayment, type DebtProgress } from "@/app/debts/debt-shared";
 import {
   currentFinancialMonth,
@@ -33,7 +38,8 @@ import {
  * otherwise each of the bill's due dates in that month is paid by its nearest payment
  * (lib/bill-match.ts — the same pairing the statuses use, so a date paid on Budget is
  * paid here). A marked month contributes the marked amount (else the bill's amount),
- * any other month the bill's amount once per paid due date.
+ * any other month the bill's amount once per paid due date. A bill with a variable amount
+ * contributes what each payment really was, and its estimate only where none can be known.
  *
  * The months are financial months (payday to payday), the ones the bill statuses use,
  * from the one the balance date falls in: in that first month only payments after the
@@ -65,6 +71,8 @@ export type DebtRecurringLinks = {
       /** Payments before this are already reflected in the debt's starting balance. */
       balanceDate?: string | null;
       direction?: string | null;
+      /** "irregular": count what was really paid instead of the bill's own amount. */
+      instalmentType?: string | null;
     },
     endMonth?: string,
   ) => DebtProgress | null;
@@ -82,6 +90,7 @@ function nextDay(date: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const sumPaid = (txs: readonly BillTx[]) => txs.reduce((s, tx) => s + paidAmount(tx), 0);
 const minDate = (a: string, b: string) => (a < b ? a : b);
 const maxDate = (a: string, b: string) => (a > b ? a : b);
 
@@ -121,19 +130,23 @@ export async function getDebtRecurringLinks(
   // transactions, so nothing ever matched, paidFor returned 0 for a debt that does have
   // links — never null — and the linear fallback could not kick in either. The debt then
   // showed 0% received and a payoff date a full elapsed-term too late.
-  const [items, payments, allTx] = await Promise.all([
+  const [storedItems, payments, allTx, estimates] = await Promise.all([
     db.select().from(recurringItems),
     db.select().from(billPayments),
     db.select({
       id: transactions.id,
       date: transactions.date,
       amount: transactions.amount,
+      correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
       description: transactions.description,
       rawDescription: transactions.rawDescription,
       recurringItemId: transactions.recurringItemId,
+      notIncome: sql<number>`(${isInternalTransferExpr} OR ${transactions.isReimbursement})`,
     }).from(transactions),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const items = withEstimates(storedItems, estimates);
 
   const itemsById = new Map(items.filter((i) => linkedIds.has(i.id)).map((i) => [i.id, i]));
   const firstTxDate = allTx.reduce<string | null>((min, t) => (min == null || t.date < min ? t.date : min), null);
@@ -160,10 +173,10 @@ export async function getDebtRecurringLinks(
     return matches;
   }
 
-  /** The payment dates of the item's due dates in [datesFrom, to] (paid after `after`),
+  /** The payments of the item's due dates in [datesFrom, to] (paid after `after`),
    *  and how many dates it is due in [scheduleFrom, to]. An item with no date at all is
    *  due once a month and paid by any payment in the range no dated item took. */
-  function paidDates(
+  function paymentsOf(
     item: RecurringItem,
     range: { datesFrom: string; scheduleFrom: string; to: string },
     after: string | null,
@@ -176,11 +189,12 @@ export async function getDebtRecurringLinks(
           t.date >= range.scheduleFrom && t.date <= range.to && (after == null || t.date > after) &&
           !matches.used.has(t.id) && paymentFitsItem(t, item, directionOf(owed)),
       );
-      return { paid: tx ? [tx.date] : [], due: 1 };
+      return { paid: tx ? [tx] : [], due: 1 };
     }
     const paid = occurrencesBetween(item, range.datesFrom, range.to)
-      .map((date) => matches.byDueDate.get(dueKey(item.id, date))?.date)
-      .filter((date): date is string => date != null && (after == null || date > after));
+      .map((date) => matches.byDueDate.get(dueKey(item.id, date)))
+      .filter((tx) => tx != null)
+      .filter((tx) => after == null || tx.date > after);
     return { paid, due: occurrencesBetween(item, range.scheduleFrom, range.to).length };
   }
 
@@ -192,6 +206,8 @@ export async function getDebtRecurringLinks(
       /** Payments before this are already reflected in the debt's starting balance. */
       balanceDate?: string | null;
       direction?: string | null;
+      /** "irregular": count what was really paid instead of the bill's own amount. */
+      instalmentType?: string | null;
     },
     endMonth: string = currentFinancialMonth(financialMonth),
   ): DebtProgress | null {
@@ -202,6 +218,7 @@ export async function getDebtRecurringLinks(
     // settled by an income transaction. A debt in the "owed" direction is repaid *to*
     // you, so its linked bills settle on income however they are typed (directionOf).
     const owed = debt.direction === "owed";
+    const irregular = debt.instalmentType === "irregular";
 
     let total = 0;
     let lastPaidDate: string | null = null;
@@ -236,18 +253,25 @@ export async function getDebtRecurringLinks(
       for (const id of ids) {
         const item = itemsById.get(id);
         if (!item) continue;
+        const variable = isVariableAmount(item);
         const mark = month === firstMonth ? undefined : paymentByItemMonth.get(paymentKey(id, month));
         if (mark) {
-          paidThisMonth += mark.amount ?? item.amount ?? 0;
+          // A variable bill counts what the bank says was paid, when the payment is known.
+          const known = variable ? paymentsOf(item, window, after, owed).paid : [];
+          paidThisMonth += known.length > 0 ? sumPaid(known) : mark.amount ?? item.amount ?? 0;
           if (lastPaidDate == null || range.to > lastPaidDate) lastPaidDate = range.to;
           continue;
         }
-        const { paid, due } = paidDates(item, window, after, owed);
+        const { paid, due } = paymentsOf(item, window, after, owed);
         const unknowable = ended && ((firstTxDate != null && range.to < firstTxDate) || recurringItemPatterns(item).length === 0);
         // A month the history can't tell about is paid on schedule: once per due date.
-        const count = unknowable ? Math.max(due, paid.length) : paid.length;
-        paidThisMonth += count * (item.amount ?? 0);
-        const paidOn = paid.length > 0 ? paid.reduce((a, b) => (a > b ? a : b)) : count > 0 ? range.to : null;
+        // Irregular payments have no schedule to assume, only what was really paid.
+        const count = unknowable && !irregular ? Math.max(due, paid.length) : paid.length;
+        // Real payments at their real amount, and only a date nobody can check at the estimate.
+        if (irregular) paidThisMonth += paid.reduce((s, tx) => s + Math.abs(tx.amount), 0);
+        else if (variable) paidThisMonth += sumPaid(paid) + (count - paid.length) * (item.amount ?? 0);
+        else paidThisMonth += count * (item.amount ?? 0);
+        const paidOn = paid.length > 0 ? paid.map((tx) => tx.date).reduce((a, b) => (a > b ? a : b)) : count > 0 ? range.to : null;
         if (paidOn != null && (lastPaidDate == null || paidOn > lastPaidDate)) lastPaidDate = paidOn;
       }
       total += paidThisMonth;

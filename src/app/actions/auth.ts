@@ -8,6 +8,8 @@ import { db } from "@/db";
 import { users, sessions, mfaChallenges } from "@/db/schema";
 import { createSession, destroySession, getCurrentUser, generateSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { verifyTotpCode, verifyBackupCode } from "@/lib/totp";
+import { clearLoginAttempts, takeLoginAttempt, UNKNOWN_USER_HASH } from "@/lib/login-attempts";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { getTranslations } from "next-intl/server";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,18 +29,21 @@ export async function isFirstUser(): Promise<boolean> {
 export async function loginAction(formData: FormData): Promise<{ error?: string; mfaRequired?: boolean }> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "") || "/";
+  const next = safeNextPath(formData.get("next"));
   const remember = formData.get("remember") === "on";
   const t = await getTranslations("auth.errors");
 
+  if (!takeLoginAttempt(email)) return { error: t("tooManyLogins") };
+
   const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
   const user = rows[0];
-  if (!user) return { error: t("invalidCredentials") };
 
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return { error: t("invalidCredentials") };
+  // Also without an account, so the time it takes doesn't say whether there is one.
+  const valid = await bcrypt.compare(password, user?.passwordHash ?? UNKNOWN_USER_HASH);
+  if (!user || !valid) return { error: t("invalidCredentials") };
 
   if (!user.totpEnabled) {
+    clearLoginAttempts(email);
     await createSession(user.id, { remember });
     redirect(next);
   }
@@ -113,8 +118,9 @@ export async function verifyMfaAction(formData: FormData): Promise<{ error?: str
 
   await db.delete(mfaChallenges).where(eq(mfaChallenges.id, token));
   store.delete(MFA_COOKIE);
+  clearLoginAttempts(user.email);
   await createSession(user.id, { remember: challenge.rememberMe });
-  redirect(challenge.redirectTo || "/");
+  redirect(safeNextPath(challenge.redirectTo));
 }
 
 export async function logoutAction() {
@@ -143,12 +149,12 @@ export async function updateOwnEmailAction(formData: FormData): Promise<{ error?
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!valid) return { error: "Huidig wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
 
   if (email === user.email) return { success: true };
 
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (existing.length > 0) return { error: "Dit e-mailadres is al in gebruik." };
+  if (existing.length > 0) return { error: (await getTranslations("onboarding.about"))("emailTaken") };
 
   await db.update(users).set({ email }).where(eq(users.id, user.id));
   return { success: true };
@@ -162,7 +168,7 @@ export async function updateOwnPasswordAction(formData: FormData): Promise<{ err
   const newPassword = String(formData.get("newPassword") ?? "");
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!valid) return { error: "Huidig wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
   if (newPassword.length < 8) return { error: "New password must be at least 8 characters." };
 
   const passwordHash = await bcrypt.hash(newPassword, 10);

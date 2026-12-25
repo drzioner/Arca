@@ -1,14 +1,15 @@
 import { db } from "@/db";
-import { transactions, categories, recurringItems, budgets, vermogenAccounts, debtRecurring } from "@/db/schema";
-import { and, asc, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { recurringItems, budgets, vermogenAccounts, debtRecurring } from "@/db/schema";
+import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
+import { monthsWithSalaryIncome } from "@/lib/income-basis";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
+import { instalmentOn } from "@/lib/debt-terms";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { toMonthly } from "@/lib/format";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import {
   currentFinancialMonth,
   financialMonthRangeByMonth,
@@ -45,10 +46,6 @@ const LIQUID_VERMOGEN_TYPES = ["spaarrekening", "betaalrekening", "gezamenlijk"]
  * EXPENSE_TYPES; "income" recurring items are the counterpart and never counted here. */
 const RECURRING_EXPENSE_TYPES = ["bill", "subscription", "debt", "plan"];
 
-/** Category budget types that make up "variable spending" — the spend an overall
- * budget is measured against (same set as budget-overview.ts). */
-const VARIABLE_BUDGET_TYPES = ["nodig", "willen", "sparen"];
-
 export interface MonthTotals {
   month: string; // YYYY-MM (financial month)
   income: number;
@@ -67,6 +64,8 @@ export interface FinancialHealth extends FinancialHealthResult {
   metrics: HealthMetrics;
   /** Per-month totals behind the trailing metrics, oldest first. */
   monthTotals: MonthTotals[];
+  /** The months whose income is salary-like (the basis of the income ratios). */
+  incomeMonths: string[];
 }
 
 // ─── Window helpers ──────────────────────────────────────────────────────────
@@ -99,77 +98,48 @@ function coefficientOfVariation(values: number[]): number | null {
 /**
  * Split-aware income and expense totals per financial month over the window.
  *
- * Follows the same conventions as the rest of Arca's reporting so the numbers here
- * agree with the Overview and Trends tabs:
- *   • internal transfers between your own accounts are not income or spending;
- *   • reimbursements received (Tikkie) are not income, but reporting gross they come off
- *     that month's expenses (netting, the expenses already shrank by them), so a shared
- *     holiday costs your share in the savings rate;
- *   • transfers into savings categories are not spending — they're the savings the
- *     savings rate is trying to measure (same rule as getMonthComparison) — and money
- *     taken back out of savings is not income;
- *   • spending against the budget (variableSpend) is what the overall budget covers on
- *     Plan › Budget: the variable categories, bills and uncategorised spending included,
- *     savings and income categories never.
+ * Income and spending are the ones every screen shows (lib/money-flow.ts), with one
+ * difference on purpose: reimbursements received (Tikkie) come off that month's expenses
+ * when reporting gross (netting, the expenses already shrank by them), so a shared
+ * holiday costs your share in the savings rate. Spending against the budget
+ * (variableSpend) stays as the budget counts it.
  */
 export async function getMonthTotals(months: string[], financialMonth: FinancialMonthConfig): Promise<MonthTotals[]> {
-  if (months.length === 0) return [];
+  return (await loadMonthTotals(months, financialMonth)).totals;
+}
+
+/** Per-month totals plus which months have a salary-like income (lib/income-basis.ts). */
+async function loadMonthTotals(
+  months: string[],
+  financialMonth: FinancialMonthConfig,
+): Promise<{ totals: MonthTotals[]; salaryMonths: Set<string> }> {
+  if (months.length === 0) return { totals: [], salaryMonths: new Set() };
 
   const ranges = months.map((month) => ({ month, ...financialMonthRangeByMonth(month, financialMonth) }));
   const from = ranges[0].from;
   const to = ranges[ranges.length - 1].to;
 
-  const [rows, variableCats, sharedCostMode] = await Promise.all([
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        reimbursedAmount: reimbursedAmountExpr,
-        categoryId: transactions.categoryId,
-        categoryGroup: categories.group,
-        isReimbursement: transactions.isReimbursement,
-        outOfReports: outOfReportsExpr,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(and(gte(transactions.date, from), lte(transactions.date, to))),
-    db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(and(inArray(categories.budgetType, VARIABLE_BUDGET_TYPES), notInArray(categories.group, ["savings", "income"]))),
-    getSharedCostMode(),
-  ]);
-
-  const variableIds = new Set(variableCats.map((c) => c.id));
-  const splitMap = groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id)));
-  // Netting expenses only — income stays gross, so the savings rate reflects the fact
-  // that a shared bill costs you your share, not the whole charge.
-  const allocations = buildSplitAllocations(rows, splitMap, { netReimbursements: sharedCostMode === "net" });
+  const [{ movements }, sharedCostMode] = await Promise.all([loadMovements({ from, to }), getSharedCostMode()]);
 
   const totals = new Map<string, MonthTotals>(
     ranges.map((r) => [r.month, { month: r.month, income: 0, expenses: 0, variableSpend: 0 }]),
   );
+  const salaryMonths = new Set<string>();
 
   const paidBack = new Map<string, number>();
-  for (const row of allocations) {
-    if (row.outOfReports) continue;
-    const range = ranges.find((r) => row.date >= r.from && row.date <= r.to);
+  for (const m of movements) {
+    // Income counts in the month its money is available in; everything else by date.
+    const range = ranges.find((r) => m.periodDate >= r.from && m.periodDate <= r.to);
     if (!range) continue;
     const bucket = totals.get(range.month)!;
-    if (row.isReimbursement) {
-      if (sharedCostMode !== "net" && row.direction === "income") paidBack.set(range.month, (paidBack.get(range.month) ?? 0) + row.amount);
-      continue;
-    }
-
-    if (row.direction === "income") {
-      if (row.categoryGroup !== "savings") bucket.income += row.amount;
-    } else if (row.direction === "expense") {
-      // Money moved into a savings category is saving, not spending.
-      if (row.categoryGroup !== "savings") bucket.expenses += row.amount;
-      if (row.categoryId == null || variableIds.has(row.categoryId)) bucket.variableSpend += row.amount;
+    if (m.kind === "paidBack") {
+      if (sharedCostMode !== "net") paidBack.set(range.month, (paidBack.get(range.month) ?? 0) + m.amount);
+    } else if (m.kind === "income") {
+      bucket.income += m.amount;
+      if (m.salaryLike) salaryMonths.add(range.month);
+    } else if (isSpendingKind(m.kind)) {
+      bucket.expenses += m.amount;
+      bucket.variableSpend += m.amount;
     }
   }
 
@@ -177,14 +147,14 @@ export async function getMonthTotals(months: string[], financialMonth: Financial
     const bucket = totals.get(month)!;
     bucket.expenses = Math.max(0, bucket.expenses - amount);
   }
-  return ranges.map((r) => totals.get(r.month)!);
+  return { totals: ranges.map((r) => totals.get(r.month)!), salaryMonths };
 }
 
 // ─── Liquid savings ──────────────────────────────────────────────────────────
 
 /**
  * Money reachable in an emergency: manually-tracked savings/current asset accounts
- * plus any linked bank account flagged as a savings account. Returns null when the
+ * plus any linked bank account marked for savings (an everyday account of type savings isn't). Returns null when the
  * user has no such account at all — an unmeasurable metric, not a zero balance, so
  * the emergency-fund category drops out of the score instead of scoring nothing.
  */
@@ -197,7 +167,7 @@ async function getLiquidSavings(): Promise<number | null> {
     getBankBalances(),
   ]);
 
-  const savingsBanks = bankAccounts.filter((b) => b.cardType === "savings" || b.transferKind === "savings");
+  const savingsBanks = bankAccounts.filter((b) => b.transferKind === "savings");
   if (assetAccounts.length === 0 && savingsBanks.length === 0) return null;
 
   const assetTotal = assetAccounts.reduce((s, a) => s + a.value, 0);
@@ -215,11 +185,12 @@ async function getLiquidSavings(): Promise<number | null> {
 export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Promise<{
   metrics: HealthMetrics;
   monthTotals: MonthTotals[];
+  incomeMonths: string[];
 }> {
   const months = windowMonths(financialMonth);
 
-  const [monthTotals, liquidSavings, budgetRows, recurring, debtSummary] = await Promise.all([
-    getMonthTotals(months, financialMonth),
+  const [{ totals: monthTotals, salaryMonths }, liquidSavings, budgetRows, storedRecurring, debtSummary, estimates] = await Promise.all([
+    loadMonthTotals(months, financialMonth),
     getLiquidSavings(),
     // Same "first active row wins" rule as getBudgetOverview, so the Health tab is
     // always measuring against the budget the Budget portal shows.
@@ -227,7 +198,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
     // Debt payments are the debt ratio's; leaving them (and bills that pay a debt) out
     // here keeps them from counting twice.
     db
-      .select({ type: recurringItems.type, amount: recurringItems.amount, frequency: recurringItems.frequency })
+      .select({ id: recurringItems.id, type: recurringItems.type, amount: recurringItems.amount, frequency: recurringItems.frequency })
       .from(recurringItems)
       .where(
         and(
@@ -237,17 +208,23 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
         ),
       ),
     getDebtSummary(),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const recurring = withEstimates(storedRecurring, estimates);
 
   // Only months that actually recorded something count — a stretch of empty months
   // before the user's first import would otherwise drag every average towards zero.
   const activeMonths = monthTotals.filter((m) => m.income > 0 || m.expenses > 0);
-  const monthsCovered = activeMonths.length;
+  // Ratios of income use only months with salary-like income (docs/money-semantics.md):
+  // a month with a few euros of interest is not enough data, not a tiny denominator.
+  const incomeMonthsList = monthsWithSalaryIncome(activeMonths, salaryMonths);
+  const monthsCovered = incomeMonthsList.length;
 
-  const totalIncome = activeMonths.reduce((s, m) => s + m.income, 0);
-  const totalExpenses = activeMonths.reduce((s, m) => s + m.expenses, 0);
+  const totalIncome = incomeMonthsList.reduce((s, m) => s + m.income, 0);
+  const totalExpenses = incomeMonthsList.reduce((s, m) => s + m.expenses, 0);
   const avgIncome = monthsCovered > 0 ? totalIncome / monthsCovered : 0;
-  const avgExpenses = monthsCovered > 0 ? totalExpenses / monthsCovered : 0;
+  // Cover (months of expenses) doesn't divide by income: every active month's spending counts.
+  const avgExpenses = activeMonths.length > 0 ? activeMonths.reduce((s, m) => s + m.expenses, 0) / activeMonths.length : 0;
 
   // ── Savings rate — aggregated across the window rather than a mean of monthly
   // ratios, so one unusually small pay month can't dominate the figure.
@@ -280,11 +257,11 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
   // balance left count; no debts at all is a real, measurable zero, not missing data.
   const monthlyDebtPayments = (debtSummary?.debts ?? [])
     .filter((d) => d.debt.direction !== "owed" && d.currentBalance > 0)
-    .reduce((s, d) => s + d.debt.minimumPayment, 0);
+    .reduce((s, d) => s + instalmentOn(d.debt, d.currentBalance), 0);
   const debtRatio = avgIncome > 0 ? monthlyDebtPayments / avgIncome : null;
 
   // ── Income stability — how much monthly income moves around.
-  const incomeSeries = activeMonths.map((m) => m.income).filter((v) => v > 0);
+  const incomeSeries = incomeMonthsList.map((m) => m.income).filter((v) => v > 0);
   const incomeVariation =
     incomeSeries.length >= MIN_MONTHS_FOR_STABILITY ? coefficientOfVariation(incomeSeries) : null;
 
@@ -299,14 +276,15 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
       monthsCovered,
     },
     monthTotals,
+    incomeMonths: incomeMonthsList.map((m) => m.month),
   };
 }
 
 /** The full health result — metrics, score, breakdown, opportunities and summary. */
 export async function getFinancialHealth(financialMonth?: FinancialMonthConfig): Promise<FinancialHealth> {
   const config = financialMonth ?? (await getFinancialMonthConfig());
-  const { metrics, monthTotals } = await getHealthMetrics(config);
-  return { ...scoreFinancialHealth(metrics), metrics, monthTotals };
+  const { metrics, monthTotals, incomeMonths } = await getHealthMetrics(config);
+  return { ...scoreFinancialHealth(metrics), metrics, monthTotals, incomeMonths };
 }
 
 /** Just what the dashboard card renders — the score, its state, and the single

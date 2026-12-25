@@ -128,4 +128,28 @@ describe("detectRecurringSuggestions", () => {
     // A full run finds it.
     expect(await detectRecurringSuggestions()).toEqual({ suggested: 1 });
   });
+
+  it("does not suggest what an existing item already names, paused or starting later, gateway prefixes included", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { detectRecurringSuggestions, listPendingSuggestions, nameCoversText } = await import("@/lib/recurring-suggestions");
+    const { recurringItemPatterns } = await import("@/lib/recurring-patterns");
+    expect(nameCoversText("Netflix", ["PAYU*NETFLIX"])).toBe(true);
+    expect(nameCoversText("Netflix", ["NETFLIXER"])).toBe(false);
+    expect(recurringItemPatterns({ matchPattern: "netflix" })).toEqual(["netflix"]);
+
+    await insert(series({
+      merchantId: 60,
+      merchantName: "PAYU*SPOTIFY",
+      description: "PAYU*SPOTIFY",
+      dates: ["2026-05-05", "2026-06-05", "2026-07-05", "2026-08-05", "2026-09-05", "2026-10-05"],
+      amounts: 19900,
+    }));
+    await db.insert(s.recurringItems).values({
+      name: "Spotify", type: "subscription", amount: 19900, frequency: "monthly", dueDay: 5,
+      startDate: "2026-11-05", active: false, dismissed: false,
+    });
+    expect(await detectRecurringSuggestions()).toEqual({ suggested: 0 });
+    expect((await listPendingSuggestions()).map((p) => p.name)).not.toContain("Spotify");
+  });
 });

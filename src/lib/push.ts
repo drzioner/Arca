@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { generateVAPIDKeys, sendNotification } from "web-push";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, pushSubscriptions } from "@/db/schema";
@@ -45,7 +45,7 @@ export async function getVapidKeys(): Promise<VapidKeys> {
   const [publicKey, privateKey, subject] = await Promise.all([readSetting(KEY_PUBLIC), readSetting(KEY_PRIVATE), readSetting(KEY_SUBJECT)]);
   if (publicKey && privateKey) return { publicKey, privateKey, subject: subject || VAPID_SUBJECT };
 
-  const keys = webpush.generateVAPIDKeys();
+  const keys = generateVAPIDKeys();
   // Two first calls at once: the first pair written wins, both callers read it back.
   await db.insert(appSettings).values([
     { key: KEY_PUBLIC, value: keys.publicKey },
@@ -129,7 +129,7 @@ export async function sendPush(userId: number, payload: PushPayload | ((locale: 
       subs.map(async (sub) => {
         const body = typeof payload === "function" ? payload(asLocale(sub.locale)) : payload;
         try {
-          await webpush.sendNotification(
+          await sendNotification(
             { endpoint: sub.endpoint, keys: JSON.parse(sub.keys) as { p256dh: string; auth: string } },
             JSON.stringify(body),
             { TTL: PUSH_TTL_SECONDS, timeout: PUSH_TIMEOUT_MS, vapidDetails: vapid },

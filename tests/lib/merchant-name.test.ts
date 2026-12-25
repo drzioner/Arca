@@ -6,12 +6,19 @@ import { describe, expect, it } from "vitest";
 import { deriveMerchantName } from "@/lib/merchant-name";
 import { extractMerchantName } from "@/lib/parse-transaction-location";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
+import { renamePagoMerchants } from "@/lib/merchant-payee-migration";
 
 describe("extractMerchantName", () => {
   it("takes the brand before the code and the town", () => {
     expect(extractMerchantName("ALDI CUL009 TIEL TIEL NLD")).toBe("Aldi");
     expect(extractMerchantName("Action 1140 Ede NLD")).toBe("Action");
     expect(extractMerchantName("Kruidvat 6148 LIENDEN NLD")).toBe("Kruidvat");
+  });
+
+  it("uses the payee of a Pago a … description, not the payment verb", () => {
+    expect(extractMerchantName("Pago a Banco Davivienda")).toBe("Banco Davivienda");
+    expect(extractMerchantName("PAGO A BANCO DAVIVIENDA S.A.")).toBe("Banco Davivienda");
+    expect(deriveMerchantName({ description: "Pago al Banco de Bogotá" })).toBe("Banco De Bogotá");
   });
 
   it("finds no merchant in a store number and a town", () => {
@@ -89,5 +96,42 @@ describe("cleanUpCityMerchants", () => {
     db.exec("INSERT INTO merchants (id, name, normalized_key) VALUES (7, 'Lienden', 'lienden'); INSERT INTO transactions (description, merchant_id) VALUES ('1451 Lienden Lienden NLD', 7);");
     cleanUpCityMerchants(db);
     expect(merchantIds(db)).toContain(7);
+  });
+});
+
+describe("renamePagoMerchants", () => {
+  function pagoDb() {
+    const db = new Database(":memory:");
+    db.exec(`
+      CREATE TABLE merchants (id INTEGER PRIMARY KEY, name TEXT NOT NULL, normalized_key TEXT NOT NULL UNIQUE, icon TEXT, color TEXT, deleted INTEGER NOT NULL DEFAULT 0, default_category_id INTEGER);
+      CREATE TABLE merchant_patterns (id INTEGER PRIMARY KEY, merchant_id INTEGER NOT NULL, pattern TEXT NOT NULL, match_type TEXT NOT NULL DEFAULT 'contains');
+      CREATE TABLE transactions (id INTEGER PRIMARY KEY, date TEXT, description TEXT NOT NULL, raw_description TEXT, merchant_id INTEGER);
+      CREATE TABLE month_closures (month TEXT PRIMARY KEY, period_from TEXT NOT NULL, period_to TEXT NOT NULL);
+      INSERT INTO month_closures VALUES ('2026-10', '2026-10-01', '2026-10-31');
+      INSERT INTO merchants (id, name, normalized_key) VALUES
+        (1, 'Pago A Banco', 'pagoabanco'),
+        (2, 'Mi Banco Renombrado', 'mibancoresombrado');
+      INSERT INTO transactions (id, date, description, merchant_id) VALUES
+        (1, '2026-11-05', 'Pago a Banco Davivienda', 1),
+        (2, '2026-10-05', 'Pago a Banco Davivienda', 1),
+        (3, '2026-11-06', 'Pago a Banco Davivienda', 2);
+    `);
+    return db;
+  }
+  const merchantOf = (db: Database.Database, id: number) =>
+    (db.prepare("SELECT m.name FROM transactions t JOIN merchants m ON m.id = t.merchant_id WHERE t.id = ?").get(id) as { name: string }).name;
+
+  it("moves open-month rows to the payee's merchant, leaves closed months and user renames", () => {
+    const db = pagoDb();
+    expect(renamePagoMerchants(db)).toBe(1);
+    expect(merchantOf(db, 1)).toBe("Banco Davivienda");
+    // Closed month keeps its original merchant.
+    expect(merchantOf(db, 2)).toBe("Pago A Banco");
+    // A renamed merchant is never overridden.
+    expect(merchantOf(db, 3)).toBe("Mi Banco Renombrado");
+    // Idempotent: a second run changes nothing.
+    db.exec("INSERT INTO transactions (id, date, description, merchant_id) VALUES (4, '2026-12-05', 'Pago a Banco Davivienda', 1)");
+    expect(renamePagoMerchants(db)).toBe(0);
+    expect(merchantOf(db, 4)).toBe("Pago A Banco");
   });
 });

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { billPayments } from "@/db/schema";
+import { billPayments, recurringItems } from "@/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { isVariableAmount } from "@/lib/amount-mode";
 import { offsetFinancialMonth, currentFinancialMonth } from "@/lib/date-range";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getUnrecordedBills } from "@/lib/record-bill-payment";
 
 // Payment history for one recurring item: last 12 financial months, each with the
 // manual mark (if any). Auto-match status for past months isn't recomputed here — the
@@ -47,6 +49,15 @@ export async function POST(req: NextRequest) {
   if (!Number.isInteger(recurringItemId) || typeof month !== "string") {
     return NextResponse.json({ error: "Missing recurringItemId or month" }, { status: 400 });
   }
+  if (amount != null && (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0)) {
+    return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+  }
+  const [item] = await db.select({ amountMode: recurringItems.amountMode }).from(recurringItems).where(eq(recurringItems.id, recurringItemId));
+  if (!item) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });
+  // A paid month of a variable item counts what was really paid, never the estimate.
+  if (isVariableAmount(item) && amount == null) {
+    return NextResponse.json({ error: "Missing amount" }, { status: 400 });
+  }
 
   const [row] = await db
     .insert(billPayments)
@@ -57,7 +68,9 @@ export async function POST(req: NextRequest) {
     })
     .returning();
 
-  return NextResponse.json(row, { status: 201 });
+  // No movement shows this payment: the client offers to record it.
+  const unrecorded = (await getUnrecordedBills(month)).find((b) => b.recurringItemId === recurringItemId) ?? null;
+  return NextResponse.json({ ...row, unrecorded }, { status: 201 });
 }
 
 export async function DELETE(req: NextRequest) {

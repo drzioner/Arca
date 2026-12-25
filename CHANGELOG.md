@@ -4,6 +4,627 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.33.0 — 2026-12-25
+Tus extractos importados se guardan tal como los subiste
+
+Arca guarda ahora el archivo original de cada extracto importado (CSV o TXT del banco, PDF o XLSX de ahorros o tarjeta, y cada archivo de una importación con varios extractos) y lo lista en Ajustes › Importar, con descarga y borrado del archivo sin tocar los movimientos que añadió.
+
+### ✨ Novedades
+- Ajustes › Importar muestra los originales guardados con su cuenta, el período que cubren, cuántos movimientos añadieron y la fecha de subida. Se pueden descargar (con sesión iniciada y nombre de archivo seguro) o borrar solo el archivo; los movimientos se quedan. El borrado queda en el registro de cambios.
+- El original se guarda únicamente al confirmar la importación, con los bytes exactos tal como se subieron (un PDF protegido con contraseña sigue protegido y la contraseña nunca se guarda) y deduplicado por su contenido: subir dos veces el mismo archivo deja un solo original.
+- Los archivos viven en la carpeta de datos de la app (la misma que respalda la copia de /data), con un límite de 10 MB y verificación de tipo y cabecera del archivo.
+
+### 🐛 Correcciones
+- Un pago de una deuda cubre primero la cuota vencida más antigua sin pagar y solo después la siguiente.
+- Textos: «Recibos antes del próximo pago» (antes «Facturas»), «Disponible por día» en el presupuesto y «salen de lo sin asignar».
+
+
+## 1.32.1 — 2026-12-25
+«Libre» queda solo para el dinero hasta el próximo pago
+
+### 🐛 Correcciones
+- La tarjeta de Presupuesto llama «Sin asignar» a la parte del presupuesto que no tiene categoría, para no confundirla con «Libre hasta el próximo pago».
+
+## 1.32.0 — 2026-12-25
+Lo que te queda libre hasta el próximo pago
+
+Inicio responde cuánto dinero te queda libre hasta el próximo día de pago, con el desglose a un toque, y Plan › Presupuesto permite ajustar todos los presupuestos de categoría en una sola pantalla.
+
+### ✨ Novedades
+- Inicio muestra «Libre hasta el <fecha>»: el saldo de todas tus cuentas (tarjetas incluidas) menos los recibos antes del próximo pago (los que Pronóstico espera, los vencidos hoy o atrasados y los marcados pagados sin movimiento si su fecha es del último saldo o conciliación en adelante), menos lo que todavía queda en cada presupuesto de categoría del ciclo. Cada categoría reserva lo que le queda por encima de sus recibos pendientes; si los recibos recurrentes no cuentan en esa categoría, reserva su límite completo además de ellos. Si no alcanza, dice «Te faltan <monto>».
+- Toca «Ver desglose» en la tarjeta para ver el saldo en cuentas, los recibos antes del pago, el límite, lo gastado y lo que queda de cada categoría, y el total libre. «Te queda del presupuesto» sigue como línea secundaria.
+- Sin próximo día de pago conocido, Inicio se ve igual que antes.
+- Plan › Presupuesto › «Editar todos»: una sola pantalla con todas las categorías (primero las que ya tienen presupuesto y luego el resto, con buscador), un campo por categoría, total en vivo y el libre resultante. Cada categoría ofrece su promedio de los últimos 3 meses en un toque. Un solo Guardar almacena todo y queda en el registro de cambios.
+
+### 🐛 Correcciones
+- Los eventos de Pronóstico llevan la categoría del recibo o del gasto agendado, para reservar por categoría sin duplicar.
+- «Libre hasta el próximo pago» cuenta el gasto de hoy aunque hoy sea el día de pago y el sueldo no haya llegado, espera un sueldo atrasado hasta 10 días para mañana en lugar de saltar al mes siguiente, y toma como último pago solo ingresos de la categoría Salario.
+- Las cuotas de préstamos sin recibo enlazado se atribuyen a la categoría Préstamos, y los nuevos comercios por defecto solo aplican a gastos, sin nombres de personas ni transferencias.
+
+## 1.31.1 — 2026-12-25
+El ingreso sin asignar deja de llamarse «Disponible para gastar»
+
+### 🐛 Correcciones
+- El plan del mes (Proyección) y la simulación de Deudas llaman «Sin asignar» a lo que queda del ingreso después del plan; «Disponible para gastar» queda solo para lo que falta gastar del presupuesto.
+
+## 1.31.0 — 2026-12-24
+Las cifras coinciden en todas las pantallas
+
+### 🐛 Correcciones
+- Análisis › Resumen aparta los mismos recibos que Inicio y Presupuesto (también los marcados pagados sin movimiento) y dice cuánto de lo apartado está sin registrar: lo que «queda para lo demás» es el mismo disponible para gastar.
+- Patrimonio neto › Qué cambió ya no presenta el paso al saldo según el banco como deuda pagada: las deudas se comparan con la misma base y el cambio de base se muestra aparte.
+- Actividad › Por venir ya no sugiere un pago que un elemento recurrente existente ya nombra, aunque esté pausado o empiece el próximo mes; reconoce prefijos de pasarela como PAYU*NETFLIX.
+- Inicio distingue «Saldos de cuentas» (con las tarjetas) de «Activos» en la tarjeta de patrimonio neto, en español, inglés y neerlandés.
+- Los avisos de condiciones que ya no se cumplen se retiran también si ya se habían leído.
+- Los comercios derivados de «Pago a <beneficiario>» usan el beneficiario («Banco Davivienda») en lugar de «Pago A Banco», también en los ya guardados, sin tocar meses cerrados ni renombres del usuario.
+- La foto diaria del patrimonio neto redondea a centavos igual que la pantalla.
+
+## 1.30.2 — 2026-12-24
+Un extracto pagado ya no anuncia cuotas ni cobros
+
+### 🐛 Correcciones
+- Si el saldo del extracto ya se pagó (también antes de registrar la tarjeta), no se muestran cuotas diferidas por venir ni un pago pendiente.
+- Las compras posteriores al corte ya no se cobran en la fecha de pago de ese extracto: van al siguiente.
+
+## 1.30.1 — 2026-12-24
+El pago de la tarjeta nunca supera lo que se debe
+
+### 🐛 Correcciones
+- Tras importar el extracto, el pago próximo y las cifras de Deudas no piden más de lo que la tarjeta debe hoy, aunque algunos pagos no estén registrados como movimientos.
+
+## 1.30.0 — 2026-12-24
+Varios extractos a la vez
+
+Arca 1.30.0 importa de una sola vez varios extractos de tarjeta (PDF) y de ahorros (XLSX), con la misma contraseña si están protegidos y sin contar dos veces lo que se repite entre meses.
+
+### ✨ Novedades
+- Ajustes › Importar: elige o suelta varios extractos a la vez. Se leen uno por uno con su progreso, la contraseña se pide una vez y se prueba en todos los PDF protegidos (nunca se guarda) y una sola revisión muestra, por archivo, la cuenta, el período o fecha de corte, los movimientos nuevos y los ya registrados, con los problemas a la vista.
+- El extracto de ahorros de Bancolombia también se lee en PDF: mismas columnas, período, resumen y saldos que el XLSX, con los avisos si el saldo corriente o los totales no cuadran. Un PDF y un XLSX del mismo período se reconocen como repetidos entre sí.
+- Cada archivo se puede quitar de la lista antes de confirmar. Un solo botón los importa todos, del más antiguo al más reciente; si uno falla, los demás siguen y el resultado de cada uno queda a la vista.
+- Una compra diferida que aparece en varios extractos mensuales se cuenta e importa una sola vez.
+- El resumen de cada extracto de tarjeta se guarda con su propia fecha de corte.
+- Un solo CSV mantiene su flujo de asignar columnas como hasta ahora.
+
+## 1.29.0 — 2026-12-24
+El extracto de la tarjeta, bien aprovechado
+
+Al importar el extracto de la tarjeta, Arca guarda su resumen y te dice lo que el banco dice que debes pagar.
+
+### ✨ Novedades
+- El pago de la tarjeta usa el extracto: pago total menos lo que hayas pagado desde el corte, en su fecha límite, con el pago mínimo a la vista. Sin extracto de ese ciclo, sigue la estimación de siempre.
+- Plan › Deudas muestra en cada tarjeta el pago total, el pago mínimo, la fecha límite y las cuotas diferidas que vienen cada mes, con la fecha del extracto.
+- Las compras en otra moneda guardan su valor original («VR MONEDA ORIG») y se emparejan con la alerta en dólares que ya tenías, conservando los pesos del extracto.
+
+## 1.28.0 — 2026-12-24
+El saldo de un préstamo como lo muestra el banco
+
+Anota el «pago total» que muestra tu banco y Arca estima cada día lo que debes hoy.
+
+### ✨ Novedades
+- En el detalle de una deuda, «Saldo según el banco»: valor y fecha, con historial. Desde ese valor, Arca suma los intereses diarios y resta lo que pagues después.
+- Deudas, la tarjeta de la deuda, el patrimonio y el Inicio usan esa estimación, marcada con «≈», y muestran debajo el capital del cuadro. Las cuotas, el plazo y el simulador siguen sobre el capital.
+
+## 1.27.1 — 2026-12-24
+Lo pagado por adelantado no se resta dos veces
+
+### 🐛 Correcciones
+- En «Vista del mes siguiente», lo que quedará ya no vuelve a restar una cuota o un recibo pagados antes de tiempo.
+
+## 1.27.0 — 2026-12-24
+Compras en dólares registradas desde la alerta del banco y textos consistentes
+
+Arca 1.27.0 acepta las alertas del banco en dólares (US$), las convierte a pesos con la TRM oficial del día y muestra la conversión como valor estimado. También suma un interruptor maestro para apagar todos los recorridos y consejos, y unifica los textos del disponible para gastar y de los recibos recurrentes.
+
+### 💵 Alertas en dólares
+- Una compra en tarjeta avisada en US$ ya no se rechaza: se convierte a COP con la TRM oficial de la fecha de la compra (datos.gov.co, con caché y tiempo límite) y el movimiento guarda el monto original, la moneda y la tasa. El detalle muestra «US$ … a $ … (TRM del …), valor estimado».
+- Si la TRM no se puede obtener no se adivina nada: la alerta queda rechazada de forma reintentable y sigue pendiente en el servicio de ingesta.
+- Cuando el extracto de la misma compra llega después, con el monto en COP del banco (levemente distinto), se reconoce como el mismo gasto por tarjeta, fecha y nombre, y manda el monto del extracto.
+- La regla queda documentada en `docs/money-semantics.md`.
+
+### 🏦 Cuotas pagadas antes de tiempo
+- Un movimiento vinculado a una deuda hasta 20 días antes del vencimiento paga esa cuota, no la del mes en que salió el dinero; un gasto que sin ambigüedad es la cuota de un préstamo (importe, fecha y nombre del prestamista) se vincula solo, y el vínculo se puede quitar en el detalle del movimiento.
+
+### 🧭 Recorridos y consejos
+- Ajustes › Ayuda suma un interruptor maestro «Recorridos y consejos» que apaga o enciende a la vez todos los recorridos de página y todos los consejos; los interruptores por tipo siguen funcionando por separado.
+
+### ✍️ Textos
+- Un solo término para el dinero disponible: «Disponible para gastar» en español (y su equivalente único en inglés y neerlandés).
+- Los pagos que se repiten se llaman siempre «recibos» en español, sin alternar con «factura».
+- Los mensajes ya no nombran el producto neerlandés de devoluciones: dicen «reembolso» o «refund».
+
+## 1.26.0 — 2026-12-24
+Obligaciones coherentes: cuotas sin recibo, tarjetas y sueldo ya recibido
+
+Arca 1.26.0 reúne en una sola lista las obligaciones de cada mes y corrige las que faltaban o se anunciaban dos veces.
+
+### 📅 Próximos y proyección
+- Las cuotas de un préstamo sin recibo recurrente aparecen desde su primer mes de pago hasta que se termina, en Inicio, Actividad › Por venir, Presupuesto y la proyección. Si el préstamo ya tiene un recibo enlazado no se duplica.
+- Se puede marcar pagada la cuota del préstamo o dejar de estar pendiente cuando se registra un pago en ese mes.
+- Las tarjetas de crédito aparecen en Plan › Deudas como deuda revolvente derivada del saldo de la cuenta, con lo debido, el cupo, lo disponible, el día de corte y la fecha de pago; entran en «Tú debes» sin duplicarse en el patrimonio y quedan fuera del simulador de amortización.
+- El pago de la tarjeta aparece en su fecha de vencimiento como obligación estimada: lo que se debía al último corte menos los pagos de tarjeta hechos desde entonces, nunca menos de cero. En la proyección combinada no mueve el total porque las compras ya descuentan la tarjeta; en el saldo de cuentas corrientes sí se descuenta.
+- Un sueldo que llegó antes de su día ya no se anuncia otra vez: el calendario de Por venir, «Próximo» en Ajustes › Recurrente y las notificaciones avanzan a la fecha siguiente.
+
+### 🔔 Notificaciones y ajustes
+- Las notificaciones sin leer se retiran cuando su condición deja de cumplirse (una factura pausada, pagada o borrada, o una proyección que ya no baja de la línea). Las leídas se conservan como historial.
+- El simulador de deudas empieza en 0 en lugar de un importe de la época del euro, con pasos y tope adaptados a la moneda del hogar.
+- Las suscripciones que aún no empiezan muestran su importe con la nota «desde <fecha>» y se incluyen en el total de su tipo en la tarjeta Recurrentes de Proyección, igual que en Ajustes › Recurrente.
+
+### 🛠️ Interno
+- `getBillStatuses` es la fuente única de obligaciones (`recurring`, `debt`, `card`); `docs/money-semantics.md` documenta las reglas. Pruebas nuevas de cuotas, tarjetas, proyección, sueldo adelantado, notificaciones retiradas y recurrentes futuros; versión 1.26.0.
+
+### Cuentas y pantallas
+- Tipos de cuenta de Colombia: ahorros, corriente, depósito de bajo monto, tarjeta de crédito y efectivo; una cuenta sin tipo dice «Sin tipo» y el tipo aparece donde se listan o eligen cuentas.
+- Textos y gráficos que se cortaban en Inicio, el calendario de Por venir, Cuentas y Patrimonio neto.
+
+## 1.25.0 — 2026-12-24
+Nóminas compartidas por el hogar, titular de cuenta y cierre solo de meses terminados
+
+Arca 1.25.0 junta las nóminas de todo el hogar sin perder la vista por persona, marca el titular de cada cuenta y solo deja cerrar meses ya terminados.
+
+### 🧾 Mi nómina
+- Todos los miembros del hogar ven los desprendibles de todos y sus archivos originales, sin interruptor de compartir. Cada desprendible conserva su dueño: solo el dueño puede editarlo, borrarlo o adjuntar archivos.
+- Las cifras (acumulado del año, evolución, tipos de documento, comparación de años y tarjetas de cesantías/prima) son por persona; el selector empieza en quien inició sesión y ofrece «Hogar (suma de todos)» como suma explícita. Con un solo miembro o una sola persona con desprendibles no aparece selector.
+- Los textos de privacidad en español, inglés y neerlandés dicen que el hogar ve los desprendibles y sus archivos.
+
+### 🏦 Cuentas
+- Cada cuenta bancaria tiene un titular opcional (un miembro del hogar o cuenta conjunta sin titular), editable en el diálogo de la cuenta y visible como etiqueta en la lista de cuentas y en las tarjetas de conciliación de Cierre de mes. Es solo informativo: no filtra ni cambia permisos.
+- Migración aditiva e idempotente de `banks.holder_user_id`, compatible con los disparadores de meses cerrados.
+
+### 🔒 Cierre de mes
+- Un mes que aún no ha terminado (su fin de periodo es hoy o posterior) no se puede cerrar: la página desactiva «Cerrar mes» y muestra desde qué día podrá cerrarse; la API responde 409 `month_not_ended`. La conciliación por cuenta sigue disponible.
+
+## 1.24.1 — 2026-12-24
+El PIN es de cada persona
+
+### 🔒 Correcciones
+- El código de bloqueo y su activación eran de toda la casa: ahora cada cuenta tiene el suyo. El que existía pasa al administrador; las demás cuentas empiezan sin código y lo ponen en Ajustes.
+
+## 1.24.0 — 2026-12-24
+Cierre de mes, conciliación por cuenta y bloqueo de meses cerrados
+
+Arca 1.24.0 añade Cierre de mes: una página para revisar un mes financiero, conciliar cada cuenta con el banco y cerrarlo. Un mes cerrado queda bloqueado en la propia base de datos.
+
+### 🔒 Cierre de mes
+- Página **Cierre de mes**, accesible desde la barra lateral, el inicio en teléfono y tableta y el buscador. Trabaja sobre un mes financiero (no necesariamente el mes calendario), empieza en el mes anterior y permite cambiar de mes.
+- **Lista de pendientes** con su cantidad y un enlace para arreglarlo: movimientos sin categoría o por revisar, facturas marcadas como pagadas sin movimiento, ingresos esperados que no llegaron, transferencias propias o pagos de tarjeta sin su contraparte y, si la persona tiene desprendibles, la nómina del mes que falta. La nómina es privada de cada usuario.
+- **Cierre y reapertura:** cerrar pide confirmación y enumera lo pendiente; guarda quién lo cerró, cuándo y una foto de ingresos, gastos y saldo por cuenta al final del periodo. Si los totales actuales cambian después, la página lo avisa. Reabrir es explícito, pide confirmación y queda en el registro de cambios.
+
+### 🧾 Conciliación por cuenta
+- En cada cuenta se escribe el saldo que muestra el banco y su fecha; la página muestra el saldo de Arca en esa fecha con la regla de siempre, la diferencia y los movimientos de la cuenta desde la conciliación anterior cuando hay diferencia.
+- En tarjetas de crédito se pide **lo que debes** y se guarda en negativo para compararlo con Arca.
+- Cada conciliación se guarda con cuenta, fecha, saldo del banco, saldo de Arca, usuario y fecha de creación. Nunca crea movimientos de ajuste ni cambia saldos iniciales.
+
+### 🛡️ Bloqueo de meses cerrados
+- Disparadores SQLite bloquean crear o borrar movimientos en un mes cerrado y solo impiden actualizar fecha, monto, dirección, cuenta, categoría o mover una fila dentro o fuera del rango cuando el valor realmente cambia. Notas, comercio, enlace recurrente, alertas y meses derivados siguen pudiendo actualizarse.
+- Los splits de un movimiento bloqueado tampoco se crean, cambian ni borran.
+- Las rutas de la API y acciones del servidor responden **409 `month_closed`** con el aviso «Ese mes está cerrado. Reábrelo en Cierre de mes.». Las importaciones omiten las filas bloqueadas y las informan como `locked` sin perder el lote; `/api/ingest` las rechaza como `month_closed` para que la alerta siga pendiente.
+- Los disparadores se instalan de forma idempotente en bases nuevas y actualizadas, después de las migraciones y rellenos de arranque; arrancar dos veces una base con un mes cerrado no los rompe.
+
+### 🛠️ Interno
+- Migración aditiva: tablas `month_closures` y `account_reconciliations`; `docs/money-semantics.md` documenta la regla del candado y la conciliación. Pruebas de los disparadores, bordes del mes financiero con día de inicio distinto de 1, reconciliación con tarjeta, cierre/reapertura, pendientes, actualización desde 1.21.0 y las rutas de API.
+
+## 1.23.2 — 2026-12-24
+El sueldo sin grupo de gasto y el próximo pago correcto
+
+### 🐛 Correcciones
+- Un ingreso ya no muestra «Gusto» ni otro grupo de gasto en su detalle.
+- Si el sueldo llegó antes de su día, el detalle y el inicio anuncian el pago siguiente, no el que ya entró.
+
+## 1.23.1 — 2026-12-24
+Pausar una suscripción que aún no empieza
+
+### 🐛 Correcciones
+- Una suscripción con inicio futuro se muestra como «Aún no empieza», no como «En pausa», y ya se puede pausar.
+- Lo que está en pausa no aparece en los próximos cobros ni en la proyección.
+
+## 1.23.0 — 2026-12-24
+Más formatos de desprendible: resumen, prima y vacaciones
+
+Para cargar la historia de nómina de años anteriores.
+
+### 📱 Mi nómina
+- Lee el desprendible en forma de resumen (concepto y valor por línea), la tabla sin la columna «Concepto» y las liquidaciones de prima y de vacaciones.
+- Nuevo tipo de documento: Vacaciones.
+
+## 1.22.2 — 2026-12-24
+Elegir varios desprendibles vuelve a funcionar
+
+Al elegir archivos en "Subir desprendible" o "Adjuntar originales" no pasaba nada.
+
+### 🐛 Correcciones
+- La selección de archivos ya no se pierde antes de leerla.
+- "Adjuntar originales" muestra el avance y cuántos quedaron adjuntados; una selección vacía avisa.
+- La pantalla vacía de "Mi nómina" explica que un sueldo guardado registra o vincula el ingreso.
+
+## 1.22.1 — 2026-12-24
+Nómina y presupuesto sin textos cortados
+
+Correcciones de pantalla en teléfono, tablet y portátil.
+
+### 🐛 Correcciones
+- Las tarjetas de detalle de "Mi nómina" se reparten según su propio ancho: ya no quedan cifras invisibles en tablet horizontal ni en portátil.
+- "Subir desprendible" muestra su texto en teléfono y tablet, y "A mano" tiene nombre accesible.
+- El aviso de gastos sin presupuesto ya no corta el título ni la frase en el teléfono.
+
+## 1.22.0 — 2026-12-24
+Nómina con historial, archivos y el ingreso del salario registrado desde el desprendible
+
+Arca 1.22.0 completa "Mi nómina": la vista principal muestra el año en curso y los años
+anteriores se recorren en un historial con comparación año con año. La subida acepta
+varios PDF a la vez (la contraseña se pregunta una vez y nunca se guarda), guarda el
+archivo original de cada desprendible para verlo y descargarlo desde la ficha, distingue
+nómina mensual, prima, cesantías y otros pagos del mismo periodo, y registra —o vincula,
+nunca duplica— el ingreso del salario con la fecha de pago, la cuenta del salario y el
+mes disponible de siempre.
+
+### 📱 Mi nómina
+- **Vista por año:** la página principal muestra solo el año en curso (con sus totales y
+  su evolución); el historial (`/payslips/historia`) recorre los años anteriores con sus
+  totales, sus meses y una tabla que compara los años: neto, devengado, deducido,
+  pensión, salud y retención en la fuente.
+- **Subida en lote:** se eligen varios PDF a la vez y se revisan juntos, con estado por
+  archivo (listo / pide contraseña / ya guardado / no reconocido). La contraseña de los
+  PDF protegidos se pregunta una vez para toda la selección y se aplica a todos; no se
+  guarda nunca. Un desprendible repetido del mismo periodo y tipo queda marcado y no se
+  toca; nada se reemplaza en silencio.
+- **Adjuntar el original después:** cada desprendible guarda su PDF (o una imagen) en la
+  carpeta de datos, con nombre generado, servido solo con sesión al dueño (o al hogar si
+  lo comparte), descargable y borrable desde la ficha; borrar el desprendible borra sus
+  archivos y el respaldo de `/data` los incluye. Los guardados sin archivo se pueden
+  completar en lote ("Adjuntar originales"), emparejando por periodo. La pantalla avisa
+  que el archivo lleva el número de la cédula; la app nunca lo lee.
+
+### 💰 El ingreso del salario
+- Guardar un desprendible de **nómina mensual** registra el ingreso por el neto:
+  categoría Salario, el ingreso recurrente del salario y la cuenta del salario (la del
+  último depósito conocido, cambiable en la revisión), con la fecha de pago sugerida
+  (el último día hábil del periodo) y el mes disponible de la regla de siempre: el
+  salario de fin de mes paga el mes siguiente.
+- Si el dinero ya llegó —una alerta del banco, el extracto o una entrada a mano con el
+  mismo neto dentro de los 7 días posteriores al fin del periodo— el desprendible se
+  **vincula** a ese movimiento y no se crea ninguno: el mismo dinero nunca se cuenta
+  dos veces, y un movimiento que otro desprendible ya tiene no se vuelve a usar.
+- Un periodo anterior al inicio de la regla del mes disponible no crea movimiento por
+  defecto: la revisión lo dice y solo lo registra si se marca la casilla.
+- Borrar un desprendible pregunta si se quita también el movimiento que **creó**; el que
+  solo está vinculado nunca se toca. Editar un desprendible que creó el suyo mueve el
+  monto y la fecha del movimiento con él.
+
+### 📊 Tipos de documento
+- Cada desprendible guarda su tipo: nómina mensual, prima, cesantías, intereses de
+  cesantías u otro pago (el texto del PDF lo sugiere; se puede cambiar al revisar). El
+  índice único pasa a ser por periodo **y tipo**, así que la prima del mismo periodo
+  convive con el salario en vez de chocar con él, y cada tipo suma sus propios totales
+  en el acumulado del año y en el historial.
+- El desprendible que trae cesantías, intereses, prima o vacaciones muestra sus cifras
+  en una tarjeta propia, en la revisión y en la ficha guardada.
+
+### 🩹 Correcciones de nómina
+- **Actualización desde 1.21.0:** las columnas de tipo, fecha de pago e ingreso se
+  agregan antes de crear el índice único por periodo y tipo, así que una base desplegada
+  arranca sin el error de columna faltante; la prueba de actualización y el smoke
+  recorren ese arranque dos veces.
+- **El salario no se cuenta dos veces:** una alerta del banco o un extracto que llegan
+  después del desprendible reconocen el movimiento que este creó, aunque no tenga cuenta.
+- **Vinculación por cuenta y evidencia:** el ingreso se empareja con la cuenta de
+  salario elegida, la categoría Salario, el ítem recurrente del salario o una
+  descripción de nómina; nunca con reembolsos ni transferencias. Dos candidatos exactos
+  o una coincidencia cercana piden confirmación al usuario, y el preview de la subida
+  muestra las mismas coincidencias.
+- **Ventana y tolerancia:** cuentan los pagos desde 10 días antes del fin del periodo
+  hasta 7 días después (por ejemplo el 23 o el 30) y una diferencia de hasta 1 unidad
+  monetaria; una diferencia dentro del 1 % se muestra para confirmar.
+- **Reemplazos y cambios de tipo:** reemplazar un desprendible por subida mueve el
+  movimiento que creó; pasarlo a prima, cesantías u otro pago borra solo el movimiento
+  creado y nunca el vinculado. Un neto nulo o no positivo no crea ingreso ni en cliente
+  ni en servidor.
+- **Tipos de documento:** la detección mira solo el título o encabezado; las menciones
+  de prima, cesantías o intereses en los conceptos no reclasifican una nómina mensual y
+  un documento desconocido queda como otro pago.
+- **Archivos originales:** la subida normal y la subida en lote guardan el PDF después de
+  guardar el desprendible, con reintento y aviso si falla; se valida el límite de 10 MB y
+  los bytes mágicos. Adjuntar originales empareja por periodo y tipo, alcanza años
+  anteriores y el historial muestra los archivos para ver, descargar y adjuntar. Si falla
+  el borrado del archivo no se borra la fila.
+- **Cuenta nula, errores y concurrencia:** "Sin cuenta" se respeta como nula; los errores
+  de ingreso se muestran en pantalla; choques del índice único responden un conflicto
+  controlado y el registro del ingreso es atómico ante envíos dobles. Un neto de cero se
+  muestra como cero y no como guion.
+
+### 🛠️ Interno
+- Migración aditiva: columnas nuevas en `payslips` (tipo, fecha de pago, movimiento de
+  ingreso y si lo creó), tabla nueva `payslip_files`, y el índice único por periodo y
+  tipo (solo índices: no se reescribe ninguna fila). Las bases existentes ganan el tipo
+  "nómina mensual" por defecto y no cambian de cifras.
+- El parser sigue sin leer datos de identidad: ni cédula ni cuentas; solo nombres,
+  fechas y cifras. Reglas documentadas en `docs/payslips.md` y en
+  `docs/money-semantics.md`.
+
+## 1.21.0 — 2026-12-24
+Loans with a contracted term, debt documents, and transfers that move both accounts
+
+Arca 1.21.0 makes Plan › Debts match the loan the bank actually gave you: a contracted
+term, insurance and other charges inside the instalment, an estimated balance for today
+and documents stored on the debt. A one-leg transfer can now name its other account
+without counting twice when the bank's leg arrives, and two small bugs are fixed in Home's
+money flow and transaction account validation.
+
+### 📱 Screens and localisation
+- Home's "Ingresos frente a gastos" chart uses compact y-axis ticks, so labels stay whole in pesos, and Home recent activity's amount column fits a figure like `+$10.453.000` at 1280px.
+- Budget's "automático" bill badge no longer overlaps the amount, and tile labels such as "0 categorías" and "Fuera de categoría" wrap on phones. Wrapped labels also cover "Disponible para gastar", health card titles and payslip period dates.
+- Net worth's end labels are spread apart instead of overlapping, forecast month labels read "Diciembre de 2026" instead of "Diciembre De 2026", and Spanish month-year phrases use "en" ("Libre en ene 2031", "sin deudas en ...").
+- Internal `CUSTOM-<id>` account codes are never shown as an account suffix on Home or Net worth.
+- Forecast's balance label says it includes every account and card; Upcoming's says it counts checking accounts only.
+- The version cards are localised in the app's language with a link to Settings › About, never the English release title.
+- Notifications format money with the sign before the symbol (`−$4.200.000`), and the forecast warning line is the scaled amount the Forecast screen uses, including for stored notices from before the currency fix.
+
+### 📊 Insights and payslips
+- Health and Trends measure ratios of income only in months with salary-like income; a month with a few euros of interest is not enough data and shows "Aún sin datos" instead of absurd percentages. The shared rule lives in `src/lib/income-basis.ts` and is documented in `docs/money-semantics.md`.
+- Trends' "Mayores cambios" subtitle no longer leaves an empty month after "frente a".
+- Payslip PDFs take the employer block, not the employee's name printed beside a NIT/C.C. label. Saved payslips can be corrected together from Mi nómina with "Corregir empleador".
+- Colombian card statements add a summary interest charge only when the movements table has no line with that amount, and never add a zero charge.
+
+### 🛡️ Debt terms and transfers
+- A contracted-term debt whose capital-and-interest payment does not cover monthly interest now has an empty schedule, no months remaining, `neverPaysOff` and no final-month write-off; an elapsed term with a balance left falls back to normal amortisation.
+- A manual transfer counterpart only captures a real movement that points at the source account or is uncategorised and not manually categorised, within the automatic pairer's two-day window. It never clears a category or merchant set by the user, normalises the picked account, follows account edits and disappears when the original is re-resolved to another choice.
+- If saving a debt document's row fails after the upload was written, the file is removed again.
+
+### 🏦 Debts
+- **Contracted term and charges:** a debt can store a term in months and a fixed monthly amount for insurance and other charges ("seguros y otros cargos"). Only the payment minus those charges services interest and principal; charges never lower the balance. When a term is set, months remaining, payoff date, schedule, forecast and simulator all respect it, and the last instalment absorbs the rounding remainder. Debts without the new fields keep their previous figures.
+- **Saldo a hoy (estimado):** the debt detail sheet shows an estimated balance today: principal plus interest accrued since the last payment date (or the balance date) at a daily rate derived from the effective annual rate. The principal is still shown, and net worth and totals keep using principal.
+- **Bank payment for reconciliation:** an optional "pago total según el banco" field is shown beside the computed instalment and its difference.
+- **Documents on a debt:** upload, list, view, download and delete contracts, insurance policies and statements (PDF, PNG, JPG or WEBP; up to 10 MB each; several per debt). They live under the data dir next to receipts, are served only to signed-in users with generated safe filenames, and the screen warns that they may contain ID numbers. Deleting a debt deletes its files.
+- **Migration:** additive only (`term_months`, `monthly_charges`, `reported_payment` on debts and the `debt_documents` table); existing debts keep their behaviour.
+
+### 🏠 Home money flow
+- A salary received at the end of a month that funds the next one now appears on its real arrival day in the Home "Flujo de dinero" daily cash curve. Period totals still keep the funding month.
+
+### 🔁 Transfers between own accounts
+- When a card payment or transfer between own accounts has only one leg, Needs review and the transaction detail panel can pick the other account. An existing unpaired leg is paired; otherwise a generated counterpart moves the other balance. When the bank's real leg arrives by e-mail alert, CSV or statement, it replaces the counterpart and pairs the two real rows, so nothing counts twice. Marking it "not a transfer" or deleting the leg removes the counterpart.
+
+### 🛡️ Transaction API
+- `POST` and `PATCH /api/transactions` now reject an `account` that is not an existing account number (a display name used to be stored and the balance never moved). `null` stays allowed for movements without an account.
+
+### ⚙️ Under the hood
+- Shared debt maths in `src/lib/debt-terms.ts` and `src/lib/debt-rate.ts`; the counter-transfer logic lives in `src/lib/manual-transfer-counterpart.ts`.
+- `docs/money-semantics.md` documents the principal-versus-estimated-balance choice, the daily accrual formula, charges and the data-dir backup rule; `README.md` and `DOCKER.md` list `debt-documents/` as part of `/data`.
+
+## 1.20.0 — 2026-12-24
+The whole app, readable at every width — and the phone answers on the spot
+
+Arca 1.20.0 is the mobile pass the household asked for after using it on a phone:
+figures in the millions of pesos are never clipped, wrapped mid-number or squeezed
+out of their card at any width (phone, tablet and desktop), every destination of the
+desktop app is reachable on the phone, and a tap on the tab bar answers immediately
+instead of waiting on the server in silence.
+
+### 💵 Figures at every width
+- New `Amount` behaviours behind one shared component: `fit` shrinks the glyphs of a long figure to the width of its card (container-query CSS, exact figure always) and `compact` switches to the short form ("$14,9 M") in tiles too small for the whole string.
+- The compact form respects the app locale: es-CO grouping for COP ("$14,9 M", "780 k") instead of the English "10.5M".
+- Fixed clipping and overlap everywhere it was measured: the four home summary cards and the Insights hero tiles at 1280×900, the budget hero tiles, the activity and budget heroes, the accounts tiles, the forecast numbers, the net-worth "what changed" list (which pushed every card of the page past the screen edge), the payslip hover zones and the payslip year-to-date grid, the Trends averages and the "where the money went" table of Debts. Sentences that carry a money figure wrap now instead of being truncated ("Sin presupuesto: $2.400.000…").
+- Chart labels stop colliding: the forecast's income pill clips a long payee with an ellipsis and its safety/overdraft labels yield to the annotation pills; the Trends chart's per-month money row only renders when the columns have room, and its month labels anchor to the edges instead of running past the chart.
+
+### 🧭 Navigation on a phone
+- Settings, Importación, Mi nómina and Notificaciones join "Agregar movimiento", Presupuesto and Análisis in the global search's shortcuts, so every destination of the desktop sidebar has a phone entry. The list is shared with the tab bar and the sidebar in `nav-config.ts` (PHONE_SHORTCUTS), and `tests/lib/mobile-nav.test.ts` fails when a destination loses its phone route — the "Mi nómina was missing" bug can not come back silently.
+- The Insights tab row keeps its five tabs reachable on the phone; Net worth keeps its range pill in the heading.
+
+### ⚡ Navigation without the wait
+- Every main segment (Inicio, Actividad, Plan, Análisis and the rest) now has a loading boundary with a Clear-style skeleton. A dynamic route without one is never prefetched, so a tab tap used to wait for the server with nothing on screen (measured at 0.3–2.5 s to first paint under a 4× throttled CPU; now the fallback paints on tap and the page streams in behind it).
+- The phone tab bar gives instant pressed feedback (the tab scales down on touch).
+
+### ⚙️ Under the hood
+- `src/components/clear/tile-amount.tsx` (the tile figure: exact while it fits, compact beyond) and `src/components/clear/page-skeleton.tsx` (the loading fallback) are new shared components; `formatCompactEur` gained the locale argument the rest of the money formatting already had.
+
+## 1.19.0 — 2026-12-23
+Add a transaction straight from a bank alert
+
+Arca 1.19.0 turns a bank e-mail alert into a pre-filled form. On the add-transaction
+screen, a screenshot of the alert (or its pasted text) is read on the spot — entirely
+on the server, no cloud service and no AI server needed — and the amount, date,
+direction, merchant, account and category land in the form for you to confirm. Nothing
+is ever saved by itself, and an alert that seems to be already recorded says so. Bank
+alert forwarders can now also say "this one is payroll", so it is counted as income and
+funds the next month by the same rule as every salary.
+
+### 🏦 Alert capture
+- "Capture alert" on the add-transaction screen reads a screenshot (PNG, JPG or WEBP up to 10 MB, one at a time) or the pasted text of a bank alert. It only pre-fills the form — the save is still yours.
+- The known Bancolombia wordings are read by fixed patterns (a payroll credit, a transfer in, a card purchase with T.Cred or T.Deb); any other text falls back to the largest money amount, and a date only when there is exactly one. The direction is left to you when the text doesn't say it.
+- The OCR runs locally in the app: tesseract.js with the Spanish and English language models bundled in the image. No cloud service, no network at runtime, and the picture is never stored — only its parsed fields come back. The AI receipt scan (Settings › AI) is untouched.
+- If a transaction with the same amount, date and direction already exists, the dialog warns before you confirm.
+- Texts in English, Spanish and Dutch.
+
+### 🏛️ For alert forwarders (POST /api/ingest)
+- An alert can now carry `incomeType: "salary"` (only together with `direction: "income"`). The movement is filed under the household's Salary category — unless a rule of the household says otherwise — so it counts as income and the funds-month rule applies, exactly like a salary you add by hand. Any other value, or one on a money-out alert, is refused the same way as any other invalid field.
+
+### ⚙️ Under the hood
+- The alert reader lives in `src/lib/alert-text.ts` (pure text patterns, unit-tested byte for byte) and the OCR in `src/lib/alert-ocr.ts`; `POST /api/transactions/parse-alert` glues them together. The language models (`ocr/traineddata`) and the OCR worker files ship inside the Docker image; the smoke test reads a real screenshot through the standalone build to prove it.
+
+## 1.18.0 — 2026-12-23
+The salary is the next month's money
+
+Arca 1.18.0 counts the salary paid in the last days of the month in the month it pays
+for, not the one it arrived in. The screens say where it counts, and you can move it
+when it was not so. Your database is backed up before the first start, as with every
+new version; nothing about stored movements changes by itself.
+
+### 💰 When the money counts
+- A salary or benefit received in the last five days of the month counts in the next month — a payroll that lands on the last weekend starts counting from the Friday before. Home, Activity, Budget, every Insights tab and the totals agree on it.
+- The rule has a beginning: the first start with this version marks the day it moves in, and it never rewrites the money received before it. Editing a rule, a recurring item or a category can no longer move historical income.
+- Two people can be paid on different schedules: every recurring income item can choose automatic, same month or next month, and the movements it matches follow.
+- Any income movement can be moved by hand ("Disponible en" in the detail panel, and the add form shows where it will count). The detail panel now says so in automatic mode too ("January · automatic"), and a hand-pick can be undone from Settings › Data health › Recent changes. What you set by hand never moves again; what was automatic follows date, category and the recurring link.
+- An own-month pick keeps its day: a 5 December income moved to December still counts on the 5th, and with a financial month that starts late the day falls where the money really arrived.
+- The activity list shows exactly the movements of the period, whatever day the financial month starts on; a salary of the previous period no longer leaks into the list.
+- The activity list keeps showing a salary received in the month even when its money counts in the next one, with an "In January" label; a month also shows salary money received the month before. And it shows exactly the movements of the period, whatever day the financial month starts on: a salary of the previous period no longer leaks into the list.
+- An expected salary that has not arrived says so ("pending, not yet available") and is never counted.
+- The day-by-day charts are cash: Home's money flow and Insights' daily income place income on the day it arrived, while the month totals keep the month its money is available in.
+- Settings › Financial month has a new panel for how many days count as "the last days of the month" (0 to 10) and the weekend rollback. Turning the rule off brings the automatic movements back to their own month. Everything else — balances, cash flow, forecast, savings — keeps counting by the real date.
+- The payday check-in finds a salary paid at the end of the month before and reports the day it really arrived.
+
+### ⚙️ Under the hood
+- A new column `funds_month` on transactions (income only) and a per-item choice on recurring items, added on first start like every column; nothing is backfilled. The API validates the funds month (income only, with its "set by hand" flag) and answers with the recalculated row.
+
+## 1.17.0 — 2026-12-23
+Your own money, borrowed money and money that is really yours to spend
+
+Arca 1.17.0 tells money that only changes places from money earned or spent. Your database is backed up before the first start, as with every new version; what the first start changes in stored movements is in Settings › Data health › Recent changes, with an Undo.
+
+### 🔁 Money between your own accounts
+- Card payments, cash advances and wallet top-ups are recognised by what Colombian banks call them, from an e-mail alert or a statement, whichever side arrives first. They count as neither income nor spending.
+- A transfer that names somebody else, or a phone or account number that isn't yours, is never taken for one of yours, not even through a bank you have an account at. Paying a shop or a person through your own wallet is spending. When in doubt, Arca counts the money or asks you.
+- A shop on your card statement whose name starts with PAGO is a purchase, not a card payment.
+- The money of a cash advance is borrowed: it is not income where it lands and not spending on the card. Its fee and its interest are spending.
+- Movements stored by earlier versions are read again once: only the ones without a category that nobody edited, and transfers to other people that were hidden. An undo stays undone.
+- An everyday account of type Savings works like a checking account. Turn on "Money in here is set aside" in the account you really save in.
+- An alert about a movement your statement already brought no longer adds it twice, nor does the bank's row for a bill you recorded by hand without an account.
+
+### 📝 What happened to the money, and why
+- Needs a category also asks what a movement did when it was neither earned nor spent: between your own accounts, a card payment, a loan received or a debt repayment. Link the debt it belongs to and write what it was for.
+- A debt shows what happened to its money: what came in and every payment, with your notes. A movement shows its debt and its note.
+- Paying a debt back counts under commitments, not as day-to-day spending.
+
+### 📊 The same figures everywhere
+- The category and merchant details, the lists in Settings and the category filter of Insights count the same movements too, each part of a split one under its own category.
+- Income, spent, saved and what pays debts are the same number on Home, Activity, Budget, Goals and every Insights tab, also when shared costs count only your part.
+- Money that comes in without a category no longer counts as income. Home shows it apart until you say what it was; a recurring salary still counts by itself.
+- **Saved** is what you put aside, net, on every screen. Insights › Overview used to show income minus spending under that name.
+- Marking a bill as paid no longer frees its money when no movement shows the payment: it stays set aside, and Arca offers to record the movement.
+- Settings › Data health lists the money your figures can't be sure about: unexplained movements, transfers with one side, own money that still counts and paid bills without a movement.
+
+## 1.16.0 — 2026-12-23
+Node 26 and current libraries
+
+Arca 1.16.0 looks and works the same. It moves the app to the current long-term version of Node and brings its libraries up to date. Your database is backed up before the first start, as with every new version.
+
+### 🔒 Security
+- Next.js 16.5 closes several published vulnerabilities, among them in image handling and in redirects after a form is sent.
+
+### ⚙️ Under the hood
+- The container runs on Node 26 instead of Node 22, on Google's distroless image: Node and its libraries, with no shell and no system tools. `docker exec … sh` no longer works; `docker exec … node` does.
+- Stopping the container closes the database, so its folder is left with one complete `finance.db`.
+- SQLite is now 3.54. Its driver comes ready to use, so installing Arca from source no longer downloads or compiles it.
+- React, the animations, the push notifications and the brand icons use their current versions. The OpenAI and WhatsApp icons have newer artwork.
+
+## 1.15.0 — 2026-12-23
+Safer sign-in, lighter pages and a container without root
+
+Arca 1.15.0 hardens the app and moves the project to pnpm.
+
+### 🔒 Security
+- After signing in you can only be sent to a page of the app, and repeated wrong passwords for an email are refused for a while.
+- Security headers are sent with every page, and the container runs as an unprivileged user. An existing data volume must be owned by uid 1000.
+
+### ⚡ Performance and fixes
+- The sign-in and onboarding pages load only the texts they use.
+- A debt's end date counts interest when the start date of its linked bill moves.
+
+## 1.14.0 — 2026-12-22
+Mi nómina: your payslips, month by month
+
+Arca 1.14.0 adds "Mi nómina", a record of every desprendible de nómina. Upload the PDF the employer hands you, check what it read, and save it: each payslip stays with its month, with every earning and deduction it printed.
+
+### 🧾 Uploading and reading
+- Open **Payslips** from the sidebar (or search) and upload a payslip PDF. Arca reads the period, the employer, every concept line with its quantity, unit value, earned and deducted amounts, and the printed totals and net pay.
+- The review screen shows all of it before anything is saved. When the printed totals or net do not add up to the concept lines, it says so; you can still save it, or fix it by hand in the entry form.
+- Saving the same period twice replaces the first payslip, only after you confirm. There is also a form to type a payslip in by hand, for a PDF that refuses to be read.
+
+### 📈 What it shows
+- Month by month: every payslip with all of its earning and deduction lines.
+- Evolution: pension, health, income tax withholding and net pay, month by month, in one chart.
+- Year to date: totals per year, the figures your income tax return asks about.
+
+### 🔒 Yours alone, and no more tables in your accounts
+- A payslip belongs to the person who uploads it. The rest of the household sees it only when its owner turns sharing on; private by default.
+- No employee ID number and no account number are stored, only the employer's name, the period and the money.
+- Payroll records never create transactions and never change income, budget or reports: the salary's bank deposit is already counted there. Two new tables are added on the first start; nothing you already have changes.
+
+## 1.13.0 — 2026-12-22
+What a credit card really costs, for Colombian pesos
+
+Arca 1.13.0 tells you what a purchase in instalments, a cash advance or a balance transfer ends up costing before you do it. It only shows when your currency is the Colombian peso.
+
+### 💳 What will it cost me?
+- Open it from **Plan → Debts** or from a credit card in **Settings → Accounts**. Pick the card, the amount, the instalments and the date, and for a cash advance where you do it.
+- The answer: the instalment, the total interest, the fee, what you end up paying, how much that is on top, and how it compares with paying in 1 instalment.
+- Every card keeps its own **rates and fees**, as E.A. or monthly: purchases in 1 instalment, in more, advances, balance transfer and late payment, the advance fee per channel and the monthly fee.
+- The result is an estimate. No bank's exact method is confirmed, so each card can use an equal instalment or equal principal.
+
+### ⚖️ Usury rate
+- Once a month the server asks datos.gov.co for Colombia's certified consumer rate and works out the usury rate. You get a warning when a card rate is above it, or when the last known rate is older than 45 days. If a request fails, the last good rate stays, with its dates.
+- The request carries nothing of yours. **Settings → About** lists it; `RATE_REFERENCE_DISABLED=1` switches it off.
+
+### 🐳 Installing and updating
+One new table for the card rates, added on the first start. Nothing you already have changes.
+
+As always: Arca backs the database up before the first start on a new version.
+
+## 1.12.0 — 2026-12-22
+Bills whose amount changes every month
+
+Arca 1.12.0 lets a recurring item have a fixed or a variable amount, so an energy or water bill no longer needs a made-up figure. Items you already have stay fixed and keep every value.
+
+### 🔁 Recurring items
+- **Fixed or Variable**, next to the amount. Fixed is one amount. Variable asks only for a minimum and a maximum, and that same range recognises the payment. A new bill starts as Variable, everything else as Fixed.
+- The separate match amount moved to **Advanced** and only shows for a fixed amount.
+- A suggested bill whose payments move inside a range becomes a variable one when you accept it.
+
+### 🧾 Estimates
+- While a variable item isn't paid, the budget, Upcoming, the forecast, debts and reminders use the last amount paid or, before the first payment, the middle of the range. Those figures carry a **≈**.
+- Once it is paid, that month counts the exact amount: the transaction's, or the one you enter when you mark it paid by hand.
+
+### 🐳 Installing and updating
+One new column on recurring items, added on the first start.
+
+As always: Arca backs the database up before the first start on a new version.
+
+## 1.11.0 — 2026-12-22
+Debts that follow your lender, and credit cards with their own fields
+
+Arca 1.11.0 lets a debt start its payments when your lender does, follow a rate that moves and repay in the way you agreed. Debts and accounts you already have keep every value and figure.
+
+### 💳 Debts
+- **First payment month**: pick it when the first instalment isn't due the month after the balance. The schedule, the payoff date and the reminders of linked bills start there. No interest is added for the months before it.
+- **Fixed or variable rate**: **Update rate** on a debt applies a new rate from this month and leaves earlier months alone. Projections of a variable rate are marked as estimates.
+- **Instalment type**: fixed, constant capital (the same principal every month, so the instalment goes down) or irregular (you log what you really paid, and projections are estimates from the minimum payment).
+
+### 🏦 Accounts
+- **Credit cards** have a credit limit instead of an overdraft limit, a statement cut-off day and a payment due day, with a reminder three days before. A limit you had saved is copied over.
+- The expiry date now says that it is the plastic card's.
+
+### 🛠️ Fixes
+- The debt and account dialogs keep their width while you type, and a field reached with the keyboard no longer stays hidden behind the buttons.
+
+### 🐳 Installing and updating
+New columns on debts and accounts, added on the first start.
+
+As always: Arca backs the database up before the first start on a new version.
+
+## 1.10.0 — 2026-12-22
+Commitments in your budget, and categories for more households
+
+Arca 1.10.0 gives your debts a part of the budget of their own, next to needs, wants and savings, and adds the default categories that were missing. Nothing you filed, budgeted or made yourself changes.
+
+### 🧾 Plan
+- **Four parts**: needs, **commitments** (your debts), wants and savings. Your strategy keeps its split, with commitments at 0% until you give them a share under **Adjust**.
+- Recurring debts, the ones suggested to you included, move from needs to commitments. A part you picked yourself stays.
+- The Forecast counts debts without a bill as commitments, also under an overall budget, and no longer counts a bill twice when a category budget already pays it. Money owed to you is never a commitment.
+- A bill made together with a debt someone owes you is now income.
+- Budget, Trends and the Forecast judge a part on the same rounded percentage.
+
+### 🗂️ Categories
+- **New defaults**, added once: rent, building administration, home repairs, tolls, ride apps, insurance, account fees, cafés and more, with the groups **Debts**, **Family support** and **Personal money**. A category you already have under the same name, in any language, stays the only one.
+- **Loans** moves to Debts, and some defaults to another part: bank fees, taxes, life insurance and the vet are needs, travel, cosmetics and massage are wants, savings and investments are savings. Only defaults you never renamed, moved or changed.
+- The new rules sort what comes in from now on. A rule that matches something you filed already is left out.
+- Your own list of categories can come with the install: `ARCA_EXTRA_CATEGORIES`, see DOCKER.md.
+
+### 🔒 Security and data
+- Updating never files a transaction again or changes one of your rules. Older versions could turn a short rule on a default category into a whole-word one at start-up.
+- **Reset to defaults** no longer leaves the budget empty until the next start.
+
+### 🐳 Installing and updating
+No new tables or columns in this release.
+
+As always: Arca backs the database up before the first start on a new version.
+
 ## 1.9.1 — 2026-12-14
 Security updates
 

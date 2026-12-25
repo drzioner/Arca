@@ -6,11 +6,12 @@ export interface FinishTransitionOptions {
   name: string;
   /** Where the ember bloom starts: the finish step's check circle (viewport px). */
   origin: { x: number; y: number; r: number } | null;
-  /** What the welcome screen ticks off. */
-  summary: {
+  /** What the welcome screen ticks off. A member who joined by invite set up none of
+   *  this (the wizard never writes household settings for them), so there is none. */
+  summary?: {
     imported: number;
     bills: number;
-    strategy: { needs: number; wants: number; savings: number };
+    strategy: { needs: number; commitments: number; wants: number; savings: number };
   };
 }
 

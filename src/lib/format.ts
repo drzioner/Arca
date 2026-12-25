@@ -1,26 +1,34 @@
 // UI language is English; number formatting keeps Dutch (nl-NL) grouping ("1.234,56")
 // because changing digit grouping / decimal separators in a finance app the family
-// already reads is pure risk. Dates use en-GB for English month names with
-// day-first ordering ("3 Jul 2026"), closest to the Dutch reading habit.
+// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
+// whole amounts. Dates use en-GB for English month names with day-first ordering
+// ("3 Jul 2026"), closest to the Dutch reading habit.
+// because changing digit grouping / decimal separators in a finance app the family
+// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
+// whole amounts. Dates use en-GB for English month names with day-first ordering
+// ("3 Jul 2026"), closest to the Dutch reading habit.
 
+import { intlLocale } from "@/i18n/config";
 import { isValidISODate } from "@/lib/date-valid";
 
-export type SupportedCurrencyCode = "EUR" | "USD" | "GBP";
+export type SupportedCurrencyCode = "EUR" | "USD" | "GBP" | "COP";
 
 // The names are translated where they are shown (settings.options.currencies).
 export const SUPPORTED_CURRENCIES: { code: SupportedCurrencyCode; symbol: string }[] = [
   { code: "EUR", symbol: "€" },
   { code: "USD", symbol: "$" },
   { code: "GBP", symbol: "£" },
+  { code: "COP", symbol: "$" },
 ];
 
 const CURRENCY_SYMBOLS: Record<SupportedCurrencyCode, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
+  COP: "$",
 };
 
-function isSupportedCurrency(value: string): value is SupportedCurrencyCode {
+export function isSupportedCurrency(value: string): value is SupportedCurrencyCode {
   return value in CURRENCY_SYMBOLS;
 }
 
@@ -43,10 +51,15 @@ export function currencySymbol(): string {
   return CURRENCY_SYMBOLS[currentCurrencyCode];
 }
 
+function amountLocale(): string {
+  return currentCurrencyCode === "COP" ? intlLocale("es") : "nl-NL";
+}
+
 export function formatEur(amount: number, showSign = false): string {
-  const numberPart = new Intl.NumberFormat("nl-NL", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const wholeCop = currentCurrencyCode === "COP" && Number.isInteger(amount);
+  const numberPart = new Intl.NumberFormat(amountLocale(), {
+    minimumFractionDigits: wholeCop ? 0 : 2,
+    maximumFractionDigits: wholeCop ? 0 : 2,
   }).format(Math.abs(amount));
 
   // Sign goes after the currency symbol, not before it ("€-20,00", not "-€20,00").
@@ -58,7 +71,7 @@ export function formatEur(amount: number, showSign = false): string {
  *  are noise (the Plan pages, the budget gauge). */
 export function formatEurWhole(amount: number): string {
   const rounded = Math.round(amount);
-  const numberPart = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 0 }).format(Math.abs(rounded));
+  const numberPart = new Intl.NumberFormat(amountLocale(), { maximumFractionDigits: 0 }).format(Math.abs(rounded));
   return `${currencySymbol()}${rounded < 0 ? "-" : ""}${numberPart}`;
 }
 
@@ -137,8 +150,8 @@ export const GROUP_LABELS: Record<string, string> = {
 };
 
 // Budget types are stored inconsistently across the app: the edit form and the
-// recurring seed write Dutch keys ("nodig"/"willen"/"sparen"), while the
-// category seed (src/config/categories.ts) writes English ("Needs"/"Wants"/"Savings").
+// recurring seed write Dutch keys (BUDGET_PARTS in lib/budget-parts.ts), while the
+// category seed (src/config/categories.ts) writes English ("Needs"/"Commitments"/"Wants"/"Savings").
 // Normalize both to the Dutch canonical key so filtering and label lookups work
 // regardless of which vocabulary a given row happens to use.
 export function normalizeBudgetType(value?: string | null): string {
@@ -147,6 +160,10 @@ export function normalizeBudgetType(value?: string | null): string {
     case "needs":
     case "need":
       return "nodig";
+    case "schulden":
+    case "commitments":
+    case "commitment":
+      return "schulden";
     case "willen":
     case "wants":
     case "want":
@@ -165,22 +182,52 @@ export function toMonthly(amount: number | null, frequency: string): number {
   switch (frequency) {
     case "yearly":    return amount / 12;
     case "quarterly": return amount / 3;
+    case "semiannual": return amount / 6;
     case "weekly":    return amount * (52 / 12);
     case "four_weekly": return amount * (13 / 12);
+    case "every_30_days": return amount * (365.25 / 30) / 12;
     case "daily":     return amount * (365 / 12);
     case "once":      return 0;
     default:       return amount; // monthly
   }
 }
 
-// Compact "€5K" style, used for tight spots (stat tiles, calendar cells) where the full
-// amount string would wrap or overflow.
+// Compact "$5M" style, used for tight spots (stat tiles, calendar cells) where the full
+// amount string would wrap or overflow. Same locale as the rest of the money formatting
+// (es-CO when the currency is COP), so a tile never mixes "10.5M" with "$10.482.300".
 export function formatCompactEur(n: number): string {
-  const formatted = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(n));
+  const formatted = new Intl.NumberFormat(amountLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(n));
   return `${n < 0 ? "-" : ""}${currencySymbol()}${formatted}`;
 }
 
-/** "NL91INGB0001234821" → "••4821". */
+/** "NL91INGB0001234821" → "••4821". Hand-kept accounts carry an internal
+ *  "CUSTOM-<id>" placeholder that is never shown; both return "" / null for it. */
+export function isInternalAccountNumber(accountNumber: string | null | undefined): boolean {
+  return typeof accountNumber === "string" && accountNumber.startsWith("CUSTOM-");
+}
+
+export function accountNumberSuffix(accountNumber: string | null | undefined): string | null {
+  if (!accountNumber || isInternalAccountNumber(accountNumber)) return null;
+  const compact = accountNumber.replace(/\s/g, "");
+  return compact ? compact.slice(-4) : null;
+}
+
 export function maskAccountNumber(accountNumber: string): string {
-  return `••${accountNumber.slice(-4)}`;
+  const suffix = accountNumberSuffix(accountNumber);
+  return suffix ? `••${suffix}` : "";
+}
+
+/**
+ * The string twin of <Amount>: sign before the symbol with the app's typographic
+ * minus ("−$4.200.000", "+$39.000"), whole or with the currency's usual decimals.
+ * Use it wherever a formatted amount is interpolated into a sentence or notification.
+ */
+export function formatSignedEur(
+  amount: number,
+  opts: { whole?: boolean; sign?: "auto" | "always" | "none" } = {},
+): string {
+  const { whole = false, sign = "auto" } = opts;
+  const formatted = whole ? formatEurWhole(Math.abs(amount)) : formatEur(Math.abs(amount));
+  const prefix = sign === "none" ? "" : amount < 0 ? "−" : sign === "always" && amount > 0 ? "+" : "";
+  return `${prefix}${formatted}`;
 }

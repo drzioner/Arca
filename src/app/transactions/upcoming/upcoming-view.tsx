@@ -12,7 +12,8 @@ import { AddRecurringButton } from "@/components/settings/recurring/add-recurrin
 import { MigrationReview, RecurringSuggestions } from "@/components/settings/recurring/recurring-suggestions";
 import type { SuggestionView } from "@/lib/recurring-suggestions";
 import type { BalancePoint } from "@/lib/upcoming-plan";
-import { billsTotal } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
+import { billsTotal, hasEstimate } from "@/lib/bill-groups";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SubpageHeading } from "../subpage-heading";
@@ -24,8 +25,18 @@ import { NextMonthPreview } from "./next-month-preview";
 
 export interface UpcomingBill {
   id: number;
+  source: "recurring" | "debt" | "card";
+  recurringItemId: number | null;
+  debtId: number | null;
+  cardId: number | null;
   name: string;
   amount: number | null;
+  /** `amount` is an estimate: a variable item not paid yet. */
+  estimated: boolean;
+  /** What is left of a card statement's minimum payment. */
+  minimumPayment?: number;
+  /** The amount changes every time: marking it paid asks what it was. */
+  variable: boolean;
   icon: string | null;
   iconColor: string | null;
   iconBackground: string | null;
@@ -56,6 +67,7 @@ export interface PreviewRowData {
   id: number;
   name: string;
   amount: number | null;
+  estimated: boolean;
   icon: string | null;
   iconColor: string | null;
   iconBackground: string | null;
@@ -85,9 +97,9 @@ export interface UpcomingData {
   bills: UpcomingBill[];
   /** What still leaves the account up to the day before payday. */
   payday: { amount: number; count: number; until: string };
-  nextIncome: { name: string; amount: number | null; date: string; days: number } | null;
+  nextIncome: { name: string; amount: number | null; estimated: boolean; date: string; days: number } | null;
   /** Next month's first bill still to pay, for Still due once everything is paid. */
-  nextUp: { name: string; amount: number | null; date: string } | null;
+  nextUp: { name: string; amount: number | null; estimated: boolean; date: string } | null;
   /** The checking accounts; balance null until one has a starting balance. Null for a month still to come. */
   account: { name: string | null; count: number; balance: number | null } | null;
   /** The running balance; null without a known balance or for a month still to come. */
@@ -98,6 +110,10 @@ export interface UpcomingData {
     bills: number;
     billCount: number;
     income: number;
+    /** Which of these figures count an estimate. */
+    billsEstimated: boolean;
+    diffEstimated: boolean;
+    incomeEstimated: boolean;
     /** Next month's bills minus this month's. */
     diff: number;
     /** What is left after next month's bills and income; null without a known balance. */
@@ -118,14 +134,15 @@ export interface UpcomingData {
 export function UpcomingView({ data }: { data: UpcomingData }) {
   const t = useTranslations("upcoming");
   const [day, setDay] = useState<string | null>(null);
-  const empty = data.bills.length === 0;
+  // A card payment or a loan instalment due next month is something to show too.
+  const empty = data.bills.length === 0 && data.preview.billCount === 0;
   const open = data.bills.filter((b) => !b.isIncome && !b.paid && !b.skipped);
   const dueTotal = billsTotal(open);
 
   const subtitle = empty
     ? t("subtitleNone")
     : [
-        open.length > 0 ? t("subtitle", { month: data.monthName, amount: formatEur(dueTotal) }) : t("subtitleAllPaid", { month: data.monthName }),
+        open.length > 0 ? t("subtitle", { month: data.monthName, amount: approx(formatEur(dueTotal), hasEstimate(open)) }) : t("subtitleAllPaid", { month: data.monthName }),
         data.nextIncome ? t("subtitlePayday", { days: data.nextIncome.days }) : null,
       ]
         .filter(Boolean)

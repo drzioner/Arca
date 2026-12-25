@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { IconAlertTriangle, IconPlus, IconRepeat, IconTrash } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { currencySymbol, formatEurWhole } from "@/lib/format";
+import { parseMoneyInput } from "@/lib/money-input";
 import type { BudgetCategoryRow, BudgetOverview, BudgetPeriod } from "@/lib/budget-overview";
 import { Icon } from "@/components/icon";
 import { ClearChip } from "@/components/clear/chip";
@@ -20,13 +21,17 @@ import { useConfirm } from "@/components/clear/confirm-dialog";
 import { ContextualTip } from "@/components/contextual-tip";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { BudgetDialog } from "./budget-dialog";
-import { BudgetStrategyEditor, strategyTotal, type BudgetStrategyDraft } from "./budget-strategy-editor";
+import { BudgetStrategyEditor } from "./budget-strategy-editor";
+import { BudgetAllDialog } from "./budget-all-dialog";
+import type { FreeMoneyState } from "@/lib/free-money";
+import { BUDGET_PARTS, strategySpendingShare, strategyTotal, type BudgetStrategy } from "@/lib/budget-parts";
 import { strategyBase } from "@/lib/budget-strategy-base";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
 
 // The budget's dialogs, opened from the /budget page through useBudgetEditor():
-//   • the editor — overall amount and period, the Needs / Wants / Savings split and
-//     the category budgets, all in one dialog (Popup-BudgetEditor);
+//   • the editor — overall amount and period, the Needs / Commitments / Wants /
+//     Savings split and the category budgets, all in one dialog (Popup-BudgetEditor);
 //   • one category's budget;
 //   • the strategy on its own (the page's "Adjust");
 //   • "category budgets exceed the overall budget — raise it?", stacked on top of
@@ -34,16 +39,10 @@ import { MoneyText } from "@/components/clear/money";
 // Centred modals from lg up, bottom sheets on phones (see BudgetDialog).
 
 const DEFAULT_BUDGET_MONTH = "0000-00";
-const KINDS = ["nodig", "willen", "sparen"] as const;
 
-/** A typed amount ("1250", "12,50"); blank is 0. */
+/** A typed amount ("1250", "1.250,50"); blank is 0. */
 function parseAmount(v: string | undefined) {
-  return parseFloat((v ?? "").replace(",", ".")) || 0;
-}
-
-/** Digits and a decimal comma, as typed. */
-function sanitizeAmount(v: string) {
-  return v.replace(/[^0-9,]/g, "");
+  return parseMoneyInput(v ?? "", { allowExpressions: false, allowNegative: false }) ?? 0;
 }
 
 function dayAfter(date: string) {
@@ -72,14 +71,14 @@ function BigMoneyInput({
       <span aria-hidden className="text-2xl font-extrabold text-clear-muted">
         {currencySymbol()}
       </span>
-      <input
+      <MoneyTextInput
         ref={inputRef}
         id={id}
-        inputMode="decimal"
-        autoComplete="off"
         placeholder="0"
         value={value}
-        onChange={(e) => onChange(sanitizeAmount(e.target.value))}
+        onChange={onChange}
+        allowExpressions={false}
+        allowNegative={false}
         className="clear-amount w-full min-w-0 flex-1 border-none bg-transparent p-0 text-[30px] tracking-[-0.03em] text-clear-ink outline-none placeholder:text-clear-placeholder"
       />
       {chip}
@@ -110,13 +109,13 @@ function CategoryBudgetRow({ cat, value, onChange }: { cat: BudgetCategoryRow; v
         <span aria-hidden className="text-sm font-bold text-clear-muted">
           {currencySymbol()}
         </span>
-        <input
+        <MoneyTextInput
           id={id}
-          inputMode="decimal"
-          autoComplete="off"
           placeholder="0"
           value={value}
-          onChange={(e) => onChange(sanitizeAmount(e.target.value))}
+          onChange={onChange}
+          allowExpressions={false}
+          allowNegative={false}
           className="w-full min-w-0 border-none bg-transparent p-0 text-right text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
         />
       </span>
@@ -162,6 +161,8 @@ export interface BudgetEditorApi {
   openStrategy: () => void;
   /** One category's budget. */
   openCategory: (categoryId: number) => void;
+  /** Every category budget on one screen (one Save, with the resulting free figure). */
+  openAll: () => void;
   deleteBudget: () => void;
   /** Move part of one category's budget to another (the over-budget suggestion). */
   moveBudget: (fromId: number, toId: number, amount: number) => Promise<void>;
@@ -176,13 +177,25 @@ export function useBudgetEditor() {
   return ctx;
 }
 
-export function BudgetEditorProvider({ data, children }: { data: BudgetOverview; children: ReactNode }) {
+export function BudgetEditorProvider({
+  data,
+  freeState,
+  averages,
+  children,
+}: {
+  data: BudgetOverview;
+  freeState: FreeMoneyState | null;
+  averages: Record<number, number>;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const t = useTranslations("budget");
   const locale = useLocale();
   const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
 
+  // "All category budgets" dialog: every budgetable category, saved at once.
+  const [allOpen, setAllOpen] = useState(false);
   // The editor's draft. Nothing is saved until Save; Cancel, X and Escape discard it.
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorFocus, setEditorFocus] = useState<"amount" | "categories">("amount");
@@ -193,7 +206,7 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
   const [catDraft, setCatDraft] = useState<Record<number, string>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   // Shared by the editor and the strategy dialog; they're never open together.
-  const [strategyDraft, setStrategyDraft] = useState<BudgetStrategyDraft>(data.strategy);
+  const [strategyDraft, setStrategyDraft] = useState<BudgetStrategy>(data.strategy);
   const [strategyOpen, setStrategyOpen] = useState(false);
 
   // One category's budget. The category stays set after closing so the dialog keeps
@@ -214,14 +227,14 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
   const parsedAmount = parseAmount(amount);
   const catTotal = Object.values(catDraft).reduce((s, v) => s + parseAmount(v), 0);
   const strategyOk = strategyTotal(strategyDraft) === 100;
-  const strategyChanged = KINDS.some((k) => strategyDraft[k] !== data.strategy[k]);
+  const strategyChanged = BUDGET_PARTS.some((k) => strategyDraft[k] !== data.strategy[k]);
   // A split that doesn't add up only blocks the editor's Save once it has been touched.
   const editorCanSave = strategyOk || !strategyChanged;
   // The income the budget is planned on is a monthly figure; a weekly budget is measured
   // against its weekly share (12 months over 52 weeks).
   const periodIncome = period === "weekly" ? (data.income * 12) / 52 : data.income;
-  const advisedMonthly = Math.round((data.income * (strategyDraft.nodig + strategyDraft.willen)) / 100);
-  const advised = Math.round((periodIncome * (strategyDraft.nodig + strategyDraft.willen)) / 100);
+  const advisedMonthly = Math.round((data.income * strategySpendingShare(strategyDraft)) / 100);
+  const advised = Math.round((periodIncome * strategySpendingShare(strategyDraft)) / 100);
   // A soft warning only: Save stays enabled.
   const overIncome = data.income > 0 && parsedAmount > periodIncome ? parsedAmount - periodIncome : 0;
   // The split divides the overall budget: the one being typed in the editor, the saved
@@ -313,7 +326,7 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
     }
   }
 
-  async function saveStrategy(strategy: BudgetStrategyDraft) {
+  async function saveStrategy(strategy: BudgetStrategy) {
     await fetch("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -431,6 +444,7 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
     openManage: () => openEditor("categories"),
     openStrategy,
     openCategory,
+    openAll: () => setAllOpen(true),
     deleteBudget: () => void removeBudget(),
     moveBudget,
     busy: saving,
@@ -499,6 +513,8 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
 
       <ContextualTip inDialog id="budgetStrategy" active={strategyOpen} />
       <AnchoredTip id="budgetAddCategory" anchor="budgetAddCategory" active={editorOpen} />
+
+      <BudgetAllDialog open={allOpen} onOpenChange={setAllOpen} data={data} freeState={freeState} averages={averages} />
 
       {/* ── The editor ───────────────────────────────────────────────────────── */}
       <BudgetDialog
@@ -818,7 +834,7 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
           <p className="m-0 text-[13px] text-clear-ink-2">
             <MoneyText>{t.rich("advisedBudget", {
               amount: formatEurWhole(advisedMonthly),
-              pct: strategyDraft.nodig + strategyDraft.willen,
+              pct: strategySpendingShare(strategyDraft),
               income: formatEurWhole(data.income),
               source: data.incomeSource,
               b: (chunks) => <b className="text-clear-ink"><MoneyText>{chunks}</MoneyText></b>,

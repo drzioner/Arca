@@ -34,4 +34,14 @@ describe("first run without db:init", () => {
     const salary = categories.find((c) => c.configKey === "Salary");
     expect(salary?.group).toBe("income");
   });
+
+  it("stores income_funding_since once, on the first day of the month it ran in", async () => {
+    // The funds-month feature's start (docs/money-semantics.md): written the first time
+    // the migration finds the funds-month columns, never rewritten afterwards.
+    const { db, schema } = await import("@/db");
+    const { eq } = await import("drizzle-orm");
+    const rows = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, "income_funding_since"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).toMatch(/^\d{4}-\d{2}-01$/);
+  });
 });

@@ -18,6 +18,7 @@ import { Icon } from "@/components/icon";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
+import { approx } from "@/lib/amount-mode";
 
 // The cards of Insights · Overview (see analytics-tab.tsx for the data). Server
 // components; the category breakdown and the summary are client-side
@@ -42,6 +43,8 @@ export interface Change {
 export function change(current: number, previous: number): Change | null {
   if (previous === 0) return null;
   const pct = ((current - previous) / Math.abs(previous)) * 100;
+  // Against a period with almost nothing in it the percentage says nothing.
+  if (Math.abs(pct) >= 1000) return null;
   return { pct: Math.abs(Math.round(pct)), up: pct >= 0 };
 }
 
@@ -77,7 +80,7 @@ function KpiCard({
     <section
       aria-label={label}
       className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-[18px] p-3.5 font-clear lg:gap-3.5 lg:rounded-clear-card lg:p-[22px]",
+        "fit-container flex min-w-0 flex-col gap-1.5 rounded-[18px] p-3.5 font-clear lg:gap-3.5 lg:rounded-clear-card lg:p-[22px]",
         highlight ? "bg-clear-ember text-clear-ember-ink" : "bg-clear-card text-clear-ink",
       )}
     >
@@ -101,7 +104,11 @@ function KpiCard({
           </span>
         )}
       </div>
-      <div className={cn("min-w-0 truncate text-2xl leading-none lg:text-[40px]", muted && "text-clear-placeholder")}>{value}</div>
+      {/* fit-container + the Amount's fit: an 8+ digit COP figure shrinks to the tile
+          instead of being clipped by the card edge (1280×900, four summary cards). */}
+      <div className={cn("min-w-0 text-2xl leading-none lg:text-[40px]", muted && "text-clear-placeholder")}>
+        <div className="fit-container">{value}</div>
+      </div>
       {foot && <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold lg:text-[13px]", !highlight && "text-clear-ink-2")}>{foot}</div>}
     </section>
   );
@@ -118,6 +125,8 @@ export interface FlowBucket {
   spent: number;
   /** Bills still due in this stretch (from today on). */
   bills: number;
+  /** `bills` counts an estimate (a variable bill). */
+  billsEstimated: boolean;
   current: boolean;
   future: boolean;
 }
@@ -129,6 +138,10 @@ export interface SafeToSpendHint {
   daysLeft: number;
   /** What is safe to spend for the rest of the budget period; negative when over. */
   amount: number;
+  /** Bills set aside for the rest of the period (same rule as Home and Budget). */
+  reserved: number;
+  /** The part of `reserved` marked paid with no movement recording it. */
+  reservedUnrecorded: number;
 }
 
 /** Round chart steps: 1, 2, 2.5 or 5 times a power of ten. */
@@ -183,7 +196,7 @@ export async function FlowCard({
     list: buckets
       .map((b) => {
         const parts = [`${t("incomeShort")} ${formatEurWhole(b.income)}`, `${t("spent")} ${formatEurWhole(b.spent)}`];
-        if (b.bills > 0) parts.push(`${t("billsDue")} ${formatEurWhole(b.bills)}`);
+        if (b.bills > 0) parts.push(`${t("billsDue")} ${approx(formatEurWhole(b.bills), b.billsEstimated)}`);
         return `${b.label}${b.sub ? ` (${b.sub})` : ""}: ${parts.join(", ")}`;
       })
       .join("; "),

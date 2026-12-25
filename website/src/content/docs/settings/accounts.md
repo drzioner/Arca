@@ -20,6 +20,7 @@ Accounts are grouped by type: **Checking**, **Savings**, **Investments**, **Join
 These are usually created for you when you [import](/Arca/transactions/csv-import/) or [connect your bank](/Arca/transactions/bank-connection/).
 
 - **Type**: checking, savings, credit card or cash.
+- **Money in here is set aside**: for an account of type savings. Leave it off for a savings account you pay from every day, as is usual in Colombia: it then works like a checking account.
 - **IBAN**: used to match imported rows to this account. Once set, it can't be changed.
 - **Starting balance** and **Balance as of**: what was in the account on that date. Arca adds up your transactions from there, so the balance matches your bank.
 - **Other names in transactions**: names this account goes by in your other accounts' transactions, like `Revolut**4527` for the card payment that tops it up.
@@ -44,8 +45,8 @@ If you later import the account itself (same number), Arca turns it into that im
 
 | The other side is | Money to it | Money from it |
 | --- | --- | --- |
-| A **savings** or **investments** account | Saved | Taken from savings |
-| A **checking** account, credit card or cash | A transfer | A transfer |
+| A **savings** or **investments** account kept by hand, or an imported one where money is set aside | Saved | Taken from savings |
+| A **checking** account, any other savings account, credit card or cash | A transfer | A transfer |
 | A **joint account** kept by hand | Spending | Paid back to you |
 | A **joint account** that is imported | A transfer | A transfer |
 

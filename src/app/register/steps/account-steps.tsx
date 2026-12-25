@@ -10,6 +10,7 @@ import { ClearButton } from "@/components/clear/button";
 import { IconTile } from "@/components/clear/icon-tile";
 import { DatePicker } from "@/components/date-picker";
 import { cn } from "@/lib/utils";
+import { getCurrentCurrency } from "@/lib/format";
 import { StepFooter, StepHeading, StepNotice } from "../onboarding-ui";
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -20,6 +21,8 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
   const t = useTranslations("onboarding.welcome");
   const tApp = useTranslations("onboarding");
   const app = tApp("appName");
+  // In Colombia the built-in bank readers don't apply; the welcome card says what does.
+  const colombia = getCurrentCurrency() === "COP";
 
   return (
     <>
@@ -43,8 +46,8 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
           <IconTile className="bg-clear-card text-clear-mint-ink">
             <IconUpload stroke={1.9} />
           </IconTile>
-          <span className="mt-auto text-lg leading-tight font-extrabold tracking-[-0.02em]">{t("importTitle")}</span>
-          <span className="text-[13px] leading-[1.45] text-clear-ink-2">{t("importBody")}</span>
+          <span className="mt-auto text-lg leading-tight font-extrabold tracking-[-0.02em]">{colombia ? t("importTitleCop") : t("importTitle")}</span>
+          <span className="text-[13px] leading-[1.45] text-clear-ink-2">{colombia ? t("importBodyCop") : t("importBody")}</span>
         </li>
         <li className="flex min-h-[160px] flex-col md:min-h-[214px] gap-3 rounded-clear-card bg-clear-peach p-[22px]">
           <IconTile className="bg-clear-card text-clear-peach-ink">
@@ -84,8 +87,10 @@ export interface AboutYou {
   birthday: string;
 }
 
+// The birthday is optional (the API stores an empty one as null); only a name and a
+// reachable email address gate the step.
 export function aboutYouValid(v: AboutYou) {
-  return v.firstName.trim() !== "" && v.lastName.trim() !== "" && EMAIL_RE.test(v.email.trim()) && v.birthday !== "";
+  return v.firstName.trim() !== "" && v.lastName.trim() !== "" && EMAIL_RE.test(v.email.trim());
 }
 
 export function AboutYouStep({
@@ -106,30 +111,62 @@ export function AboutYouStep({
   const t = useTranslations("onboarding.about");
   const tApp = useTranslations("onboarding");
   const [emailTouched, setEmailTouched] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const set = (key: keyof AboutYou, v: string) => onChange({ ...value, [key]: v });
   const emailInvalid = emailTouched && value.email.trim() !== "" && !EMAIL_RE.test(value.email.trim());
+  // Shown once a Continue was pressed with something missing, so the button never fails
+  // silently: every field that is still empty gets its own error under it.
+  const showMissing = attempted && !aboutYouValid(value);
+  const firstNameMissing = showMissing && value.firstName.trim() === "";
+  const lastNameMissing = showMissing && value.lastName.trim() === "";
+  const emailMissing = showMissing && value.email.trim() === "";
+  const invalidEmail = showMissing && !emailMissing && !EMAIL_RE.test(value.email.trim());
+
+  function tryNext() {
+    if (!aboutYouValid(value)) {
+      setAttempted(true);
+      return;
+    }
+    onNext();
+  }
 
   return (
     <>
       <StepHeading title={t("title")} subtitle={t("subtitle")} />
       <form
+        noValidate
         className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
-          onNext();
+          tryNext();
         }}
       >
-        <ClearField label={t("firstName")} htmlFor="ob-first">
-          <ClearInput id="ob-first" value={value.firstName} onChange={(e) => set("firstName", e.target.value)} autoFocus autoComplete="given-name" placeholder={t("firstNamePlaceholder")} />
+        <ClearField label={t("firstName")} htmlFor="ob-first" error={firstNameMissing ? t("firstNameMissing") : undefined}>
+          <ClearInput
+            id="ob-first"
+            value={value.firstName}
+            onChange={(e) => set("firstName", e.target.value)}
+            autoFocus
+            autoComplete="given-name"
+            placeholder={t("firstNamePlaceholder")}
+            aria-invalid={firstNameMissing || undefined}
+          />
         </ClearField>
-        <ClearField label={t("lastName")} htmlFor="ob-last">
-          <ClearInput id="ob-last" value={value.lastName} onChange={(e) => set("lastName", e.target.value)} autoComplete="family-name" placeholder={t("lastNamePlaceholder")} />
+        <ClearField label={t("lastName")} htmlFor="ob-last" error={lastNameMissing ? t("lastNameMissing") : undefined}>
+          <ClearInput
+            id="ob-last"
+            value={value.lastName}
+            onChange={(e) => set("lastName", e.target.value)}
+            autoComplete="family-name"
+            placeholder={t("lastNamePlaceholder")}
+            aria-invalid={lastNameMissing || undefined}
+          />
         </ClearField>
         <ClearField
           label={t("email")}
           htmlFor="ob-email"
           hint={t("emailHint")}
-          error={emailError ?? (emailInvalid ? t("emailInvalid") : undefined)}
+          error={emailError ?? (emailInvalid || invalidEmail || emailMissing ? t("emailInvalid") : undefined)}
           className="sm:col-span-2"
         >
           <ClearInput
@@ -138,7 +175,7 @@ export function AboutYouStep({
             value={value.email}
             onChange={(e) => set("email", e.target.value)}
             onBlur={() => setEmailTouched(true)}
-            aria-invalid={emailError != null || emailInvalid || undefined}
+            aria-invalid={emailError != null || emailInvalid || invalidEmail || emailMissing || undefined}
             autoComplete="email"
             placeholder={t("emailPlaceholder")}
           />
@@ -146,6 +183,7 @@ export function AboutYouStep({
         <div role="group" aria-labelledby="ob-birthday" className="flex flex-col gap-1.5 sm:col-span-2">
           <span id="ob-birthday" className="text-[13px] font-bold text-clear-ink-2">{t("birthday")}</span>
           <DatePicker value={value.birthday} onChange={(v) => set("birthday", v)} placeholder={t("birthdayPlaceholder")} triggerClassName="font-normal" />
+          <span className="text-[13px] text-clear-muted">{t("birthdayHint")}</span>
         </div>
         {/* Enter in a field submits; the visible buttons live in the footer. */}
         <button type="submit" hidden aria-hidden tabIndex={-1} />
@@ -153,8 +191,8 @@ export function AboutYouStep({
       <StepFooter
         onBack={onBack}
         primaryLabel={checking ? t("checking") : tApp("continue")}
-        onPrimary={onNext}
-        primaryDisabled={!aboutYouValid(value) || checking}
+        onPrimary={tryNext}
+        primaryDisabled={checking}
       />
     </>
   );

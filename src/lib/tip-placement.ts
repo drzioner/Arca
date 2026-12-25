@@ -41,9 +41,18 @@ export type TipAnchor =
   | "debtsOwe"
   | "debtsPaymentsMonth"
   | "debtsSimulator"
+  // Plan › Debts › What will it cost me?: the operation, the card with its rates, the answer
+  | "costForm"
+  | "costCard"
+  | "costResult"
   // Plan › Goals: a goal and the contributions
   | "goalsDetail"
   | "goalsContributions"
+  // Cierre de mes: month switch, status/close, checklist and first reconciliation
+  | "monthCloseMonth"
+  | "monthCloseStatus"
+  | "monthCloseChecklist"
+  | "monthCloseReconcile"
   // Insights › Overview: the tab row, the summary, the running total, Where it went, merchants
   | "insightsTabs"
   | "insightsSummary"

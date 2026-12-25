@@ -4,8 +4,8 @@
  * income, debts (with the recurring bills that pay them off), savings goals, an
  * overall budget with per-category targets, and manual asset accounts for net worth.
  *
- *   node --experimental-strip-types scripts/seed-demo-data.ts          # insert
- *   node --experimental-strip-types scripts/seed-demo-data.ts --reset  # remove again
+ *   node scripts/seed-demo-data.ts          # insert
+ *   node scripts/seed-demo-data.ts --reset  # remove again
  *
  * Everything it inserts is registered in a `demo_seed` bookkeeping table, so --reset
  * removes exactly the demo rows and nothing the user created by hand. Run --reset
@@ -13,7 +13,7 @@
  *
  * Deliberately talks to SQLite directly instead of going through src/db (whose Drizzle
  * layer pulls in the whole Next path-alias graph). It therefore does NOT create tables:
- * boot the app (or `npm run db:init`) once first so the schema and the default
+ * boot the app (or `pnpm db:init`) once first so the schema and the default
  * categories exist.
  *
  * The numbers are random but the shape is not: the same seed produces the same data,
@@ -313,7 +313,7 @@ interface FixedCost {
   txType: string;
   /** recurring_items.type. */
   recurringType: "bill" | "subscription" | "debt";
-  budgetType: "nodig" | "willen";
+  budgetType: "nodig" | "schulden" | "willen";
   account?: string;
   /** Skip this month's payment, so the bill shows up unpaid/overdue on the dashboard. */
   unpaidThisMonth?: boolean;
@@ -330,8 +330,8 @@ const FIXED_COSTS: FixedCost[] = [
   { name: "Netflix",                  amount: 13.99, dueDay: 12, categoryName: "Streaming Services", txType: "abonnement", recurringType: "subscription", budgetType: "willen" },
   { name: "iCloud Storage",           amount: 2.99,  dueDay: 14, categoryName: "Apps & Software",  txType: "abonnement", recurringType: "subscription", budgetType: "willen" },
   { name: "NS Season Ticket",         amount: 98,    dueDay: 15, categoryName: "Public Transportation", txType: "rekening", recurringType: "bill",       budgetType: "nodig" },
-  { name: "Personal Loan Repayment",  amount: 125,   dueDay: 20, categoryName: "Loans",            txType: "schuld",     recurringType: "debt",         budgetType: "nodig" },
-  { name: "Student Loan Repayment",   amount: 185,   dueDay: 27, categoryName: "Loans",            txType: "schuld",     recurringType: "debt",         budgetType: "nodig" },
+  { name: "Personal Loan Repayment",  amount: 125,   dueDay: 20, categoryName: "Loans",            txType: "schuld",     recurringType: "debt",         budgetType: "schulden" },
+  { name: "Student Loan Repayment",   amount: 185,   dueDay: 27, categoryName: "Loans",            txType: "schuld",     recurringType: "debt",         budgetType: "schulden" },
   { name: "Water Company Vitens",     amount: 23.5,  dueDay: 28, categoryName: "Utilities",        txType: "rekening",   recurringType: "bill",         budgetType: "nodig" },
   { name: "Municipal Taxes Gemeente", amount: 64,    dueDay: 31, categoryName: "Housing",          txType: "rekening",   recurringType: "bill",         budgetType: "nodig" },
 ];

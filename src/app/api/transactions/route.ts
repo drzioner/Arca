@@ -1,16 +1,23 @@
+import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { transactions, categories, transactionSplits } from "@/db/schema";
-import { eq, desc, and, gte, lte, inArray, like } from "drizzle-orm";
+import { transactions, categories, transactionSplits, idempotencyKeys, banks } from "@/db/schema";
+import { eq, desc, and, gte, lte, inArray, like, lt, sql } from "drizzle-orm";
 import { amountsMatch, getTransactionSplitTotal, roundToCents } from "@/lib/transaction-splits";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, getCurrentUser } from "@/lib/auth";
+import { toBudgetPart } from "@/lib/budget-parts";
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { resolveMerchantIdFor } from "@/lib/merchants";
 import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
-import { bulkCategoryMoveEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
+import { bulkCategoryMoveEntry, fundsMonthChangedEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
+import { removeCounterpartForOriginal, removeManualCounterparts, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
+import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
 // can never touch `id`, `importHash`, `reportedBalance` or `createdAt`.
@@ -42,12 +49,20 @@ const WRITABLE_FIELDS = [
   "sharedWithCount",
   "receiptUrl",
   "goalId",
+  "debtId",
   "recurringItemId",
   "transferType",
+  // The month the money is available in (income only; lib/funding-month.ts), with the
+  // flag saying the owner picked it by hand.
+  "fundsMonth",
+  "fundsMonthManual",
 ] as const;
 
 type WritableField = (typeof WRITABLE_FIELDS)[number];
 type TransactionPatch = Partial<Pick<typeof transactions.$inferInsert, WritableField>>;
+
+/** Fields whose change recalculates an income row's automatic funds month. */
+const FUNDS_TRIGGERS = ["date", "categoryId", "recurringItemId", "direction", "fundsMonth", "fundsMonthManual"] as const;
 
 /** Keeps only the writable columns of a request body; `null` means "unknown body". */
 function pickWritable(body: unknown): TransactionPatch | null {
@@ -67,11 +82,63 @@ function pickWritable(body: unknown): TransactionPatch | null {
   if (data.notTransfer !== undefined && typeof data.notTransfer !== "boolean") {
     throw new Error("notTransfer must be true or false.");
   }
+  if (data.debtId !== undefined && data.debtId !== null && parseId(data.debtId) === null) throw new Error("Invalid debt.");
+  if (data.budgetTypeOverride !== undefined) {
+    data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
+    if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
+  }
+  // "Disponible en" (income only): a whole month, or null to go back to automatic.
+  if (data.fundsMonth !== undefined && data.fundsMonth !== null && !isValidFundsMonth(data.fundsMonth)) {
+    throw new Error("Invalid funds month.");
+  }
+  if (data.fundsMonthManual !== undefined && typeof data.fundsMonthManual !== "boolean") {
+    throw new Error("fundsMonthManual must be true or false.");
+  }
+  // The pair goes together: a month is a hand-picked one, and a hand-pick names a month.
+  if (data.fundsMonth != null && data.fundsMonthManual !== true) {
+    throw new Error("A funds month needs fundsMonthManual true.");
+  }
+  if (data.fundsMonthManual === true && data.fundsMonth == null) {
+    throw new Error("fundsMonthManual true needs a funds month.");
+  }
   return data as TransactionPatch;
+}
+
+/**
+ * An account written on a movement must be an existing account number: the balances match
+ * transactions.account = banks.accountNumber, so a display name (or a typo) silently left
+ * the balance untouched. Null/absent means no account and stays allowed.
+ */
+async function accountProblem(data: TransactionPatch): Promise<string | null> {
+  if (data.account === undefined || data.account === null) return null;
+  if (typeof data.account !== "string" || !data.account) return "Unknown account.";
+  const [bank] = await db.select({ id: banks.id }).from(banks).where(eq(banks.accountNumber, data.account)).limit(1);
+  return bank ? null : "Unknown account.";
+}
+
+type ProtectedRow = { date: string; amount: number; direction: string; account: string | null; categoryId: number | null };
+
+function changesProtected(row: ProtectedRow, data: TransactionPatch): boolean {
+  if (data.date !== undefined && data.date !== row.date) return true;
+  if (data.amount !== undefined && data.amount !== row.amount) return true;
+  if (data.direction !== undefined && data.direction !== row.direction) return true;
+  if (data.account !== undefined && data.account !== row.account) return true;
+  if (data.categoryId !== undefined && data.categoryId !== row.categoryId) return true;
+  return false;
+}
+
+async function anyProtectedChange(ids: number[], data: TransactionPatch): Promise<boolean> {
+  const rows = await db.select().from(transactions).where(inArray(transactions.id, ids));
+  return rows.some((row) => changesProtected(row, data));
 }
 
 /** A row that gets a category no longer needs the AI pick Needs a category kept for it. */
 const clearAiPick = (categoryId: unknown) => (categoryId != null ? { aiSuggestedCategoryId: null } : {});
+
+// Offline outbox support (src/lib/offline-outbox.ts): the client sends a UUID it
+// generated before submitting as the Idempotency-Key header. A resend with the same
+// key returns the stored response instead of creating the transaction again.
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 function parseId(value: unknown): number | null {
   const id = Number(value);
@@ -102,11 +169,11 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
     const categoryId = Number((entry as { categoryId?: unknown }).categoryId);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      throw new Error(`Split ${index + 1} heeft een ongeldig bedrag.`);
+      throw new Error(`Split ${index + 1} has an invalid amount.`);
     }
 
     if (!Number.isInteger(categoryId) || categoryId <= 0) {
-      throw new Error(`Split ${index + 1} mist een categorie.`);
+      throw new Error(`Split ${index + 1} has no category.`);
     }
 
     return { amount, categoryId, position: index };
@@ -121,6 +188,15 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
 }
 
 export async function PATCH(req: NextRequest) {
+  try {
+    return await handlePatch(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePatch(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
@@ -133,6 +209,8 @@ export async function PATCH(req: NextRequest) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid body." }, { status: 400 });
   }
+  const badAccount = await accountProblem(data);
+  if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
 
   if (body.id !== undefined && body.splits !== undefined) {
     const id = parseId(body.id);
@@ -150,6 +228,7 @@ export async function PATCH(req: NextRequest) {
     if (!transaction) {
       return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
     }
+    if (await isTransactionMonthClosed(id)) return monthClosedResponse();
 
     let parsed;
     try {
@@ -195,6 +274,15 @@ export async function PATCH(req: NextRequest) {
     const byRule = body.byRule;
     if (ids.length === 0) return NextResponse.json({ updated: 0 });
     if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+    // A closed row may still take automatic/derived updates (notes, merchant, recurring
+    // link, flags), but a category move deletes its splits and changes the category; a
+    // changed protected field is refused with the clear 409 before any other write.
+    const lockedIds = await getLockedTransactionIds(ids);
+    if (lockedIds.length > 0) {
+      if (data.categoryId !== undefined) return monthClosedResponse();
+      const protectedChange = await anyProtectedChange(lockedIds, data);
+      if (protectedChange) return monthClosedResponse();
+    }
     // A category move goes in the change log: each row's previous category and manual
     // flag, and the splits the move removes.
     let moveEntry: ActivityEntryInput | null = null;
@@ -213,6 +301,8 @@ export async function PATCH(req: NextRequest) {
       .set({ ...data, ...clearAiPick(data.categoryId) })
       .where(inArray(transactions.id, ids))
       .returning({ id: transactions.id });
+    // A date, category or recurring link change recalculates the automatic funds months.
+    if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
     const activityId = await recordActivity(moveEntry);
     return NextResponse.json({ updated: result.length, activityId });
   }
@@ -233,6 +323,7 @@ export async function PATCH(req: NextRequest) {
       .where(whereClause);
     const ids = matchingRows.map((row) => row.id);
     if (ids.length > 0) {
+      if ((await getLockedTransactionIds(ids)).length > 0) return monthClosedResponse();
       await db.delete(transactionSplits).where(inArray(transactionSplits.transactionId, ids));
     }
     const result = await db
@@ -240,6 +331,8 @@ export async function PATCH(req: NextRequest) {
       .set({ categoryId, manuallyCategorized: true, ...clearAiPick(categoryId) })
       .where(whereClause)
       .returning({ id: transactions.id });
+    // Filing by description is a category change: the automatic funds months follow.
+    if (result.length > 0) await recalculateFundsMonths(result.map((row) => row.id));
     return NextResponse.json({ updated: result.length });
   }
 
@@ -247,6 +340,16 @@ export async function PATCH(req: NextRequest) {
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+  const [lockedRow] = await getLockedTransactionIds([id]);
+  if (lockedRow != null) {
+    const [current] = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+    if (data.categoryId !== undefined) {
+      if (!current || current.categoryId !== data.categoryId) return monthClosedResponse();
+      const [split] = await db.select({ id: transactionSplits.id }).from(transactionSplits).where(eq(transactionSplits.transactionId, id)).limit(1);
+      if (split) return monthClosedResponse();
+    }
+    if (current && changesProtected(current, data)) return monthClosedResponse();
+  }
   if (data.categoryId !== undefined) {
     data.manuallyCategorized = true;
     await db.delete(transactionSplits).where(eq(transactionSplits.transactionId, id));
@@ -261,15 +364,51 @@ export async function PATCH(req: NextRequest) {
       amount: transactions.amount,
       correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
+      fundsMonth: transactions.fundsMonth,
+      fundsMonthManual: transactions.fundsMonthManual,
     })
     .from(transactions)
     .where(eq(transactions.id, id))
     .limit(1);
 
+  // "Disponible en" belongs to income only: on an expense row (or one that is becoming
+  // one) the fields are rejected — the server clears them when the direction changes.
+  const effectiveDirection = data.direction ?? existing?.direction;
+  if (effectiveDirection !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  }
+  if (data.direction !== undefined && data.direction !== "income") {
+    data.fundsMonth = null;
+    data.fundsMonthManual = false;
+  }
+  // A change to the stored funds month goes in the change log, so the undo can put the
+  // previous month (and its manual flag) back (lib/activity-log.ts).
+  let fundsEntry: ActivityEntryInput | null = null;
+  if (existing && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    const after = {
+      funds_month: data.fundsMonth !== undefined ? data.fundsMonth : existing.fundsMonth,
+      funds_month_manual: data.fundsMonthManual !== undefined ? (data.fundsMonthManual ? 1 : 0) : existing.fundsMonthManual ? 1 : 0,
+    };
+    const before = { funds_month: existing.fundsMonth, funds_month_manual: existing.fundsMonthManual ? 1 : 0 };
+    if (after.funds_month !== before.funds_month || after.funds_month_manual !== before.funds_month_manual) {
+      fundsEntry = fundsMonthChangedEntry([{ id, before, after }]);
+    }
+  }
+
   const [row] = await db.update(transactions).set({ ...data, ...clearAiPick(data.categoryId) }).where(eq(transactions.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
-  // "Not a transfer" breaks the pair it was in, so the other leg counts again too.
-  if (data.notTransfer === true) breakTransferPair(id);
+  // A date, category or recurring link change recalculates the automatic funds month;
+  // a manual "Disponible en" pick is stored as-is and never touched again.
+  if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);
+  if (fundsEntry) await recordActivity(fundsEntry);
+  // "Not a transfer" breaks the pair it was in, so the other leg counts again too; a
+  // generated counterpart must not stay behind as a lone movement on the other account.
+  if (data.notTransfer === true) {
+    await removeCounterpartForOriginal(id);
+    breakTransferPair(id);
+  } else {
+    await syncManualCounterpart(row);
+  }
 
   if (existing?.goalId) {
     await adjustGoalAmount(existing.goalId, -goalDeltaForTransaction(existing.direction, getTransactionSplitTotal(existing.amount, existing.correctedAmount)));
@@ -278,7 +417,10 @@ export async function PATCH(req: NextRequest) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }
 
-  return NextResponse.json(row);
+  // The stored, recalculated row: a date or category change may have moved the funds
+  // month after the update above, and the client shows what the server keeps.
+  const [stored] = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+  return NextResponse.json(stored ?? row);
 }
 
 export async function GET(req: NextRequest) {
@@ -324,8 +466,39 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = await requireAuth();
-  if (denied) return denied;
+  try {
+    return await handlePost(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePost(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const idempotencyKey = req.headers.get("idempotency-key");
+  if (idempotencyKey !== null && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+    return NextResponse.json({ error: "Invalid Idempotency-Key." }, { status: 400 });
+  }
+  if (idempotencyKey) {
+    // Prune keys older than 30 days: the outbox flushes within minutes of the
+    // connection returning, so a month of replays is more than enough.
+    await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, sql`datetime('now', '-30 days')`));
+    const [seen] = await db
+      .select({ status: idempotencyKeys.status, responseBody: idempotencyKeys.responseBody })
+      .from(idempotencyKeys)
+      .where(and(eq(idempotencyKeys.userId, user.id), eq(idempotencyKeys.key, idempotencyKey)))
+      .limit(1);
+    if (seen) {
+      // Already seen for this user: replay the stored response, insert nothing.
+      return new NextResponse(seen.responseBody, {
+        status: seen.status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+  }
 
   let data: TransactionPatch | null;
   try {
@@ -336,29 +509,67 @@ export async function POST(req: NextRequest) {
   if (!data || !isValidISODate(data.date) || typeof data.description !== "string" || typeof data.amount !== "number" || !Number.isFinite(data.amount)) {
     return NextResponse.json({ error: "date, description and amount are required." }, { status: 400 });
   }
+  const badAccount = await accountProblem(data);
+  if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
+  if (await isDateMonthClosed(data.date)) return monthClosedResponse();
   if (data.direction !== "expense" && data.direction !== "income") {
     return NextResponse.json({ error: "direction must be expense or income." }, { status: 400 });
   }
   if (typeof data.type !== "string" || !data.type) {
     return NextResponse.json({ error: "type is required." }, { status: 400 });
   }
+  // "Disponible en" belongs to income only: an expense can never carry one.
+  if (data.direction !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
+    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  }
   // Derive the merchant unless the caller already picked one explicitly.
   if (data.merchantId === undefined) {
     data.merchantId = await resolveMerchantIdFor({ description: data.description, rawDescription: data.rawDescription });
   }
-  const [row] = await db
+  // The month the money is available in: the "Disponible en" pick when the form sent one,
+  // otherwise the automatic rule (a salary in the last days of the month funds the next).
+  const manual = data.fundsMonthManual === true ? { fundsMonth: data.fundsMonth ?? null } : null;
+  const funds = await resolveFundsMonthForWrite({
+    direction: data.direction,
+    date: data.date,
+    categoryId: data.categoryId ?? null,
+    recurringItemId: data.recurringItemId ?? null,
+    manual,
+  });
+  data.fundsMonth = funds.fundsMonth;
+  data.fundsMonthManual = funds.fundsMonthManual;
+  let [row] = await db
     .insert(transactions)
     .values({ ...data, date: data.date, description: data.description, amount: data.amount, direction: data.direction, type: data.type })
     .returning();
+  // A link the form sent (even "no debt") is the owner's say.
+  if (data.debtId === undefined && (await autoTagDebtPayments([row.id])) > 0) {
+    [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));
+  }
   if (row.goalId) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }
   // The sidebar's account balances (root layout) include this row now.
   revalidatePath("/", "layout");
+  if (idempotencyKey) {
+    // Stored only after everything above succeeded, so a crash in between (documented
+    // limitation) may duplicate on resend instead of losing the expense.
+    await db.insert(idempotencyKeys).values({ key: idempotencyKey, userId: user.id, status: 201, responseBody: JSON.stringify(row) });
+    return new NextResponse(JSON.stringify(row), { status: 201, headers: { "content-type": "application/json" } });
+  }
   return NextResponse.json(row, { status: 201 });
 }
 
 export async function DELETE(req: NextRequest) {
+  try {
+    return await handleDelete(req);
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handleDelete(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
 
@@ -385,6 +596,8 @@ export async function DELETE(req: NextRequest) {
     const ids = parseIds(body.ids);
     if (ids === null) return NextResponse.json({ error: "Invalid ids." }, { status: 400 });
     if (ids.length === 0) return NextResponse.json({ ok: true });
+    if ((await getLockedTransactionIds(ids)).length > 0) return monthClosedResponse();
+    await removeManualCounterparts(ids);
     await reverseGoalContributions(ids);
     await db.delete(transactions).where(inArray(transactions.id, ids));
     revalidatePath("/", "layout");
@@ -392,6 +605,8 @@ export async function DELETE(req: NextRequest) {
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+  if ((await getLockedTransactionIds([id])).length > 0) return monthClosedResponse();
+  await removeManualCounterparts([id]);
   await reverseGoalContributions([id]);
   await db.delete(transactions).where(eq(transactions.id, id));
   revalidatePath("/", "layout");

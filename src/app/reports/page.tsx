@@ -2,6 +2,7 @@ import { getDateRange } from "@/lib/date-range";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import ForecastPage from "@/app/forecast/page";
 import { cookies } from "next/headers";
 import { ReportsTabs } from "./reports-tabs";
@@ -47,7 +48,7 @@ export default async function ReportsPage({
   }
   const trendsSp = { range: sp.range, from: sp.from, to: sp.to };
   const trendsHeading = activeTab === "trends" ? await getTrendsHeading(trendsSp, financialMonth) : null;
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const overviewPeriod = (() => {
     const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" });
     return from.slice(0, 7) === to.slice(0, 7)

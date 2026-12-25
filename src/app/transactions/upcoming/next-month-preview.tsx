@@ -5,6 +5,7 @@ import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
+import { approx } from "@/lib/amount-mode";
 import { formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PreviewRowData, UpcomingData } from "./upcoming-view";
@@ -20,11 +21,11 @@ export function NextMonthPreview({ data }: { data: UpcomingData }) {
   const t = useTranslations("upcoming.preview");
   const { preview } = data;
   const subtitle = [
-    t("summary", { amount: formatEurWhole(preview.bills), count: preview.billCount }),
+    t("summary", { amount: approx(formatEurWhole(preview.bills), preview.billsEstimated), count: preview.billCount }),
     Math.round(preview.diff) !== 0
       ? preview.diff > 0
-        ? t("more", { amount: formatEurWhole(preview.diff), month: data.monthName })
-        : t("less", { amount: formatEurWhole(-preview.diff), month: data.monthName })
+        ? t("more", { amount: approx(formatEurWhole(preview.diff), preview.diffEstimated), month: data.monthName })
+        : t("less", { amount: approx(formatEurWhole(-preview.diff), preview.diffEstimated), month: data.monthName })
       : t("same", { month: data.monthName }),
   ].join(" · ");
 
@@ -38,11 +39,11 @@ export function NextMonthPreview({ data }: { data: UpcomingData }) {
       <div className="grid grid-cols-2 gap-2">
         <div className="flex min-w-0 flex-col gap-0.5 rounded-clear-tile bg-clear-tile px-3 py-2.5">
           <span className="text-xs text-clear-muted">{t("bills")}</span>
-          <Amount value={preview.bills} sign="none" whole className="text-base" />
+          <Amount value={preview.bills} estimated={preview.billsEstimated} sign="none" whole className="text-base" />
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 rounded-clear-tile bg-clear-mint px-3 py-2.5 text-clear-mint-ink">
           <span className="text-xs">{t("income")}</span>
-          <Amount value={preview.income} sign="none" whole className="text-base" />
+          <Amount value={preview.income} estimated={preview.incomeEstimated} sign="none" whole className="text-base" />
         </div>
       </div>
 
@@ -77,7 +78,7 @@ function PreviewLine({ row: r }: { row: PreviewRowData }) {
   const d = useDates();
   const skips = r.kind === "skips";
   const part = r.part != null && r.parts != null ? t("part", { part: r.part, parts: r.parts }) : null;
-  const freq = r.frequency !== "monthly" && ["weekly", "four_weekly", "quarterly", "yearly"].includes(r.frequency) ? tFreq(r.frequency) : null;
+  const freq = r.frequency !== "monthly" && ["weekly", "four_weekly", "every_30_days", "quarterly", "semiannual", "yearly"].includes(r.frequency) ? tFreq(r.frequency) : null;
 
   let meta: React.ReactNode;
   if (skips) {
@@ -105,7 +106,7 @@ function PreviewLine({ row: r }: { row: PreviewRowData }) {
       {skips ? (
         <span className="shrink-0 text-sm font-bold text-clear-muted">{t("skips")}</span>
       ) : (
-        r.amount != null && <Amount value={r.amount} sign="none" splitCents={false} className="shrink-0 text-sm" />
+        r.amount != null && <Amount value={r.amount} estimated={r.estimated} sign="none" splitCents={false} className="shrink-0 text-sm" />
       )}
     </li>
   );

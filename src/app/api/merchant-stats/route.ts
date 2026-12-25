@@ -3,9 +3,13 @@ import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { like, and, eq, desc } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind } from "@/lib/money-kind";
+import { roundToCents } from "@/lib/transaction-splits";
 
 // GET /api/merchant-stats?q=ALBERT+HEIJN&direction=expense
-// Returns total + full transaction list filtered by direction (expense or income).
+// Returns the full transaction list filtered by direction (expense or income) and the total
+// of the ones that count as spent or as income (lib/money-flow.ts).
 export async function GET(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
@@ -35,10 +39,10 @@ export async function GET(req: NextRequest) {
     .where(whereClause)
     .orderBy(desc(transactions.date), desc(transactions.id));
 
-  const total = rows.reduce((sum, r) => {
-    if (r.isReimbursement) return sum;
-    return sum + (r.correctedAmount ?? r.amount);
-  }, 0);
+  const { movements } = await loadMovements({ text: q });
+  const total = movements
+    .filter((m) => (direction !== "expense" && m.kind === "income") || (direction !== "income" && isSpendingKind(m.kind)))
+    .reduce((sum, m) => sum + m.amount, 0);
 
-  return NextResponse.json({ total, count: rows.length, transactions: rows });
+  return NextResponse.json({ total: roundToCents(total), count: rows.length, transactions: rows });
 }

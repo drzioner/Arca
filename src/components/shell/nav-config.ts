@@ -7,6 +7,7 @@ import {
   IconTarget,
   IconWallet,
 } from "@tabler/icons-react";
+import { isPublicPath } from "@/lib/public-paths";
 
 // The information architecture, shared by the phone tab bar and the desktop top bar
 // so both always agree on what is active:
@@ -49,6 +50,36 @@ export const PLAN_ITEMS: PlanItem[] = [
   { key: "goals", href: "/goals", Icon: IconTarget },
 ];
 
+/** Destinations outside the four tabs. Desktop: sidebar rows under the nav. Phones:
+ *  shortcuts in the global search overlay (the bell in Home's header also reaches
+ *  notifications). One list here so the overlay, the sidebar and
+ *  tests/lib/mobile-nav.test.ts always agree on where a phone reaches them. */
+export const SECONDARY_DESTINATIONS = [
+  { key: "payroll", href: "/payslips" },
+  { key: "import", href: "/settings?panel=import" },
+  { key: "notifications", href: "/notifications" },
+  { key: "settings", href: "/settings" },
+  { key: "monthClose", href: "/month-close" },
+] as const;
+
+export type SecondaryKey = (typeof SECONDARY_DESTINATIONS)[number]["key"];
+
+/** The search overlay's shortcut rows, before typing anything (the overlay adds the
+ *  icons and the "Ir a …" labels from translations). On a phone this list is the way
+ *  to every destination that is not in the tab bar, so it must cover all of them. */
+export const PHONE_SHORTCUTS = [
+  { key: "addTransaction" as const, href: "/transactions/add" },
+  SECONDARY_DESTINATIONS[1], // import
+  SECONDARY_DESTINATIONS[0], // payroll
+  SECONDARY_DESTINATIONS[4], // month close
+  { key: "budget" as const, href: "/budget" },
+  { key: "insights" as const, href: "/reports" },
+  SECONDARY_DESTINATIONS[3], // settings
+  SECONDARY_DESTINATIONS[2], // notifications
+] as const;
+
+export type PhoneShortcutKey = (typeof PHONE_SHORTCUTS)[number]["key"];
+
 function under(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
@@ -68,7 +99,8 @@ export function activeNavKey(pathname: string): NavKey | null {
   return null;
 }
 
-/** Routes that render without any app chrome (auth and the offline fallback). */
+/** Routes that render without any app chrome: the public ones, 404s under them included.
+ *  They must be the same as in lib/client-messages.ts, which leaves the shell's texts out. */
 export function isChromeless(pathname: string) {
-  return pathname === "/login" || pathname === "/register" || pathname === "/offline";
+  return isPublicPath(pathname);
 }

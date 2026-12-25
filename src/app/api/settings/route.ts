@@ -1,7 +1,14 @@
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { onboardingInvitee } from "@/lib/onboarding-access";
+import { isCompleteStrategy, parseBudgetStrategy } from "@/lib/budget-parts";
+import { isSupportedCurrency } from "@/lib/format";
+import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
+import { extendClosedRanges } from "@/lib/month-lock";
+
+const householdOnly = () => NextResponse.json({ error: "Household settings belong to the household." }, { status: 403 });
 
 // Settings that must never reach the browser or be written through this generic route:
 // the AI keys (Gemini, local server), the Enable Banking credentials and the app-lock
@@ -29,15 +36,36 @@ export async function GET() {
 export async function POST(req: Request) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const user = await getCurrentUser();
+  if (user && onboardingInvitee(user)) return householdOnly();
 
   const { key, value } = await req.json();
   if (typeof key !== "string" || !key || value === undefined) {
     return NextResponse.json({ error: "key and value required" }, { status: 400 });
   }
   if (isPrivateKey(key)) return NextResponse.json({ error: "This setting cannot be changed here." }, { status: 403 });
-  await db.insert(appSettings).values({ key, value: String(value) }).onConflictDoUpdate({
+  if (key === "default_currency" && !isSupportedCurrency(String(value))) {
+    return NextResponse.json({ error: "Unsupported currency" }, { status: 400 });
+  }
+  let stored = String(value);
+  if (key === "budget_strategy") {
+    const strategy = parseBudgetStrategy(stored);
+    if (!strategy || !isCompleteStrategy(strategy)) {
+      return NextResponse.json({ error: "The strategy must be whole percentages that add up to 100" }, { status: 400 });
+    }
+    // The four parts and nothing else, whatever the caller sent.
+    stored = JSON.stringify(strategy);
+  }
+  await db.insert(appSettings).values({ key, value: stored }).onConflictDoUpdate({
     target: appSettings.key,
-    set: { value: String(value) },
+    set: { value: stored },
   });
+  // The funding rule's shape changed: every automatic funds month follows it, and
+  // turning the rule off brings the automatic rows back to their date's month
+  // (lib/funding-month.ts).
+  if (key === "income_funding_days" || key === "income_funding_weekend_rollback") {
+    await recalculateAllIncomeFundsMonths();
+  }
+  if (key === "month_start_day" || key === "month_start_weekend_rollback") await extendClosedRanges();
   return NextResponse.json({ ok: true });
 }

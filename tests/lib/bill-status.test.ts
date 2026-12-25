@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrateTestDb, clearFixtures, removeTestDb } from "../helpers/test-db";
 import { nextOccurrence, occurrencesBetween } from "@/lib/recurring-occurrence";
-import { toMonthly } from "@/lib/format";
+import { setCurrentCurrency, toMonthly } from "@/lib/format";
 
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date(2026, 9, 15, 12));
@@ -37,6 +37,66 @@ describe("occurrencesBetween", () => {
     const salary = { frequency: "monthly", dueDay: 24, type: "income" };
     expect(occurrencesBetween(salary, "2026-10-01", "2026-10-31")).toEqual(["2026-10-24"]);
     expect(nextOccurrence(salary, "2026-10-01")).toBe("2026-10-24");
+  });
+
+  it("keeps a subscription on its weekend date, whatever the currency", () => {
+    // Saturday 24 October 2026: a digital debit charges that day, so nothing moves.
+    const net = { frequency: "monthly", dueDay: 24, type: "subscription" };
+    expect(occurrencesBetween(net, "2026-10-01", "2026-10-31")).toEqual(["2026-10-24"]);
+    expect(nextOccurrence(net, "2026-10-01")).toBe("2026-10-24");
+    // Also with COP, where even bills stay put (tested below) — subscriptions agree.
+    setCurrentCurrency("COP");
+    try {
+      expect(occurrencesBetween(net, "2026-10-01", "2026-10-31")).toEqual(["2026-10-24"]);
+    } finally {
+      setCurrentCurrency("EUR");
+    }
+  });
+
+  it("keeps every date in place with the app currency COP", () => {
+    // Colombian automatic debits and transfers also run on weekends: Saturday 24 and
+    // Sunday 25 October 2026 are charged on their own dates.
+    setCurrentCurrency("COP");
+    try {
+      expect(occurrencesBetween({ frequency: "monthly", dueDay: 24 }, "2026-10-01", "2026-10-31")).toEqual(["2026-10-24"]);
+      expect(occurrencesBetween({ frequency: "monthly", dueDay: 25 }, "2026-10-01", "2026-10-31")).toEqual(["2026-10-25"]);
+      expect(nextOccurrence({ frequency: "monthly", dueDay: 24 }, "2026-10-01")).toBe("2026-10-24");
+    } finally {
+      setCurrentCurrency("EUR");
+    }
+  });
+
+  it("clamps day 29, 30 and 31 to February's length, in leap and normal years", () => {
+    // A subscription so no weekend move muddies the clamp: 29 February 2028 (leap),
+    // 28 February 2027 (normal). Day 29 needs no clamp in a leap year.
+    const cases: [number, string, string][] = [
+      [29, "2028-02-29", "2027-02-28"],
+      [30, "2028-02-29", "2027-02-28"],
+      [31, "2028-02-29", "2027-02-28"],
+    ];
+    for (const [day, leapDate, normalDate] of cases) {
+      const item = { frequency: "monthly", dueDay: day, type: "subscription" };
+      expect(occurrencesBetween(item, "2028-02-01", "2028-02-29")).toEqual([leapDate]);
+      expect(occurrencesBetween(item, "2027-02-01", "2027-02-28")).toEqual([normalDate]);
+      // And it returns to its own day afterwards.
+      expect(occurrencesBetween(item, "2027-03-01", "2027-03-31")).toEqual([`2027-03-${String(day).padStart(2, "0")}`]);
+    }
+    // Without the subscription type (a plain bill in EUR: the clamped 28 February 2027
+    // is a Sunday, so the charge lands on Monday the 1st of March, outside February's
+    // range — and January's own 31st (also a Sunday) lands inside it as Monday 1 Feb).
+    expect(occurrencesBetween({ frequency: "monthly", dueDay: 31 }, "2027-02-01", "2027-02-28")).toEqual(["2027-02-01"]);
+  });
+
+  it("steps every-30-day items by 30 days from their start date", () => {
+    // Anchored on the start date like four-weekly: 16 Dec → 15 Jan (31 days of
+    // December) → 14 Feb (31 days of January) → 16 Mar (28 days of February). The
+    // weekday drifts, unlike four-weekly: 30 days is two weekdays more than four weeks.
+    const item = { frequency: "every_30_days", startDate: "2026-12-16", type: "subscription" };
+    expect(occurrencesBetween(item, "2026-12-01", "2027-03-31")).toEqual(["2026-12-16", "2027-01-15", "2027-02-14", "2027-03-16"]);
+    expect(nextOccurrence(item, "2026-12-16")).toBe("2027-01-15");
+    // Across the year end the same way.
+    expect(occurrencesBetween({ frequency: "every_30_days", startDate: "2026-12-20", type: "subscription" }, "2026-12-01", "2027-01-31"))
+      .toEqual(["2026-12-20", "2027-01-19"]);
   });
 
   it("steps weekly and four-weekly items by days from their start", () => {
@@ -194,9 +254,11 @@ describe("getBillStatuses", () => {
     ]);
 
     const august = await getBillStatuses("2026-08", 1);
-    expect(status(august, o2t.id)).toEqual([["2026-08-03", true]]);
+    // A subscription charges on its real date: Sunday the 2nd stays put (a bill would move).
+    expect(status(august, o2t.id)).toEqual([["2026-08-02", true]]);
     expect(status(august, gym.id)).toEqual([["2026-08-10", false]]);
     const november = await getBillStatuses("2026-11", 1);
+    // 2 November 2026 is a Monday: it stays as it was.
     expect(status(november, o2t.id)).toEqual([["2026-11-02", true]]);
     expect(status(november, gym.id)).toEqual([["2026-11-09", false]]);
 
@@ -226,9 +288,45 @@ describe("getBillStatuses", () => {
     const september = await getBillStatuses("2026-09", 1);
     expect(status(september, arcade.id)).toEqual([["2026-09-25", true]]);
     expect(status(september, icloud.id)).toEqual([["2026-09-30", true]]);
-    // October's only charge is Arcade's €10: iCloud+ is still to come.
+    // October's only charge is Arcade's €10: iCloud+ is still to come. Arcade is due
+    // Sunday the 25th and, as a subscription, stays on it (the 24th charge is in reach).
     const october = await getBillStatuses("2026-10", 1);
-    expect(status(october, arcade.id)).toEqual([["2026-10-26", true]]);
+    expect(status(october, arcade.id)).toEqual([["2026-10-25", true]]);
     expect(status(october, icloud.id)).toEqual([["2026-10-30", false]]);
+  });
+
+  it("lists a subscription on its weekend date and a bill on the Monday after", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { getBillStatuses } = await import("@/lib/bill-status");
+    const [news, newspaper] = await db
+      .insert(s.recurringItems)
+      .values([
+        { name: "News", type: "subscription", amount: 9, frequency: "monthly", dueDay: 26, startDate: "2026-01-26", matchPattern: "nieuws" },
+        { name: "Newspaper", type: "bill", amount: 12, frequency: "monthly", dueDay: 26, startDate: "2026-01-26", matchPattern: "krant" },
+      ])
+      .returning();
+    // Saturday 26 December 2026: the subscription is due that day, the bill on Monday the 28th.
+    const december = await getBillStatuses("2026-12", 1);
+    expect(status(december, news.id)).toEqual([["2026-12-26", false]]);
+    expect(status(december, newspaper.id)).toEqual([["2026-12-28", false]]);
+  });
+
+  it("with the app currency COP, keeps every date where it falls", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { getBillStatuses } = await import("@/lib/bill-status");
+    const [water] = await db
+      .insert(s.recurringItems)
+      .values({ name: "Acueducto", type: "bill", amount: 86000, frequency: "monthly", dueDay: 25, startDate: "2026-01-25", matchPattern: "acueducto" })
+      .returning();
+    setCurrentCurrency("COP");
+    try {
+      // Sunday 25 October 2026: Colombian debits run on weekends, so the date stands.
+      const october = await getBillStatuses("2026-10", 1);
+      expect(status(october, water.id)).toEqual([["2026-10-25", false]]);
+    } finally {
+      setCurrentCurrency("EUR");
+    }
   });
 });

@@ -1,7 +1,8 @@
 import type { RecurringItem } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
-import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { occurrencesBetween, settleWindowDays } from "@/lib/recurring-occurrence";
 import { amountSatisfiesRecurringItem, transactionMatchesRecurringItem } from "@/lib/recurring-match";
+import { recurringItemPatterns } from "@/lib/recurring-patterns";
 
 // Which transaction paid which due date of a recurring item — the one rule behind the
 // bill statuses (lib/bill-status.ts), the debt balances (lib/debt-recurring-paid.ts) and,
@@ -22,7 +23,14 @@ export type BillTx = {
   rawDescription: string | null;
   /** The item the transaction was linked to at import: it pays that item and no other. */
   recurringItemId: number | null;
+  /** The amount the user corrected it to, when they did. */
+  correctedAmount?: number | null;
+  /** It moved the household's own money, or paid somebody's share back: it is no income. */
+  notIncome?: boolean | number | null;
 };
+
+/** What a payment really cost: the corrected amount when there is one. */
+export const paidAmount = (tx: BillTx): number => Math.abs(tx.correctedAmount ?? tx.amount);
 
 export type BillMatchItem = Pick<
   RecurringItem,
@@ -40,6 +48,21 @@ export type BillMatchItem = Pick<
   | "matchAmountMin"
   | "matchAmountMax"
 >;
+
+/** How far from its due date an income without a pattern is still recognised. */
+export const ARRIVAL_DAYS = 5;
+/** And how far from its amount, as a share of it. */
+const ARRIVAL_TOLERANCE = 0.05;
+
+/**
+ * Whether money in could be an income item that has no pattern to recognise it by: about
+ * its amount and linked to nothing. The date and being the only candidate are the caller's.
+ */
+export function looksLikeArrival(tx: Pick<BillTx, "amount" | "direction" | "recurringItemId" | "notIncome">, item: BillMatchItem): boolean {
+  if (item.type !== "income" || tx.direction !== "income" || tx.recurringItemId != null || tx.notIncome) return false;
+  if (recurringItemPatterns(item).length > 0 || !item.amount) return false;
+  return Math.abs(Math.abs(tx.amount) - Math.abs(item.amount)) <= Math.abs(item.amount) * ARRIVAL_TOLERANCE;
+}
 
 /** "income" or "expense": which way the money moves when this item is paid. */
 export type DirectionOf = (item: BillMatchItem) => string;
@@ -151,6 +174,31 @@ export function matchBillPayments(
     if (used.has(pair.tx.id) || byDueDate.has(pair.key)) continue;
     byDueDate.set(pair.key, pair.tx);
     used.add(pair.tx.id);
+  }
+
+  // Incomes without a pattern take what is left, only where there is no doubt: one
+  // movement for the date, and one date for the movement.
+  const arrivals: { key: string; tx: BillTx; distance: number }[] = [];
+  for (const item of items) {
+    if (hasNoDueDates(item) || direction(item) !== "income") continue;
+    for (const date of occurrencesBetween(item, contextFrom, contextTo)) {
+      const key = dueKey(item.id, date);
+      if (byDueDate.has(key)) continue;
+      for (const tx of txs) {
+        const distance = daysBetween(date, tx.date);
+        if (!used.has(tx.id) && distance <= Math.max(ARRIVAL_DAYS, settleWindowDays(item.frequency)) && looksLikeArrival(tx, item)) arrivals.push({ key, tx, distance });
+      }
+    }
+  }
+  // Money received on its very date is settled first: it then can't make an early (or
+  // late) payment look like it might belong to that date too.
+  for (const candidates of [arrivals.filter((a) => a.distance === 0), arrivals]) {
+    const open = candidates.filter((a) => !byDueDate.has(a.key) && !used.has(a.tx.id));
+    for (const { key, tx } of open) {
+      if (open.filter((a) => a.key === key).length !== 1 || open.filter((a) => a.tx.id === tx.id).length !== 1) continue;
+      byDueDate.set(key, tx);
+      used.add(tx.id);
+    }
   }
   return { byDueDate, used };
 }

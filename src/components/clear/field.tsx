@@ -2,16 +2,11 @@ import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
 
 /** The Clear text input: 48px, grey fill, 14px radius, black border on focus. */
+export const CLEAR_INPUT_CLASS =
+  "h-12 w-full rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] text-clear-ink outline-none transition-colors placeholder:text-clear-placeholder focus:border-clear-ink aria-invalid:border-clear-negative-fill";
+
 export function ClearInput({ className, ...props }: React.ComponentProps<"input">) {
-  return (
-    <input
-      className={cn(
-        "h-12 w-full rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] text-clear-ink outline-none transition-colors placeholder:text-clear-placeholder focus:border-clear-ink aria-invalid:border-clear-negative-fill",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <input className={cn(CLEAR_INPUT_CLASS, className)} {...props} />;
 }
 
 /**

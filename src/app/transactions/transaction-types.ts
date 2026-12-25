@@ -30,7 +30,11 @@ export type TransactionRow = {
   isInternalTransfer: boolean;
   transferType?: string | null;
   categoryGroup: string | null;
+  account?: string | null;
+  counterAccount?: string | null;
   bankName: string | null;
+  /** The account's banks.cardType (null when it has no type yet). */
+  bankCardType: string | null;
   isSplit: boolean;
   splitCount: number;
   splitSummary: string | null;
@@ -43,9 +47,20 @@ export type TransactionRow = {
   // exclude the selection or put it back.
   excludeFromReports?: boolean | number;
   goalId: number | null;
+  /** The debt it belongs to: money received on it, or a payment. */
+  debtId?: number | null;
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  // The month the money is available in (income only; lib/funding-month.ts): the label
+  // "available in January" on a salary received in the last days of the month.
+  fundsMonth?: string | null;
+  fundsMonthManual?: boolean | number;
+  /** Foreign-currency alert conversion (lib/fx-trm.ts), when this row came from one. */
+  originalAmount: number | null;
+  originalCurrency: string | null;
+  fxRate: number | null;
+  fxRateDate: string | null;
 };
 
 // Looser shape accepted by the detail dialog, so it can be reused from places that
@@ -73,7 +88,11 @@ export type TransactionDetail = {
   /** The linked merchant profile (Needs review groups its suggestions by it). */
   merchantId?: number | null;
   merchantName?: string | null;
+  account?: string | null;
+  counterAccount?: string | null;
   bankName?: string | null;
+  /** The account's banks.cardType; null when the account has no type yet. */
+  bankCardType: string | null;
   notes?: string | null;
   isReimbursement?: boolean | number;
   isInternalTransfer?: boolean | number;
@@ -85,7 +104,12 @@ export type TransactionDetail = {
   customName?: string | null;
   receiptUrl?: string | null;
   goalId?: number | null;
+  debtId?: number | null;
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  originalAmount: number | null;
+  originalCurrency: string | null;
+  fxRate: number | null;
+  fxRateDate: string | null;
 };

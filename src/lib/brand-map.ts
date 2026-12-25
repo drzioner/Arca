@@ -76,8 +76,35 @@ import * as _klm from "@thesvg/icons/klm";
 import * as _vinted from "@thesvg/icons/vinted";
 import * as _amazon_prime from "@thesvg/icons/amazon-prime";
 import * as _subway from "@thesvg/icons/subway";
+// Colombian banks and services that DO have artwork in the package. The rest of the
+// Colombian list uses either local artwork (brand-artwork below) or a lettered fallback.
+import * as _bbva from "@thesvg/icons/bbva";
+import * as _itau from "@thesvg/icons/itau";
+import * as _nubank from "@thesvg/icons/nubank";
+import * as _movistar from "@thesvg/icons/movistar";
+import * as _uber from "@thesvg/icons/uber";
 
-export type BrandEntry = { slug: string; hex: string; svg: string; title: string };
+// Colombian brands with local artwork: genuine SVGs from Wikimedia Commons, sanitised
+// to drawing elements only with per-brand ids (sources and licenses in
+// docs/colombian-brand-logos.md). Same field shape as the package modules above.
+import * as _bancolombia from "./brand-artwork/bancolombia";
+import * as _nequi from "./brand-artwork/nequi";
+import * as _banco_de_bogota from "./brand-artwork/banco-de-bogota";
+import * as _banco_de_occidente from "./brand-artwork/banco-de-occidente";
+import * as _banco_popular from "./brand-artwork/banco-popular";
+import * as _av_villas from "./brand-artwork/av-villas";
+import * as _caja_social from "./brand-artwork/caja-social";
+import * as _scotiabank from "./brand-artwork/scotiabank";
+import * as _falabella from "./brand-artwork/falabella";
+import * as _claro from "./brand-artwork/claro";
+import * as _tigo from "./brand-artwork/tigo";
+import * as _rappi from "./brand-artwork/rappi";
+import * as _didi from "./brand-artwork/didi";
+
+/** A brand in the picker and the auto-detection: `svg` is the package's artwork.
+ *  A fallback brand (FALLBACK_BRANDS) has no artwork anywhere in the repo, so instead of
+ *  inventing any it carries a `letter` that renders as a lettered disc in `hex`. */
+export type BrandEntry = { slug: string; hex: string; svg: string; title: string; letter?: string };
 
 export const BRAND_MAP: Record<string, BrandEntry> = {
   spotify: _spotify as unknown as BrandEntry,
@@ -153,4 +180,61 @@ export const BRAND_MAP: Record<string, BrandEntry> = {
   vinted: _vinted as unknown as BrandEntry,
   "amazon-prime": _amazon_prime as unknown as BrandEntry,
   "subway": _subway as unknown as BrandEntry,
+
+  // Colombia: the banks, wallets and services that have artwork in the package.
+  bbva: _bbva as unknown as BrandEntry,
+  itau: _itau as unknown as BrandEntry,
+  nubank: _nubank as unknown as BrandEntry,
+  movistar: _movistar as unknown as BrandEntry,
+  uber: _uber as unknown as BrandEntry,
+
+  // Colombia: local artwork, sanitised from Wikimedia Commons (see docs/colombian-brand-logos.md).
+  bancolombia: _bancolombia as unknown as BrandEntry,
+  nequi: _nequi as unknown as BrandEntry,
+  "banco-de-bogota": _banco_de_bogota as unknown as BrandEntry,
+  "banco-de-occidente": _banco_de_occidente as unknown as BrandEntry,
+  "banco-popular": _banco_popular as unknown as BrandEntry,
+  "av-villas": _av_villas as unknown as BrandEntry,
+  "caja-social": _caja_social as unknown as BrandEntry,
+  scotiabank: _scotiabank as unknown as BrandEntry,
+  falabella: _falabella as unknown as BrandEntry,
+  claro: _claro as unknown as BrandEntry,
+  tigo: _tigo as unknown as BrandEntry,
+  rappi: _rappi as unknown as BrandEntry,
+  didi: _didi as unknown as BrandEntry,
 };
+
+/**
+ * Colombian brands with no genuine SVG artwork anywhere (Wikimedia Commons has only
+ * raster for Davivienda, nothing for Daviplata and Lulo). They still show up in the
+ * picker, the auto-detection and the global search — as the app's existing lettered
+ * fallback (a first letter on a disc of the brand's own colour), never as invented
+ * trademark artwork. The colours are the brands' own primary colours.
+ * `slug` follows the same hyphenated convention as the package, so candidateKeys() in
+ * brand-detect.ts finds them the same way it finds package brands.
+ */
+type FallbackBrand = Omit<BrandEntry, "svg"> & { svg?: string };
+
+export const FALLBACK_BRANDS: Record<string, FallbackBrand> = {
+  davivienda: { slug: "davivienda", hex: "EC1C24", letter: "D", title: "Davivienda" },
+  daviplata: { slug: "daviplata", hex: "E4002B", letter: "D", title: "Daviplata" },
+  lulo: { slug: "lulo", hex: "00B86B", letter: "L", title: "Lulo" },
+};
+
+// Fallback entries live in BRAND_MAP itself, so every consumer (the picker list, the
+// auto-detection, brandColorForIconKey, the global search) treats them like any other
+// brand and only the render sites need to know a letter can stand in for artwork.
+Object.assign(BRAND_MAP, FALLBACK_BRANDS as unknown as Record<string, BrandEntry>);
+
+/** An entry's artwork at `size`px: the package SVG, or the lettered disc for a fallback. */
+export function brandEntrySvg(entry: BrandEntry, size: number): string {
+  if (entry.svg) return entry.svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+  const letter = entry.letter ?? "?";
+  const half = size / 2;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+    `<circle cx="${half}" cy="${half}" r="${half}" fill="#${entry.hex}"/>` +
+    `<text x="${half}" y="${half}" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="${Math.round(size * 0.56)}" font-weight="700" text-anchor="middle" dominant-baseline="central">${letter}</text>` +
+    `</svg>`
+  );
+}

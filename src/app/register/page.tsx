@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { signupGateFor } from "@/lib/invites";
+import { isInvited } from "@/lib/onboarding-access";
 import { OnboardingWizard, type ResumeUser } from "./onboarding-wizard";
 
 // Reads the session on every request: a refresh mid-wizard must resume, not start over.
@@ -41,5 +42,9 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       }
     : null;
 
-  return <OnboardingWizard resumeUser={resumeUser} inviteToken={inviteToken} />;
+  // Reopening /register without ?invite= after the password step must keep the invited
+  // flow: the signed-in non-admin user is still an invitee, never the household admin.
+  const invited = isInvited(inviteToken, user);
+
+  return <OnboardingWizard resumeUser={resumeUser} inviteToken={inviteToken} invited={invited} />;
 }

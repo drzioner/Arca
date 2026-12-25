@@ -11,7 +11,7 @@ export interface StrategyBase {
 }
 
 /**
- * The amount the Needs / Wants / Savings split divides: the overall budget a month when
+ * The amount the Needs / Commitments / Wants / Savings split divides: the overall budget a month when
  * one is set (a weekly one averaged to a month), since that is what is planned to be
  * spent; without one, the income the budget is planned on (regular salary and benefits,
  * see getBudgetIncome). Pure, so the Budget page and its editors agree.

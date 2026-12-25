@@ -1,12 +1,14 @@
 "use client";
 
 import { cloneElement, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconArrowDownRight,
   IconArrowUpRight,
+  IconCalculator,
   IconCalendarEvent,
   IconCheck,
   IconChevronRight,
@@ -18,8 +20,9 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEur, formatEurWhole } from "@/lib/format";
-import { buildPayoffPlan, payoffMonthsById, simulatePayoff, type PayoffPlanRow, type PayoffSimulation } from "@/lib/debt-simulate";
+import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
+import { buildPayoffPlan, debtExtraMax, debtExtraStep, DEFAULT_DEBT_EXTRA, payoffMonthsById, simulatePayoff, type PayoffPlanRow, type PayoffSimulation } from "@/lib/debt-simulate";
 import type { OpenAdvance } from "@/lib/open-advances";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
@@ -40,6 +43,7 @@ import {
   debtEffectiveTotal,
   debtPaidPct,
   sortDebts,
+  type CardDebtObligation,
   type ComputedDebt,
   type DebtSort,
   type DebtsFreeToSpend,
@@ -48,6 +52,7 @@ import {
 import { DebtDetailDialog } from "./debt-detail-dialog";
 import { DebtFormDialog } from "./debt-form-dialog";
 import { DebtIcon, ExtraSlider, PaymentNotice, monthsFromNow, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
+import { BankBalanceNote } from "./debt-bank-value";
 import { PayoffTimelineCard } from "./payoff-timeline";
 import { ThisMonthCard } from "./this-month-card";
 import { PhoneDebtList, PhoneHero, PhoneOrderList, PhoneResults, PlanSheetRow } from "./debts-phone";
@@ -84,6 +89,7 @@ export function DebtsView({
   computed,
   computedOwed,
   bills,
+  cardDebts,
   totalDebt,
   totalOwed,
   totalMonthly,
@@ -96,6 +102,7 @@ export function DebtsView({
   computed: ComputedDebt[];
   computedOwed: ComputedDebt[];
   bills: RecurringItem[];
+  cardDebts: CardDebtObligation[];
   totalDebt: number;
   totalOwed: number;
   totalMonthly: number;
@@ -111,8 +118,10 @@ export function DebtsView({
   const sorted = useMemo(() => sortDebts(computed, order), [computed, order]);
   const active = useMemo(() => sorted.filter((c) => c.currentBalance > 0), [sorted]);
   const openOwed = useMemo(() => computedOwed.filter((c) => c.currentBalance > 0), [computedOwed]);
+  // Irregular repayments of money owed to you are logged by hand too.
+  const loggable = useMemo(() => [...active, ...openOwed.filter((c) => c.debt.instalmentType === "irregular")], [active, openOwed]);
   const hasOwed = openOwed.length > 0 || advances.length > 0;
-  const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0;
+  const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0 && cardDebts.length === 0;
 
   const [sheetId, setSheetId] = useState<number | null>(null);
   // The form's settings outlive its open flag, so it keeps its title and fields while
@@ -120,7 +129,7 @@ export function DebtsView({
   const [form, setForm] = useState<DebtFormRequest>(initialForm ?? { kind: "add", direction: "owe" });
   const [formOpen, setFormOpen] = useState(initialForm != null);
   const [fromUrl, setFromUrl] = useState(initialForm != null);
-  const [extra, setExtra] = useState(100);
+  const [extra, setExtra] = useState(DEFAULT_DEBT_EXTRA);
   // Remounted per opening, so it always starts empty on the first debt.
   const [logOpen, setLogOpen] = useState(false);
   const [logKey, setLogKey] = useState(0);
@@ -159,7 +168,16 @@ export function DebtsView({
   }
 
   const simDebts = useMemo(
-    () => active.map((c) => ({ id: c.debt.id, balance: c.currentBalance, payment: c.debt.minimumPayment, annualRate: c.debt.interestRate })),
+    () => active.map((c) => ({
+      id: c.debt.id,
+      balance: c.currentBalance,
+      payment: c.instalment,
+      annualRate: c.debt.interestRate,
+      principal: c.principal,
+      charges: c.debt.monthlyCharges,
+      monthsLeft: c.debt.endMonth || c.debt.termMonths ? c.monthsRemaining : null,
+      startsIn: c.startsIn,
+    })),
     [active],
   );
   // The minimums alone are the comparison. With the extra, every order is simulated so
@@ -188,8 +206,9 @@ export function DebtsView({
   );
   const hasRight = active.length > 0 || hasOwed;
   const free = useFreeTile({ hasOwn: computed.length > 0, active, base, sim, extra, totalMonthly });
-  // The slider runs to €500, or further when the minimums are higher than that.
-  const extraMax = Math.max(500, Math.ceil(totalMonthly / 100) * 100);
+  // The slider starts at 0 and runs to the currency-scaled €500 (500.000 COP), or
+  // further when the minimums are higher, in steps that make sense for the currency.
+  const extraMax = debtExtraMax(totalMonthly, getCurrentCurrency());
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
@@ -219,6 +238,7 @@ export function DebtsView({
               owedCount={openOwed.length + advances.length}
               sim={sim}
             />
+            <CardDebtsCard cards={cardDebts} className="max-lg:order-4 lg:col-span-2 xl:col-span-3" />
 
             {active.length > 0 && (
               <SimulatorCard
@@ -255,7 +275,7 @@ export function DebtsView({
                 under it. */}
             {hasRight && (
               <div className="grid min-w-0 gap-5 max-lg:contents lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:flex xl:flex-col">
-                {active.length > 0 && <ThisMonthCard active={active} thisMonth={thisMonth} className={cn("max-lg:order-2 xl:flex-1", !hasOwed && "lg:col-span-2")} />}
+                {active.length > 0 && <ThisMonthCard active={active} thisMonth={thisMonth} onLog={openLog} className={cn("max-lg:order-2 xl:flex-1", !hasOwed && "lg:col-span-2")} />}
                 {hasOwed && (
                   <OwedCard
                     owed={openOwed}
@@ -273,13 +293,13 @@ export function DebtsView({
         )}
       </div>
 
-      {active.length > 0 && <LogPaymentDialog key={logKey} open={logOpen} onOpenChange={setLogOpen} debts={active} initialDebtId={logDebtId} />}
+      {loggable.length > 0 && <LogPaymentDialog key={logKey} open={logOpen} onOpenChange={setLogOpen} debts={loggable} initialDebtId={logDebtId} />}
       <DebtDetailDialog
         computed={sheet}
         bills={bills}
         onClose={() => setSheetId(null)}
         onLogPayment={
-          active.length > 0
+          loggable.length > 0
             ? (id) => {
                 setSheetId(null);
                 openLog(id);
@@ -322,6 +342,7 @@ function DebtsHeader({
 }) {
   const t = useTranslations("plan.debts");
   const tPlan = useTranslations("plan");
+  const tCost = useTranslations("cardCost");
   const parts = [t("count", { count: active })];
   if (active > 0) parts.push(t("minimums", { amount: formatEurWhole(monthly) }));
   if (toReceive > 0) parts.push(t("toReceive", { count: toReceive }));
@@ -337,8 +358,14 @@ function DebtsHeader({
           <AddChooser onAdd={onAdd} onLog={onLog} />
         </div>
       </div>
-      <div className="flex">
+      <div className="flex flex-wrap items-center gap-2.5">
         <PlanSwitch />
+        {getCurrentCurrency() === "COP" && (
+          <Link href="/debts/cost" className={cn(clearButtonVariants({ variant: "surface" }), "no-underline")}>
+            <IconCalculator aria-hidden />
+            {tCost("open")}
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -435,15 +462,16 @@ function useFreeTile({
 }): { value: string; foot: string } {
   const t = useTranslations("plan.debts.tiles");
   const monthYear = useMonthYear();
+  const estimate = (foot: string) => (active.some((c) => c.estimated) ? `${foot} · ${t("free.estimate")}` : foot);
   if (!hasOwn) return { value: "—", foot: t("free.none") };
   if (active.length === 0) return { value: t("free.now"), foot: t("free.allPaid") };
   if (extra > 0 && sim.months != null)
     return {
       value: monthYear(monthsFromNow(sim.months)),
-      foot: base.months != null ? t("freeWithExtra", { amount: formatEurWhole(extra), date: monthYear(monthsFromNow(base.months)) }) : t("free.never"),
+      foot: base.months != null ? estimate(t("freeWithExtra", { amount: formatEurWhole(extra), date: monthYear(monthsFromNow(base.months)) })) : t("free.never"),
     };
   if (base.months == null) return { value: "—", foot: t("free.never") };
-  return { value: monthYear(monthsFromNow(base.months)), foot: t("free.atMinimums", { amount: formatEurWhole(totalMonthly) }) };
+  return { value: monthYear(monthsFromNow(base.months)), foot: estimate(t("free.atMinimums", { amount: formatEurWhole(totalMonthly) })) };
 }
 
 function SummaryTiles({
@@ -479,6 +507,7 @@ function SummaryTiles({
           </span>
         </div>
         <Amount value={totalDebt} whole splitCents={false} sign="none" className={figure} />
+        {active.some((c) => c.bank) && <span className="text-[13px] text-clear-hero-ink-2">{t("totalEstimate")}</span>}
         <span className="line-clamp-2 text-[13px] font-medium text-clear-hero-ink-2">
           <MoneyText>{interest ? `${oweLine} · ${interest}` : oweLine}</MoneyText>
         </span>
@@ -601,10 +630,11 @@ function DebtTile({
 }) {
   const t = useTranslations("plan.debts.tile");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const { debt, currentBalance } = c;
-  const done = currentBalance === 0;
+  const done = c.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, c.amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, c.amountPaid, currentBalance);
@@ -620,7 +650,7 @@ function DebtTile({
     : months === null || (months === undefined && c.neverPaysOff)
       ? { tone: "rose" as const, text: t("never") }
       : months !== undefined
-        ? { tone: "mint" as const, text: t("payoffIn", { date: monthYear(monthsFromNow(months)) }) }
+        ? { tone: "mint" as const, text: t(c.estimated ? "payoffInEstimate" : "payoffIn", { date: monthYear(monthsFromNow(months)) }) }
         : { tone: "neutral" as const, text: t("noDate") };
   const sooner = months != null && baseMonths != null ? baseMonths - months : 0;
   const monthsLeft = done ? null : months !== undefined ? months : c.monthsRemaining;
@@ -647,11 +677,11 @@ function DebtTile({
           <button
             type="button"
             onClick={onOpen}
-            className="cursor-pointer truncate text-left text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
+            className="cursor-pointer text-left text-base leading-snug font-semibold break-words whitespace-normal outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
           >
             {debt.name}
           </button>
-          <span className="truncate text-[13px] font-medium text-clear-muted">{meta}</span>
+          <span className="text-[13px] leading-snug font-medium break-words whitespace-normal text-clear-muted">{meta}</span>
         </span>
         {chip("hidden shrink-0 @[21rem]:inline-flex")}
         <button
@@ -666,11 +696,14 @@ function DebtTile({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-baseline gap-2">
-          <Amount value={currentBalance} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
+          {c.bank && <span className="text-xl font-bold">≈</span>}
+          <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
           <span className="text-sm font-medium text-clear-ink-2"><MoneyText>{t("leftOf", { amount: formatEurWhole(total) })}</MoneyText></span>
         </span>
         {chip("inline-flex @[21rem]:hidden")}
       </div>
+
+      {c.bank && <BankBalanceNote computed={c} />}
 
       <div className="flex flex-col gap-1.5">
         <ClearProgress value={pct / 100} size="md" className="bg-clear-card" fillClassName={done ? "bg-clear-positive-fill" : "bg-clear-primary"} />
@@ -682,9 +715,9 @@ function DebtTile({
 
       <div className="grid grid-cols-3 gap-2">
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("monthly")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("monthly")}</span>
           <span className={miniValue}>
-            <MoneyText>{formatEur(debt.minimumPayment)}</MoneyText>
+            <MoneyText>{formatEur(c.instalment)}</MoneyText>
             {extraNow > 0 && (
               <>
                 {" "}
@@ -694,18 +727,22 @@ function DebtTile({
           </span>
         </div>
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("interest")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("interest")}</span>
           <span className={miniValue}>
-            {debt.interestRate ? t("perYear", { rate: debt.interestRate.toLocaleString(locale) }) : t("noInterest")}
+            {debt.interestRate
+              ? cop
+                ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(debt.interestRate), locale) })
+                : t("perYear", { rate: debt.interestRate.toLocaleString(locale) })
+              : t("noInterest")}
           </span>
         </div>
         <div className={mini}>
-          <span className="truncate text-xs font-medium text-clear-muted">{t("monthsLeftLabel")}</span>
+          <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("monthsLeftLabel")}</span>
           <span className={miniValue}>{monthsLeft != null && monthsLeft > 0 ? monthsLeft : "—"}</span>
         </div>
       </div>
 
-      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: debt.minimumPayment, rate: debt.interestRate, owed: false })} />
+      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: c.instalment, rate: debt.interestRate, owed: false, estimated: c.estimated })} />
     </article>
   );
 }
@@ -802,7 +839,7 @@ function OwedCard({
                     {c.debt.name}
                   </button>
                 }
-                sub={t("debtSub", { amount: formatEurWhole(c.debt.minimumPayment) })}
+                sub={t("debtSub", { amount: formatEurWhole(c.instalment) })}
                 amount={c.currentBalance}
                 of={total}
               />
@@ -984,7 +1021,7 @@ function SimulatorCard({
             </label>
             <Amount value={extra} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
           </div>
-          <ExtraSlider id="debt-extra" value={extra} max={max} onChange={onExtra} valueText={t("valueText", { amount: formatEurWhole(extra) })} />
+          <ExtraSlider id="debt-extra" value={extra} max={max} step={debtExtraStep(getCurrentCurrency())} onChange={onExtra} valueText={t("valueText", { amount: formatEurWhole(extra) })} />
           {/* Phones keep only the two ends. */}
           <div aria-hidden className="flex justify-between text-xs font-medium tabular-nums text-clear-muted max-lg:text-[13px]">
             {[0, 0.25, 0.5, 0.75, 1].map((f) => (
@@ -1128,6 +1165,7 @@ function PlanTile({
   const t = useTranslations("plan.debts.simulator.plan");
   const tTile = useTranslations("plan.debts.tile");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const byId = new Map(active.map((c) => [c.debt.id, c]));
   const name = (id: number | null) => (id != null ? byId.get(id)?.debt.name ?? "" : "");
@@ -1144,7 +1182,10 @@ function PlanTile({
         <span className="text-xs font-medium text-clear-muted">{t("note")}</span>
       </div>
       <div className="-mx-4 overflow-x-auto px-4">
-        <table className="w-full min-w-[620px] border-collapse text-left text-[13px] font-medium tabular-nums">
+        {/* The long "until/then" sentences wrap, so the table fits its card at every
+            width; only a very narrow column ever scrolls (the wrapper keeps it inside
+            the card either way). The money columns stay on one line. */}
+        <table className="w-full max-w-full border-collapse text-left text-[13px] font-medium tabular-nums">
           <thead>
             <tr>
               <th scope="col" className={cn(th, "pr-3")}>{t("debt")}</th>
@@ -1182,16 +1223,16 @@ function PlanTile({
                         : t("none");
               return (
                 <tr key={r.id}>
-                  <th scope="row" className={cn(td, "pr-3 font-medium whitespace-nowrap")}>
+                  <th scope="row" className={cn(td, "pr-3 font-medium")}>
                     <span className="font-semibold text-clear-ink">{c.debt.name}</span>{" "}
-                    <span className="text-xs text-clear-muted">{t("rate", { rate: rate.toLocaleString(locale) })}</span>
+                    <span className="text-xs text-clear-muted">{cop ? t("rateEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("rate", { rate: rate.toLocaleString(locale) })}</span>
                   </th>
                   <td className={cn(td, "pr-3 text-right")}><MoneyText>{formatEurWhole(r.minimum)}</MoneyText></td>
                   <td className={cn(td, "pr-3 text-right", r.extraNow > 0 ? "font-bold text-clear-ember-text" : "text-clear-ink-2")}>
                     <MoneyText>{r.extraNow > 0 ? tTile("extraPlus", { amount: formatEurWhole(r.extraNow) }) : formatEurWhole(0)}</MoneyText>
                   </td>
                   <td className={cn(td, "pr-3 text-right font-bold")}><MoneyText>{formatEurWhole(r.pay)}</MoneyText></td>
-                  <td className={cn(td, "pr-3 whitespace-nowrap")}><MoneyText>{until}</MoneyText></td>
+                  <td className={cn(td, "pr-3")}><MoneyText>{until}</MoneyText></td>
                   <td className={cn(td, "text-clear-muted")}><MoneyText>{then}</MoneyText></td>
                 </tr>
               );
@@ -1199,6 +1240,118 @@ function PlanTile({
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ── Credit cards ─────────────────────────────────────────────────────────────
+
+/**
+ * Credit cards as revolving debt derived from their account balance: no debts row, no
+ * second copy in net worth. Deliberately outside the amortisation simulator (a card's
+ * revolving balance has no fixed term), so the note says so plainly.
+ */
+function CardDebtsCard({ cards, className }: { cards: CardDebtObligation[]; className?: string }) {
+  const t = useTranslations("plan.debts.cardDebts");
+  const locale = useLocale();
+  if (cards.length === 0) return null;
+  const short = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+  const fmtDate = (date: string) => short.format(new Date(`${date}T12:00:00`));
+  const stat = "flex min-w-0 flex-col gap-0.5 rounded-clear-icon bg-clear-card px-2.5 py-2";
+  return (
+    <ClearCard aria-labelledby="card-debts-title" className={cn("gap-3", className)}>
+      <ClearCardHeader title={<span id="card-debts-title">{t("title")}</span>} subtitle={t("subtitle")} />
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {cards.map((c) => (
+          <li key={c.bankId} className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-3.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <DebtIcon icon={c.icon ?? "IconCreditCard"} color={c.color} />
+              <span className="flex min-w-[9rem] flex-1 flex-col gap-0.5">
+                <span className="break-words text-[15px] font-bold">{c.name}</span>
+                <span className="flex flex-wrap gap-x-2 text-[13px] text-clear-muted">
+                  {c.statementDay != null && <span><MoneyText>{t("statementDay", { day: c.statementDay })}</MoneyText></span>}
+                  {c.dueDate != null && <span><MoneyText>{t("dueDate", { date: fmtDate(c.dueDate) })}</MoneyText></span>}
+                  {c.dueDate == null && c.dueDay != null && <span><MoneyText>{t("dueDay", { day: c.dueDay })}</MoneyText></span>}
+                </span>
+              </span>
+              <span className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
+                <span className="text-xs text-clear-muted">{t("owed")}</span>
+                <Amount value={c.owed} whole splitCents={false} sign="none" className="text-[22px] leading-none font-bold!" />
+              </span>
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
+              <div className={stat}>
+                <span className="break-words text-xs text-clear-muted">{t("limit")}</span>
+                <span className="break-words text-sm font-bold tabular-nums">
+                  <MoneyText>{c.creditLimit != null ? formatEur(c.creditLimit) : "—"}</MoneyText>
+                </span>
+              </div>
+              <div className={stat}>
+                <span className="break-words text-xs text-clear-muted">{t("available")}</span>
+                <span className="break-words text-sm font-bold tabular-nums">
+                  <MoneyText>{c.available != null ? formatEur(c.available) : "—"}</MoneyText>
+                </span>
+              </div>
+            </div>
+            {c.statement && <CardStatementFigures statement={c.statement} />}
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">{t("note")}</p>
+    </ClearCard>
+  );
+}
+
+/** Months of instalments listed one by one; the rest are summed up. */
+const INSTALMENT_MONTHS_SHOWN = 6;
+
+/** What the card's last statement says to pay, and the instalments it leaves for later. */
+function CardStatementFigures({ statement }: { statement: NonNullable<CardDebtObligation["statement"]> }) {
+  const t = useTranslations("plan.debts.cardDebts");
+  const locale = useLocale();
+  const long = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const monthName = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
+  const date = long.format(new Date(`${statement.cutDate}T12:00:00`));
+  const shown = statement.future.slice(0, INSTALMENT_MONTHS_SHOWN);
+  const later = statement.future.slice(INSTALMENT_MONTHS_SHOWN);
+  const stat = "flex min-w-0 flex-col gap-0.5 rounded-clear-icon bg-clear-card px-2.5 py-2";
+  // As many columns as the card holds; the labels and figures wrap, never clip.
+  const columns = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2";
+  const figures: [string, string][] = [
+    [t("totalPayment"), formatEur(statement.totalPayment)],
+    [t("minimumPayment"), statement.minimumPayment != null ? formatEur(statement.minimumPayment) : "—"],
+    [t("payBy"), long.format(new Date(`${statement.payByDate}T12:00:00`))],
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px] font-bold">{t("statementTitle", { date })}</span>
+      {statement.totalPayment === 0 && <p className="m-0 text-[13px] leading-snug text-clear-muted">{t("statementPaid")}</p>}
+      {statement.totalPayment > 0 && <div className={columns}>
+        {figures.map(([label, value]) => (
+          <div key={label} className={stat}>
+            <span className="text-xs break-words text-clear-muted">{label}</span>
+            <span className="text-sm font-bold break-words tabular-nums"><MoneyText>{value}</MoneyText></span>
+          </div>
+        ))}
+      </div>}
+      {shown.length > 0 && (
+        <>
+          <span className="text-xs text-clear-muted">{t("future", { date })}</span>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 p-0">
+            {shown.map((m) => (
+              <li key={m.month} className={stat}>
+                <span className="text-xs text-clear-muted">{monthName.format(new Date(`${m.month}-01T12:00:00`))}</span>
+                <span className="text-sm font-bold break-words tabular-nums"><MoneyText>{formatEur(m.amount)}</MoneyText></span>
+              </li>
+            ))}
+          </ul>
+          {later.length > 0 && (
+            <span className="text-xs text-clear-muted">
+              <MoneyText>{t("later", { count: later.length, amount: formatEur(later.reduce((sum, m) => sum + m.amount, 0)) })}</MoneyText>
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }

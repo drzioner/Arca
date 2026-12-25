@@ -37,6 +37,12 @@ export function billsTotal(bills: readonly { amount: number | null; isIncome?: b
   return bills.reduce((s, b) => (b.isIncome ? s : s + (b.amount ?? 0)), 0);
 }
 
+/** Whether a bills total counts an estimate, so it is shown as one ("≈"). Income is never
+ *  in the total, so it doesn't count here either. */
+export function hasEstimate(bills: readonly { estimated?: boolean; isIncome?: boolean }[]) {
+  return bills.some((b) => b.estimated && !b.isIncome);
+}
+
 /**
  * The Budget card's bills (income left out): overdue first, then what is still to
  * come by due date (one without a due day at the end), then everything paid.

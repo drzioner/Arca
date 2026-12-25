@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEurWhole } from "@/lib/format";
+import { formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import type { PayoffPlanRow, PayoffSimulation } from "@/lib/debt-simulate";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
@@ -14,6 +15,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { DEBT_SORTS, debtPaidPct, type ComputedDebt, type DebtSort } from "./debt-shared";
 import { DebtIcon, monthsFromNow, useMonthYear } from "./debt-ui";
+import { BankBalanceNote } from "./debt-bank-value";
 
 // Plan · Debts on phones (below lg): the parts that are laid out differently from the
 // desktop grid, so nothing squeezes into 2- and 3-up tiles or a wide table. Desktop
@@ -46,7 +48,10 @@ export function PhoneHero({
   return (
     <ClearCard hero data-tip-anchor="debtsOwe" aria-labelledby="debts-phone-owe-title" className={cn("gap-3.5 p-5", className)}>
       <h2 id="debts-phone-owe-title" className="m-0 text-[17px] font-bold">{t("tiles.owe")}</h2>
-      <Amount value={totalDebt} whole splitCents={false} sign="none" className="text-[44px] leading-none tracking-[-0.035em]" />
+      {active.some((c) => c.bank) && <span className="text-[13px] text-clear-hero-ink-2">{t("bank.totalEstimate")}</span>}
+      <div className="fit-container">
+        <Amount value={totalDebt} whole splitCents={false} sign="none" fit className="text-[44px] leading-none tracking-[-0.035em]" />
+      </div>
       <span className="text-[15px] text-clear-hero-ink-2">
         <MoneyText>{active.length > 0 ? t("phone.heroLine", { count: active.length, amount: formatEurWhole(totalMonthly) }) : t("tiles.oweNone")}</MoneyText>
       </span>
@@ -59,7 +64,7 @@ export function PhoneHero({
           {first && (
             <div className={cn(row, "border-t border-clear-hero-ink/12")}>
               <span className="text-sm text-clear-hero-ink-2">{t("phone.firstPaidOff")}</span>
-              <span className="min-w-0 truncate text-base font-extrabold">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
+              <span className="min-w-0 text-right text-sm leading-snug font-extrabold break-words whitespace-normal">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
             </div>
           )}
         </div>
@@ -86,7 +91,7 @@ export function PhoneDebtList({
   return (
     <ul className={cn("m-0 flex list-none flex-col p-0", className)}>
       {computed.map((c, i) => {
-        const done = c.currentBalance === 0;
+        const done = c.owedBalance === 0;
         const months = payoffMonths.get(c.debt.id);
         const pct = debtPaidPct(c.debt, c.amountPaid, c.currentBalance);
         const status = done
@@ -94,7 +99,7 @@ export function PhoneDebtList({
           : months === null || (months === undefined && c.neverPaysOff)
             ? t("never")
             : months !== undefined
-              ? t("payoffIn", { date: monthYear(monthsFromNow(months)) })
+              ? t(c.estimated ? "payoffInEstimate" : "payoffIn", { date: monthYear(monthsFromNow(months)) })
               : t("noDate");
         return (
           <li key={c.debt.id} className={cn(i > 0 && "border-t border-clear-ground")}>
@@ -107,9 +112,13 @@ export function PhoneDebtList({
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-[15px] font-bold">{c.debt.name}</span>
-                  <Amount value={c.currentBalance} whole splitCents={false} sign="none" className="shrink-0 text-[15px]" />
+                  <span className="shrink-0 text-[15px]">
+                    {c.bank && "≈ "}
+                    <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[15px]" />
+                  </span>
                 </span>
                 <ClearProgress value={pct / 100} size="sm" fillClassName={done ? "bg-clear-positive-fill" : "bg-clear-primary"} />
+                {c.bank && <BankBalanceNote computed={c} />}
                 <span className={cn("text-[13px]", done ? "text-clear-positive" : "text-clear-muted")}>
                   {status}
                 </span>
@@ -221,6 +230,7 @@ export function PlanSheetRow({
   const tTile = useTranslations("plan.debts.tile");
   const tForm = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const [open, setOpen] = useState(false);
   const byId = new Map(active.map((c) => [c.debt.id, c]));
@@ -280,7 +290,7 @@ export function PlanSheetRow({
                   <div className="flex items-center gap-3 pb-1">
                     <DebtIcon icon={c.debt.icon ?? c.linkedBills[0]?.icon} color={c.debt.color} size="sm" />
                     <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{c.debt.name}</span>
-                    <span className="text-[13px] text-clear-muted">{t("rate", { rate: (c.debt.interestRate ?? 0).toLocaleString(locale) })}</span>
+                    <span className="text-[13px] text-clear-muted">{cop ? t("rateEa", { rate: formatRate(nominalToEffectiveAnnual(c.debt.interestRate ?? 0), locale) }) : t("rate", { rate: (c.debt.interestRate ?? 0).toLocaleString(locale) })}</span>
                   </div>
                   <dl className="m-0 flex flex-col">
                     {rows.map((row) => (

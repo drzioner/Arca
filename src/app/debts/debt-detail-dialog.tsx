@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { IconCalendarCheck, IconChevronRight, IconNote, IconPencil, IconTrash, IconX } from "@tabler/icons-react";
+import { IconCalendarCheck, IconChevronRight, IconNote, IconPencil, IconPercentage, IconTrash, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearChip } from "@/components/clear/chip";
@@ -16,6 +17,7 @@ import { useConfirm } from "@/components/clear/confirm-dialog";
 import { Icon } from "@/components/icon";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RecurringDetailDialog } from "@/components/settings/recurring/recurring-detail-dialog";
+import type { InstalmentType } from "@/lib/debt-terms";
 import type { Category, RecurringItem } from "@/db/schema";
 import {
   computeDebtPayoffSchedule,
@@ -26,8 +28,12 @@ import {
   type ComputedDebt,
 } from "./debt-shared";
 import { DebtFormDialog } from "./debt-form-dialog";
+import { UpdateRateDialog } from "./update-rate-dialog";
+import { DebtDocuments } from "./debt-documents";
 import { DebtIcon, PaymentNotice, pastel, useMonthYear, usePaymentNotice } from "./debt-ui";
+import { BankValueSection } from "./debt-bank-value";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 /**
  * One debt in full (Popup-DebtDetail): what is left and when it is gone, the figures,
@@ -54,6 +60,7 @@ export function DebtDetailDialog({
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
 
   // Keep showing the last debt while the sheet animates closed — the caller nulls
   // `computed` the instant it starts closing, and unmounting the body then would
@@ -61,6 +68,16 @@ export function DebtDetailDialog({
   const [cached, setCached] = useState(computed);
   if (computed && computed !== cached) setCached(computed);
   const shown = computed ?? cached;
+
+  const open = shown != null && (shown.currentBalance > 0 || shown.owedBalance > 0);
+  // An irregular debt lives from its logged payments, in both directions.
+  const canLog = open && onLogPayment != null && (shown.debt.direction !== "owed" || shown.debt.instalmentType === "irregular");
+  const rateButton = open && shown.debt.rateType === "variable" && (
+    <button type="button" onClick={() => setRateOpen(true)} className={clearButtonVariants({ variant: "secondary" })}>
+      <IconPercentage aria-hidden />
+      {t("updateRate")}
+    </button>
+  );
 
   async function remove() {
     if (!shown) return;
@@ -88,14 +105,17 @@ export function DebtDetailDialog({
         {shown && !isDesktop && (
           <>
             <PhoneBody computed={shown} onClose={onClose} />
+            <DebtTrail trail={shown.trail} owed={shown.debt.direction === "owed"} />
+            <DebtDocuments debtId={shown.debt.id} />
+            {rateButton && <div className="flex">{rateButton}</div>}
             <ClearDialogFooterDock className="pb-1">
               <div className="flex gap-2.5">
                 <button type="button" onClick={() => setEditOpen(true)} className={cn(clearButtonVariants({ variant: "secondary", size: "lg" }), "flex-1")}>
                   <IconPencil aria-hidden />
                   {t("phone.edit")}
                 </button>
-                {onLogPayment && shown.debt.direction !== "owed" && shown.currentBalance > 0 && (
-                  <button type="button" onClick={() => onLogPayment(shown.debt.id)} className={cn(clearButtonVariants({ size: "lg" }), "flex-[2]")}>
+                {canLog && (
+                  <button type="button" onClick={() => onLogPayment?.(shown.debt.id)} className={cn(clearButtonVariants({ size: "lg" }), "flex-[2]")}>
                     {t("phone.logPayment")}
                   </button>
                 )}
@@ -115,6 +135,12 @@ export function DebtDetailDialog({
                   </button>
                 }
               >
+                {rateButton}
+                {canLog && shown.debt.instalmentType === "irregular" && (
+                  <button type="button" onClick={() => onLogPayment?.(shown.debt.id)} className={clearButtonVariants({ variant: "secondary" })}>
+                    {t("phone.logPayment")}
+                  </button>
+                )}
                 <button type="button" onClick={() => setEditOpen(true)} className={clearButtonVariants()}>
                   <IconPencil aria-hidden />
                   {t("edit")}
@@ -123,6 +149,7 @@ export function DebtDetailDialog({
             </ClearDialogFooterDock>
           </>
         )}
+        {shown && <UpdateRateDialog debt={shown.debt} open={rateOpen} onOpenChange={setRateOpen} />}
         {shown && (
           /* Stacked inside this sheet, so closing the form comes back here. */
           <DebtFormDialog
@@ -139,17 +166,46 @@ export function DebtDetailDialog({
   );
 }
 
+/** The money received and every payment, with what it was for (lib/debt-trail.ts). */
+function DebtTrail({ trail, owed }: { trail: ComputedDebt["trail"]; owed: boolean }) {
+  const t = useTranslations("plan.debts.sheet.trail");
+  const locale = useLocale();
+  const longDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const id = useId();
+  if (trail.length === 0) return null;
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h3 id={id} className="m-0 text-base font-bold">{t("title")}</h3>
+      <ol className="clear-scrollbar m-0 flex max-h-80 list-none flex-col gap-1.5 overflow-auto overscroll-contain p-0">
+        {trail.map((e) => (
+          <li key={e.key} className="flex items-start justify-between gap-3 rounded-clear-tile bg-clear-tile px-3.5 py-2.5">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-bold">{e.kind === "received" ? t(owed ? "receivedOwed" : "received") : t(e.kind)}</span>
+              {e.note && <span className="text-sm break-words text-clear-ink">{e.note}</span>}
+              <span className="text-[13px] break-words text-clear-muted">
+                {[longDate.format(new Date(`${e.date}T12:00:00`)), e.name, e.account].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span className="shrink-0 text-sm font-extrabold tabular-nums"><MoneyText>{formatEur(e.amount)}</MoneyText></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** The phone sheet's body: header, balance and payoff chip, progress, four rows and the interest sentence. */
 function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () => void }) {
   const t = useTranslations("plan.debts.sheet");
   const tTile = useTranslations("plan.debts.tile");
   const tClose = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, monthsRemaining } = computed;
   const owed = debt.direction === "owed";
-  const done = currentBalance === 0;
+  const done = computed.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
@@ -162,12 +218,12 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
     : neverPaysOff
       ? { tone: "rose" as const, text: t("never") }
       : lastPaymentDate
-        ? { tone: "mint" as const, text: owed ? t("backBy", { date: monthYear(lastPaymentDate) }) : tTile("payoffIn", { date: monthYear(lastPaymentDate) }) }
+        ? { tone: "mint" as const, text: owed ? t("backBy", { date: monthYear(lastPaymentDate) }) : tTile(computed.estimated ? "payoffInEstimate" : "payoffIn", { date: monthYear(lastPaymentDate) }) }
         : { tone: "neutral" as const, text: t("noDate") };
 
   const rows = [
-    { label: t("phone.eachMonth"), value: formatEur(debt.minimumPayment) },
-    { label: t("phone.interest"), value: rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : t("noInterest") },
+    { label: t("phone.eachMonth"), value: formatEur(computed.instalment) },
+    { label: t("phone.interest"), value: rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : t("noInterest") },
     { label: t("phone.monthsLeft"), value: !done && monthsRemaining != null && monthsRemaining > 0 ? String(monthsRemaining) : "—" },
     {
       label: t("phone.linkedBill"),
@@ -192,7 +248,10 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
 
       <div className="flex items-end justify-between gap-2.5">
         <span className="flex min-w-0 flex-col gap-1">
-          <Amount value={currentBalance} whole splitCents={false} sign="none" className="text-[36px] leading-none tracking-[-0.03em]" />
+          <span className="flex items-baseline gap-1.5">
+            {computed.bank && <span className="text-2xl font-bold">≈</span>}
+            <Amount value={computed.owedBalance} whole splitCents={false} sign="none" className="text-[36px] leading-none tracking-[-0.03em]" />
+          </span>
           <span className="text-sm text-clear-ink-2"><MoneyText>{tTile("leftOf", { amount: formatEurWhole(total) })}</MoneyText></span>
         </span>
         <ClearChip tone={status.tone}>{status.text}</ClearChip>
@@ -216,7 +275,21 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
         ))}
       </dl>
 
-      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: debt.minimumPayment, rate: debt.interestRate, owed })} className="text-sm" />
+      {!owed && <BankValueSection computed={computed} />}
+
+      {!computed.bank && currentBalance > 0 && rate > 0 && (
+        <div className="flex flex-col gap-0.5 rounded-clear-tile bg-clear-butter px-3.5 py-2.5">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-bold text-clear-butter-ink">{t("estimatedToday")}</span>
+            <span className="text-sm font-extrabold tabular-nums"><MoneyText>{formatEur(computed.estimatedBalanceToday)}</MoneyText></span>
+          </span>
+          <span className="text-xs leading-[1.4] text-clear-ink-2">
+            <MoneyText>{t("estimatedTodayShort", { principal: formatEur(currentBalance), interest: formatEur(computed.accruedInterest), days: computed.accruedDays })}</MoneyText>
+          </span>
+        </div>
+      )}
+
+      <PaymentNotice variant="line" notice={notice({ balance: currentBalance, payment: computed.instalment, charges: debt.monthlyCharges, rate: debt.interestRate, owed, estimated: computed.estimated })} className="text-sm" />
     </>
   );
 }
@@ -225,13 +298,14 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
   const t = useTranslations("plan.debts.sheet");
   const tClose = useTranslations("debtForm");
   const locale = useLocale();
+  const cop = getCurrentCurrency() === "COP";
   const monthYear = useMonthYear();
   const notice = usePaymentNotice();
   const longDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const day = (date: string) => longDate.format(new Date(`${date}T12:00:00`));
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, remainingInterest, lastRecordedMonth } = computed;
   const owed = debt.direction === "owed";
-  const done = currentBalance === 0;
+  const done = computed.owedBalance === 0;
   const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
   const total = debtEffectiveTotal(debt);
   const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
@@ -254,13 +328,25 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
     : neverPaysOff
       ? { tone: "rose" as const, text: t("never") }
       : lastPaymentDate
-        ? { tone: "mint" as const, text: owed ? t("backBy", { date: monthYear(lastPaymentDate) }) : t("freeBy", { date: monthYear(lastPaymentDate) }) }
+        ? { tone: "mint" as const, text: owed ? t("backBy", { date: monthYear(lastPaymentDate) }) : t(computed.estimated ? "freeByEstimate" : "freeBy", { date: monthYear(lastPaymentDate) }) }
         : { tone: "neutral" as const, text: t("noDate") };
 
   const details: { label: string; value: string }[] = [
-    { label: t("minimum"), value: formatEur(debt.minimumPayment) },
-    { label: t("rate"), value: rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : t("noInterest") },
+    { label: computed.principal != null ? t("instalmentNow") : t("minimum"), value: formatEur(computed.instalment) },
+    ...(debt.instalmentType !== "fixed" ? [{ label: tClose("instalmentType"), value: tClose(`instalmentTypes.${debt.instalmentType as InstalmentType}.label`) }] : []),
+    ...(debt.rateType === "variable" ? [{ label: tClose("rateType"), value: tClose("rateVariable") }] : []),
+    { label: t("rate"), value: rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : t("noInterest") },
+    ...(debt.monthlyCharges > 0 ? [{ label: t("charges"), value: formatEur(debt.monthlyCharges) }] : []),
+    ...(debt.reportedPayment != null
+      ? [
+          { label: t("bankPayment"), value: formatEur(debt.reportedPayment) },
+          ...(Math.abs(debt.reportedPayment - computed.instalment) >= 0.01
+            ? [{ label: t("bankPaymentDiff"), value: formatEur(debt.reportedPayment - computed.instalment) }]
+            : []),
+        ]
+      : []),
     { label: t("startDate"), value: day(startDate) },
+    ...(debt.firstPaymentMonth ? [{ label: tClose("firstPayment"), value: monthYear(new Date(`${debt.firstPaymentMonth}-01T12:00:00`)) }] : []),
     // Only worth a row when it differs from the start date — the figures key off it.
     ...(balanceDate !== startDate ? [{ label: t("balanceAsOf"), value: day(balanceDate) }] : []),
     ...(lastPaymentDate && !done ? [{ label: t("lastPayment"), value: longDate.format(lastPaymentDate) }] : []),
@@ -272,7 +358,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
     <>
       <ClearDialogHeader
         title={debt.name}
-        subtitle={[owed ? t("owed") : t("owe"), rate > 0 ? t("perYear", { rate: rate.toLocaleString(locale) }) : null].filter(Boolean).join(" · ")}
+        subtitle={[owed ? t("owed") : t("owe"), rate > 0 ? (cop ? t("perYearEa", { rate: formatRate(nominalToEffectiveAnnual(rate), locale) }) : t("perYear", { rate: rate.toLocaleString(locale) })) : null].filter(Boolean).join(" · ")}
         icon={<DebtIcon icon={debt.icon ?? linkedBills[0]?.icon} color={debt.color} owed={owed} size="xl" />}
         onClose={onClose}
         closeLabel={tClose("close")}
@@ -281,7 +367,8 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2.5">
           <span className="flex items-baseline gap-2.5">
-            <Amount value={currentBalance} sign="none" className="text-[36px] sm:text-[42px]" />
+            {computed.bank && <span className="text-2xl font-bold">≈</span>}
+            <Amount value={computed.owedBalance} sign="none" className="text-[36px] sm:text-[42px]" />
             <span className="text-base font-semibold text-clear-ink-2">{t("remaining")}</span>
           </span>
           <ClearChip tone={status.tone} icon={status.tone === "mint" ? <IconCalendarCheck stroke={2.2} aria-hidden /> : undefined}>
@@ -316,12 +403,26 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
         ) : (
           <div className={cn(tile, "col-span-2 bg-clear-tile sm:col-span-1")}>
             <span className="text-xs font-semibold text-clear-muted">{t("monthly")}</span>
-            <span className="clear-amount truncate text-lg"><MoneyText>{formatEur(debt.minimumPayment)}</MoneyText></span>
+            <span className="clear-amount truncate text-lg"><MoneyText>{formatEur(computed.instalment)}</MoneyText></span>
           </div>
         )}
       </div>
 
-      <PaymentNotice notice={notice({ balance: currentBalance, payment: debt.minimumPayment, rate: debt.interestRate, owed })} />
+      {!owed && <BankValueSection computed={computed} />}
+
+      {!computed.bank && currentBalance > 0 && rate > 0 && (
+        <div className="flex flex-col gap-1 rounded-clear-tile bg-clear-butter px-4 py-3">
+          <span className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-[13px] font-bold text-clear-butter-ink">{t("estimatedToday")}</span>
+            <span className="text-lg font-extrabold tabular-nums"><MoneyText>{formatEur(computed.estimatedBalanceToday)}</MoneyText></span>
+          </span>
+          <span className="text-[13px] leading-[1.45] text-clear-ink-2">
+            <MoneyText>{t("estimatedTodayDetail", { principal: formatEur(currentBalance), interest: formatEur(computed.accruedInterest), date: day(computed.accrualDate), days: computed.accruedDays })}</MoneyText>
+          </span>
+        </div>
+      )}
+
+      <PaymentNotice notice={notice({ balance: currentBalance, payment: computed.instalment, charges: debt.monthlyCharges, rate: debt.interestRate, owed, estimated: computed.estimated })} />
 
       <dl aria-label={t("details")} className="m-0 grid border-t border-clear-ground sm:grid-cols-2 sm:gap-x-6">
         {details.map((d) => (
@@ -351,7 +452,7 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
                     <span className="truncate text-sm font-bold">{b.friendlyName ?? b.name}</span>
                     {b.amount != null && (
                       <span className="truncate text-[13px] tabular-nums text-clear-muted">
-                        <MoneyText>{b.dueDay ? t("billOn", { amount: formatEur(b.amount), day: b.dueDay }) : formatEur(b.amount)}</MoneyText>
+                        <MoneyText>{b.dueDay ? t("billOn", { amount: approx(formatEur(b.amount), isVariableAmount(b)), day: b.dueDay }) : approx(formatEur(b.amount), isVariableAmount(b))}</MoneyText>
                       </span>
                     )}
                   </span>
@@ -372,12 +473,17 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
         </div>
       )}
 
+      <DebtTrail trail={computed.trail} owed={owed} />
+
+      <DebtDocuments debtId={debt.id} />
+
       {schedule.length > 0 && (
         <section aria-labelledby="debt-schedule-title" className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <h3 id="debt-schedule-title" className="m-0 text-base font-bold">{t("upcoming", { count: schedule.length })}</h3>
             <span className="text-[13px] tabular-nums text-clear-muted"><MoneyText>{t("inTotal", { amount: formatEur(scheduleTotal) })}</MoneyText></span>
           </div>
+          {computed.estimated && <p className="m-0 text-[13px] leading-[1.45] text-clear-muted">{t("estimateNote")}</p>}
           {/* Scrolls within itself: a long loan is hundreds of rows. */}
           <div className="clear-scrollbar max-h-80 overflow-auto overscroll-contain">
             <table className="w-full border-separate border-spacing-0 tabular-nums">
@@ -403,7 +509,9 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
                       </td>
                       <td className="h-[38px] border-b border-clear-ground px-3 text-right text-sm font-extrabold"><MoneyText>{formatEur(entry.amount)}</MoneyText></td>
                       <td className="h-[38px] border-b border-clear-ground px-3 text-right text-[13px] whitespace-nowrap text-clear-ink-2">
-                        <MoneyText>{entry.interest > 0 ? t("split", { principal: formatEur(entry.principal), interest: formatEur(entry.interest) }) : t("allPrincipal")}</MoneyText>
+                        <MoneyText>{entry.charges > 0
+                          ? t("splitWithCharges", { principal: formatEur(entry.principal), interest: formatEur(entry.interest), charges: formatEur(entry.charges) })
+                          : entry.interest > 0 ? t("split", { principal: formatEur(entry.principal), interest: formatEur(entry.interest) }) : t("allPrincipal")}</MoneyText>
                       </td>
                     </tr>
                   );

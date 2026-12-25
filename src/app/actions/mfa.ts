@@ -3,6 +3,7 @@
 import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
 import { eq } from "drizzle-orm";
+import { getTranslations } from "next-intl/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -44,7 +45,7 @@ export async function confirmTotpEnrollmentAction(
   if (!user.totpSecret) return { error: "Start setup again." };
 
   if (!verifyTotpCode(user.totpSecret, code)) {
-    return { error: "Onjuiste code. Probeer het opnieuw." };
+    return { error: (await getTranslations("auth.errors"))("wrongCode") };
   }
 
   const { plain, hashed } = await generateBackupCodes();
@@ -61,7 +62,7 @@ export async function disableTotpAction(password: string): Promise<{ error?: str
   if (!user) return { error: "Not logged in." };
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return { error: "Wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
 
   await db
     .update(users)
@@ -79,7 +80,7 @@ export async function regenerateBackupCodesAction(
   if (!user.totpEnabled) return { error: "MFA is not enabled." };
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return { error: "Wachtwoord is onjuist." };
+  if (!valid) return { error: (await getTranslations("settings.twoFactor"))("passwordInvalid") };
 
   const { plain, hashed } = await generateBackupCodes();
   await db.update(users).set({ totpBackupCodes: JSON.stringify(hashed) }).where(eq(users.id, user.id));

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { IconBell, IconDeviceDesktop, IconFileUpload, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
+import { IconBell, IconDeviceDesktop, IconFileText, IconFileUpload, IconLock, IconLogout, IconMoon, IconPlus, IconSearch, IconSettings, IconSun } from "@tabler/icons-react";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { logoutAction } from "@/app/actions/auth";
 import { useNavHidden } from "@/lib/nav-visibility";
@@ -265,6 +265,25 @@ function DesktopSidebar({
             </div>
           );
         })}
+        {/* Payroll ("Mi nómina"): the household's payslips. A destination of its own,
+            not a tab-bar one — phones reach it from the global search (and the page is
+            only data entry and reading, so it has no add button to host). */}
+        <Link
+          href="/payslips"
+          aria-current={pathname.startsWith("/payslips") ? "page" : undefined}
+          className={cn(row, pathname.startsWith("/payslips") ? "bg-clear-primary font-bold text-clear-primary-ink" : idle)}
+        >
+          <IconFileText size={20} stroke={1.9} aria-hidden />
+          <span className="flex-1">{t("payroll")}</span>
+        </Link>
+        <Link
+          href="/month-close"
+          aria-current={pathname.startsWith("/month-close") ? "page" : undefined}
+          className={cn(row, pathname.startsWith("/month-close") ? "bg-clear-primary font-bold text-clear-primary-ink" : idle)}
+        >
+          <IconLock size={20} stroke={1.9} aria-hidden />
+          <span className="flex-1">{t("monthClose")}</span>
+        </Link>
       </nav>
 
       <div className="mt-auto flex flex-col gap-1">
@@ -366,7 +385,9 @@ function PhoneTabBar({ pathname, hidden }: { pathname: string; hidden: boolean }
   );
 }
 
-/** A tab-bar destination: its icon only (the name is the accessible label), in a light circle while active. */
+/** A tab-bar destination: its icon only (the name is the accessible label), in a light circle while active.
+ *  `active:scale-90` is the pressed feedback: the next screen may need a server round
+ *  trip, and a tap that answers instantly never reads as "missed". */
 function PhoneTab({ item, active, label }: { item: NavItem; active: boolean; label: string }) {
   const { Icon } = item;
   return (
@@ -374,7 +395,7 @@ function PhoneTab({ item, active, label }: { item: NavItem; active: boolean; lab
       href={item.href}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center"
+      className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center transition-transform active:scale-90"
     >
       <span
         className={cn(

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import { formatCompactEur, formatEur, formatEurWhole } from "@/lib/format";
 import type { ForecastEvent, ForecastPoint } from "@/lib/cash-flow-forecast-shared";
 import { SvgMoneyText, MoneyText } from "@/components/clear/money";
@@ -28,7 +29,24 @@ function signed(value: number, whole: boolean, plus = false) {
 }
 
 function pillWidth(text: string) {
-  return Math.round(text.length * 6.9 + 24);
+  // Plus Jakarta at 12px/800 runs wider than the old estimate — a Colombian payee
+  // ("Salario Tecnología Cafetera S.A.S. +$10.453.000") must fit its pill or the text
+  // sticks out both sides of the rounded rect.
+  return Math.round(text.length * 7.4 + 24);
+}
+
+/** The safety / overdraft labels next to their dashed lines. They yield to the
+ *  annotation pills (today, lowest, income): a label that would sit on a pill is
+ *  dropped — the line and the chart legend already say what it is. */
+function SafetyLabel({ text, y, W, placed }: { text: string; y: number; W: number; placed: Box[] }) {
+  const w = pillWidth(text);
+  const box: Box = { x: W - PAD.right - w, y: y - 14, w, h: 16 };
+  if (placed.some((b) => overlaps(b, box))) return null;
+  return (
+    <text x={W - PAD.right} y={y} textAnchor="end" fontSize="12" fontWeight={700} fill="var(--clr-negative)">
+      <SvgMoneyText>{text}</SvgMoneyText>
+    </text>
+  );
 }
 
 interface Box {
@@ -59,7 +77,7 @@ export function CashFlowChart({
 }) {
   const t = useTranslations("insights.forecast.chart");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const gradientId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -135,15 +153,24 @@ export function CashFlowChart({
       placed.push(box);
     }
 
-    // The biggest day of money coming in, labelled with its largest payment.
+    // The biggest day of money coming in, labelled with its largest payment. The
+    // payee's name is clipped (with an ellipsis) so the pill always fits the chart —
+    // a long COP payee name must never run the pill past its rounded rect.
     let incomeIdx = -1;
     for (let i = 1; i < n; i++) if (points[i].change > 0 && (incomeIdx === -1 || points[i].change > points[incomeIdx].change)) incomeIdx = i;
     let income: { cx: number; cy: number; box: Box; text: string } | null = null;
     if (incomeIdx > 0) {
       const top = [...(eventsByDate.get(points[incomeIdx].date) ?? [])].filter((e) => e.amount > 0).sort((a, b) => b.amount - a.amount)[0];
       if (top) {
-        const text = `${top.name} ${signed(top.amount, true, true)}`;
-        const w = pillWidth(text);
+        const room = W - PAD.left - PAD.right - 24;
+        const amount = signed(top.amount, true, true);
+        let name = top.name;
+        let text = `${name} ${amount}`;
+        while (text.length > 8 && pillWidth(text) > room && name.length > 4) {
+          name = `${name.slice(0, Math.max(4, name.length - 3)).trimEnd()}…`;
+          text = `${name} ${amount}`;
+        }
+        const w = Math.min(pillWidth(text), room);
         const cx = x(incomeIdx);
         const cy = y(points[incomeIdx].amount);
         const above = cy - 40 >= PAD.top;
@@ -201,18 +228,38 @@ export function CashFlowChart({
         {safety != null && (
           <g>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(safety)} y2={y(safety)} stroke="var(--clr-negative-fill)" strokeWidth={1.5} strokeDasharray="6 5" />
-            <text x={W - PAD.right} y={y(safety) - 7} textAnchor="end" fontSize="12" fontWeight={700} fill="var(--clr-negative)">
-              <SvgMoneyText>{t("safety", { amount: signed(safety, true) })}</SvgMoneyText>
-            </text>
+            {(() => {
+              // The label yields to the pills (today/lowest/income): when it would sit
+              // on one, it is dropped — the line and the legend already say what it is.
+              const text = t("safety", { amount: signed(safety, true) });
+              const w = pillWidth(text);
+              const ly = y(safety) - 7;
+              const box: Box = { x: W - PAD.right - w, y: ly - 13, w, h: 15 };
+              if (placed.some((b) => overlaps(b, box))) return null;
+              return (
+                <text x={W - PAD.right} y={ly} textAnchor="end" fontSize="12" fontWeight={700} fill="var(--clr-negative)">
+                  <SvgMoneyText>{text}</SvgMoneyText>
+                </text>
+              );
+            })()}
           </g>
         )}
 
         {showLimit && (
           <g>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(-overdraftLimit)} y2={y(-overdraftLimit)} stroke="var(--clr-negative-fill)" strokeWidth={2} />
-            <text x={W - PAD.right} y={y(-overdraftLimit) + 16 > PAD.top + plotH ? y(-overdraftLimit) - 7 : y(-overdraftLimit) + 16} textAnchor="end" fontSize="12" fontWeight={700} fill="var(--clr-negative)">
-              <SvgMoneyText>{t("overdraftLimit", { amount: signed(-overdraftLimit, true) })}</SvgMoneyText>
-            </text>
+            {(() => {
+              const text = t("overdraftLimit", { amount: signed(-overdraftLimit, true) });
+              const w = pillWidth(text);
+              const ly = y(-overdraftLimit) + 16 > PAD.top + plotH ? y(-overdraftLimit) - 7 : y(-overdraftLimit) + 16;
+              const box: Box = { x: W - PAD.right - w, y: ly - 13, w, h: 15 };
+              if (placed.some((b) => overlaps(b, box))) return null;
+              return (
+                <text x={W - PAD.right} y={ly} textAnchor="end" fontSize="12" fontWeight={700} fill="var(--clr-negative)">
+                  <SvgMoneyText>{text}</SvgMoneyText>
+                </text>
+              );
+            })()}
           </g>
         )}
 

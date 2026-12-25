@@ -3,7 +3,7 @@
  * disagreement between two surfaces can be traced to the input that causes it.
  *
  * Run against a copy of the database you want to inspect:
- *   DB_PATH=/path/to/finance.db node --experimental-strip-types scripts/debug-debt-payoff.ts
+ *   DB_PATH=/path/to/finance.db node scripts/debug-debt-payoff.ts
  *
  * Opens the file in readonly mode and never writes. The formulas below mirror, in order:
  *   computeDebt            — src/app/debts/debt-shared.ts  (the debt page + detail sheet)

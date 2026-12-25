@@ -3,6 +3,7 @@ import {
   IconBuildingBank,
   IconCalendarDue,
   IconCoin,
+  IconCreditCard,
   IconFileImport,
   IconRefreshAlert,
   IconSparkles,
@@ -14,6 +15,7 @@ import { NOTIFICATION_TONE, type NotificationKind } from "@/lib/notification-kin
 const ICONS: Record<NotificationKind, typeof IconCoin> = {
   billDueSoon: IconCalendarDue,
   billOverdue: IconAlertTriangle,
+  cardPaymentDue: IconCreditCard,
   forecastShortfall: IconTrendingDown,
   paydayCheckIn: IconCoin,
   bankConsentExpiring: IconBuildingBank,

@@ -9,10 +9,10 @@ import { UpdateAvailableTip } from "@/app/_home/update-available-tip";
  * the one thing worth saying) and the Home tour, the first time Home has transactions
  * to show. Only one is ever on screen (lib/tips.ts); the rest wait for a later visit.
  */
-export function HomeTips({ whatsNew, updateAvailable, hasContent }: { whatsNew: { version: string; title: string }; updateAvailable: string | null; hasContent: boolean }) {
+export function HomeTips({ whatsNew, updateAvailable, hasContent }: { whatsNew: string; updateAvailable: string | null; hasContent: boolean }) {
   return (
     <>
-      <WhatsNewTip version={whatsNew.version} title={whatsNew.title} />
+      <WhatsNewTip version={whatsNew} />
       {updateAvailable && <UpdateAvailableTip version={updateAvailable} />}
       <PageTour id="home" ready={hasContent} />
     </>

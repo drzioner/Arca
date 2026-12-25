@@ -4,8 +4,8 @@
     "brand": {
       "label": "About Arca",
       "title": "Know what you can spend. Every day.",
-      "body": "Arca turns your bank exports into one calm number: what is safe to spend today, after bills and savings. Built for households who share the costs.",
-      "previewSafeToSpend": "Safe to spend",
+      "body": "Arca turns your bank exports into one calm number: what is available to spend today, after bills and savings. Built for households who share the costs.",
+      "previewSafeToSpend": "Available to spend",
       "previewOnPace": "On pace",
       "previewPerDay": "About <b>{amount} a day</b> until payday",
       "previewSaved": "Saved {amount} · {percent}% of income",
@@ -52,6 +52,7 @@
     "errors": {
       "invalidCredentials": "That email and password don't match.",
       "sessionExpired": "Your sign-in timed out. Please sign in again.",
+      "tooManyLogins": "Too many attempts. Try again in 15 minutes.",
       "tooManyAttempts": "Too many wrong codes. Please sign in again.",
       "wrongCode": "That code isn't right. Try again."
     }
@@ -88,6 +89,10 @@
       "body": "Arca needs a connection to load your data. Check your network and try again.",
       "tryAgain": "Try again"
     }
+  },
+  "outbox": {
+    "pending": "{count, plural, one {# transaction waiting to be sent} other {# transactions waiting to be sent}}",
+    "rejected": "{count, plural, one {# transaction couldn't be sent} other {# transactions couldn't be sent}}"
   },
   "common": {
     "fields": {
@@ -141,7 +146,7 @@
       },
       "accounts": {
         "title": "Accounts",
-        "subtitle": "Balances here feed your net worth, the forecast and safe to spend."
+        "subtitle": "Balances here feed your net worth, the forecast and available to spend."
       },
       "categories": {
         "title": "Categories",
@@ -263,11 +268,13 @@
       "budgetType": "Budget type",
       "budgetTypes": {
         "nodig": "Needs",
+        "schulden": "Commitments",
         "willen": "Wants",
         "sparen": "Savings"
       },
       "budgetTypeHints": {
         "nodig": "Needs count towards the needs part of your budget plan.",
+        "schulden": "Commitments are your debts: loans, a card's overdue balance or instalments, and other repayments. What you buy with a card keeps its own category. They count towards the commitments part of your budget plan.",
         "willen": "Wants count towards the wants part of your budget plan.",
         "sparen": "Savings count towards what you put aside each month."
       },
@@ -436,7 +443,7 @@
     },
     "financialMonth": {
       "title": "Your month starts on",
-      "subtitle": "Budgets, insights and safe to spend all follow this period.",
+      "subtitle": "Budgets, insights and available to spend all follow this period.",
       "startDay": "Start day",
       "startDayValue": "The {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
       "dayLabel": "Day {day}",
@@ -453,6 +460,17 @@
       "nextStarts": "Next period starts {date}",
       "weekendLabel": "Move the start to Friday when it falls on a weekend",
       "weekendHint": "For a salary that arrives before the weekend."
+    },
+    "incomeFunding": {
+      "title": "When a salary is available",
+      "subtitle": "Paid in the last days of the month, counted in the next one",
+      "off": "Off",
+      "dayLabel": "{day, plural, one {# day} other {# days}}",
+      "offShort": "Off",
+      "hintOff": "Every income counts in the month it arrives",
+      "hintDays": "Income of the last {day, plural, one {day} other {# days}} of the month counts in the next one",
+      "weekendLabel": "Start on Friday when the window hits a weekend",
+      "weekendHint": "A window that begins on a Saturday or Sunday starts the Friday before"
     },
     "monthOverrides": {
       "title": "Exceptions",
@@ -514,13 +532,15 @@
       "currentLanguage": "Current language",
       "languages": {
         "en": "English",
-        "nl": "Dutch"
+        "nl": "Dutch",
+        "es": "Spanish"
       },
       "currencyLabel": "Currency",
       "currencies": {
         "EUR": "Euro",
         "USD": "US dollar",
-        "GBP": "British pound"
+        "GBP": "British pound",
+        "COP": "Colombian peso"
       },
       "currencyError": "The currency could not be saved. Try again."
     },
@@ -551,7 +571,8 @@
       "dismissed": "Dismissed",
       "pattern": "Pattern: {pattern}",
       "notDetectedAgain": "Won't be detected again",
-      "planProgress": "{paid} of {parts} paid · {left} left"
+      "planProgress": "{paid} of {parts} paid · {left} left",
+      "estimated": "estimated"
     },
     "security": {
       "loading": "Loading…"
@@ -658,6 +679,10 @@
     "guide": {
       "title": "Tips and tours",
       "subtitle": "Saved to your account, so each one shows once on all your devices.",
+      "all": {
+        "title": "Tours and tips",
+        "meta": "One switch for everything Arca explains the first time"
+      },
       "tours": {
         "title": "Page tours",
         "meta": "A short walk-through the first time you open a page"
@@ -713,7 +738,7 @@
     "last7": "Last 7 days: {amount}",
     "removeBudget": "Remove budget",
     "strategyTitle": "Budget strategy",
-    "strategyDesc": "How your income splits across Needs, Wants, and Savings.",
+    "strategyDesc": "How your income splits across Needs, Commitments, Wants, and Savings.",
     "strategyBasedOn": "{source, select, budget {Based on your overall budget of <b>{income}</b> a month} recurring {Based on your regular income of <b>{income}</b> a month} other {Based on <b>{income}</b> that came in this month}}",
     "strategyNoIncome": "No recurring income set up and no income this month yet, so no amounts to show.",
     "advisedBudget": "{source, select, recurring {Advised budget: <b>{amount}</b> a month ({pct}% of your regular income of {income})} other {Advised budget: <b>{amount}</b> a month ({pct}% of the {income} that came in this month)}}",
@@ -728,11 +753,22 @@
     "confirmDeleteBody": "Your category budgets are cleared too. Your transactions stay in Activity.",
     "confirmRemoveCategory": "Remove the budget for {name}?",
     "confirmRemoveCategoryBody": "The category itself stays, it just won't have a budget any more.",
-    "strategyLabels": {
-      "nodig": "Needs",
-      "willen": "Wants",
-      "sparen": "Savings & debts",
-      "mustTotal": "Total must be 100%"
+    "all": {
+      "title": "Edit all category budgets",
+      "subtitle": "One limit per category. Save once and see the total and how much stays free.",
+      "close": "Close",
+      "total": "Total: {amount}",
+      "resultFree": "Free until next payday: {amount}",
+      "resultShort": "You are short {amount} before next payday",
+      "search": "Search categories",
+      "noMatches": "No categories with that name.",
+      "average": "Average of the last 3 months: {amount}",
+      "useAverage": "Use {amount}",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "error": "Could not save the budgets. Try again.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     }
   },
   "financialHealth": {
@@ -790,6 +826,7 @@
       "apply": "Apply",
       "period": "Period",
       "needs": "Needs",
+      "commitments": "Commitments",
       "wants": "Wants",
       "save": "Save",
       "amount": "Amount",
@@ -828,6 +865,10 @@
       "title": "Add transaction",
       "phoneTitle": "New transaction",
       "countsTowards": "Counts towards {month} ({from} – {to})",
+      "fundsIn": "Available in {month}",
+      "fundsTitle": "When is it available",
+      "fundsSubtitle": "The salary paid in the last days of the month is the next month's money",
+      "fundsAutomatic": "Automatic (the rule)",
       "type": "Transaction type",
       "expense": "Expense",
       "income": "Income",
@@ -869,6 +910,9 @@
       "scanTitle": "Scan a receipt",
       "scanBody": "Take or choose a photo and the merchant, amount and date are filled in",
       "scanReceipt": "Scan receipt",
+      "alertTitle": "Capture a bank alert",
+      "alertBody": "A screenshot of the e-mail, or its text, and the fields are filled in",
+      "captureAlert": "Capture alert",
       "calculator": "Calculator",
       "keypad": "Keypad",
       "backspace": "Backspace",
@@ -881,10 +925,12 @@
       "saveAnother": "Save and add another",
       "savedAnother": "Saved. Ready for the next one.",
       "saveFailed": "That didn't save. Try again.",
+      "queuedSaved": "Saved on this phone. It will be sent when you're back online.",
       "done": "Done",
       "close": "Close",
       "fallbackDescription": "Transaction",
-      "fallbackAccount": "Account"
+      "fallbackAccount": "Account",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     },
     "scan": {
       "title": "Scan a receipt",
@@ -917,6 +963,42 @@
         "badResponse": "The server couldn't read this photo with \"{model}\". Is it a vision model?",
         "rateLimited": "Your AI server is busy. Try again in a moment.",
         "unreadable": "Couldn't read the receipt. Try a clearer photo."
+      }
+    },
+    "alert": {
+      "title": "Capture a bank alert",
+      "subtitle": "From a screenshot of the e-mail or its pasted text — the form is pre-filled, you confirm",
+      "pick": "Choose a screenshot",
+      "local": "Read on this server, no cloud service — the image is not kept",
+      "or": "or",
+      "paste": "Or paste the e-mail text",
+      "pastePlaceholder": "Paste the text of the bank's e-mail here…",
+      "read": "Read the text",
+      "reading": "Reading the image…",
+      "slow": "The OCR runs on this server; it can take a few seconds.",
+      "direction": "Direction",
+      "directionHint": "The alert doesn't say whether it's money in or out — pick one",
+      "expense": "Expense",
+      "income": "Income",
+      "name": "Merchant or person",
+      "namePlaceholder": "Who was it?",
+      "amount": "Amount",
+      "date": "Date",
+      "review": "Check the details — nothing is saved yet",
+      "accountResolved": "Account: {name}",
+      "categoryAssigned": "Category {category}, because it looks like payroll",
+      "detected": "Amount on the alert: {amount}",
+      "duplicate": "A transaction with this amount, date and direction already exists.",
+      "another": "Read another",
+      "apply": "Use these details",
+      "retry": "Try again",
+      "close": "Close",
+      "errors": {
+        "missingInput": "Choose a screenshot or paste the text first.",
+        "badType": "Only PNG, JPG and WEBP screenshots can be read.",
+        "tooLarge": "This file is too large (10 MB at most).",
+        "ocrFailed": "The text on that screenshot couldn't be read. Try a clearer one.",
+        "unreadable": "No amount or date found in that text. Check it and add the transaction by hand."
       }
     },
     "split": {
@@ -954,7 +1036,8 @@
         "sumMismatch": "The parts together must add up to the transaction total.",
         "saveFailed": "The split couldn't be saved.",
         "removeFailed": "The split couldn't be removed.",
-        "share": "Your share must be more than 0 and no more than the total."
+        "share": "Your share must be more than 0 and no more than the total.",
+        "monthClosed": "That month is closed. Reopen it in Month close."
       }
     },
     "link": {
@@ -992,7 +1075,8 @@
       "prev-month": "Previous month",
       "half-year": "Half a year",
       "year": "Year"
-    }
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "goals": {
     "recurrence": {
@@ -1229,7 +1313,7 @@
     },
     "budgetStrategy": {
       "title": "Budget strategy",
-      "body": "Split your income across needs, wants and savings. Arca turns that split into an advised monthly budget."
+      "body": "Split your income across needs, commitments (debts), wants and savings. Arca turns that split into an advised monthly budget."
     },
     "importBalance": {
       "title": "Bring your balance along",
@@ -1448,7 +1532,7 @@
       "title": "Home",
       "steps": {
         "safeToSpend": {
-          "title": "Safe to spend",
+          "title": "Available to spend",
           "body": "What you can still spend until payday: your budget minus what you have spent, with the bills still to come already set aside. The line shows if you are spending faster than an even pace."
         },
         "thisMonth": {
@@ -1475,7 +1559,7 @@
         },
         "find": {
           "title": "Find a transaction",
-          "body": "Search by name, or narrow the list by account, category, needs/wants/save, amount or recurring. The count shows how many filters are on."
+          "body": "Search by name, or narrow the list by account, category, needs/commitments/wants/save, amount or recurring. The count shows how many filters are on."
         },
         "row": {
           "title": "Every transaction",
@@ -1496,8 +1580,8 @@
           "body": "Pick a category and press Save and next (or Enter). Switch on the rule and similar transactions get that category from now on."
         },
         "transfer": {
-          "title": "Money to your own account",
-          "body": "Pick Internal transfer for money to one of your own accounts, also one that isn't in Arca. It stays out of your budgets and spending."
+          "title": "Money that only changed places",
+          "body": "Between your own accounts, a card payment, a loan or paying one back: pick it here, link the debt and write what it was for. It never counts as income."
         },
         "select": {
           "title": "Sort several at once",
@@ -1563,6 +1647,24 @@
         }
       }
     },
+    "cardCost": {
+      "page": "What will it cost me?",
+      "title": "Debts › What will it cost me?",
+      "steps": {
+        "form": {
+          "title": "Say what you are going to do",
+          "body": "Choose a purchase, a cash advance or a balance transfer, the amount and how many instalments."
+        },
+        "card": {
+          "title": "Your card's rates",
+          "body": "Save the rates and fees from your statement here. Every card has its own."
+        },
+        "result": {
+          "title": "What you end up paying",
+          "body": "The instalment, the interest, the total and how much more it costs than paying in 1 instalment. It is an estimate."
+        }
+      }
+    },
     "goals": {
       "page": "Goals",
       "title": "Plan › Goals",
@@ -1602,6 +1704,28 @@
           "body": "Your biggest merchants this period, with how many visits made up each total."
         }
       }
+    },
+    "monthClose": {
+      "page": "Month close",
+      "title": "Month close",
+      "steps": {
+        "month": {
+          "title": "Pick the month",
+          "body": "Review one financial month at a time; it starts on the previous one."
+        },
+        "status": {
+          "title": "Status and close",
+          "body": "See whether the month is open or closed. Closing saves the totals and locks the month; you can reopen it with confirmation."
+        },
+        "checklist": {
+          "title": "Pending items",
+          "body": "Every pending item links to where it is fixed."
+        },
+        "reconcile": {
+          "title": "Account reconciliation",
+          "body": "Enter the balance the bank shows on a date: Arca compares it with its own balance and shows the difference and the movements since the previous reconciliation."
+        }
+      }
     }
   },
   "categoryPicker": {
@@ -1632,7 +1756,8 @@
     "apply": "Apply to {count, plural, one {# transaction} other {# transactions}}",
     "applying": "Applying…",
     "applyFailed": "Couldn't set the category. Try again.",
-    "transfer": "Internal transfer"
+    "transfer": "Internal transfer",
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "datePicker": {
     "chooseDate": "Choose a date",
@@ -1925,9 +2050,13 @@
     },
     "actions": {
       "addTransaction": "Add transaction",
-      "importCsv": "Import CSV",
       "budget": "Go to Budget",
-      "insights": "Go to Insights"
+      "insights": "Go to Insights",
+      "payroll": "Open Payslips",
+      "import": "Import CSV",
+      "settings": "Open settings",
+      "notifications": "Open notifications",
+      "monthClose": "Go to Month close"
     },
     "actionHints": {
       "budget": "Plan",
@@ -1968,12 +2097,12 @@
       "completed": "(done)"
     },
     "drop": {
-      "title": "Drop a CSV here or choose a file",
-      "titleAnother": "Drop another CSV here or choose a file",
-      "hint": "The CSV or TXT export from your bank's website or app · nothing is imported until you check it",
-      "choose": "Choose file",
+      "title": "Drop one or more CSVs, card or savings statements (PDF or XLSX) here or choose files",
+      "titleAnother": "Drop another file or several statements here or choose files",
+      "hint": "The CSV or TXT export from your bank's website or app, your credit card statement as a PDF, or your savings statement as a PDF or XLSX · you can drop several statements at once · nothing is imported until you check it",
+      "choose": "Choose files",
       "reading": "Reading your file…",
-      "release": "Let go to check this file"
+      "release": "Let go to check"
     },
     "check": {
       "label": "Check your import",
@@ -2008,6 +2137,112 @@
       "confirmNone": "Import anyway",
       "importing": "Importing…"
     },
+    "statement": {
+      "label": "Check your card statement",
+      "recognised": "Card statement",
+      "source": "{rows, plural, one {# movement} other {# movements}} · statement",
+      "card": "card ••{digits}",
+      "accountLabel": "Which account is this card?",
+      "accountPlaceholder": "Pick an account",
+      "accountHint": "Matching runs against what is already recorded on that account — nothing there changes",
+      "pickFirst": "Pick the account first: matching runs against what you already recorded",
+      "matching": "Checking against what you already recorded…",
+      "groups": {
+        "matched": "Already recorded",
+        "new": "New — will be added",
+        "other": "Recorded but not in this statement"
+      },
+      "matchedMeta": "{count, plural, one {# movement} other {# movements}} · nothing is written here",
+      "newMeta": "{count, plural, one {# movement} other {# movements}} · added when you confirm",
+      "otherMeta": "{count, plural, one {# transaction} other {# transactions}}",
+      "matchedBody": "Matched by amount and date; their categories stay untouched",
+      "newBody": "Your rules set their categories as they come in, like any import",
+      "otherBody": "These stay as they are — from an earlier statement or typed by hand",
+      "savings": {
+        "label": "Check your savings statement",
+        "recognised": "Savings statement",
+        "account": "account ••{digits}",
+        "accountLabel": "Which account does this statement belong to?"
+      },
+      "warnings": {
+        "title": "The statement doesn't add up",
+        "creditsMismatch": "Credits add up to {actual}, but TOTAL ABONOS says {expected}.",
+        "debitsMismatch": "Debits add up to {actual}, but TOTAL CARGOS says {expected}.",
+        "closingMismatch": "Opening balance + credits − debits gives {expected}, but SALDO ACTUAL says {actual}.",
+        "runningBalanceMismatch": "The balance on {date} doesn't add up: the running sum gives {expected} and the statement says {actual}.",
+        "summaryMissing": "Missing from the summary: {fields}."
+      },
+      "summaryFields": {
+        "openingBalance": "SALDO ANTERIOR",
+        "totalCredits": "TOTAL ABONOS",
+        "totalDebits": "TOTAL CARGOS",
+        "closingBalance": "SALDO ACTUAL"
+      },
+      "columns": {
+        "date": "Date",
+        "description": "Description",
+        "amount": "Amount",
+        "result": "Result"
+      },
+      "status": {
+        "matched": "Already recorded",
+        "new": "New"
+      },
+      "matchedTo": "matches the one recorded on {date}",
+      "noDescription": "(no description)",
+      "matchedTitle": "{count, plural, =0 {Nothing matched yet} one {# movement already recorded} other {# movements already recorded}}",
+      "newTitle": "{count, plural, =0 {Nothing new} one {# new movement} other {# new movements}}",
+      "otherTitle": "{count, plural, one {# transaction not in the statement} other {# transactions not in the statement}}",
+      "cancel": "Cancel",
+      "confirm": "Add {count, plural, one {# movement} other {# movements}}",
+      "confirmNone": "Nothing to add",
+      "importing": "Adding…"
+    },
+    "batch": {
+      "title": "Selected statements",
+      "subtitle": "Review each file and confirm once: they are imported oldest first.",
+      "progress": "Reading {done} of {total}…",
+      "reading": "Reading…",
+      "queued": "Queued",
+      "status": {
+        "queued": "Queued",
+        "reading": "Reading…",
+        "importing": "Adding…",
+        "problem": "Couldn't be read",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "failed": "Couldn't be imported"
+      },
+      "accountLabel": "Account",
+      "accountPlaceholder": "Pick an account",
+      "pickAccount": "Pick an account to import this file, or remove it from the list.",
+      "removeFile": "Remove {file}",
+      "retryPassword": "Enter password",
+      "password": {
+        "title": "The PDFs' password",
+        "body": "Some of the selected statements are protected. The same password is tried on all of them; it is never stored."
+      },
+      "problems": {
+        "csvAlone": "A CSV is imported on its own so its columns can be mapped."
+      },
+      "counts": {
+        "new": "{count, plural, =0 {Nothing new} one {# new} other {# new}}",
+        "matched": "{count, plural, =0 {None already recorded} one {# already recorded} other {# already recorded}}",
+        "repeated": "{count, plural, one {# repeated in another file} other {# repeated in another file}}"
+      },
+      "confirm": "{count, plural, =0 {Save statements} one {Add # transaction} other {Add # transactions}}",
+      "confirming": "Adding…",
+      "cancel": "Cancel",
+      "result": {
+        "imported": "{count, plural, =0 {No new transactions} one {# imported} other {# imported}}",
+        "skipped": "{count, plural, one {# skipped} other {# skipped}}",
+        "locked": "{count, plural, one {# from a closed month} other {# from a closed month}}",
+        "invalidDates": "{count, plural, one {# row with an unreadable date} other {# rows with an unreadable date}}"
+      },
+      "finishedMeta": "{files, plural, one {# file reviewed} other {# files reviewed}}",
+      "someFailed": "{count, plural, one {# file couldn't be imported.} other {# files couldn't be imported.}}",
+      "importAnother": "Import other files"
+    },
     "done": {
       "title": "{count, plural, =0 {Nothing new imported} one {# transaction imported} other {# transactions imported}}",
       "body": "{total, plural, one {# row} other {# rows}} in the file",
@@ -2016,7 +2251,8 @@
       "skipped": "Duplicates skipped",
       "importAnother": "Import another file",
       "openActivity": "Open Activity",
-      "review": "Categorise {count, plural, one {# transaction} other {# transactions}}"
+      "review": "Categorise {count, plural, one {# transaction} other {# transactions}}",
+      "lockedBody": "{count, plural, one {# row from a closed month was not imported. Reopen it in Month close.} other {# rows from a closed month were not imported. Reopen it in Month close.}}"
     },
     "errors": {
       "title": "Import failed",
@@ -2026,6 +2262,11 @@
       "noRows": "No transactions were found in this file.",
       "parseFailed": "This file couldn't be read as a bank export.",
       "expired": "The upload expired. Choose the file again.",
+      "pdfNoText": "This PDF holds only pictures (a printed or scanned copy), with no text to read. Upload the original file, as the bank sends it.",
+      "pdfUnrecognised": "This PDF isn't a card or savings statement Arca can read. For a savings account you can also upload the XLSX file.",
+      "xlsxUnrecognised": "This XLSX isn't a savings statement Arca can read.",
+      "fileTooLarge": "This file is too large (10 MB max).",
+      "noAccount": "Pick the account this card or statement belongs to.",
       "generic": "Something went wrong. Try again."
     },
     "profiles": {
@@ -2051,7 +2292,7 @@
     },
     "tabs": {
       "label": "How to import",
-      "csv": "CSV file",
+      "csv": "CSV or statement",
       "bank": "Bank connection"
     },
     "syncLog": {
@@ -2060,6 +2301,21 @@
       "entry": "{imported, plural, =0 {nothing new} one {# new} other {# new}}{skipped, plural, =0 {} one { · # already there} other { · # already there}}",
       "allBanks": "All banks",
       "failed": "Failed"
+    },
+    "originals": {
+      "title": "Originals of your statements",
+      "body": "Every imported file is kept exactly as you uploaded it. Downloading changes nothing; deleting removes only the file — the movements stay.",
+      "empty": "No originals kept yet. They are saved when you confirm an import.",
+      "download": "Download",
+      "deleteAria": "Delete the original {name}",
+      "unknownAccount": "Unknown account",
+      "noPeriod": "No period",
+      "added": "{count, plural, =0 {No new movements} one {# movement added} other {# movements added}}",
+      "uploaded": "Uploaded {date}",
+      "deleteTitle": "Delete this original?",
+      "deleteBody": "The file “{name}” will be deleted. The movements it brought stay in Arca.",
+      "deleteConfirm": "Delete file",
+      "failed": "Could not delete the file. Try again."
     }
   },
   "importMapping": {
@@ -2175,9 +2431,16 @@
         "categoryDeleted": "Deleted the category {name}{transactions, plural, =0 {} one { and # transaction} other { and # transactions}}",
         "recurringDetected": "Found {count, plural, one {a recurring payment: {name}} other {# recurring payments}}",
         "unknown": "A change",
-        "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}"
+        "recurringMigrated": "Re-checked auto-detected bills: {review, plural, =0 {all still regular} one {# looks like ordinary spending} other {# look like ordinary spending}}",
+        "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count",
+        "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month",
+        "monthClosed": "Closed the month {month}",
+        "monthReopened": "Reopened the month {month}",
+        "budgetsEdited": "Changed {count, plural, one {# category budget} other {# category budgets}}",
+        "statementFileDeleted": "Deleted the original “{name}” of an imported statement"
       },
-      "someBank": "a bank"
+      "someBank": "a bank",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     },
     "regularPayments": {
       "title": "Regular payments",
@@ -2208,6 +2471,51 @@
       "adminOnly": "Only an admin can make, download or delete backups.",
       "restoreHint": "To restore one: stop Arca, replace finance.db in the data folder with the backup, start Arca again. The guide walks you through it.",
       "error": "That did not work. Try again."
+    },
+    "money": {
+      "noBalance": {
+        "title": "{count, plural, one {# account without a real balance} other {# accounts without a real balance}}",
+        "body": "Their figures are only movements added up, and the forecast judges nothing until they are set.",
+        "action": "Set today's balances"
+      },
+      "differences": {
+        "title": "{count, plural, one {# account differs from the bank} other {# accounts differ from the bank}}",
+        "body": "Look for a movement that is missing, recorded twice or corrected. Arca's balance is not changed by the bank's figure.",
+        "row": "{date}: bank {reported}, Arca {computed}"
+      },
+      "cardDebts": {
+        "title": "{count, plural, one {# debt may be a card counted twice} other {# debts may be a card counted twice}}",
+        "body": "If it is a card you have under Accounts, open the debt and pick its card account.",
+        "action": "Open Debts"
+      },
+      "title": "Money that needs a look",
+      "body": "What your figures can't be sure about right now.",
+      "clear": "Every movement is explained, every transfer has both sides and every paid bill has its movement.",
+      "unresolved": {
+        "title": "{count, plural, one {# movement without a meaning} other {# movements without a meaning}}",
+        "body": "Money that came in here isn't counted as income yet.",
+        "action": "Say what they were"
+      },
+      "unpaired": {
+        "title": "{count, plural, one {# transfer with one side} other {# transfers with one side}}",
+        "body": "They don't count as income or spending, but the other account never showed the money. An alert or a statement may be missing."
+      },
+      "misfiled": {
+        "title": "{count, plural, one {# movement of your own counted as income or spending} other {# movements of your own counted as income or spending}}",
+        "body": "Their text reads like a card payment, an advance or a top-up. Reading them again changes the ones without a category; open the others to decide.",
+        "action": "Read them again",
+        "done": "{count, plural, =0 {Nothing changed: these have a category, so open them to decide.} one {# movement changed. Recent changes can undo it.} other {# movements changed. Recent changes can undo it.}}"
+      },
+      "bills": {
+        "title": "{count, plural, one {# bill paid without a movement} other {# bills paid without a movement}}",
+        "body": "Their money stays set aside and isn't in what you spent.",
+        "action": "Record",
+        "actionLabel": "Record the payment of {name}"
+      },
+      "open": "Open {name}",
+      "more": "and {count} more",
+      "error": "That didn't work. Try again.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
     }
   },
   "importProfiles": {
@@ -2246,8 +2554,10 @@
     "bankTypes": {
       "debitcard": "Checking",
       "savings": "Savings",
+      "low_deposit": "Low-amount deposit",
       "creditcard": "Credit card",
-      "cash": "Cash"
+      "cash": "Cash",
+      "untyped": "No type yet"
     },
     "assetTypes": {
       "spaarrekening": "Savings account",
@@ -2275,6 +2585,9 @@
       "ibanHint": "Used to match imported rows to this account",
       "ibanReadOnly": "{iban} · used to match imported rows",
       "type": "Account type",
+      "typeHint": "Decides which group the account sits in and how its transfers count.",
+      "lowDepositHint": "A wallet like Nequi or Daviplata: under Decreto 222 de 2020 the low-amount deposit is neither a savings nor a current account, but it behaves like a debit account.",
+      "untypedHint": "No type chosen yet: pick one here so the account stops reading as “No type yet”.",
       "startingBalance": "Starting balance",
       "startingBalanceHint": "Added to this account's balance, but never to reports.",
       "balanceAsOf": "Balance as of",
@@ -2284,17 +2597,30 @@
       "balanceConfirm": "Correct this account's balance?",
       "balanceConfirmBody": "You're correcting this account's balance directly, not logging a transaction. This shifts every past and future balance shown for this account, so make sure the new amount is right.",
       "balanceConfirmLabel": "Correct balance",
-      "expiry": "Expiry date",
+      "expiry": "Card expiry (plastic)",
       "transferKind": "Transfer type",
       "transferKindHint": "Transfers to and from this account get this type in your transaction lists.",
+      "setAside": "Money in here is set aside",
+      "setAsideHint": "Transfers to it count as saved. Leave it off for the account you pay from every day.",
       "netWorthHint": "Adds this account's balance to your net worth",
       "add": "Add account",
       "confirmDelete": "Delete this bank account?",
-      "confirmDeleteBody": "Its transactions stay in Activity, but its balance no longer counts toward your net worth, the forecast or safe to spend.",
+      "confirmDeleteBody": "Its transactions stay in Activity, but its balance no longer counts toward your net worth, the forecast or available to spend.",
       "confirmDeleteLabel": "Delete account",
       "overdraft": "Overdraft limit",
       "overdraftHint": "How far below zero your bank lets this account go. Leave it empty if it can't.",
-      "namesHint": "Other names it goes by in your other accounts' transactions, like Revolut**4527 for the card that tops it up."
+      "namesHint": "Other names it goes by in your other accounts' transactions, like MY BANK**4527 for the card that tops it up.",
+      "creditLimit": "Credit limit",
+      "creditLimitHint": "The most the card lets you owe.",
+      "statementDay": "Statement cut-off day",
+      "statementDayHint": "Day of the month, 1 to 31.",
+      "paymentDueDay": "Payment due day",
+      "paymentDueDayHint": "You get a reminder three days before.",
+      "owed": "What you owe",
+      "owedHint": "Typed as a positive amount. Changing it corrects the card's balance.",
+      "holder": "Holder",
+      "holderJoint": "Joint account",
+      "holderHint": "Informational only: it changes no permissions or accounts."
     },
     "asset": {
       "addTitle": "Add an account kept by hand",
@@ -2355,12 +2681,22 @@
       "groups": {
         "checking": "Checking",
         "savings": "Savings",
+        "low_deposit": "Low-amount deposits",
         "investments": "Investments",
         "joint": "Joint accounts",
         "creditcard": "Credit cards",
         "cash": "Cash",
+        "untyped": "No type yet",
         "possessions": "Possessions"
-      }
+      },
+      "creditLimitMeta": "Credit limit {amount}",
+      "setBalances": "Set today's balances",
+      "owed": "you owe {amount}",
+      "unconfirmed": "no balance set",
+      "bankAgrees": "matches the bank on {date}",
+      "bankDiffers": "bank differs by {amount} on {date}",
+      "holderName": "Holder: {name}",
+      "joint": "Joint"
     },
     "overdraftMode": {
       "title": "Count overdraft as spendable",
@@ -2372,7 +2708,8 @@
       "field": "Name {number}",
       "remove": "Remove this name",
       "add": "Add a name",
-      "tooShort": "Names need at least {count} characters, shorter ones are left out."
+      "tooShort": "Names need at least {count} characters, shorter ones are left out.",
+      "placeholder": "MY BANK**1234"
     },
     "suggestions": {
       "title": "Found in your transactions",
@@ -2430,12 +2767,14 @@
       "title": "Welcome to {app}",
       "subtitle": "Set up your household in about five minutes. You can skip anything and come back to it later.",
       "featuresLabel": "What {app} does",
-      "safeToSpend": "Safe to spend",
+      "safeToSpend": "Available to spend",
       "example": "Example",
       "exampleBar": "Example: 58% of the monthly budget used",
       "safeToSpendBody": "One calm number: what's left after bills and savings.",
       "importTitle": "Import your bank's CSV",
       "importBody": "We recognise your bank and map the columns for you. No bank login needed.",
+      "importTitleCop": "Bring your movements in",
+      "importBodyCop": "The card statement PDF, the savings statement XLSX or the automatic e-mail capture — all read in Settings › Import.",
       "planTitle": "Budgets, bills and goals in one place",
       "planBody": "See what's due, what's left and what you're saving for.",
       "start": "Get started",
@@ -2455,8 +2794,11 @@
       "emailHint": "Used to sign in to your account.",
       "emailInvalid": "Enter a valid email address.",
       "emailTaken": "This email address is already registered.",
+      "firstNameMissing": "Enter your first name.",
+      "lastNameMissing": "Enter your last name.",
       "birthday": "Birthday",
       "birthdayPlaceholder": "Pick your birthday",
+      "birthdayHint": "Optional",
       "checking": "Checking…"
     },
     "password": {
@@ -2535,7 +2877,8 @@
       "languageTitle": "Preferred language",
       "languageNative": {
         "en": "Interface in English",
-        "nl": "Interface in het Nederlands"
+        "nl": "Interface in het Nederlands",
+        "es": "Interfaz en español"
       },
       "languageHint": "You can change this anytime in settings."
     },
@@ -2556,11 +2899,11 @@
     },
     "strategy": {
       "title": "Your budget strategy",
-      "subtitle": "How should your income be split? 50 / 30 / 20 works for most households.",
+      "subtitle": "How should your income be split? This is the 50 / 30 / 20 rule, with its 20 shared between commitments (your debts) and savings.",
       "presets": "Preset",
       "custom": "Custom",
       "later": "You can fine-tune this anytime in Plan, under Budget.",
-      "mustTotal": "The three shares need to add up to 100% before you can continue."
+      "mustTotal": "The four shares need to add up to 100% before you can continue."
     },
     "bill": {
       "title": "Add a recurring bill",
@@ -2599,6 +2942,8 @@
       "subtitle": "Upload the CSV export from your bank — or skip and do it later.",
       "choose": "Choose a CSV file",
       "chooseHint": "Drop it here or click to browse. ING, Rabobank, ABN AMRO, bunq, Revolut and KNAB are recognised automatically; for any other bank you point out the columns once.",
+      "subtitleCop": "The card statement PDF, the savings statement XLSX and the automatic e-mail capture bring your movements in — you can set them up later in Settings › Import.",
+      "chooseHintCop": "Drop it here or click to browse. Any bank's CSV works — you point out the columns once.",
       "importing": "Importing {file}…",
       "resultLine": "{imported, plural, one {# transaction imported} other {# transactions imported}}{auto, plural, =0 {} other { · # categorised automatically}}",
       "skipped": "{count} skipped (already there)",
@@ -2635,8 +2980,8 @@
       "bills": "{count, plural, =0 {No recurring bills} one {# recurring bill} other {# recurring bills}}",
       "billsHint": "Added to Upcoming",
       "billsNone": "Add them later in Upcoming",
-      "strategy": "{needs} / {wants} / {savings} strategy",
-      "strategyHint": "Needs, wants, savings",
+      "strategy": "{needs} / {commitments} / {wants} / {savings} strategy",
+      "strategyHint": "Needs, commitments, wants, savings",
       "lockOn": "App lock on",
       "lockOnHint": "PIN when you open the app",
       "lockOff": "No app lock",
@@ -2649,7 +2994,7 @@
       "welcomeNoName": "Welcome to {app}",
       "ready": "Your household is ready.",
       "transactions": "{count, plural, one {# transaction} other {# transactions}} sorted",
-      "plan": "{needs} / {wants} / {savings} plan ready",
+      "plan": "{needs} / {commitments} / {wants} / {savings} plan ready",
       "bills": "{count, plural, one {# bill} other {# bills}} on Upcoming"
     }
   },
@@ -2666,7 +3011,8 @@
     "hint": "The starting balance is added to the account's displayed balance only — reports never change.",
     "later": "Later",
     "save": "{count, plural, one {Save balance} other {Save balances}}",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "owed": "What you owe"
   },
   "avatarCrop": {
     "title": "Crop your photo",
@@ -2732,6 +3078,7 @@
     "income": "Income",
     "budgetTypes": {
       "need": "Need",
+      "commitment": "Commitment",
       "want": "Want",
       "saving": "Saving"
     },
@@ -2876,7 +3223,12 @@
     "planTotalValue": "{total} in {parts} parts",
     "planPaid": "{paid} of {parts} parts paid",
     "planLeft": "{left} left of {total}",
-    "planNextPart": "Part {part} of {parts} on {date}"
+    "planNextPart": "Part {part} of {parts} on {date}",
+    "range": "Range",
+    "fundingMode": "Available in",
+    "rangeValue": "{min} to {max}",
+    "estimateNote": "Estimated: the last amount paid or, before the first payment, the middle of the range.",
+    "scheduled": "Not started yet"
   },
   "recurringForm": {
     "editTitle": "Edit recurring item",
@@ -2913,6 +3265,7 @@
     "budgetType": "Budget type",
     "budgetTypes": {
       "needs": "Needs",
+      "commitments": "Commitments",
       "wants": "Wants",
       "savings": "Savings"
     },
@@ -2923,9 +3276,20 @@
       "weekly": "Weekly",
       "monthly": "Monthly",
       "quarterly": "Quarterly",
+      "semiannual": "Every 6 months",
       "yearly": "Yearly",
-      "four_weekly": "Every 4 weeks"
+      "four_weekly": "Every 4 weeks",
+      "every_30_days": "Every 30 days"
     },
+    "fundingMode": "When the money is available",
+    "fundingModes": {
+      "automatic": "Automatic",
+      "same_month": "Same month",
+      "next_month": "Next month"
+    },
+    "nextDates": "Next charge dates",
+    "nextDatesNote": "In {month} it charges on the {day}.",
+    "nextDatesNote30": "Months with 30 days charge on the 30.",
     "endDate": "Ends on a date",
     "endHint": "After this date the recurring item switches off by itself.",
     "noEnd": "No end date — it runs until you stop it.",
@@ -2966,7 +3330,19 @@
     "planParts": "Number of parts",
     "planPartsHint": "Between {min} and {max} parts, one per period from the start date.",
     "planSummary": "{count} parts of {amount} · the last on {date}",
-    "planHint": "Pay one cost in parts, like the dentist. Each part counts in the month it's due."
+    "planHint": "Pay one cost in parts, like the dentist. Each part counts in the month it's due.",
+    "amountMode": "Kind of amount",
+    "amountModes": {
+      "fixed": "Fixed",
+      "variable": "Variable"
+    },
+    "rangeMin": "Minimum",
+    "rangeMax": "Maximum",
+    "rangeReversed": "The minimum can't be higher than the maximum.",
+    "variableHint": "A payment inside this range is recognised. Until it is paid, the amount is estimated from the last payment or, before the first one, the middle of the range.",
+    "matchAmountHint": "Optional: only match transactions of this amount.",
+    "advanced": "Advanced",
+    "nextDatesIncome": "Next income dates"
   },
   "sharedCost": {
     "row": "Shared cost",
@@ -3052,7 +3428,9 @@
       "branch": "Beta · {ref} {sha}"
     },
     "notifications": "Notifications",
-    "notificationsBadge": "{count, plural, one {# unread notification} other {# unread notifications}}"
+    "notificationsBadge": "{count, plural, one {# unread notification} other {# unread notifications}}",
+    "payroll": "Payslips",
+    "monthClose": "Month close"
   },
   "insights": {
     "title": "Insights",
@@ -3145,7 +3523,7 @@
       "noActivity": "No money in or out this period.",
       "leftPerDay": "About <b>{amount} a day</b> left for the remaining {days, plural, one {# day} other {# days}}",
       "nothingLeft": "Nothing left to spend for the remaining {days, plural, one {# day} other {# days}}",
-      "safeToSpend": "{amount} safe to spend",
+      "safeToSpend": "{amount} available to spend",
       "overBudget": "{amount} over budget",
       "topMerchants": "Top merchants",
       "noMerchants": "No spending at a known merchant this period.",
@@ -3222,10 +3600,11 @@
         "incomeVs": "{change} vs {period, select, none {last period} other {{period}}}",
         "incomeSame": "same as {period, select, none {last period} other {{period}}}",
         "savedShare": "{pct}% of income",
-        "leftToSpend": "Left to spend",
+        "leftToSpend": "Available to spend",
         "perDayDays": "{amount} a day · {count, plural, one {# day} other {# days}}",
         "daysToGo": "{count, plural, one {# day} other {# days}} to go",
-        "overDays": "over {count, plural, one {# day} other {# days}}"
+        "overDays": "over {count, plural, one {# day} other {# days}}",
+        "reservedUnrecorded": "Of that, {amount} is bills marked paid with no recorded movement."
       },
       "breakdown": {
         "title": "Where it went",
@@ -3255,10 +3634,10 @@
       "finishedOnly": "finished months only",
       "noFinished": "Counts the month in progress until one has finished",
       "split": "Split vs your plan",
-      "splitPlan": "{needs} · {wants} · {savings}",
+      "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
       "savings": "Savings",
-      "splitDescription": "Needs {needs}%, wants {wants}% and savings {savings}% of income",
-      "splitNone": "No income in these months to compare with.",
+      "splitDescription": "Needs {needs}%, commitments {commitments}%, wants {wants}% and savings {savings}% of income",
+      "splitNone": "Not enough data yet: no completed month has salary or recurring income to compare.",
       "chartTitle": "Spending per month",
       "chartSubtitle": "Against income, with what was left over underneath",
       "chartDescription": "Spending and income per month: {months}",
@@ -3266,6 +3645,7 @@
       "chart": {
         "all": "All spending",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "income": "Income",
         "avgSpend": "Avg. spend",
@@ -3283,6 +3663,7 @@
       "movers": {
         "title": "Biggest movers",
         "subtitle": "Per month, {after} vs {before}",
+        "subtitleNoBefore": "Per month, {after} (no earlier months to compare)",
         "up": "Went up",
         "down": "Went down",
         "fromTo": "{from} → {to}",
@@ -3306,6 +3687,7 @@
         "filter": "Filter by budget type",
         "all": "All",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "seeTransactions": "See transactions",
         "category": "Category",
@@ -3322,6 +3704,7 @@
         "metaShare": "{pct}% of expenses · {group}",
         "metaMerchants": "{pct}% · {merchants}",
         "groupNeeds": "needs",
+        "groupCommitments": "commitments",
         "groupWants": "wants",
         "due": "due {date}"
       },
@@ -3339,7 +3722,7 @@
         "body": "Import your bank's transactions and Trends shows how spending, income and categories move month by month.",
         "action": "Import transactions",
         "chart": "Spending per month appears here",
-        "chartBody": "Needs and wants against income",
+        "chartBody": "Needs, commitments and wants against income",
         "movers": "Biggest movers appear here",
         "moversBody": "What went up or down per month"
       },
@@ -3402,14 +3785,15 @@
         "spark": "{name}: from {from} to {to}",
         "chipSynced": "{count} synced from imports",
         "chipEntered": "{count} you entered",
-        "chipLinked": "{count} from Plan and Debts",
+        "chipLinked": "{count} from Debts",
         "hint": "Tap a row to open it",
         "cardTypes": {
-          "bank": "Bank account",
           "debitcard": "Checking",
+          "low_deposit": "Low-amount deposit",
           "creditcard": "Credit card",
           "savings": "Savings",
-          "cash": "Cash"
+          "cash": "Cash",
+          "untyped": "No type yet"
         },
         "metaBank": "{kind} · synced from imports · {suffix}",
         "metaBankNoNumber": "{kind} · synced from imports",
@@ -3423,13 +3807,14 @@
         },
         "metaEntered": "{kind} · you entered it on {date}",
         "metaEnteredNoDate": "{kind} · you entered it",
-        "metaGoal": "Savings goal · from Plan",
-        "metaGoalMonthly": "Savings goal · from Plan · {amount}/mo",
         "metaOwed": "Owed to you · from Debts",
         "perMonth": "{amount}/mo",
         "rate": "{rate}% a year",
         "neverPaysOff": "never paid off at this rate",
-        "debtFree": "debt-free {date}"
+        "debtFree": "debt-free {date}",
+        "rateEa": "{rate}% E.A.",
+        "unconfirmed": "from movements only: set its balance",
+        "bankEstimate": "≈ per the bank on {date}"
       },
       "changes": {
         "title": "What changed in {month}",
@@ -3437,13 +3822,11 @@
         "subtitleDue": "{amount} so far · {name} of {income} due {date}",
         "none": "Nothing has moved yet this month.",
         "groups": {
-          "contributions": "Contributions",
           "debts": "Debt paid down",
           "manual": "Market and manual",
-          "cash": "Cash"
+          "cash": "Cash",
+          "revaluation": "Basis change (bank payoff value)"
         },
-        "metaGoal": "From Plan",
-        "metaGoalDate": "From Plan · {date}",
         "metaPaidDown": "{amount} off the balance",
         "metaDebtUp": "Balance went up",
         "metaPaidBack": "Paid back to you",
@@ -3451,7 +3834,8 @@
         "metaUpdated": "You updated it on {date}",
         "metaChanged": "Value changed",
         "metaSpending": "Bills and spending this month",
-        "metaIncome": "Income and transfers this month"
+        "metaIncome": "Income and transfers this month",
+        "metaBankBasis": "Now counted at the bank's payoff value ({date}), not the schedule's capital"
       },
       "update": {
         "title": "Update balances",
@@ -3572,12 +3956,12 @@
         "incomeStability": "Your monthly income moves about {pct} from month to month."
       },
       "missing": {
-        "savingsRate": "Needs at least one completed month with recorded income.",
+        "savingsRate": "Needs at least one completed month with a salary or recurring income.",
         "emergencyFund": "Needs a savings or current account and some recorded spending.",
         "budgetAdherence": "Needs an overall budget and at least one completed month of spending.",
-        "recurringExpenses": "Needs recorded income and at least one active recurring item.",
-        "debtRatio": "Needs recorded income to compare debt payments against.",
-        "incomeStability": "Needs at least three completed months with recorded income."
+        "recurringExpenses": "Needs a salary or recurring income and at least one active recurring item.",
+        "debtRatio": "Needs a salary or recurring income to compare debt payments against.",
+        "incomeStability": "Needs at least three completed months with a salary or recurring income."
       },
       "history": "Monthly history",
       "historySubtitle": "Each budget month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} · the score is saved when the month closes",
@@ -3609,7 +3993,7 @@
         "title": "Projected balance · {range, select, d30 {next 30 days} other {next 3 months}}",
         "subtitle": "Scheduled bills, expected income and payments you already booked",
         "subtitleCumulative": "No account balance is set, so this adds up cash flow from today",
-        "balanceToday": "Balance today <b>{amount}</b>",
+        "balanceToday": "Today's balance across all accounts, cards included <b>{amount}</b>",
         "cashFlowToday": "Cash flow from today",
         "label": "Line chart of the projected balance from {from} to {to}. It starts at {start}, is lowest at {lowest} on {lowestDate} and ends at {end}.",
         "today": "Today",
@@ -3652,14 +4036,17 @@
         "emptyTitle": "Nothing to forecast yet",
         "emptyBody": "Set a starting balance on an account or add your bills and income, and Arca projects where your money goes.",
         "emptyAction": "Add recurring item",
-        "cumulative": "No account balance is set, so these figures add up cash flow from today.",
         "pastLimitTitle": "You go past your overdraft on {date}",
         "pastLimitBody": "The forecast drops to <b>{amount}</b> on {date}, {diff} past your {limit} overdraft limit. Move a payment or plan extra income before then.",
         "inOverdraftTitle": "You dip into your overdraft",
         "inOverdraftBody": "On {date} you're down to <b>{amount}</b>. That's {used} of your {limit} overdraft, with {left} still to spare.",
         "nearLimitTitle": "You get close to your overdraft limit",
         "nearLimitBody": "On {date} you're down to <b>{amount}</b>, only {left} above your {limit} overdraft limit.",
-        "healthyOverdraftBody": "At the lowest point, on {date}, you're at <b>{amount}</b>, still {left} above your {limit} overdraft limit."
+        "healthyOverdraftBody": "At the lowest point, on {date}, you're at <b>{amount}</b>, still {left} above your {limit} overdraft limit.",
+        "unknown": "Balances missing",
+        "unknownTitle": "Set your real balances first",
+        "unknownBody": "Some account has no balance, so Arca can't tell whether the money lasts. Enter today's balance of every account once.",
+        "unknownAction": "Set today's balances"
       },
       "plan": {
         "title": "{month} plan",
@@ -3685,7 +4072,7 @@
         "budgetOverallCovers": "Your overall budget, with {amount} of bills inside it",
         "debts": "Debt payments",
         "debtsMeta": "Minimum payments of debts without a recurring bill",
-        "free": "Free to spend",
+        "free": "Unassigned",
         "freeMeta": "About {amount} a day for everything else",
         "short": "Short",
         "shortMeta": "This plan spends {amount} more than comes in",
@@ -3694,9 +4081,10 @@
       },
       "strategy": {
         "title": "Budget distribution",
-        "setTo": "Your budget is set to <b>{needs} / {wants} / {savings}</b>",
+        "setTo": "Your budget is set to <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Change strategy",
         "needs": "Needs",
+        "commitments": "Commitments",
         "wants": "Wants",
         "savings": "Savings",
         "ofTarget": "Target {target}%",
@@ -3717,7 +4105,8 @@
         "nothing": "Nothing scheduled in the next 3 months.",
         "calendarLabel": "Money moving in the next five weeks",
         "dayLabel": "{date}: {amount}",
-        "dayEmpty": "Nothing moves on this day."
+        "dayEmpty": "Nothing moves on this day.",
+        "whenEstimated": "{date} · {days, plural, =0 {today} =1 {tomorrow} other {in # days}} · estimated"
       },
       "projection": {
         "title": "Projected net worth · 12 months",
@@ -3749,6 +4138,7 @@
           "monthlyOn": "Monthly on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
           "weekly": "{amount} a week",
           "quarterly": "{amount} a quarter",
+          "semiannual": "{amount} every 6 months",
           "yearly": "{amount} a year",
           "daily": "{amount} a day",
           "once": "Once · {date}",
@@ -3757,8 +4147,12 @@
           "goalBy": "{current} of {target} · {date}",
           "budget": "Monthly budget",
           "subOf": "Part of {parent}",
-          "four_weekly": "{amount} every four weeks"
-        }
+          "four_weekly": "{amount} every four weeks",
+          "every_30_days": "{amount} every 30 days"
+        },
+        "estimated": "estimated",
+        "fromDate": "from {date}",
+        "notStartedIncluded": "Includes {count, plural, one {# not started yet} other {# not started yet}}"
       },
       "override": {
         "kind": {
@@ -3818,7 +4212,7 @@
       "nothingSpent": "No spending in this period yet.",
       "other": "<b>{amount}</b> is still in Other, {count, plural, one {# transaction} other {# transactions}} without a category.",
       "otherNone": "Every transaction in this period has a category.",
-      "left": "Left to spend: <b>{amount}</b> after the bills still due, about <b>{perDay} a day</b> for {count, plural, one {# day} other {# days}}.",
+      "left": "Available to spend: <b>{amount}</b> after the bills still due, about <b>{perDay} a day</b> for {count, plural, one {# day} other {# days}}.",
       "overBudget": "You're <b>{amount}</b> over budget with {count, plural, one {# day} other {# days}} to go.",
       "perDay": "You spent <b>{amount} a day</b> on average.",
       "prevPerDay": "Last period you averaged {amount} a day.",
@@ -3849,7 +4243,7 @@
     "subtitle": "{date} · payday {count, plural, =0 {today} one {tomorrow} other {in # days}}",
     "review": "Review",
     "hero": {
-      "title": "Safe to spend",
+      "title": "Available to spend",
       "pace": {
         "onPace": "On pace",
         "fast": "Spending fast",
@@ -3868,7 +4262,19 @@
       "paceTitle": "Spending pace",
       "underPace": "{amount} under an even pace",
       "overPace": "{amount} over an even pace",
-      "paceDescription": "Line chart of spending so far, {spent}, against an even pace through the budget period, {even} by today."
+      "paceDescription": "Line chart of spending so far, {spent}, against an even pace through the budget period, {even} by today.",
+      "free": {
+        "title": "Free until {date}",
+        "missing": "You are short {amount}",
+        "budgetLeft": "Left of your budget: {amount}",
+        "showBreakdown": "See breakdown",
+        "breakdownTitle": "Free until next payday",
+        "accounts": "In your accounts",
+        "bills": "Bills before next payday",
+        "categories": "Category budgets",
+        "categoryLine": "Limit {limit} · Spent {spent} · Left {left}",
+        "total": "Free"
+      }
     },
     "month": {
       "title": "This month",
@@ -3881,7 +4287,10 @@
       "fixed": "{amount} of it fixed costs",
       "ofIncome": "of income",
       "billsBefore": "{count, plural, one {# bill} other {# bills}} before {date}",
-      "noBills": "Nothing left to pay"
+      "noBills": "Nothing left to pay",
+      "commitments": "{amount} to pay debts",
+      "unresolved": "{amount} came in unexplained",
+      "unresolvedLabel": "Say what it was: {amount} came in and doesn't count as income yet"
     },
     "chart": {
       "title": "Income vs spending",
@@ -3902,8 +4311,7 @@
       "splitDescription": "You own {assets} and owe {debts}.",
       "chartDescription": "Line of your net worth over the last {months} months, from {from} to {to}.",
       "rows": {
-        "accounts": "Accounts",
-        "goals": "Savings goals",
+        "accounts": "Assets",
         "debts": "Debts"
       },
       "empty": "Add your accounts, savings and debts to see what you're worth.",
@@ -3914,8 +4322,11 @@
       "due": "{amount} due",
       "all": "All bills",
       "empty": "Nothing left to pay this month.",
-      "overdue": "Overdue",
-      "inDays": "{count, plural, =0 {Today} =1 {Tomorrow} other {In # days}} · {date}"
+      "inDays": "{count, plural, =0 {Today} =1 {Tomorrow} other {In # days}} · {date}",
+      "estimated": "estimated",
+      "overdueBy": "{count, plural, one {Overdue by # day} other {Overdue by # days}} · {date}",
+      "expectedAgo": "{count, plural, one {Expected # day ago} other {Expected # days ago}} · {date}",
+      "minimum": "minimum {amount}"
     },
     "activity": {
       "title": "Recent activity",
@@ -3936,7 +4347,7 @@
       }
     },
     "accounts": {
-      "title": "Accounts",
+      "title": "Account balances",
       "total": "{amount} total",
       "overdraftUsed": "{used} of {limit} overdraft",
       "available": "{amount} incl. overdraft"
@@ -3984,11 +4395,13 @@
     "whatsNew": {
       "title": "Arca {version} is in",
       "body": "{title}. Settings › About lists everything that changed.",
-      "bodyNoTitle": "Settings › About lists everything that changed."
+      "bodyNoTitle": "Settings › About lists everything that changed.",
+      "link": "See what changed"
     },
     "updateAvailable": {
       "title": "Arca {version} is out",
-      "body": "Update when it suits you; Arca backs the database up first. Settings › About has the release notes."
+      "body": "Update when it suits you; Arca backs the database up first. Settings › About has the release notes.",
+      "link": "See what's new"
     }
   },
   "billStatus": {
@@ -4009,7 +4422,19 @@
     "yesReceived": "Yes, received",
     "notYet": "Not yet",
     "teach": "Teach Arca the pattern",
-    "teachHint": "So it ticks this off itself next time"
+    "teachHint": "So it ticks this off itself next time",
+    "exactTitle": "How much did you pay?",
+    "exactIncomeTitle": "How much came in?",
+    "exactHint": "It starts from the estimate. Enter the exact amount.",
+    "exactSave": "Mark as paid",
+    "exactSaveIncome": "Mark as received",
+    "record": {
+      "title": "Record the payment of {name} too?",
+      "body": "No movement shows it yet, so its {amount} stay set aside and don't count as spent. Recording it adds a movement on {date}{account, select, none {} other { from {account}}}. If your bank reports it later, it isn't added twice.",
+      "confirm": "Record it",
+      "cancel": "Not now"
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "activity": {
     "title": "Activity",
@@ -4026,7 +4451,8 @@
       "paidBack": "Paid back",
       "split": "Split",
       "recurring": "Recurring",
-      "notInReports": "Not in reports"
+      "notInReports": "Not in reports",
+      "fundsMonth": "In {month}"
     },
     "bulk": {
       "deselect": "Deselect"
@@ -4065,6 +4491,7 @@
       "unknown": "Unknown, set one",
       "notLinked": "Not linked",
       "addNote": "Add a note",
+      "fundsAutomatic": "Automatic",
       "chooseGoal": "Choose a savings goal",
       "budgetTypeDefault": "Default ({type})",
       "transferAuto": "Auto (from account)",
@@ -4109,6 +4536,7 @@
       },
       "budgetType": {
         "needs": "Need",
+        "commitments": "Commitment",
         "wants": "Want",
         "save": "Save"
       },
@@ -4120,13 +4548,17 @@
         "transferType": "Transfer type",
         "savingsGoal": "Savings goal",
         "note": "Note",
-        "receipt": "Receipt"
+        "fundsMonth": "Available in",
+        "receipt": "Receipt",
+        "debt": "Debt",
+        "otherAccount": "Other account",
+        "otherAccountNone": "Not linked"
       },
       "actions": {
         "split": "Split",
         "adjustSplit": "Adjust split",
         "link": "Link reimbursement",
-        "linkHint": "Open the money that came back (the Tikkie) to link it to this expense.",
+        "linkHint": "Open the money that came back (the refund) to link it to this expense.",
         "recurring": "Make recurring",
         "rule": "Create a rule",
         "receipt": "Add receipt",
@@ -4179,7 +4611,10 @@
         "description": "Description",
         "raw": "Bank line",
         "copy": "Copy {label}",
-        "copied": "Copied"
+        "copied": "Copied",
+        "fxLabel": "In foreign currency",
+        "fx": "{original} to {converted} (TRM of {date}), estimated value",
+        "fxStatement": "{original} to {converted} (TRM of {date})"
       },
       "left": "{amount} left",
       "nextCharge": "Next charge",
@@ -4215,7 +4650,11 @@
       "nextPayment": "Next payment",
       "incomeUp": "Income went up {amount} in {month}",
       "incomeDown": "Income went down {amount} in {month}",
-      "receivedInYear": "{amount} received in {year}"
+      "receivedInYear": "{amount} received in {year}",
+      "chooseDebt": "Which debt does it belong to?",
+      "fundsAutomaticInline": "automatic",
+      "monthClosed": "That month is closed. Reopen it in Month close.",
+      "actionFailed": "That action did not go through. Try again."
     },
     "rule": {
       "titleCreate": "Create a rule",
@@ -4299,9 +4738,11 @@
       "weekly": "weekly",
       "monthly": "monthly",
       "quarterly": "quarterly",
+      "semiannual": "every 6 months",
       "yearly": "yearly",
       "once": "one-off",
-      "four_weekly": "every four weeks"
+      "four_weekly": "every four weeks",
+      "every_30_days": "every 30 days"
     },
     "merchantPicker": {
       "title": "Merchant",
@@ -4361,7 +4802,7 @@
         "today": "Today",
         "allocated": "Allocated",
         "categories": "{count, plural, one {# category} other {# categories}}",
-        "free": "Free",
+        "free": "Unassigned",
         "freeSub": "Not in a category",
         "billsLeft": "Bills to come",
         "billsLeftSub": "{count, plural, one {# still to pay} other {# still to pay}}",
@@ -4383,12 +4824,13 @@
         "subtitle": "Share of income so far, against the target",
         "adjust": "Adjust",
         "nodig": "Needs",
+        "schulden": "Commitments",
         "willen": "Wants",
         "sparen": "Savings",
         "of": "<b>{actual}</b> of {target}",
         "target": "Target",
         "actual": "Actual",
-        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, wants {wants}, savings {savings}.} recurring {On your regular income of {income} a month: needs {needs}, wants {wants}, savings {savings}.} other {On the {income} that came in this month: needs {needs}, wants {wants}, savings {savings}.}}",
+        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} recurring {On your regular income of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} other {On the {income} that came in this month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.}}",
         "noIncome": "No recurring income set up and no income this month yet, so there is nothing to split. Add your salary as recurring income, or the percentages apply as soon as income comes in."
       },
       "categories": {
@@ -4405,9 +4847,10 @@
         "overBudget": "Over budget",
         "unbudgeted": {
           "title": "Unbudgeted spending",
-          "bodyFree": "Categories without a budget · comes out of the free {amount}",
+          "bodyFree": "Categories without a budget · comes out of the unassigned {amount}",
           "body": "Categories without a budget · outside this budget"
-        }
+        },
+        "editAll": "Edit all"
       },
       "suggestion": {
         "label": "Suggestion",
@@ -4459,13 +4902,17 @@
         "nextIncomeLabel": "Next income",
         "nextIncomeValue": "{name} · {date} · {amount}",
         "nextIncomeNoAmount": "{name} · {date}",
+        "nextIncomePending": "pending, not yet available",
         "frequency": {
           "daily": "daily",
           "weekly": "weekly",
           "four_weekly": "every four weeks",
+          "every_30_days": "every 30 days",
           "quarterly": "quarterly",
+          "semiannual": "every 6 months",
           "yearly": "yearly"
-        }
+        },
+        "estimated": "estimated"
       },
       "needsCategory": {
         "title": "Needs a category",
@@ -4474,7 +4921,8 @@
         "more": "{count} more",
         "sort": "Sort them"
       },
-      "periodCurrent": "Currently"
+      "periodCurrent": "Currently",
+      "editAll": "Edit all category budgets"
     },
     "debts": {
       "add": "Add a debt",
@@ -4549,10 +4997,12 @@
           "never": "Minimums never clear it",
           "now": "Now",
           "allPaid": "Everything is paid off",
-          "none": "No debts of your own"
+          "none": "No debts of your own",
+          "estimate": "estimate"
         },
         "interestToCome": "{amount} interest still to come",
-        "freeWithExtra": "with {amount} extra · {date} at the minimums"
+        "freeWithExtra": "with {amount} extra · {date} at the minimums",
+        "totalEstimate": "≈ estimated from the bank's balance"
       },
       "tile": {
         "paidBy": "Paid by “{name}”",
@@ -4571,7 +5021,9 @@
         "interest": "Interest",
         "perYear": "{rate}% p.a.",
         "noInterest": "None",
-        "extraPlus": "+{amount}"
+        "extraPlus": "+{amount}",
+        "perYearEa": "{rate}% E.A.",
+        "payoffInEstimate": "Free around {date}"
       },
       "notice": {
         "covers": "{dir, select, owed {Their} other {Your}} <b>{payment}</b> covers <b>{interest}</b> interest. <b>{principal}</b> goes to the balance.",
@@ -4579,7 +5031,10 @@
         "noInterest": "No interest: all of {dir, select, owed {their} other {your}} <b>{payment}</b> goes to the balance.",
         "noPayment": "No monthly payment set, so there is no payoff date yet.",
         "payoff": "{dir, select, owed {Paid back} other {Debt-free}} in <b>{count, plural, one {# month} other {# months}}</b> (<b>{date}</b>).",
-        "payoffPast": "At this payment it was {dir, select, owed {paid back} other {paid off}} in <b>{date}</b>."
+        "payoffPast": "At this payment it was {dir, select, owed {paid back} other {paid off}} in <b>{date}</b>.",
+        "estimate": "This is an estimate.",
+        "chargesIncluded": "Includes {amount} in insurance and other charges.",
+        "chargesOnly": "{dir, select, owed {Their} other {Your}} <b>{payment}</b> payment goes entirely to insurance and other charges: nothing is left for interest or principal."
       },
       "owed": {
         "title": "Owed to you",
@@ -4632,7 +5087,7 @@
         "saved": "Interest saved",
         "months": "{count, plural, one {# month} other {# months}}",
         "free": {
-          "title": "Free to spend each month",
+          "title": "Unassigned each month",
           "change": "{from} now, {to} with the extra",
           "short": "You'd be {amount} short each month",
           "stillLeft": "Still money left each month",
@@ -4664,7 +5119,8 @@
           "paidOffRolls": "paid off {date}, rolls to {name}",
           "paidOff": "paid off {date}",
           "spreadOn": "its share is spread over the debts left",
-          "none": "—"
+          "none": "—",
+          "rateEa": "{rate}% E.A."
         }
       },
       "sheet": {
@@ -4723,6 +5179,44 @@
           "notLinked": "None",
           "pctPaidOff": "<b>{pct}%</b> paid off · {amount}",
           "pctReceived": "<b>{pct}%</b> received · {amount}"
+        },
+        "perYearEa": "{rate}% E.A.",
+        "freeByEstimate": "Debt-free around {date}",
+        "updateRate": "Update rate",
+        "instalmentNow": "Next instalment",
+        "estimateNote": "Estimated payments: the real ones change with the rate or with what you pay.",
+        "trail": {
+          "title": "What happened to this money",
+          "received": "Money received",
+          "receivedOwed": "Money lent",
+          "payment": "Payment",
+          "logged": "Payment you logged"
+        },
+        "estimatedToday": "Balance today (estimate)",
+        "estimatedTodayShort": "Principal {principal} + {interest} in accrued interest over {days, plural, one {# day} other {# days}}.",
+        "estimatedTodayDetail": "Estimate: principal {principal} plus {interest} in interest accrued since {date} ({days, plural, one {# day} other {# days}}). Totals and net worth keep using the principal balance.",
+        "charges": "Insurance and other charges",
+        "bankPayment": "Total payment per the bank",
+        "bankPaymentDiff": "Difference from your instalment",
+        "splitWithCharges": "{principal} to balance · {interest} interest · {charges} insurance and charges",
+        "documents": {
+          "title": "Documents",
+          "privacy": "These documents may contain ID numbers. Only signed-in accounts can see them.",
+          "upload": "Upload document",
+          "uploading": "Uploading…",
+          "empty": "No documents yet.",
+          "view": "View",
+          "viewLabel": "View {name}",
+          "download": "Download",
+          "downloadLabel": "Download {name}",
+          "delete": "Delete",
+          "deleteLabel": "Delete {name}",
+          "deleteConfirmTitle": "Delete “{name}”?",
+          "deleteConfirmBody": "The file is removed from disk and cannot be recovered.",
+          "deleteConfirmLabel": "Delete document",
+          "loadError": "Could not load the documents.",
+          "uploadError": "Could not upload the document.",
+          "deleteError": "Could not delete the document."
         }
       },
       "logPayment": {
@@ -4755,7 +5249,11 @@
         "noBill": "No bill linked · due around the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
         "noBillNoDay": "No bill linked",
         "paid": "paid",
-        "extraYear": "Extra paid so far this year"
+        "extraYear": "Extra paid so far this year",
+        "paidLogged": "Paid {date} · logged by you",
+        "irregular": "Irregular payment · log what you pay",
+        "log": "Log",
+        "estimated": "estimated"
       },
       "phone": {
         "heroLine": "{count, plural, one {# debt} other {# debts}} · {amount} a month in minimums",
@@ -4764,6 +5262,43 @@
         "payOffFirst": "Pay off first",
         "orderResult": "Debt-free {date}",
         "orderResultLess": "Debt-free {date} · {amount} less interest"
+      },
+      "cardDebts": {
+        "title": "Credit cards",
+        "subtitle": "Revolving debt from the account balance · not in the simulator",
+        "owed": "You owe",
+        "limit": "Credit limit",
+        "available": "Available",
+        "statementDay": "Statement day {day}",
+        "dueDate": "Due {date}",
+        "dueDay": "Due day {day}",
+        "note": "Revolving debt: it follows every purchase and payment on the account and stays out of the amortisation simulations.",
+        "statementTitle": "Statement of {date}",
+        "totalPayment": "Total payment",
+        "minimumPayment": "Minimum payment",
+        "payBy": "Pay by",
+        "future": "Instalments still to come, per the statement of {date}",
+        "later": "Later: {count, plural, one {# month} other {# months}}, {amount}",
+        "statementPaid": "Paid. Purchases made after the cut arrive on the next statement."
+      },
+      "bank": {
+        "title": "Balance per the bank",
+        "note": "≈ per the bank on {date}, with interest to today",
+        "capital": "Capital in the schedule: {amount}",
+        "hint": "Type the payoff total your bank's app shows, and its date. Arca adds the interest up to today and subtracts what you pay after it.",
+        "shown": "The bank showed {amount} on {date}.",
+        "dailyHistory": "Grows {amount} a day, from your last two balances ({days, plural, one {# day} other {# days}} since).",
+        "dailyRate": "Grows {amount} a day, from the rate on the capital ({days, plural, one {# day} other {# days}} since).",
+        "paidSince": "Payments subtracted since that date: {amount}.",
+        "sameDay": "A payment is dated the same day as the balance: it is assumed the bank had not included it yet.",
+        "amount": "Payoff total",
+        "date": "Date",
+        "save": "Save balance",
+        "remove": "Remove this balance",
+        "invalidAmount": "Enter an amount above zero.",
+        "futureDate": "The date can't be in the future.",
+        "error": "Couldn't save.",
+        "totalEstimate": "≈ estimated from the bank's balance"
       }
     },
     "goals": {
@@ -4833,6 +5368,127 @@
       }
     }
   },
+  "cardCost": {
+    "title": "What will it cost me?",
+    "subtitle": "What you end up paying for a purchase in instalments, a cash advance or a balance transfer on your credit card.",
+    "open": "What will it cost me?",
+    "back": "Back to Debts",
+    "kinds": {
+      "purchase": "Purchase",
+      "advance": "Cash advance",
+      "transfer": "Balance transfer"
+    },
+    "channels": {
+      "branch": "Bank branch",
+      "app": "App or website",
+      "ownAtm": "The bank's ATM",
+      "otherAtm": "Another network's ATM",
+      "correspondent": "Banking agent (corresponsal)",
+      "otherBranch": "Another network's branch",
+      "abroad": "ATM abroad"
+    },
+    "form": {
+      "title": "The operation",
+      "kind": "What you want to do",
+      "card": "Card",
+      "editRates": "This card's rates and fees",
+      "amount": {
+        "purchase": "Purchase amount",
+        "advance": "Cash you will take out",
+        "transfer": "Debt you will move"
+      },
+      "instalments": "Number of instalments",
+      "instalmentsHint": "From 1 to {max} months.",
+      "instalmentsPick": "{count, plural, one {# instalment} other {# instalments}}",
+      "channel": "Where you take the cash",
+      "date": "Date"
+    },
+    "result": {
+      "label": "Result",
+      "start": "Enter the amount and see what you end up paying.",
+      "missing": {
+        "single": "This card has no rate for a purchase in one instalment yet.",
+        "deferred": "This card has no rate for purchases in instalments yet. It is on your statement or the bank's website.",
+        "advance": "This card has no cash advance rate yet. It is on your statement or the bank's website.",
+        "transfer": "There is no balance transfer rate yet. It is the one offered by the bank that takes over the debt.",
+        "late": "This card has no late payment rate yet."
+      },
+      "addRates": "Add the rates",
+      "instalment": "Monthly instalment",
+      "firstInstalment": "First instalment",
+      "payOnce": "One payment",
+      "onceLine": "You pay it all on the next statement.",
+      "fixedLine": "You pay {count} instalments of about the same amount.",
+      "fallingLine": "It takes {count} instalments that go down; the last one is {last}.",
+      "noDates": "Set the statement and payment due day on the card's account to see the dates.",
+      "dateOnce": "You pay it around {date}.",
+      "dates": "First instalment around {first}, the last around {last}.",
+      "amount": "Amount",
+      "interest": "Total interest",
+      "fee": "Cash advance fee",
+      "feeUnknown": "Not known",
+      "total": "You end up paying",
+      "extra": "You pay {extra} extra: {percent}% on top of the amount.",
+      "noExtra": "You pay nothing extra.",
+      "compare": "In 1 instalment you would pay {single}. Spreading it costs you {more} more.",
+      "compareSame": "In 1 instalment you would pay the same: {single}.",
+      "singleAssumed": "One instalment is counted at 0% interest, if you pay in full on time. Some cards do charge; if yours does, save that rate.",
+      "feeUnknownNote": "The card has no fee saved for this channel, so the total leaves it out.",
+      "monthlyFee": "Separately, the card charges a {fee} monthly fee, with or without this operation."
+    },
+    "about": {
+      "title": "The card's rates",
+      "savedOn": "Saved on {date}. The bank can change them every month.",
+      "rateValue": "{ea}% E.A. · {monthly}% monthly",
+      "aboveUsury": "Above the usury rate ({usury}% E.A.), the legal maximum: {rates}. Check that you typed it right; if it is what you are charged, take it up with the bank.",
+      "stale": "The usury rate we have applies from {date}, more than 45 days ago. It may have changed.",
+      "reference": "Usury rate: {usury}% E.A., in force from {from} to {to}. It is 1.5 times the certified consumer rate ({tibc}%) of Colombia's Superintendencia Financiera (datos.gov.co).",
+      "noReference": "We don't have the usury rate yet, so we can't tell you when a rate is above the legal maximum.",
+      "estimateTitle": "This is an estimate",
+      "method": {
+        "fixed": "We use the same instalment every month, with interest on what you still owe and one month of interest per instalment. It isn't confirmed that your bank works this way; it also counts the exact days, so your statement can differ.",
+        "constant_capital": "Every month you repay the same part of the debt plus interest on the rest, with one month of interest per instalment. It isn't confirmed that your bank works this way; it also counts the exact days, so your statement can differ."
+      },
+      "notIncluded": "It leaves out debtor's insurance, late payment interest and the 4x1000 tax."
+    },
+    "rates": {
+      "title": "Rates and fees",
+      "close": "Close",
+      "cancel": "Cancel",
+      "save": "Save",
+      "error": "Couldn't save. Check the values and try again.",
+      "intro": "Copy them from your statement or the bank's website. Leave empty what you don't know; a 0 means you aren't charged.",
+      "ratesTitle": "Interest rates",
+      "quote": "How the rate is quoted",
+      "ea": "E.A.",
+      "monthly": "Monthly (M.V.)",
+      "equalsEa": "Equals {rate}% E.A.",
+      "equalsMonthly": "Equals {rate}% monthly",
+      "singleHint": "Almost always 0.",
+      "fields": {
+        "single": "Purchases in 1 instalment",
+        "deferred": "Purchases in instalments",
+        "advance": "Cash advances",
+        "transfer": "Balance transfer",
+        "late": "Late payment"
+      },
+      "feesTitle": "Cash advance fee",
+      "feesHint": "What the bank charges each time, by where you do it.",
+      "monthlyFee": "Monthly card fee",
+      "monthlyFeeHint": "Not added to the cost: you pay it with or without the operation.",
+      "methodTitle": "How it charges instalments",
+      "methods": {
+        "fixed": "Equal instalment",
+        "constant_capital": "Equal principal"
+      },
+      "methodHint": "Check your statement: if a purchase repays the same principal every month and the instalment goes down, choose equal principal."
+    },
+    "empty": {
+      "title": "Add your credit card first",
+      "body": "Create an account of the credit card type in Settings, then come back to save its rates.",
+      "action": "Go to Accounts"
+    }
+  },
   "debtForm": {
     "close": "Close",
     "owe": "I owe",
@@ -4855,6 +5511,16 @@
     "paymentOverridden": "You set this amount yourself. The linked recurring {count, plural, one {bill comes} other {bills come}} to {amount} per month.",
     "useLinkedAmount": "Use linked bill amount",
     "interestRate": "Annual interest rate",
+    "rateType": "Rate type",
+    "rateEa": "E.A.",
+    "rateMonthly": "Monthly",
+    "equivalentMonthly": "Equivalent: {rate}% monthly",
+    "equivalentEa": "Equivalent: {rate}% E.A.",
+    "termMonths": "Term (months)",
+    "termHint": "Ends {date}",
+    "monthsAtPayment": "At this payment it takes {count, plural, one {# month} other {# months}} to pay off.",
+    "neverAtPayment": "At this payment it never pays off at this rate.",
+    "termNeedsPayment": "With this term the payment is {amount} a month; you entered {payment}.",
     "startDate": "Start date",
     "originalAmount": "Original debt amount",
     "originalHint": "Optional — only needed if you started tracking after paying some of it off.",
@@ -4879,7 +5545,48 @@
     "delete": "Delete",
     "confirmDelete": "Delete debt “{name}”?",
     "confirmDeleteBody": "Its linked recurring payments stay, they're just no longer tied to this debt.",
-    "confirmDeleteLabel": "Delete debt"
+    "confirmDeleteLabel": "Delete debt",
+    "rateQuote": "How the rate is quoted",
+    "rateFixed": "Fixed",
+    "rateVariable": "Variable",
+    "rateVariableHint": "When it changes, use “Update rate” on the debt. Dates and interest are estimates.",
+    "instalmentType": "Instalment type",
+    "instalmentTypes": {
+      "fixed": {
+        "label": "Fixed",
+        "hint": "You pay the same every month."
+      },
+      "constant_capital": {
+        "label": "Constant capital",
+        "hint": "You repay the same principal every month plus interest on what is left, so the instalment goes down."
+      },
+      "irregular": {
+        "label": "Irregular",
+        "hint": "You pay a different amount each time and log what you paid. The balance only goes down by those payments."
+      }
+    },
+    "minPaymentEstimate": "Minimum monthly payment (for estimates)",
+    "firstInstalment": "Next instalment",
+    "constantNeedsTerm": "Enter the term to work out the instalment.",
+    "constantDecreases": "Worked out from the balance, term and rate; it goes down every month.",
+    "firstPayment": "First payment month",
+    "firstPaymentAuto": "The month after the balance",
+    "firstPaymentInfo": "About “First payment month”",
+    "firstPaymentHint": "Optional. Pick it when the first instalment isn't due the next month. The term, payoff date and reminders count from that month, on the start date's day. No interest is added for the months before it.",
+    "updateRate": {
+      "title": "Update rate",
+      "hint": "The new rate applies from this month. Earlier months keep the rate they had.",
+      "save": "Save rate",
+      "error": "That didn't save. Try again."
+    },
+    "card": "Credit card account",
+    "cardNone": "Not a card's debt",
+    "cardHint": "A card's debt is counted once in net worth: from the card's account while its balance is set.",
+    "monthlyCharges": "Insurance and other charges",
+    "monthlyChargesHint": "Fixed monthly amount included in the instalment. It never lowers the balance.",
+    "reportedPayment": "Total payment per the bank",
+    "reportedPaymentHint": "Optional. Used to compare with your instalment.",
+    "reportedPaymentDiff": "Differs from your instalment by {amount}."
   },
   "upcoming": {
     "title": "Upcoming",
@@ -4904,7 +5611,7 @@
       "leftAfter": "{amount} left after them",
       "shortBy": "{amount} short after them",
       "inAccount": "{amount} in {name} now",
-      "accounts": "{count, plural, =0 {your accounts} one {your account} other {your # current accounts}}",
+      "accounts": "{count, plural, =0 {your accounts} one {your account} other {your # accounts}}",
       "setBalance": "Set your account's balance to see what is left after them",
       "nextIncome": "Next income",
       "daysLeft": "{count, plural, one {day left} other {days left}}",
@@ -4916,13 +5623,13 @@
     "balance": {
       "title": "Balance through {month}",
       "subtitle": "{account} · bills and income only, day-to-day spending comes on top",
-      "accounts": "{count, plural, =0 {Your accounts} one {Your account} other {Your # current accounts}}",
+      "accounts": "{count, plural, =0 {Your accounts} one {Your account} other {Your # accounts}}",
       "soFar": "So far",
       "afterBills": "After bills",
-      "today": "Today {amount}",
+      "today": "Today in your accounts {amount}",
       "lowest": "Lowest {amount}",
       "description": "{account}: {now} today, lowest {lowest} on {date}, counting bills and income only.",
-      "noBalance": "Set your current account's balance once and Arca draws how it moves through the month, bill by bill.",
+      "noBalance": "Set your account's balance once and Arca draws how it moves through the month, bill by bill.",
       "setBalance": "Set a balance"
     },
     "list": {
@@ -4958,7 +5665,12 @@
       "ends": "ends {month}",
       "part": "part {part} of {parts}",
       "skip": "Skip {month}",
-      "undoSkip": "Undo skip"
+      "undoSkip": "Undo skip",
+      "estimated": "estimated",
+      "expected": "To receive",
+      "expectedAgo": "{count, plural, one {expected # day ago} other {expected # days ago}}",
+      "cardPayment": "card payment",
+      "minimum": "minimum {amount}"
     },
     "calendar": {
       "label": "Bills calendar, {month}",
@@ -5030,7 +5742,7 @@
     },
     "why": {
       "title": "Why this matters",
-      "body": "Uncategorised spending is left out of your budgets and insights until it has a category."
+      "body": "Money that came in without a category doesn't count as income until you say what it was, and spending without one stays out of your category budgets."
     },
     "empty": {
       "title": "Nothing to sort",
@@ -5063,7 +5775,6 @@
       "pickTitle": "Category for {name}"
     },
     "transfer": {
-      "choice": "Internal transfer",
       "allTitle": "Mark all of {name} as internal transfers?",
       "allBody": "{count, plural, one {# transaction} other {# transactions}} from {name} {count, plural, one {is} other {are}} waiting. Internal transfers stay out of your budgets and spending.",
       "all": "All {count}",
@@ -5075,7 +5786,8 @@
       "title": "Edit rule",
       "subtitle": "Adjust the rule before it is made. It is created when you save this transaction.",
       "submit": "Use this rule"
-    }
+    },
+    "monthClosed": "That month is closed. Reopen it in Month close."
   },
   "categoryList": {
     "title": "Spending by category",
@@ -5259,6 +5971,7 @@
       "monthly": "every month",
       "monthlyOn": "every month around the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
       "quarterly": "every quarter",
+      "semiannual": "every 6 months",
       "yearly": "every year"
     },
     "confidence": {
@@ -5302,7 +6015,7 @@
     },
     "network": {
       "title": "What leaves your server",
-      "intro": "Each connection is off until you turn it on. Nothing else ever leaves your data folder.",
+      "intro": "Every connection is off until you turn it on, except the usury rate, which is only looked up with Colombian pesos. Nothing else ever leaves your data folder.",
       "items": {
         "bank": {
           "title": "Bank connection",
@@ -5319,6 +6032,10 @@
         "map": {
           "title": "Map and merchant lookup",
           "body": "Your browser asks OpenStreetMap for a place, or opens Google, only when you press the button."
+        },
+        "usury": {
+          "title": "Usury rate (Colombia)",
+          "body": "With Colombian pesos, the server asks datos.gov.co for the month's rate, about once a month. Nothing of yours goes along."
         },
         "update": {
           "title": "Update check",
@@ -5439,9 +6156,9 @@
       },
       "paydayCheckIn": {
         "title": "Payday",
-        "body": "Safe to spend this month: {amount}.",
+        "body": "Available to spend this month: {amount}.",
         "label": "Payday check-in",
-        "hint": "The day your main income lands, with what's safe to spend."
+        "hint": "The day your main income lands, with your available-to-spend figure."
       },
       "bankConsentExpiring": {
         "title": "Your {bank} connection ends {days, plural, =0 {today} one {tomorrow} other {in # days}}",
@@ -5466,6 +6183,12 @@
         "body": "See what's new in Settings › About.",
         "label": "New version",
         "hint": "Only with the update check on (Settings › About)."
+      },
+      "cardPaymentDue": {
+        "title": "{name} payment is due {days, plural, one {tomorrow} other {in # days}}",
+        "body": "The due date is {date}. Check the amount on your statement.",
+        "label": "Card payment due soon",
+        "hint": "Three days before a credit card's payment due day."
       }
     },
     "panel": {
@@ -5503,6 +6226,356 @@
     "test": {
       "title": "Test from Arca",
       "body": "Push works on this device."
+    },
+    "estimated": "{amount} (estimated)"
+  },
+  "pdfPassword": {
+    "title": "This PDF is password protected",
+    "body": "Enter the password the document asks for so Arca can read it. It is used only for this file and is not saved.",
+    "label": "PDF password",
+    "show": "Show password",
+    "hide": "Hide password",
+    "submit": "Open PDF",
+    "submitting": "Opening…",
+    "cancel": "Cancel",
+    "wrong": "That password is not correct. Try again.",
+    "bulkTitle": "The PDFs' password",
+    "bulkBody": "Some of the selected payslips are protected. The same password is tried on all of them; it is never stored."
+  },
+  "payroll": {
+    "title": "Payslips",
+    "subtitle": "{count, plural, one {# payslip saved} other {# payslips saved}}",
+    "upload": "Upload payslip",
+    "uploading": "Reading the PDF…",
+    "manual": "Type it in",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "emptyTitle": "Save your first payslip",
+    "emptyBody": "Upload your payslip PDF or fill it in by hand. It keeps, month by month, what you earned, what was withheld (pension, health and tax) and your net pay. Saving a salary payslip registers the income, or links the one you already have, without duplicating it.",
+    "evolutionTitle": "Evolution",
+    "evolutionSubtitle": "Pension, health, income tax and net pay, month by month",
+    "evolutionEmpty": "The chart starts with two payslips from different months.",
+    "ytdTitle": "Year to date",
+    "monthsTitle": "Month by month",
+    "monthsSubtitle": "Every payslip with all of its lines",
+    "noPeriod": "No period",
+    "noEmployer": "No employer",
+    "unknownNet": "not read",
+    "noLines": "This payslip has no readable lines.",
+    "net": "Net",
+    "earned": "Earned",
+    "deducted": "Deducted",
+    "pension": "Pension",
+    "health": "Health",
+    "withholding": "Income tax withholding",
+    "totalEarned": "Total earned",
+    "totalDeducted": "Total deducted",
+    "sourceManual": "Typed",
+    "sourcePdf": "From the PDF",
+    "edit": "Edit",
+    "fixEmployer": "Fix employer",
+    "fixEmployerTitle": "Fix the employer on your payslips",
+    "fixEmployerSubtitle": "Changes the employer name on every payslip you saved. Useful when an earlier PDF stored the employee's name instead.",
+    "editTitle": "Edit payslip",
+    "delete": "Delete",
+    "deleteTitle": "Delete this payslip?",
+    "deleteBody": "Its concept lines go with it. Your transactions are untouched.",
+    "concept": "Concept",
+    "quantity": "Quantity",
+    "unitValue": "Unit value",
+    "chartDescription": "Monthly evolution of pension, health, income tax withholding and net pay",
+    "replaceTitle": "You already saved a payslip for this period",
+    "replaceBody": "The one storing {net} net, with all of its lines, is replaced.",
+    "replaceConfirm": "Replace",
+    "review": {
+      "title": "Review payslip",
+      "save": "Save",
+      "discard": "Discard",
+      "fixManually": "Fix it by hand"
+    },
+    "form": {
+      "title": "Payslip by hand",
+      "subtitle": "Type what the PDF says, line by line.",
+      "save": "Save",
+      "employer": "Employer",
+      "from": "From",
+      "to": "To",
+      "lineName": "Concept",
+      "addLine": "Add a line",
+      "removeLine": "Remove the line",
+      "editSubtitle": "Change what you need and save: the payslip is replaced.",
+      "totalsNote": "Totals and net come from what you type. Saving never touches your transactions.",
+      "totalsNoteSalary": "The totals and the net come from what you type. On save, the salary's income can be registered (or linked), with the date and account above."
+    },
+    "warnings": {
+      "periodMissing": "The PDF's period was unreadable; complete it when saving.",
+      "totalsMissing": "The PDF carries no totals or net pay: check the figures before saving.",
+      "earnedMismatch": "The printed total earned ({expected}) does not add up to the concept lines ({actual}).",
+      "deductedMismatch": "The printed total deducted ({expected}) does not add up to the concept lines ({actual}).",
+      "netMismatch": "The printed net ({expected}) does not match earned minus deducted ({actual})."
+    },
+    "errors": {
+      "noFile": "No file arrived.",
+      "tooLarge": "The PDF is too large.",
+      "notPdf": "That file is not a PDF.",
+      "pdfUnreadable": "The PDF could not be read.",
+      "notPayslip": "The PDF does not look like a payslip.",
+      "invalid": "Some data is missing to save the payslip.",
+      "unknown": "Something went wrong. Try again.",
+      "fileAttachFailed": "The payslip was saved, but its original file could not be stored. Try attaching it again.",
+      "incomeUnknownAccount": "The payslip was saved, but the salary account is not one of your accounts: the income was not registered.",
+      "incomeInvalidNet": "The payslip was saved, but its net pay is not positive: no income was registered.",
+      "incomeAmbiguous": "The payslip was saved, but its income was not linked: choose which recorded movement it is.",
+      "emptyFiles": "The selected files are empty or could not be opened.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
+    },
+    "yearSubtitle": "In {year}: {count, plural, one {# payslip} other {# payslips}} · {total} saved in total",
+    "documentType": "Document type",
+    "type": {
+      "salary": "Monthly salary",
+      "prima": "Prima (bonus)",
+      "cesantias": "Cesantías (severance)",
+      "cesantias_interest": "Cesantías interest",
+      "other": "Other payment",
+      "vacations": "Vacation pay"
+    },
+    "income": {
+      "payDate": "Pay date",
+      "payDateShort": "Paid on",
+      "account": "Salary account",
+      "accountNone": "No account",
+      "register": "Register the income",
+      "registerNote": "Saving creates (or links) the income movement for the net amount: the Salary category, the salary recurring item and this account. If the money is already recorded (a bank alert, the statement, or typed by hand), it links instead of duplicating.",
+      "beforeSinceNote": "This period is older than the funds-month rule's start: by default no movement is created. Only tick the box if you want it registered anyway.",
+      "created": "Income created by this payslip",
+      "linked": "Income linked (already recorded)",
+      "matchLabel": "Recorded salary",
+      "matchHint": "A movement already recorded looks like this payslip's salary. Link it or choose a new movement.",
+      "matchChoose": "Choose…",
+      "matchExact": "{date} · {description} · {amount} (exact match)",
+      "matchNear": "{date} · {description} · {amount} (within 1%, confirm)",
+      "matchExactShort": "Exact match",
+      "matchNearShort": "Near match",
+      "matchNew": "Register a new movement",
+      "promptTitle": "Is this salary already recorded?",
+      "promptBody": "The payslip was saved. Choose the existing movement for this salary, or register a new one.",
+      "close": "Close"
+    },
+    "deleteIncomeQuestion": "Also remove the movement this payslip created",
+    "deleteIncomeNote": "This payslip only links a movement that already existed: that one is never touched.",
+    "files": {
+      "warning": "The file carries the national ID number of the person it belongs to. Everyone in the household can see it. It is stored inside the app's data folder and deleted with the payslip.",
+      "attach": "Attach the original PDF",
+      "attachAnother": "Attach another file",
+      "view": "View the file",
+      "download": "Download",
+      "delete": "Remove the file"
+    },
+    "attach": {
+      "title": "Attach originals",
+      "subtitle": "Pick the payslips you saved without a file: each one attaches to the payslip whose period and document type match.",
+      "pickBody": "You can pick several at once. If a PDF asks for a password, it is asked once for the whole selection; it is never stored.",
+      "pick": "Pick files",
+      "done": "Done",
+      "close": "Close",
+      "status": {
+        "attached": "Attached",
+        "noMatch": "No period and type match",
+        "notRecognised": "Not recognised",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "tooLarge": "Too large",
+        "notPdf": "Not a PDF or image",
+        "pdfUnreadable": "Could not be read",
+        "error": "Failed"
+      },
+      "summary": "{attached} of {total} attached.",
+      "working": "Reading {total, plural, one {# file} other {# files}}…"
+    },
+    "bulk": {
+      "title": "Review payslips",
+      "subtitle": "One file per row; they are saved together when you confirm. Ones you already have for the same period and type are marked and left alone.",
+      "saveAll": "Save {count, plural, one {# payslip} other {# payslips}}",
+      "saving": "Saving…",
+      "retry": "Try another password",
+      "status": {
+        "reading": "Reading…",
+        "ok": "Ready to save",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "notRecognised": "Not recognised",
+        "tooLarge": "Too large",
+        "pdfUnreadable": "Could not be read",
+        "notPdf": "Not a PDF",
+        "duplicate": "Already saved",
+        "saved": "Saved",
+        "linked": "Saved · income linked",
+        "error": "Failed"
+      }
+    },
+    "history": {
+      "link": "History",
+      "title": "Payslip history",
+      "back": "My payslips",
+      "yearTitle": "The year",
+      "monthsTitle": "Month by month",
+      "monthsSubtitle": "The months of {year}",
+      "compareTitle": "Compare years",
+      "compareSubtitle": "Net, deductions, pension, health and withholding, year by year",
+      "year": "Year",
+      "month": "Month",
+      "docs": "{count, plural, one {# document} other {# documents}}",
+      "typesTitle": "By document type",
+      "typesSubtitle": "What each type holds in the picked year",
+      "noTypes": "No per-type documents in this year.",
+      "noMonths": "No payslips of this year.",
+      "emptyTitle": "No history yet",
+      "emptyBody": "When you keep payslips from more than one year, they are browsed and compared here year by year.",
+      "documentsTitle": "Payslips of the year",
+      "documentsSubtitle": "Each saved payslip of {year} with its original file"
+    },
+    "retryFile": "Try attaching again",
+    "ownedBy": "By {name}",
+    "people": {
+      "label": "Person",
+      "household": "Household (sum of everyone)"
+    }
+  },
+  "moneyMoves": {
+    "types": {
+      "savings": "Savings",
+      "investments": "Investments",
+      "credit_card_payment": "Credit card payment",
+      "cash_advance": "Cash advance",
+      "loan_received": "Loan received",
+      "cash_withdrawal": "Cash withdrawal",
+      "shared_account": "Shared account transfer",
+      "other": "Between my own accounts"
+    },
+    "title": "Or: it only changed places",
+    "help": "Neither income nor day-to-day spending",
+    "choices": {
+      "own_account": "Between my own accounts",
+      "credit_card_payment": "Card payment",
+      "loan_received": "Loan received",
+      "debt_repayment": "Debt repayment"
+    },
+    "effect": {
+      "own_account": "It counts as neither income nor spending.",
+      "credit_card_payment": "It counts as neither: what you bought with the card already did.",
+      "loan_received": "It isn't income: you owe it. What you spend it on counts when you spend it.",
+      "debt_repayment": "It counts under commitments, not as day-to-day spending."
+    },
+    "debt": "Which debt?",
+    "debtHint": "Optional. The debt then lists this movement; its balance doesn't change.",
+    "noDebt": "Not linked to a debt",
+    "note": "What was it for?",
+    "notePlaceholder": "So you remember later",
+    "otherAccount": "Other account?",
+    "noOtherAccount": "No other account linked",
+    "otherAccountHint": "Optional. Pick it and that account moves too, without counting twice when the other movement arrives."
+  },
+  "setBalances": {
+    "title": "Set today's balances",
+    "subtitle": "Copy each balance from your bank. Empty fields stay as they are.",
+    "close": "Close",
+    "asOf": "Balances as of",
+    "dayQuestion": "Do they include that day's movements?",
+    "included": "Yes, included",
+    "missing": "No, not yet",
+    "includedHint": "The movements of that day already in Arca are not added again. Later alerts are.",
+    "missingHint": "Every movement of that day is added on top of these balances.",
+    "owedOn": "{name}: what you owe",
+    "unknown": "No balance yet",
+    "now": "Now: {amount}",
+    "none": "No accounts yet.",
+    "failed": "The balances could not be saved. Try again.",
+    "cancel": "Cancel",
+    "save": "{count, plural, =0 {Save} one {Save # balance} other {Save # balances}}"
+  },
+  "monthClose": {
+    "title": "Month close",
+    "subtitle": "Review {period} and close it when everything lines up.",
+    "month": "Month",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "cancel": "Cancel",
+    "periodLabel": "Month period",
+    "locked": "That month is closed. Reopen it in Month close.",
+    "status": {
+      "closed": "Closed",
+      "open": "Open",
+      "closedBy": "Closed by {name} on {date}.",
+      "someone": "Someone in the household",
+      "close": "Close month",
+      "closeTitle": "Close {month}?",
+      "closeWithOpen": "Still pending: {items}. Close the month anyway?",
+      "closeBody": "A snapshot of the totals is saved and the month is locked against changes.",
+      "reopen": "Reopen month",
+      "reopenTitle": "Reopen {month}?",
+      "reopenBody": "You will be able to edit its movements again. Reopening is recorded in the change log.",
+      "lockedHint": "Movements in this month cannot be created, edited or deleted while it is closed.",
+      "snapshotDiffers": "The live totals no longer match the close snapshot:",
+      "snapshotMatches": "The live totals match the close snapshot.",
+      "incomeDiff": "Income: closed at {closed}, now {live}",
+      "expenseDiff": "Expense: closed at {closed}, now {live}",
+      "accountDiff": "{name}: closed at {closed}, now {live}",
+      "actionFailed": "That action did not go through. Try again.",
+      "notEnded": "You can close it once it has ended, from {date}."
+    },
+    "snapshot": {
+      "income": "Income",
+      "expense": "Expense",
+      "accounts": "Accounts"
+    },
+    "checklist": {
+      "title": "Pending for the month",
+      "subtitle": "What is worth settling before closing.",
+      "lockedNote": "The month is closed: reopen it to settle these items.",
+      "items": {
+        "needsReview": "Uncategorised or unreviewed transactions",
+        "unrecordedBills": "Bills marked paid with no movement",
+        "expectedIncome": "Expected income that did not arrive",
+        "unpairedTransfers": "Own transfers or card payments without their counterpart",
+        "payslip": "Salary payslip for the month is missing"
+      },
+      "hints": {
+        "needsReview": "Review and categorise the movements.",
+        "unrecordedBills": "Record the payment or correct the mark.",
+        "expectedIncome": "Record the income or fix the recurring date.",
+        "unpairedTransfers": "Find the other leg or mark it as not a transfer.",
+        "payslip": "Upload or save the period salary payslip."
+      }
+    },
+    "reconciliation": {
+      "title": "Account reconciliation",
+      "noAccounts": "There are no accounts to reconcile yet.",
+      "accountsLink": "Go to accounts",
+      "creditCard": "Credit card",
+      "noStartingBalance": "No starting balance set: the app’s balance on a date may be empty.",
+      "appNow": "Starting balance: {amount}",
+      "date": "Date",
+      "owed": "What you owe",
+      "bankBalance": "Balance the bank shows",
+      "owedHint": "Enter what you owe; it is stored negative and compared with Arca.",
+      "save": "Save reconciliation",
+      "saving": "Saving…",
+      "saved": "Reconciliation saved.",
+      "checking": "Calculating…",
+      "previewFailed": "Could not calculate the difference.",
+      "saveFailed": "Could not save the reconciliation. Try again.",
+      "bank": "Bank",
+      "app": "Arca",
+      "difference": "Difference",
+      "noAppBalance": "Arca has no balance for that date: set a starting balance in Settings › Accounts.",
+      "movements": "Movements since the previous reconciliation ({count})",
+      "noMovements": "There are no movements after the previous reconciliation.",
+      "lastTitle": "Latest reconciliations",
+      "rowMeta": "Bank {bank} · Arca {app}",
+      "unnamed": "Unnamed account",
+      "holder": "Holder: {name}",
+      "joint": "Joint"
     }
   }
 }

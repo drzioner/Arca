@@ -30,9 +30,9 @@ async function sqlite(): Promise<Database> {
   return (db as unknown as { $client: Database }).$client;
 }
 
-describe("the Dutch names in the config", () => {
+describe("the translated names in the config", () => {
   it("are unique within each kind and never another entry's English name", () => {
-    for (const lang of ["name", "nameNl"] as const) {
+    for (const lang of ["name", "nameNl", "nameEs"] as const) {
       const seen = new Set<string>();
       for (const def of DEFAULT_CATEGORIES) {
         const id = `${defaultCategoryKind(def)}|${def[lang].toLocaleLowerCase()}`;
@@ -42,8 +42,10 @@ describe("the Dutch names in the config", () => {
     }
     const english = new Map(DEFAULT_CATEGORIES.map((d) => [d.name, d.key]));
     for (const def of DEFAULT_CATEGORIES) {
-      const owner = english.get(def.nameNl);
-      if (owner) expect(owner).toBe(def.key);
+      for (const localized of [def.nameNl, def.nameEs]) {
+        const owner = english.get(localized);
+        if (owner) expect(owner).toBe(def.key);
+      }
     }
   });
 });
@@ -119,8 +121,26 @@ describe("localizing the default categories", () => {
     expect(await nameOf("Groceries")).toBe("Boodschappen");
     expect(await nameOf("Fuel")).toBe("Brandstof");
 
+    resetDefaultCategories(handle, "es");
+    expect(await nameOf("Groceries")).toBe("Supermercado");
+    expect(await nameOf("Fuel")).toBe("Combustible");
+    expect(await nameOf("Housing")).toBe("Vivienda");
+    expect(await namesLocale()).toBe("es");
+
     resetDefaultCategories(handle, "en");
     expect(await nameOf("Groceries")).toBe("Groceries");
     expect(await namesLocale()).toBe("en");
+  });
+
+  it("renames untouched defaults into Spanish and back", async () => {
+    const { applyCategoryNamesLocale } = await import("@/lib/category-locale");
+    applyCategoryNamesLocale("en");
+    expect(applyCategoryNamesLocale("es").renamed).toBeGreaterThan(50);
+    expect(await nameOf("Groceries")).toBe("Supermercado");
+    expect(await nameOf("Food Delivery")).toBe("Domicilios");
+    expect(await namesLocale()).toBe("es");
+    expect(applyCategoryNamesLocale("es").renamed).toBe(0);
+    applyCategoryNamesLocale("en");
+    expect(await nameOf("Groceries")).toBe("Groceries");
   });
 });

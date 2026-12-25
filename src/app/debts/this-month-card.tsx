@@ -3,10 +3,12 @@
 import { useLocale, useTranslations } from "next-intl";
 import { IconCheck } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
+import { approx } from "@/lib/amount-mode";
 import { formatEurWhole } from "@/lib/format";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
+import { clearButtonVariants } from "@/components/clear/button-variants";
 import { MoneyText } from "@/components/clear/money";
 import { BillStatusControl } from "@/components/bill-status-control";
 import type { ComputedDebt, DebtMonthPayment, DebtsMonthPayments } from "./debt-shared";
@@ -23,11 +25,14 @@ import { setDebtMinimumPaidAction } from "./actions";
 export function ThisMonthCard({
   active,
   thisMonth,
+  onLog,
   className,
 }: {
   /** Open debts you owe, in the payoff order. */
   active: ComputedDebt[];
   thisMonth: DebtsMonthPayments;
+  /** Opens "Log a payment" on a debt with irregular payments. */
+  onLog: (debtId: number) => void;
   className?: string;
 }) {
   const t = useTranslations("plan.debts.thisMonth");
@@ -39,10 +44,11 @@ export function ThisMonthCard({
     const p = byId.get(c.debt.id);
     return p ? [{ c, p }] : [];
   });
-  const minimums = rows.reduce((s, r) => s + r.c.debt.minimumPayment, 0);
+  const minimums = rows.reduce((s, r) => s + (r.p.variable ? r.p.amount : r.c.instalment), 0);
   const toGo = rows.filter((r) => r.p.kind !== "notDue" && !r.p.paid).length;
 
   function sub(p: DebtMonthPayment) {
+    if (p.kind === "log") return p.paid && p.paidOn ? t("paidLogged", { date: fmt(p.paidOn) }) : t("irregular");
     if (p.paid) {
       if (!p.paidOn) return t("paidUndated");
       return p.source === "match" ? t("paidMatched", { date: fmt(p.paidOn) }) : t("paidMarked", { date: fmt(p.paidOn) });
@@ -56,21 +62,21 @@ export function ThisMonthCard({
     <ClearCard data-tip-anchor="debtsPaymentsMonth" aria-labelledby="debts-month-title" className={cn("gap-3", className)}>
       <ClearCardHeader
         title={<span id="debts-month-title">{t("title")}</span>}
-        subtitle={<MoneyText>{t("subtitle", { amount: formatEurWhole(minimums), count: toGo })}</MoneyText>}
+        subtitle={<MoneyText>{t("subtitle", { amount: approx(formatEurWhole(minimums), rows.some((r) => r.p.estimated)), count: toGo })}</MoneyText>}
       />
       <ul className="m-0 flex list-none flex-col p-0">
         {rows.map(({ c, p }) => (
-          <li key={c.debt.id} className="flex min-w-0 items-center gap-3 py-2 max-lg:min-h-16 max-lg:border-t max-lg:border-clear-ground max-lg:first:border-t-0">
+          <li key={c.debt.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 max-lg:min-h-16 max-lg:border-t max-lg:border-clear-ground max-lg:first:border-t-0">
             <DebtIcon icon={c.debt.icon ?? c.linkedBills[0]?.icon} color={c.debt.color} size="sm" />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm font-semibold max-lg:text-[15px] max-lg:font-bold">{c.debt.name}</span>
-              <span className="truncate text-xs font-medium text-clear-muted max-lg:text-[13px]">
-                <MoneyText>{sub(p)}</MoneyText>
+            <span className="flex min-w-[100px] flex-1 flex-col gap-0.5">
+              <span className="text-sm leading-snug font-semibold break-words whitespace-normal max-lg:text-[15px] max-lg:font-bold">{c.debt.name}</span>
+              <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted max-lg:text-[13px]">
+                <MoneyText>{p.estimated ? `${sub(p)} · ${t("estimated")}` : sub(p)}</MoneyText>
               </span>
             </span>
-            <span className="flex shrink-0 items-center gap-3 max-lg:flex-col max-lg:items-end max-lg:gap-1">
-              <Amount value={p.amount} sign="none" splitCents={false} className="shrink-0 text-sm font-bold! max-lg:text-[15px]" />
-              <PaymentStatus p={p} label={t("paid")} />
+            <span className="ml-auto flex shrink-0 items-center gap-3 max-lg:flex-col max-lg:items-end max-lg:gap-1">
+              <Amount value={p.amount} estimated={p.estimated} sign="none" splitCents={false} className="shrink-0 text-sm font-bold! max-lg:text-[15px]" />
+              <PaymentStatus p={p} label={t("paid")} logLabel={t("log")} onLog={() => onLog(c.debt.id)} />
             </span>
           </li>
         ))}
@@ -84,8 +90,15 @@ export function ThisMonthCard({
 }
 
 /** A matched payment is a quiet mint chip; anything you can mark is the shared control. */
-function PaymentStatus({ p, label }: { p: DebtMonthPayment; label: string }) {
-  if (p.paid && p.source === "match") {
+function PaymentStatus({ p, label, logLabel, onLog }: { p: DebtMonthPayment; label: string; logLabel: string; onLog: () => void }) {
+  if (p.kind === "log" && !p.paid) {
+    return (
+      <button type="button" onClick={onLog} className={cn(clearButtonVariants(), "h-7 px-3 text-xs")}>
+        {logLabel}
+      </button>
+    );
+  }
+  if (p.paid && (p.source === "match" || p.kind === "log")) {
     return (
       <ClearChip tone="mint" icon={<IconCheck stroke={3} aria-hidden />} className="h-7 px-2.5 text-xs font-semibold">
         {label}
@@ -102,5 +115,5 @@ function PaymentStatus({ p, label }: { p: DebtMonthPayment; label: string }) {
       />
     );
   }
-  return <BillStatusControl state={p.control} recurringItemId={p.billId!} month={p.month} item={p.item} />;
+  return <BillStatusControl state={p.control} recurringItemId={p.billId!} month={p.month} item={p.item} estimate={p.estimate} />;
 }

@@ -1,13 +1,18 @@
 import { db } from "@/db";
-import { categories, categoryRules, merchants, transactions, transactionSplits, banks } from "@/db/schema";
-import { eq, gte } from "drizzle-orm";
+import { billPayments, categories, categoryRules, merchants, recurringItems, transactions, transactionSplits, banks } from "@/db/schema";
+import { eq, gte, isNotNull } from "drizzle-orm";
 import type { CategoryRule, Bank } from "@/db/schema";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
+import { recurringItemPatterns } from "@/lib/recurring-patterns";
+import { dateInRanges, listClosedRanges } from "@/lib/month-lock";
 
 /** |amount| in whole cents. */
 function cents(amount: number): number {
   return Math.round(Math.abs(amount) * 100);
 }
+
+/** Lower case without accents, so the rule "exito" finds "Éxito". */
+const foldText = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 /** Returns the categoryId of the first matching rule, or null. */
 export function matchRules(
@@ -18,13 +23,13 @@ export function matchRules(
   rules: CategoryRule[],
   banksByAccountNumber: Map<string, Bank>,
 ): number | null {
-  const desc = description.trim().toLowerCase();
+  const desc = foldText(description.trim());
   for (const rule of rules) {
     const directionOk = rule.direction ? rule.direction === direction : true;
 
     const nameOk = rule.namePattern
       ? (() => {
-          const pat = rule.namePattern.trim().toLowerCase();
+          const pat = foldText(rule.namePattern.trim());
           if (rule.nameWholeWord) {
             // Escape regex special chars then wrap in word boundaries
             const escaped = pat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -155,12 +160,24 @@ export async function planRulePass(opts: { since?: string } = {}): Promise<RuleP
   const splitRows = await db.select({ transactionId: transactionSplits.transactionId }).from(transactionSplits);
   const splitTransactionIds = new Set(splitRows.map((row) => row.transactionId));
 
+  // The movement recorded for a bill marked paid belongs to that bill, also when the bill
+  // has no pattern its text could match.
+  const recorded = new Set((await db.select({ id: billPayments.transactionId }).from(billPayments).where(isNotNull(billPayments.transactionId))).map((r) => r.id));
+
+  // Likewise money in linked to an income without a pattern: its amount and date linked it
+  // (arrived-income.ts), and no text could link it again.
+  const unpatterned = new Set(
+    (await db.select().from(recurringItems).where(eq(recurringItems.type, "income"))).filter((i) => recurringItemPatterns(i).length === 0).map((i) => i.id),
+  );
+  const keeps = (row: (typeof rows)[number]) =>
+    recorded.has(row.id) || (row.direction === "income" && row.recurringItemId != null && unpatterned.has(row.recurringItemId));
+
   const changes: RulePassChange[] = [];
   for (const row of rows) {
     if (splitTransactionIds.has(row.id)) continue;
 
     const recurringMatch = matchRecurringItem(row.description, row.amount, recurring);
-    const newRecurringItemId = recurringMatch?.id ?? null;
+    const newRecurringItemId = recurringMatch?.id ?? (keeps(row) ? row.recurringItemId : null);
 
     const patch: RulePassChange["patch"] = {};
     if (newRecurringItemId !== row.recurringItemId) patch.recurringItemId = newRecurringItemId;
@@ -224,12 +241,30 @@ export function withoutCategoryFor(changes: RulePassChange[], exclude: Set<numbe
 
 /** Writes the changes planRulePass worked out. Returns how many transactions changed. */
 export async function applyRulePass(changes: RulePassChange[]): Promise<number> {
-  // A row the pass files no longer needs the AI pick Needs a category kept for it.
+  // A closed month keeps its categories. The automatic recurring link, reimbursements
+  // and other non-locked fields may still settle, so only the category change is dropped
+  // there; an explicit rules run through /api/apply-rules refuses with 409 instead.
+  const closed = changes.length > 0 ? await listClosedRanges() : [];
+  let updated = 0;
   for (const c of changes) {
-    const set = c.patch.categoryId != null ? { ...c.patch, aiSuggestedCategoryId: null } : c.patch;
+    let patch = c.patch;
+    if (dateInRanges(c.date, closed) && patch.categoryId !== undefined) {
+      const { categoryId: _lockedCategory, ...allowed } = patch;
+      patch = allowed;
+    }
+    if (Object.keys(patch).length === 0) continue;
+    // A row the pass files no longer needs the AI pick Needs a category kept for it.
+    const set = patch.categoryId != null ? { ...patch, aiSuggestedCategoryId: null } : patch;
     await db.update(transactions).set(set).where(eq(transactions.id, c.id));
+    updated++;
   }
-  return changes.length;
+  if (updated > 0) {
+    // A category or recurring link the pass just set changes where income counts
+    // (lib/funding-month.ts): the one recalculation runs after every pass.
+    const { recalculateAllIncomeFundsMonths } = await import("@/lib/funding-month");
+    await recalculateAllIncomeFundsMonths();
+  }
+  return updated;
 }
 
 /**

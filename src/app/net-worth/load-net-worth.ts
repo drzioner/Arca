@@ -1,7 +1,9 @@
 import { db } from "@/db";
-import { banks, goals, savingsGoals, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
-import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
-import { getBankBalances } from "@/lib/account-balances";
+import { banks, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { owesOnCard } from "@/lib/account-names";
+import { getBankBalances, signedFlow } from "@/lib/account-balances";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { getBillStatuses } from "@/lib/bill-status";
 import { getDebtRecurringLinks } from "@/lib/debt-recurring-paid";
 import { getNetWorthForecast } from "@/lib/net-worth-forecast";
@@ -10,7 +12,6 @@ import {
   addDays,
   balanceSeries,
   biggestStep,
-  contributionSeries,
   isStale,
   manualHistory,
   monthsBack,
@@ -24,9 +25,10 @@ import {
   type NetWorthRange,
 } from "@/lib/net-worth-history";
 import { loadDebtsData } from "@/app/debts/load-debts";
+import { getBankEstimator } from "@/lib/debt-bank-value-data";
 import { debtBalance } from "@/app/debts/debt-shared";
 
-export type AccountSource = "synced" | "entered" | "plan" | "debts";
+export type AccountSource = "synced" | "entered" | "debts";
 
 export interface NetWorthAccount {
   key: string;
@@ -35,7 +37,7 @@ export interface NetWorthAccount {
   kind: AssetKind;
   source: AccountSource;
   /** Which kind of row it is, for its meta line. */
-  type: "bank" | "manual" | "goal" | "owed" | "debt";
+  type: "bank" | "manual" | "owed" | "debt";
   icon: string | null;
   color: string | null;
   /** One value per chart date (a debt's balance owed, positive). */
@@ -48,16 +50,18 @@ export interface NetWorthAccount {
   group: ChangeGroup;
   // Per type, for the meta line:
   cardType?: string | null;
+  /** A bank account nobody set a balance on: its figure is only its movements added up. */
+  unconfirmed?: boolean;
   accountNumber?: string | null;
   manualType?: string;
   lastUpdated?: string | null;
   stale?: boolean;
-  monthlyContribution?: number | null;
-  lastContribution?: string | null;
   minimumPayment?: number;
   interestRate?: number | null;
   payoffDate?: string | null;
   neverPaysOff?: boolean;
+  /** `end` is an estimate from the bank's payoff figure of this date. */
+  bankDate?: string;
 }
 
 // The kind of value a hand-kept account holds (vermogen_accounts.type).
@@ -87,7 +91,7 @@ export async function loadManualValues() {
   const today = todayStr();
   const [rows, bankRows] = await Promise.all([
     db.select().from(vermogenAccounts).where(and(eq(vermogenAccounts.active, true), eq(vermogenAccounts.includeInNetWorth, true))),
-    db.select({ accountNumber: banks.accountNumber }).from(banks).where(eq(banks.includeInNetWorth, true)),
+    db.select({ accountNumber: banks.accountNumber }).from(banks).where(eq(banks.netWorthExcluded, false)),
   ]);
   const lastImport = await lastImportDate(bankRows.map((b) => b.accountNumber).filter((n): n is string => !!n));
   return { today, items: toManualValues(rows, today), lastImport };
@@ -97,7 +101,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 /**
  * Everything Insights › Net worth draws: every account with its value on each chart
- * date (rebuilt from transactions, entered values, goal contributions and the debts'
+ * date (rebuilt from transactions, entered values and the debts'
  * own maths; see lib/net-worth-history.ts), the stacked totals, what changed since the
  * budget month started, the hand-kept values and where the total is heading.
  */
@@ -115,29 +119,24 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     monthStart: values[allDates.indexOf(monthBase)],
   });
 
-  const [bankRows, manualRows, legacyGoals, savingGoals, debtsData, links] = await Promise.all([
+  const [bankRows, manualRows, debtsData, links] = await Promise.all([
     getBankBalances(),
     db.select().from(vermogenAccounts).where(and(eq(vermogenAccounts.active, true), eq(vermogenAccounts.includeInNetWorth, true))),
-    db.select().from(savingsGoals).where(eq(savingsGoals.active, true)),
-    db.select().from(goals).where(and(eq(goals.active, true), eq(goals.goalType, "savings"))),
     loadDebtsData(),
     getDebtRecurringLinks(financialMonth),
   ]);
-  const netWorthBanks = bankRows.filter((b) => b.includeInNetWorth);
+  // Every account the owner didn't turn off, and a card's debt once (lib/card-debts).
+  const counted = bankRows.filter((b) => !b.netWorthExcluded);
+  const once = cardDebtsOnce(counted, [...debtsData.computed, ...debtsData.computedOwed].map((c) => ({ ...c.debt, currentBalance: c.owedBalance })));
+  const netWorthBanks = counted.filter((b) => !once.skipAccounts.has(b.id));
 
-  // Synced accounts: what moved per day after the earliest date (the starting-balance
-  // rule of lib/account-balances: rows on or before the starting date are in it already).
-  const signedFlow = sql<number>`SUM(CASE
-    WHEN ${banks.startingDate} IS NOT NULL AND ${transactions.date} <= ${banks.startingDate} THEN 0
-    WHEN ${transactions.direction} = 'income' THEN ${transactions.amount}
-    ELSE -${transactions.amount}
-  END)`;
+  // Synced accounts: what moved per day after the earliest date (lib/account-balances).
   const bankIds = netWorthBanks.map((b) => b.id);
   const bankNumbers = netWorthBanks.map((b) => b.accountNumber).filter((n): n is string => !!n);
-  const [flowRows, valueRows, contributionRows, lastImport] = await Promise.all([
+  const [flowRows, valueRows, lastImport] = await Promise.all([
     bankIds.length
       ? db
-          .select({ bankId: banks.id, date: transactions.date, amount: signedFlow })
+          .select({ bankId: banks.id, date: transactions.date, amount: sql<number>`SUM(${signedFlow})` })
           .from(transactions)
           .innerJoin(banks, eq(transactions.account, banks.accountNumber))
           .where(and(inArray(banks.id, bankIds), gt(transactions.date, earliest)))
@@ -146,17 +145,6 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     manualRows.length
       ? db.select().from(vermogenAccountValues).where(inArray(vermogenAccountValues.accountId, manualRows.map((a) => a.id)))
       : [],
-    savingGoals.length
-      ? db
-          .select({
-            goalId: transactions.goalId,
-            date: transactions.date,
-            amount: sql<number>`SUM(CASE WHEN ${transactions.direction} = 'income' THEN -${transactions.amount} ELSE ${transactions.amount} END)`,
-          })
-          .from(transactions)
-          .where(and(isNotNull(transactions.goalId), inArray(transactions.goalId, savingGoals.map((g) => g.id)), gt(transactions.date, earliest)))
-          .groupBy(transactions.goalId, transactions.date)
-      : [],
     lastImportDate(bankNumbers),
   ]);
 
@@ -164,11 +152,14 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
 
   for (const b of netWorthBanks) {
     const flows = flowRows.filter((f) => f.bankId === b.id).map((f) => ({ date: f.date, amount: Number(f.amount) || 0 }));
-    const { series, monthStart } = at(balanceSeries(b.balance, flows, allDates));
+    // What is owed on a card is a debt, shown as the positive amount still to pay.
+    const card = owesOnCard(b);
+    const sign = card ? -1 : 1;
+    const { series, monthStart } = at(balanceSeries(b.balance, flows, allDates).map((v) => sign * v));
     accounts.push({
       key: `bank-${b.id}`,
       name: b.displayName ?? b.accountNumber ?? "",
-      side: "asset",
+      side: card ? "debt" : "asset",
       kind: "cash",
       source: "synced",
       type: "bank",
@@ -176,11 +167,12 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: b.color,
       values: series,
       start: series[0],
-      end: b.balance,
+      end: sign * b.balance,
       monthStart,
       href: b.accountNumber ? `/transactions?account=${encodeURIComponent(b.accountNumber)}` : "/settings?panel=accounts",
-      group: "cash",
+      group: card ? "debts" : "cash",
       cardType: b.cardType,
+      unconfirmed: b.startingBalance == null,
       accountNumber: b.accountNumber,
     });
   }
@@ -221,54 +213,16 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     });
   }
 
-  for (const g of legacyGoals) {
-    accounts.push({
-      key: `legacy-goal-${g.id}`,
-      name: g.name,
-      side: "asset",
-      kind: "cash",
-      source: "plan",
-      type: "goal",
-      icon: g.icon,
-      color: g.color,
-      values: dates.map(() => g.currentAmount),
-      start: g.currentAmount,
-      end: g.currentAmount,
-      monthStart: g.currentAmount,
-      href: "/goals",
-      group: "contributions",
-      monthlyContribution: g.monthlyContribution,
-    });
-  }
-  for (const g of savingGoals) {
-    const contributions = contributionRows.filter((c) => c.goalId === g.id).map((c) => ({ date: c.date, amount: Number(c.amount) || 0 }));
-    const { series, monthStart } = at(contributionSeries(g.currentAmount, contributions, allDates));
-    accounts.push({
-      key: `goal-${g.id}`,
-      name: g.name,
-      side: "asset",
-      kind: "cash",
-      source: "plan",
-      type: "goal",
-      icon: g.icon,
-      color: g.color,
-      values: series,
-      start: series[0],
-      end: g.currentAmount,
-      monthStart,
-      href: "/goals",
-      group: "contributions",
-      monthlyContribution: g.monthlyContribution,
-      lastContribution: contributions.filter((c) => c.date >= monthFrom && c.amount > 0).map((c) => c.date).sort().at(-1) ?? null,
-    });
-  }
-
   // Debts, both ways, with the Debts page's own balance maths at each date.
+  const bankEstimate = await getBankEstimator();
   const balanceOn = (debt: (typeof debtsData.computed)[number]["debt"]) =>
-    allDates.map((d) => Math.max(0, debtBalance(debt, links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance));
+    allDates.map((d) => {
+      const capital = Math.max(0, debtBalance(debt, links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance);
+      return bankEstimate(debt, capital, d)?.amount ?? capital;
+    });
   for (const c of debtsData.computedOwed) {
     const { series, monthStart } = at(balanceOn(c.debt));
-    if (Math.max(...series, c.currentBalance) <= 0) continue;
+    if (Math.max(...series, c.owedBalance) <= 0) continue;
     accounts.push({
       key: `owed-${c.debt.id}`,
       name: c.debt.name,
@@ -280,15 +234,16 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: c.debt.color,
       values: series,
       start: series[0],
-      end: c.currentBalance,
+      end: c.owedBalance,
       monthStart,
       href: "/debts",
       group: "debts",
     });
   }
   for (const c of debtsData.computed) {
+    if (once.skipDebts.has(c.debt.id)) continue;
     const { series, monthStart } = at(balanceOn(c.debt));
-    if (Math.max(...series, c.currentBalance) <= 0) continue;
+    if (Math.max(...series, c.owedBalance) <= 0) continue;
     accounts.push({
       key: `debt-${c.debt.id}`,
       name: c.debt.name,
@@ -300,14 +255,15 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
       color: c.debt.color,
       values: series,
       start: series[0],
-      end: c.currentBalance,
+      end: c.owedBalance,
       monthStart,
       href: "/debts",
       group: "debts",
-      minimumPayment: c.debt.minimumPayment,
+      minimumPayment: c.instalment,
       interestRate: c.debt.interestRate,
       payoffDate: c.lastPaymentDate ? ymd(c.lastPaymentDate) : null,
       neverPaysOff: c.neverPaysOff,
+      bankDate: c.bank?.date,
     });
   }
 
@@ -320,9 +276,25 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   const debts = stacked.debts.at(-1) ?? 0;
   const netWorth = stacked.net.at(-1) ?? 0;
 
-  const changes = whatChanged(
-    accounts.map((a) => ({ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: a.side === "debt" })),
-  );
+  // A debt is compared like with like. If the bank's payoff value first appears during
+  // the month, its starting figure was the schedule's capital: the payment is capital to
+  // capital, and the restating to the bank's value gets its own line, never "paid".
+  const computedById = new Map(debtsData.computed.map((c) => [c.debt.id, c]));
+  const debtChange = (a: NetWorthAccount) => {
+    const c = computedById.get(Number(a.key.slice("debt-".length)));
+    if (!c) return [{ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: true }];
+    const capitalAt = (d: string) =>
+      Math.max(0, debtBalance(c.debt, links.paidFor(c.debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(c.debt.id)).currentBalance);
+    const capitalStart = capitalAt(monthBase);
+    const capitalEnd = capitalAt(today);
+    const bankStart = bankEstimate(c.debt, capitalStart, monthBase)?.amount ?? null;
+    const bankEnd = bankEstimate(c.debt, capitalEnd, today)?.amount ?? null;
+    if (bankStart != null && bankEnd != null) return [{ key: a.key, group: a.group, start: bankStart, end: bankEnd, owed: true }];
+    const payment = { key: a.key, group: "debts" as ChangeGroup, start: capitalStart, end: capitalEnd, owed: true };
+    if (bankEnd == null || Math.abs(bankEnd - capitalEnd) < 0.5) return [payment];
+    return [payment, { key: a.key, group: "revaluation" as ChangeGroup, start: capitalEnd, end: bankEnd, owed: true }];
+  };
+  const changes = whatChanged(accounts.flatMap((a) => (a.type === "debt" ? debtChange(a) : [{ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: a.side === "debt" }])));
 
   const [forecast, incomeStatuses] = await Promise.all([
     getNetWorthForecast(netWorth, today),
@@ -331,7 +303,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   const pendingIncome = incomeStatuses
     .filter((s) => s.dueDate != null && (s.paid === false || (s.paid === null && s.dueDate >= today)))
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
-    .map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0, dueDate: s.dueDate! }));
+    .map((s) => ({ name: s.item.name, amount: s.amount ?? 0, dueDate: s.dueDate! }));
 
   return {
     today,

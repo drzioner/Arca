@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { savingsMonthOverrides } from "@/db/schema";
+import { goalMonthOverrides } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
 
   const month = req.nextUrl.searchParams.get("month");
   if (!month) return NextResponse.json({ error: "month required" }, { status: 400 });
-  const rows = await db.select().from(savingsMonthOverrides).where(eq(savingsMonthOverrides.month, month));
+  const rows = await db.select().from(goalMonthOverrides).where(eq(goalMonthOverrides.month, month));
   return NextResponse.json(rows);
 }
 
@@ -21,10 +21,10 @@ export async function POST(req: NextRequest) {
 
   const { goalId, month, overrideAmount } = await req.json();
   const [row] = await db
-    .insert(savingsMonthOverrides)
+    .insert(goalMonthOverrides)
     .values({ goalId, month, overrideAmount })
     .onConflictDoUpdate({
-      target: [savingsMonthOverrides.goalId, savingsMonthOverrides.month],
+      target: [goalMonthOverrides.goalId, goalMonthOverrides.month],
       set: { overrideAmount: sql`excluded.override_amount` },
     })
     .returning();
@@ -36,8 +36,8 @@ export async function DELETE(req: NextRequest) {
   if (denied) return denied;
 
   const { goalId, month } = await req.json();
-  await db.delete(savingsMonthOverrides).where(
-    and(eq(savingsMonthOverrides.goalId, goalId), eq(savingsMonthOverrides.month, month))
+  await db.delete(goalMonthOverrides).where(
+    and(eq(goalMonthOverrides.goalId, goalId), eq(goalMonthOverrides.month, month))
   );
   return NextResponse.json({ ok: true });
 }

@@ -18,7 +18,19 @@ export type ActivityKind =
   // Nothing writes this any more (the detector only suggests since then); kept so
   // entries already in users' change logs still render and undo.
   | "recurringDetected"
-  | "recurringMigrated";
+  | "recurringMigrated"
+  | "ownMoneyReclassified"
+  // A "Disponible en" month set or cleared by hand in the detail panel
+  // (fundsMonthChangedEntry).
+  | "fundsMonthChanged"
+  // Cierre de mes: the month closed and reopened, logged for the household trail.
+  | "monthClosed"
+  | "monthReopened"
+  // All category budgets saved at once from Plan › Budget.
+  | "budgetsEdited"
+  // The original file of an imported statement deleted from Settings › Import (the
+  // movements it added stay; nothing to undo).
+  | "statementFileDeleted";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -31,6 +43,12 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "categoryDeleted",
   "recurringDetected",
   "recurringMigrated",
+  "ownMoneyReclassified",
+  "fundsMonthChanged",
+  "monthClosed",
+  "monthReopened",
+  "budgetsEdited",
+  "statementFileDeleted",
 ];
 
 export type DbValue = string | number | null;
@@ -369,6 +387,22 @@ export function merchantDeletedEntry(merchant: { id: number; name: string }, unl
 }
 
 /**
+ * A "Disponible en" month set or cleared by hand (the detail panel): the month and its
+ * manual flag the row had, so the undo puts the previous choice back. The undo leaves
+ * the recalculation alone afterwards — a restored manual month is never recalculated.
+ */
+export function fundsMonthChangedEntry(rows: { id: number; before: DbRow; after: DbRow }[]): ActivityEntryInput | null {
+  if (rows.length === 0) return null;
+  return {
+    kind: "fundsMonthChanged",
+    params: { count: rows.length },
+    affectedCount: rows.length,
+    refs: { transactions: rows.map((r) => r.id) },
+    undoData: { ops: [{ op: "update", table: "transactions", rows }] },
+  };
+}
+
+/**
  * The one-time re-test of the old detector's items (lib/recurring-migration.ts): the
  * ones that failed were switched off, unlinked from their payments and listed for
  * review; the ones that passed and were untouched got their detected rhythm. Undo puts
@@ -407,5 +441,68 @@ export function recurringMigratedEntry(input: {
       ...(suggestionIds.length ? { recurring_suggestions: suggestionIds } : {}),
     },
     undoData: ops.length ? { ops, rerunRules: true } : null,
+  };
+}
+
+/**
+ * Stored movements read again as own money, or as somebody else's (own-money-reclassify.ts):
+ * the transfer columns each one had, so the whole pass can be undone.
+ */
+export function ownMoneyReclassifiedEntry(
+  changes: { id: number; before: DbRow; after: DbRow }[],
+  params: { own: number; others: number },
+): ActivityEntryInput | null {
+  if (changes.length === 0) return null;
+  return {
+    kind: "ownMoneyReclassified",
+    params: { count: changes.length, ...params },
+    affectedCount: changes.length,
+    refs: { transactions: changes.map((c) => c.id) },
+    undoData: { ops: [{ op: "update", table: "transactions", rows: changes }] },
+  };
+}
+
+/** A kept statement original deleted from Settings › Import; the movements stay. */
+export function statementFileDeletedEntry(name: string): ActivityEntryInput {
+  return {
+    kind: "statementFileDeleted",
+    params: { name },
+    affectedCount: 1,
+    refs: {},
+    undoData: null,
+  };
+}
+
+/**
+ * Default category budgets saved at once (Plan › Budget's edit-all dialog): the rows
+ * before and after, so the change log can put every target back.
+ */
+export function budgetTargetsEditedEntry(before: DbRow[], after: DbRow[]): ActivityEntryInput | null {
+  const beforeById = new Map(before.map((r) => [Number(r.id), r]));
+  const afterById = new Map(after.map((r) => [Number(r.id), r]));
+  const created = after.filter((r) => !beforeById.has(Number(r.id)));
+  const removed = before.filter((r) => !afterById.has(Number(r.id)));
+  const updated = after
+    .filter((r) => {
+      const b = beforeById.get(Number(r.id));
+      return b != null && Number(b.target_amount) !== Number(r.target_amount);
+    })
+    .map((r) => ({
+      id: Number(r.id),
+      before: { target_amount: beforeById.get(Number(r.id))!.target_amount },
+      after: { target_amount: r.target_amount },
+    }));
+  const ops: UndoOp[] = [];
+  if (updated.length > 0) ops.push({ op: "update", table: "budget_targets", rows: updated });
+  if (created.length > 0) ops.push({ op: "delete", table: "budget_targets", ids: created.map((r) => Number(r.id)) });
+  if (removed.length > 0) ops.push({ op: "insert", table: "budget_targets", rows: removed });
+  if (ops.length === 0) return null;
+  const count = updated.length + created.length + removed.length;
+  return {
+    kind: "budgetsEdited",
+    params: { count },
+    affectedCount: count,
+    refs: { budget_targets: [...new Set([...before, ...after].map((r) => Number(r.id)))] },
+    undoData: { ops },
   };
 }

@@ -1,0 +1,10 @@
+Industrias del Valle S.A.S.
+COMPROBANTE DE LIQUIDACIÓN DE VACACIONES # 7
+Identificación   Nombre   Fecha   Tipo   Fecha   Días   Días   Días   Días   Fecha   Fecha   Fecha   Sueldo   Valor   Anticipo   Otros   Aportes   Otros   Vr Neto
+Empleado   Empleado   Inicial   Liq.   Final   Liq. Ausenc. Vacac. Cal.   Salida   Fin   Retor.   Promedio   Vacaciones   Vacaciones   Devengad.   Deducidos   Vacaciones
+Vacaciones Vacaciones Vacaciones
+Ventas
+1000000000 PERSONA DE PRUEBA   01/03/2024 Disf.   28/02/2025 15,0   0,0   15,0   21,0 07/07/2025 27/07/2025 28/07/2025   4.000.000   2.000.000   0   0   160.000   0   1.840.000
+de prueba
+Total área   2.000.000   0   0   160.000   0   1.840.000
+Total general   2.000.000   0   0   160.000   0   1.840.000

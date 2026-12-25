@@ -1,19 +1,14 @@
 import { db } from "@/db";
-import { categories, merchants, transactions } from "@/db/schema";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
-import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getBudgetStrategy, getSharedCostMode } from "@/lib/app-settings";
+import { categories, transactions } from "@/db/schema";
+import { getBudgetStrategy } from "@/lib/app-settings";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind, spendingKind, type SpendingKind } from "@/lib/money-kind";
 import { getBillStatuses } from "@/lib/bill-status";
 import { currentFinancialMonth, financialMonthForDate, financialMonthRangeByMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
-import { normalizeBudgetType } from "@/lib/format";
 import {
   biggestMovers,
   categoryMonthly,
   categoryTrend,
-  classifyRow,
   dominantMerchant,
   fromFirstData,
   hasData,
@@ -27,13 +22,14 @@ import {
   type TrendsRange,
   type TrendsRow,
 } from "@/lib/trends";
+import { monthsWithSalaryIncome } from "@/lib/income-basis";
 
 export interface TrendsCategory {
   id: number;
   name: string;
   color: string | null;
   icon: string | null;
-  group: "needs" | "wants";
+  group: SpendingKind;
   trend: CategoryTrend;
   /** Share of all spending in the period, whole percent. */
   share: number;
@@ -79,50 +75,15 @@ export async function loadTrends({
   const endDate = financialMonthRangeByMonth(window.at(-1)!, financialMonth).to;
   const today = todayStr();
 
-  const [allCats, strategy, netReimbursements, [anyTransaction]] = await Promise.all([
+  const [allCats, strategy, [anyTransaction]] = await Promise.all([
     db.select().from(categories),
     getBudgetStrategy(),
-    getSharedCostMode().then((mode) => mode === "net"),
     db.select({ id: transactions.id }).from(transactions).limit(1),
   ]);
   const catById = new Map(allCats.map((c) => [c.id, c]));
 
-  let txRows = await db
-    .select({
-      id: transactions.id,
-      date: transactions.date,
-      direction: transactions.direction,
-      amount: transactions.amount,
-      correctedAmount: transactions.correctedAmount,
-      reimbursedAmount: reimbursedAmountExpr,
-      categoryId: transactions.categoryId,
-      categoryName: categories.name,
-      categoryColor: categories.color,
-      categoryIcon: categories.icon,
-      categoryGroup: categories.group,
-      budgetTypeOverride: transactions.budgetTypeOverride,
-      account: transactions.account,
-      isReimbursement: transactions.isReimbursement,
-      outOfReports: outOfReportsExpr,
-      savedTransfer: savedTransferExpr,
-      recurringItemId: transactions.recurringItemId,
-      description: transactions.description,
-      customName: transactions.customName,
-      merchantName: merchants.name,
-    })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
-    .where(and(gte(transactions.date, startDate), lte(transactions.date, endDate)))
-    .orderBy(asc(transactions.date), asc(transactions.id));
-
   // The heading's Categories / Accounts filters (same convention as Overview).
-  if (categoryIds?.length) txRows = txRows.filter((r) => r.categoryId != null && categoryIds.includes(r.categoryId));
-  if (accounts?.length) txRows = txRows.filter((r) => r.account != null && accounts.includes(r.account));
-  const txById = new Map(txRows.map((r) => [r.id, r]));
-
-  const splitMap = groupTransactionSplits(await getTransactionSplitRows(txRows.map((r) => r.id)));
-  const allocations = buildSplitAllocations(txRows, splitMap, { netReimbursements });
+  const { rowById: txById, movements } = await loadMovements({ from: startDate, to: endDate, categoryIds, accounts });
 
   // Which budget month a date belongs to (many rows share a date).
   const monthByDate = new Map<string, string>();
@@ -135,22 +96,17 @@ export async function loadTrends({
     return m;
   };
 
-  const rows: (TrendsRow & { transactionId: number })[] = allocations.map((a) => {
-    const tx = txById.get(a.transactionId);
-    const split = (splitMap.get(a.transactionId)?.length ?? 0) > 0;
-    return {
-      transactionId: a.transactionId,
-      month: monthOf(a.date),
-      direction: a.direction,
-      amount: a.amount,
-      categoryId: a.categoryId,
-      categoryGroup: a.categoryGroup,
-      budgetType: (!split ? tx?.budgetTypeOverride : null) ?? (a.categoryId != null ? (catById.get(a.categoryId)?.budgetType ?? null) : null),
-      isReimbursement: a.isReimbursement,
-      outOfReports: a.outOfReports,
-      savedTransfer: !!tx?.savedTransfer,
-    };
-  });
+  const rows: (TrendsRow & { transactionId: number })[] = movements.map((m) => ({
+    transactionId: m.transactionId,
+    // Income counts in the month its money is available in (its funding month's day 1);
+    // every other movement in the month of its real date.
+    month: monthOf(m.periodDate),
+    direction: m.direction,
+    amount: m.amount,
+    categoryId: m.categoryId,
+    kind: m.kind,
+    salaryLike: m.salaryLike,
+  }));
 
   const flows = fromFirstData(monthFlows(rows, window));
   const months = flows.map((f) => f.month);
@@ -159,15 +115,21 @@ export async function loadTrends({
   const before = beforeFlows.map((f) => f.month);
   const hasBefore = beforeFlows.some((f) => f.expense > 0);
   const summary = keptSummary(flows, running);
-  const split = planSplit(summary.basis, strategy);
+  // Ratios of income only use months with salary-like income (lib/income-basis.ts):
+  // a month with almost no income (no salary in it) is not enough data.
+  const salaryMonths = new Set(rows.filter((r) => r.salaryLike).map((r) => r.month));
+  const split = planSplit(monthsWithSalaryIncome(summary.basis, salaryMonths), strategy);
   const finishedMonths = new Set(summary.basis.map((f) => f.month));
+  // What was kept and the average income only mean something over months with a salary.
+  const incomeBasis = monthsWithSalaryIncome(summary.basis, salaryMonths).length > 0;
+  const paid = incomeBasis ? keptSummary(flows.filter((f) => f.month === running || salaryMonths.has(f.month)), running) : summary;
 
   // What made the highest income month stand out: its largest one-off payment.
   let incomeNote: { month: string; name: string } | null = null;
   if (summary.peakIncome && incomeStandsOut(summary.basis, summary.peakIncome)) {
     const peakMonth = summary.peakIncome.month;
     const top = rows
-      .filter((r) => r.month === peakMonth && classifyRow(r) === "income" && txById.get(r.transactionId)?.recurringItemId == null)
+      .filter((r) => r.month === peakMonth && r.kind === "income" && txById.get(r.transactionId)?.recurringItemId == null)
       .sort((a, b) => b.amount - a.amount)[0];
     const tx = top ? txById.get(top.transactionId) : null;
     const name = tx ? (tx.customName ?? tx.merchantName ?? tx.description) : null;
@@ -185,7 +147,7 @@ export async function loadTrends({
   const pendingIncome = incomeStatuses
     .filter(stillDue)
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
-    .map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0, dueDate: s.dueDate! }));
+    .map((s) => ({ name: s.item.name, amount: s.amount ?? 0, dueDate: s.dueDate! }));
   const dueByCategory = new Map<number, string>();
   for (const s of billStatuses) {
     if (s.item.type === "savings" || s.item.categoryId == null || !stillDue(s)) continue;
@@ -201,8 +163,7 @@ export async function loadTrends({
   const afterEntries = new Map<number, { merchant: string | null; amount: number }[]>();
   for (const r of rows) {
     if (r.categoryId == null || !monthly.has(r.categoryId)) continue;
-    const kind = classifyRow(r);
-    if (kind !== "needs" && kind !== "wants") continue;
+    if (!isSpendingKind(r.kind)) continue;
     const merchant = txById.get(r.transactionId)?.merchantName ?? null;
     if (months.includes(r.month) && merchant) {
       const m = merchantSpend.get(r.categoryId) ?? new Map<string, number>();
@@ -223,7 +184,7 @@ export async function loadTrends({
         name: c?.name ?? "",
         color: c?.color ?? null,
         icon: c?.icon ?? null,
-        group: normalizeBudgetType(c?.budgetType) === "nodig" ? ("needs" as const) : ("wants" as const),
+        group: spendingKind(c?.budgetType),
         trend,
         share: totalExpense > 0 ? Math.min(100, Math.round((trend.total / totalExpense) * 100)) : 0,
         merchants: topMerchants,
@@ -254,9 +215,8 @@ export async function loadTrends({
     const byCat = new Map<number, MonthStats["topCats"][number]>();
     for (const r of rows) {
       if (r.month !== ym) continue;
-      const kind = classifyRow(r);
-      if (kind === "income") income += r.amount;
-      if (kind !== "needs" && kind !== "wants") continue;
+      if (r.kind === "income") income += r.amount;
+      if (!isSpendingKind(r.kind)) continue;
       expense += r.amount;
       if (r.categoryId == null) continue;
       const rid = rollupId(r.categoryId);
@@ -275,7 +235,8 @@ export async function loadTrends({
     current,
     running,
     flows,
-    summary,
+    summary: { ...summary, kept: paid.kept, avgIncome: paid.avgIncome, positive: paid.positive, finished: paid.finished },
+    incomeBasis,
     split,
     strategy,
     incomeNote,
@@ -295,7 +256,7 @@ export async function loadTrends({
       statsA: statsFor(resolvedA),
       statsB: statsFor(resolvedB),
       runningBills: running && (resolvedA === running || resolvedB === running)
-        ? billStatuses.filter((s) => s.item.type !== "savings" && stillDue(s)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).map((s) => ({ name: s.item.name, amount: s.item.amount ?? 0 }))
+        ? billStatuses.filter((s) => s.item.type !== "savings" && stillDue(s)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).map((s) => ({ name: s.item.name, amount: s.amount ?? 0, estimated: s.estimated }))
         : null,
     },
   };

@@ -40,7 +40,7 @@ export function MonthStepper({
       <button type="button" onClick={() => go(prev)} disabled={!prev || pending} aria-label={prev ? t("previous", { month: labels[prev] ?? prev }) : t("previousNone")} className={button}>
         <IconChevronLeft size={18} stroke={2} aria-hidden />
       </button>
-      <span aria-live="polite" className="min-w-[8.5rem] px-1.5 text-center text-sm font-bold capitalize">
+      <span aria-live="polite" className="min-w-[8.5rem] px-1.5 text-center text-sm font-bold first-letter:uppercase">
         {labels[month] ?? month}
       </span>
       <button type="button" onClick={() => go(next)} disabled={!next || pending} aria-label={next ? t("next", { month: labels[next] ?? next }) : t("nextNone")} className={button}>

@@ -34,7 +34,7 @@
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/activity.png" alt="Activity"><br><sub><b>Activity</b>: every transaction, searchable and grouped by day</sub></td>
-    <td width="50%"><img src="docs/screenshots/plan.png" alt="Budget"><br><sub><b>Plan</b>: the budget per category, with needs, wants and savings</sub></td>
+    <td width="50%"><img src="docs/screenshots/plan.png" alt="Budget"><br><sub><b>Plan</b>: the budget per category, with needs, commitments, wants and savings</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/insights.png" alt="Insights overview"><br><sub><b>Insights</b>: any period in numbers, categories and merchants</sub></td>
@@ -62,15 +62,17 @@
 - **CSV import** for ING, Rabobank, ABN AMRO, bunq, Knab and Revolut out of the box, plus a column mapper for any other bank (remembered for next time).
 - **Needs a category**: sort uncategorised transactions one by one, and turn each answer into a rule so the list stays short.
 - **Activity**: search, filters, bulk edits, split transactions, receipts and shared costs.
+- **Alert capture**: a screenshot of a bank e-mail alert (or its pasted text) pre-fills the add-transaction form; the OCR runs on your own server and nothing is saved until you confirm.
+- **Alert capture**: add a transaction from a screenshot of a bank e-mail alert or its pasted text — read on your own server, pre-filled for you to confirm; a payroll alert files under Salary. Forwarders can file alerts through `POST /api/ingest`.
 - **Accounts**: bank accounts, savings, investments, joint accounts, cards and cash in one list. Transfers between them are found by themselves and stay out of your income and spending; money into savings counts as saved.
 - **Merchants** with logos, friendly names and category groups (Housing, Transport, …).
 
 **Plan ahead**
-- **Budget**: an overall or per-category budget with a needs / wants / savings strategy.
+- **Budget**: an overall or per-category budget with a needs / commitments / wants / savings strategy.
 - **Recurring**: bills, subscriptions, income and savings, matched to transactions automatically (also under a payee's old and new name), suggested from your history for you to accept, with an **Upcoming** calendar and an archive for paused and ended ones.
 - **Notifications**: a bill due or overdue, the forecast running low, the payday check-in, bank consent and sync trouble, new transactions and new versions, in the app and as push to your phone or computer, each kind with its own switch.
 - **Payment plans**: pay one cost in parts (the dentist in three instalments); each part counts in the month it's due.
-- **Debts**: what you owe and what you're owed, with a payoff simulator.
+- **Debts**: what you owe and what you're owed, with a payoff simulator, contracted terms, insurance and other charges inside the instalment, an estimated balance for today and attached documents (contracts, policies, statements).
 - **Goals**: savings goals with contributions and suggestions.
 - **Overdraft limits** per bank account; you choose whether the overdraft counts as money you can spend.
 
@@ -96,6 +98,8 @@ docker run -d \
   --restart unless-stopped \
   damianeickhoff/arca:latest
 ```
+
+The app runs as user 1000, which must own that folder: `sudo chown -R 1000:1000 /path/to/arca-data`. Do this once too when you update from an older image, which ran as root.
 
 Open `http://localhost:3000`. The first start creates the database and opens the onboarding.
 
@@ -124,7 +128,7 @@ Map `/data` to `/mnt/user/appdata/arca`.
 
 ### Your data
 
-Everything lives in `/data`: the SQLite database (`finance.db`), uploaded logos, avatars and receipts, and the `backups/` folder with the copies Arca makes before updates. Back up that folder; nothing else needs to persist.
+Everything lives in `/data`: the SQLite database (`finance.db`), uploaded logos, avatars, receipts and debt documents, and the `backups/` folder with the copies Arca makes before updates. Back up that folder; nothing else needs to persist.
 
 ## 🔄 Updating
 
@@ -134,13 +138,27 @@ Images are published to [Docker Hub](https://hub.docker.com/r/damianeickhoff/arc
 | --- | --- |
 | `latest` | The current release (the `master` branch) |
 | `v1.3.0`, … | A specific release |
-| `<branch>` | A test build of a branch, never `latest` |
+| `dev` | A test build of the `dev` branch, never `latest` |
 
 ```bash
 docker pull damianeickhoff/arca:latest
 ```
 
 Then recreate the container, keeping `/data`. On the first start of a new version Arca copies the database to `/data/backups/`, then adds any new tables and columns by itself. On Unraid, **Check for updates** in the Docker tab picks up a new `latest`. What changed is in **Settings › About** and in [CHANGELOG.md](CHANGELOG.md).
+
+## 🛠️ Development
+
+Node 26 (`.node-version`) and pnpm (the version in `package.json`, `packageManager`):
+
+```bash
+pnpm install
+pnpm exec lefthook install   # git hooks: lint and gitleaks on commit, types and tests on push
+pnpm dev                     # http://localhost:3000
+pnpm check                   # type check, lint and tests
+pnpm build
+```
+
+The commit hook needs [gitleaks](https://github.com/gitleaks/gitleaks#installing) on your PATH. The hooks run on Node 26 also when your shell has another version, as long as [fnm](https://github.com/Schniz/fnm) has it installed. The user guide in `website/` is a separate project with its own npm lockfile.
 
 ## 🆘 Support
 

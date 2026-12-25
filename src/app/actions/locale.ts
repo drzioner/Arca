@@ -10,9 +10,10 @@ import { applyCategoryNamesLocale } from "@/lib/category-locale";
 // (the settings switcher, the sign-in page, the onboarding) refreshes the router
 // afterwards so the new messages render.
 //
-// For a signed-in user it also puts the default category names the household never
+// For the household admin it also puts the default category names the household never
 // renamed in the new language (see localizeDefaultCategories). Signed out (the sign-in
-// page's switch) only the cookie changes: the categories are household data.
+// page's switch) and for an invited non-admin only the cookie changes: the categories are
+// household data.
 export async function setLocale(locale: Locale) {
   if (!locales.includes(locale)) return;
   const store = await cookies();
@@ -22,7 +23,8 @@ export async function setLocale(locale: Locale) {
     sameSite: "lax",
   });
 
-  if (!(await getCurrentUser())) return;
+  const user = await getCurrentUser();
+  if (!user?.isAdmin) return;
   try {
     applyCategoryNamesLocale(locale);
   } catch (err) {

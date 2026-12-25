@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { IconAlertTriangle, IconCheck, IconInfoCircle } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { formatEur } from "@/lib/format";
-import { monthlyRate, paymentCoversInterest, payoffMonths } from "@/lib/debt-interest";
+import { monthlyRate, paymentCoversInterest } from "@/lib/debt-interest";
 import { Icon } from "@/components/icon";
 import { MoneyText } from "@/components/clear/money";
 
@@ -78,9 +78,9 @@ const bold = (chunks: React.ReactNode) => <b className="font-extrabold">{chunks}
 /**
  * What one month's payment does to the balance: how much of it is interest and how much
  * comes off — or that it never clears the interest, or that no payment is set. Shared by
- * the debt tiles, the detail sheet and the live preview in the form. With `payoffFrom`
- * (the date the balance was true, "YYYY-MM-DD") it also says when this payment clears
- * it: "Debt-free in 18 months (Apr 2027)."
+ * the debt tiles, the detail sheet and the live preview in the form. With `payoffMonth`
+ * (the month of the last payment, "YYYY-MM") it also says when this payment clears it:
+ * "Debt-free in 18 months (Apr 2027)." `estimated` adds that the figures are estimates.
  */
 export function usePaymentNotice() {
   const t = useTranslations("plan.debts.notice");
@@ -88,39 +88,47 @@ export function usePaymentNotice() {
   return ({
     balance,
     payment,
+    charges = 0,
     rate: annualRate,
     owed,
-    payoffFrom,
+    payoffMonth,
+    estimated = false,
   }: {
     balance: number;
     payment: number;
+    /** Fixed insurance and other charges inside `payment`; they never lower the balance. */
+    charges?: number;
     rate: number | null | undefined;
     owed: boolean;
-    payoffFrom?: string;
+    payoffMonth?: string;
+    estimated?: boolean;
   }): PaymentNoticeValue | null => {
     if (balance <= 0) return null;
     const dir = owed ? "owed" : "owe";
     const rate = monthlyRate(annualRate);
     const interest = Math.round(balance * rate * 100) / 100;
+    const servicePayment = Math.max(0, Math.round((payment - Math.max(0, charges)) * 100) / 100);
     if (payment <= 0) return { tone: "butter", text: t.rich("noPayment", { dir, b: bold }) };
-    if (!paymentCoversInterest(balance, payment, rate)) {
-      return { tone: "rose", text: t.rich("neverCovers", { dir, payment: formatEur(payment), interest: formatEur(interest), b: bold }) };
+    if (servicePayment <= 0) {
+      return { tone: "butter", text: t.rich("chargesOnly", { dir, payment: formatEur(payment), b: bold }) };
     }
+    if (!paymentCoversInterest(balance, servicePayment, rate)) {
+      return { tone: "rose", text: t.rich("neverCovers", { dir, payment: formatEur(servicePayment), interest: formatEur(interest), b: bold }) };
+    }
+    const estimate = estimated ? <> {t("estimate")}</> : null;
+    const chargesNote = charges > 0 ? <> {t("chargesIncluded", { amount: formatEur(charges) })}</> : null;
     const sentence =
       rate > 0
         ? t.rich("covers", {
             dir,
-            payment: formatEur(payment),
+            payment: formatEur(servicePayment),
             interest: formatEur(interest),
-            principal: formatEur(Math.max(0, Math.round((payment - interest) * 100) / 100)),
+            principal: formatEur(Math.max(0, Math.round((servicePayment - interest) * 100) / 100)),
             b: bold,
           })
-        : t.rich("noInterest", { dir, payment: formatEur(payment), b: bold });
-    const months = payoffFrom ? payoffMonths(balance, payment, rate) : null;
-    if (!payoffFrom || months == null) return { tone: "mint", text: sentence };
-    // The payments start from the balance date; count the months still ahead of today.
-    const from = new Date(`${payoffFrom.slice(0, 7)}-01T12:00:00`);
-    const end = new Date(from.getFullYear(), from.getMonth() + months, 1, 12);
+        : t.rich("noInterest", { dir, payment: formatEur(servicePayment), b: bold });
+    if (!payoffMonth) return { tone: "mint", text: <><MoneyText>{sentence}</MoneyText>{chargesNote}{estimate}</> };
+    const end = new Date(`${payoffMonth}-01T12:00:00`);
     const now = new Date();
     const ahead = (end.getFullYear() - now.getFullYear()) * 12 + end.getMonth() - now.getMonth();
     const payoff =
@@ -131,7 +139,7 @@ export function usePaymentNotice() {
       tone: "mint",
       text: (
         <>
-          <MoneyText>{sentence}</MoneyText> {payoff}
+          <MoneyText>{sentence}</MoneyText>{chargesNote} {payoff}{estimate}
         </>
       ),
     };
@@ -183,12 +191,15 @@ export function ExtraSlider({
   id,
   value,
   max,
+  step = 10,
   onChange,
   valueText,
 }: {
   id: string;
   value: number;
   max: number;
+  /** Slider step in the household currency (10 or 10.000, see scaledAmount). */
+  step?: number;
   onChange: (n: number) => void;
   /** Already translated, e.g. "€200 a month". */
   valueText: string;
@@ -203,7 +214,7 @@ export function ExtraSlider({
         type="range"
         min={0}
         max={max}
-        step={10}
+        step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-valuetext={valueText}

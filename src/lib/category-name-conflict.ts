@@ -15,13 +15,18 @@ export type NameConflict = {
   where: string | null;
 };
 
+/** The row with this name in this kind, whatever its capitals or the spaces around it. */
+export function findNamedRow<T extends Row>(rows: readonly T[], { name, kind, excludeId = null }: { name: string; kind: string; excludeId?: number | null }): T | undefined {
+  const wanted = name.trim().toLocaleLowerCase();
+  if (!wanted) return undefined;
+  return rows.find((r) => r.id !== excludeId && r.group === kind && r.name.trim().toLocaleLowerCase() === wanted);
+}
+
 export function findNameConflict(
   rows: readonly Row[],
-  { name, kind, excludeId = null }: { name: string; kind: string; excludeId?: number | null },
+  query: { name: string; kind: string; excludeId?: number | null },
 ): NameConflict | null {
-  const wanted = name.trim().toLocaleLowerCase();
-  if (!wanted) return null;
-  const hit = rows.find((r) => r.id !== excludeId && r.group === kind && r.name.trim().toLocaleLowerCase() === wanted);
+  const hit = findNamedRow(rows, query);
   if (!hit) return null;
   if (hit.isGroup) return { name: hit.name, isGroup: true, where: hit.group };
   const parent = hit.parentCategoryId != null ? rows.find((r) => r.id === hit.parentCategoryId) : undefined;

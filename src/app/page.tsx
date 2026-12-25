@@ -1,24 +1,24 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { IconFileText, IconLock } from "@tabler/icons-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { and, desc, eq, gte, lte } from "drizzle-orm";
-import { db } from "@/db";
-import { banks, categories, goals, merchants, recurringItems, transactions } from "@/db/schema";
-import { isInternalTransferExpr, effectiveTransferTypeExpr, outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getDateRange, financialMonthForDate, financialMonthRange, currentFinancialMonth, daysInclusive, shiftDate, todayStr } from "@/lib/date-range";
+import { getDateRange, financialMonthRange, currentFinancialMonth, offsetFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
 import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
-import { budgetSpendByDay, safeToSpend, type SpendEntry } from "@/lib/safe-to-spend";
+import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { isBankCardType, totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { billsDueTotal } from "@/lib/bill-amounts";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, getDisplayedTransactionCategory, groupTransactionSplits } from "@/lib/transaction-splits";
+import { expectedFlowByDay } from "@/lib/expected-flow";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
+import { accountNumberSuffix, isInternalAccountNumber } from "@/lib/format";
 import { getSettingsPanelContent } from "@/app/settings-panel-content";
 import { DashboardReadySignal } from "@/components/dashboard-ready-signal";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { getHomeData } from "@/app/_home/load-home";
 import { HomeHero } from "@/app/_home/home-hero";
 import {
   AccountsCard,
@@ -28,8 +28,6 @@ import {
   ReviewLink,
   ThisMonthCard,
   type ComingUpBill,
-  type FlowDay,
-  type MonthBar,
 } from "@/app/_home/home-sections";
 import { NetWorthCard } from "@/app/_home/home-net-worth";
 import { loadNetWorth } from "@/app/net-worth/load-net-worth";
@@ -38,177 +36,11 @@ import { GetStartedCard } from "@/app/_home/get-started";
 import { SetSalaryButton } from "@/app/_home/set-salary-button";
 import { HomeTips } from "@/app/_home/home-tips";
 import { APP_VERSION } from "@/lib/app-version";
-import { releaseNoteFor } from "@/lib/changelog";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { getBuildInfo } from "@/lib/build-info";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { NotificationsBell } from "@/app/_home/notifications-bell";
-
-/** How many budget months the income-vs-spending chart shows. */
-const CHART_MONTHS = 6;
-
-/**
- * Money in and out for the Home figures, with the dashboard's spending rules: split
- * aware, internal transfers, rows excluded from reports and reimbursements left out, and
- * money moved into savings (a savings category, or a savings or investment account)
- * counted as saved rather than spent — net: money taken back out of savings lowers it.
- */
-async function getHomeData(from: string, to: string, financialMonth: Awaited<ReturnType<typeof getFinancialMonthConfig>>, netReimbursements: boolean) {
-  const chartFrom = financialMonthRange(financialMonth, -(CHART_MONTHS - 1)).from;
-  const chartTo = financialMonthRange(financialMonth, 0).to;
-  // One query covers both the chart's months and the selected period.
-  const rangeFrom = from < chartFrom ? from : chartFrom;
-  const rangeTo = to > chartTo ? to : chartTo;
-
-  const [rows, recentRows, allCategories, savingsGoals, recurringCount] = await Promise.all([
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        reimbursedAmount: reimbursedAmountExpr,
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        categoryGroup: categories.group,
-        isReimbursement: transactions.isReimbursement,
-        outOfReports: outOfReportsExpr,
-        savedTransfer: savedTransferExpr,
-        recurringItemId: transactions.recurringItemId,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .where(and(gte(transactions.date, rangeFrom), lte(transactions.date, rangeTo))),
-
-    db
-      .select({
-        id: transactions.id,
-        date: transactions.date,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        description: transactions.description,
-        rawDescription: transactions.rawDescription,
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        categoryColor: categories.color,
-        categoryIcon: categories.icon,
-        categoryGroup: categories.group,
-        brandIcon: transactions.brandIcon,
-        brandIconColor: transactions.brandIconColor,
-        brandIconBgColor: transactions.brandIconBgColor,
-        bankName: banks.displayName,
-        notes: transactions.notes,
-        customName: transactions.customName,
-        receiptUrl: transactions.receiptUrl,
-        isReimbursement: transactions.isReimbursement,
-        isInternalTransfer: isInternalTransferExpr,
-        transferType: effectiveTransferTypeExpr,
-        goalId: transactions.goalId,
-        recurringItemId: transactions.recurringItemId,
-        recurringName: recurringItems.name,
-        recurringFriendlyName: recurringItems.friendlyName,
-        merchantIcon: merchants.icon,
-        merchantColor: merchants.color,
-      })
-      .from(transactions)
-      .leftJoin(categories, eq(transactions.categoryId, categories.id))
-      .leftJoin(banks, eq(transactions.account, banks.accountNumber))
-      .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
-      .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
-      .orderBy(desc(transactions.date), desc(transactions.id))
-      .limit(7),
-
-    db.select().from(categories).orderBy(categories.name),
-    db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))),
-    db.$count(recurringItems, eq(recurringItems.active, true)),
-  ]);
-
-  const splitMap = groupTransactionSplits(
-    await getTransactionSplitRows(Array.from(new Set([...rows.map((r) => r.id), ...recentRows.map((r) => r.id)]))),
-  );
-  const allocations = buildSplitAllocations(rows, splitMap, { netReimbursements });
-
-  let income = 0;
-  let spent = 0;
-  let fixed = 0;
-  let saved = 0;
-  const recurringTx = new Set(rows.filter((r) => r.recurringItemId != null).map((r) => r.id));
-  const savedTransferTx = new Set(rows.filter((r) => r.savedTransfer).map((r) => r.id));
-  const byMonth = new Map<string, { income: number; expense: number }>();
-  // Every expense, for the hero's pace line (lib/safe-to-spend decides what counts).
-  const expenses: SpendEntry[] = [];
-  // Money in and out per day of the period, for the Money flow chart.
-  const flow = new Map<string, { in: number; out: number }>();
-
-  for (const a of allocations) {
-    if (a.isReimbursement) continue;
-    if (savedTransferTx.has(a.transactionId)) {
-      if (a.date >= from && a.date <= to) saved += a.direction === "expense" ? a.amount : -a.amount;
-      continue;
-    }
-    if (a.outOfReports) continue;
-    if (a.direction === "expense") {
-      expenses.push({ date: a.date, amount: a.amount, categoryId: a.categoryId, recurring: recurringTx.has(a.transactionId) });
-    }
-    const inPeriod = a.date >= from && a.date <= to;
-    if (a.categoryGroup === "savings") {
-      if (inPeriod) saved += a.direction === "expense" ? a.amount : -a.amount;
-      continue;
-    }
-    if (inPeriod) {
-      const day = flow.get(a.date) ?? { in: 0, out: 0 };
-      if (a.direction === "income") {
-        income += a.amount;
-        day.in += a.amount;
-      } else {
-        spent += a.amount;
-        day.out += a.amount;
-        if (recurringTx.has(a.transactionId)) fixed += a.amount;
-      }
-      flow.set(a.date, day);
-    }
-    if (a.date >= chartFrom && a.date <= chartTo) {
-      const month = financialMonthForDate(a.date, financialMonth);
-      const m = byMonth.get(month) ?? { income: 0, expense: 0 };
-      m[a.direction === "income" ? "income" : "expense"] += a.amount;
-      byMonth.set(month, m);
-    }
-  }
-
-  const months: MonthBar[] = Array.from({ length: CHART_MONTHS }, (_, i) => {
-    const range = financialMonthRange(financialMonth, -(CHART_MONTHS - 1) + i);
-    const month = range.from.slice(0, 7);
-    return { month, endsOn: range.to, income: byMonth.get(month)?.income ?? 0, expense: byMonth.get(month)?.expense ?? 0 };
-  });
-  // Drop leading months with no data, so a new household isn't shown five empty months.
-  const firstWithData = months.findIndex((m) => m.income !== 0 || m.expense !== 0);
-  const chartMonths = firstWithData === -1 ? [] : months.slice(firstWithData);
-  const previous = months[months.length - 2];
-
-  const recent = recentRows.map((row) => ({ ...row, ...getDisplayedTransactionCategory(row, splitMap.get(row.id) ?? []) }));
-
-  const flowDays: FlowDay[] = [];
-  for (let d = from; d <= to; d = shiftDate(d, 1)) {
-    flowDays.push({ date: d, in: flow.get(d)?.in ?? 0, out: flow.get(d)?.out ?? 0 });
-  }
-
-  return {
-    income,
-    previousIncome: previous?.income ?? 0,
-    spent,
-    fixed,
-    saved,
-    chartMonths,
-    expenses,
-    flowDays,
-    recent,
-    allCategories,
-    savingsGoals,
-    hasRecurring: recurringCount > 0,
-  };
-}
+import { hasEstimate } from "@/lib/bill-groups";
 
 export const dynamic = "force-dynamic";
 
@@ -234,18 +66,23 @@ export default async function HomePage({
   const currentMonth = financialMonthRange(financialMonth, 0);
 
   const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id)]);
-  const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth] = await Promise.all([
-    getHomeData(from, to, financialMonth, sharedCostMode === "net"),
+  const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth, freeState] = await Promise.all([
+    getHomeData(from, to, financialMonth),
     getBillStatuses(billMonth, financialMonth, UPCOMING_TYPES),
     getNeedsReviewTransactions(),
     getBudgetOverview(financialMonth),
     getBankBalances(),
     // The same figures Insights › Net worth draws, over the last six months.
     loadNetWorth("6m", financialMonth),
+    // "Libre hasta el próximo pago": null while no next payday is known (Home unchanged).
+    getFreeMoneyState(financialMonth),
   ]);
 
   const locale = await getLocale();
   const t = await getTranslations("home");
+  const tForms = await getTranslations("accountForms");
+  const bankTypeLabel = (v: string | null) => (isBankCardType(v) ? tForms(`bankTypes.${v}`) : tForms("bankTypes.untyped"));
+  const tNav = await getTranslations("nav");
   const today = todayStr();
   const shortDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
 
@@ -257,7 +94,9 @@ export default async function HomePage({
   const comingUp: ComingUpBill[] = upcoming.map((s) => ({
     id: s.item.id,
     name: s.item.friendlyName ?? s.item.name,
-    amount: s.item.amount ?? 0,
+    amount: s.amount ?? 0,
+    estimated: s.estimated,
+    minimumPayment: s.minimumPayment,
     dueDate: s.dueDate!,
     overdue: s.overdue,
     isIncome: s.item.type === "income",
@@ -266,38 +105,33 @@ export default async function HomePage({
     iconBackground: s.iconBackground,
   }));
   const billsDue = billsDueTotal(comingUp);
+  const billsDueEstimated = hasEstimate(comingUp);
   const billsDueCount = comingUp.filter((b) => !b.isIncome).length;
 
-  // Money flow's expected lines: what the unpaid scheduled items still bring in or take
-  // out after today, per day. Savings are left out, as they are of the flow itself.
   const savingsCategoryIds = new Set(data.allCategories.filter((c) => c.group === "savings").map((c) => c.id));
-  const expectedByDay = new Map<string, FlowDay>();
-  for (const s of upcoming) {
-    if (s.dueDate! <= today || s.dueDate! > to) continue;
-    if (s.item.type === "savings" || (s.item.categoryId != null && savingsCategoryIds.has(s.item.categoryId))) continue;
-    const amount = Math.abs(s.item.amount ?? 0);
-    if (amount === 0) continue;
-    const day = expectedByDay.get(s.dueDate!) ?? { date: s.dueDate!, in: 0, out: 0 };
-    day[s.item.type === "income" ? "in" : "out"] += amount;
-    expectedByDay.set(s.dueDate!, day);
-  }
+  const expectedFlow = expectedFlowByDay(upcoming, today, to, savingsCategoryIds);
 
   const hero = safeToSpend(
     budgetOverview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    budgetBills(billStatuses),
     budgetRecurringMode,
     today,
   );
-  const spendByDay = hero ? budgetSpendByDay(data.expenses, budgetOverview, budgetRecurringMode, today) : [];
+  // Spending in a category that is no part of a budget counts like uncategorised spending,
+  // as in getBudgetOverview.
+  const budgetCategoryIds = new Set(budgetOverview.categories.map((c) => c.categoryId));
+  const budgetEntries = data.expenses.map((e) => (e.categoryId != null && !budgetCategoryIds.has(e.categoryId) ? { ...e, categoryId: null } : e));
+  const spendByDay = hero ? budgetSpendByDay(budgetEntries, budgetOverview, budgetRecurringMode, today) : [];
 
   const accounts = bankBalances.map((b) => ({
     key: `bank-${b.id}`,
-    name: b.displayName ?? b.accountNumber ?? "—",
-    suffix: b.accountNumber ? b.accountNumber.slice(-4) : null,
+    name: b.displayName ?? (isInternalAccountNumber(b.accountNumber) ? null : b.accountNumber) ?? "—",
+    type: bankTypeLabel(b.cardType),
+    suffix: accountNumberSuffix(b.accountNumber),
     balance: Number(b.balance) || 0,
     overdraftLimit: b.overdraftLimit ?? 0,
   }));
-  const accountsTotal = accounts.reduce((s, a) => s + a.balance, 0);
+  const accountsTotal = totalOfAccounts(accounts);
 
   const hasTransactions = data.recent.length > 0;
   // Payday is the next expected salary: an income item in the Salary category still to
@@ -307,9 +141,18 @@ export default async function HomePage({
   const salaryCategoryIds = new Set(data.allCategories.filter((c) => c.configKey === "Salary").map((c) => c.id));
   const incomeStatuses = billStatuses.filter((s) => s.item.type === "income");
   const salaryStatuses = incomeStatuses.filter((s) => s.item.categoryId != null && salaryCategoryIds.has(s.item.categoryId));
-  const nextSalary = (salaryStatuses.length > 0 ? salaryStatuses : incomeStatuses)
-    .filter((s) => s.paid !== true && s.dueDate != null && s.dueDate >= today)
-    .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
+  const firstOpen = (statuses: typeof incomeStatuses) =>
+    statuses
+      .filter((s) => s.paid !== true && s.dueDate != null && s.dueDate >= today)
+      .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
+  let nextSalary = firstOpen(salaryStatuses.length > 0 ? salaryStatuses : incomeStatuses);
+  // This month's salary already arrived: the next payday is next month's.
+  if (!nextSalary && incomeStatuses.length > 0) {
+    const following = await getBillStatuses(offsetFinancialMonth(billMonth, 1), financialMonth, UPCOMING_TYPES);
+    const income = following.filter((s) => s.item.type === "income");
+    const salary = income.filter((s) => s.item.categoryId != null && salaryCategoryIds.has(s.item.categoryId));
+    nextSalary = firstOpen(salary.length > 0 ? salary : income);
+  }
   const hasSalary = billStatuses.some((s) => s.item.type === "income");
   const daysToPayday = nextSalary
     ? Math.max(0, daysInclusive(today, nextSalary.dueDate!) - 1)
@@ -322,7 +165,7 @@ export default async function HomePage({
   return (
     <div className="flex flex-col gap-5 px-4 pt-[calc(var(--sat)+16px)] font-clear text-clear-ink lg:gap-7 lg:px-8 lg:pt-7 lg:pb-12">
       <DashboardReadySignal />
-      <HomeTips whatsNew={releaseNoteFor(APP_VERSION)} updateAvailable={updates.available && updates.latest ? updates.latest.version : null} hasContent={hasTransactions} />
+      <HomeTips whatsNew={APP_VERSION} updateAvailable={updates.available && updates.latest ? updates.latest.version : null} hasContent={hasTransactions} />
 
       {/* Phone header — the avatar opens Settings; the bell (Notifications) sits on the right. */}
       <div className="flex items-center justify-between gap-3 lg:hidden">
@@ -343,6 +186,19 @@ export default async function HomePage({
         </div>
         <NotificationsBell unread={unreadNotifications} />
       </div>
+
+      {/* Phone and tablet: the destinations the tab bar has no room for, in plain sight
+          (the desktop sidebar lists them). The search overlay reaches them too. */}
+      <nav aria-label={tNav("payroll")} className="flex flex-wrap gap-2.5 lg:hidden">
+        <Link href="/payslips" className="inline-flex h-11 items-center gap-2 rounded-full bg-clear-card px-4 text-sm font-bold">
+          <IconFileText size={20} stroke={1.9} aria-hidden />
+          {tNav("payroll")}
+        </Link>
+        <Link href="/month-close" className="inline-flex h-11 items-center gap-2 rounded-full bg-clear-card px-4 text-sm font-bold">
+          <IconLock size={20} stroke={1.9} aria-hidden />
+          {tNav("monthClose")}
+        </Link>
+      </nav>
 
       {/* Heading — desktop title row; on phones only the review strip shows. */}
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
@@ -369,7 +225,20 @@ export default async function HomePage({
           money flow (two columns from xl) beside net worth; then what's coming up and the
           accounts beside recent activity. */}
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <HomeHero figures={hero} resetsOn={hero ? shortDate(hero.resetsOn) : ""} spendByDay={spendByDay} />
+        <HomeHero
+          figures={hero}
+          resetsOn={hero ? shortDate(hero.resetsOn) : ""}
+          spendByDay={spendByDay}
+          free={freeState ? {
+            until: shortDate(freeState.until),
+            accounts: freeState.accounts,
+            bills: freeState.bills,
+            billsEstimated: freeState.billsEstimated,
+            amount: freeState.breakdown.amount,
+            shortfall: freeState.breakdown.shortfall,
+            categories: freeState.breakdown.categories,
+          } : null}
+        />
         {hasTransactions ? (
           <>
             <ThisMonthCard
@@ -378,8 +247,11 @@ export default async function HomePage({
                 incomeChange: data.previousIncome > 0 ? (data.income - data.previousIncome) / data.previousIncome : null,
                 spent: data.spent,
                 fixed: data.fixed,
+                commitments: data.commitments,
+                unresolved: data.unresolved,
                 saved: data.saved,
                 billsDue,
+                billsDueEstimated,
                 billsDueCount,
                 billsBy: shortDate(currentMonth.to),
               }}
@@ -391,7 +263,7 @@ export default async function HomePage({
             {/* Money flow and net worth share a row, so they're the same height; both
                 charts stretch to fill it. */}
             <div className="flex min-w-0 xl:col-span-2 [&>*]:flex-1">
-              <MoneyFlowCard days={data.flowDays} expected={[...expectedByDay.values()]} today={today} />
+              <MoneyFlowCard days={data.flowDays} expected={expectedFlow} today={today} />
             </div>
             <div className="flex min-w-0 [&>*]:flex-1">
               <NetWorthCard data={netWorth} />
@@ -400,7 +272,7 @@ export default async function HomePage({
                 account tiles grow to fill their card. */}
             <div className="flex min-w-0 flex-col gap-5">
               <div className="flex flex-1 flex-col [&>*]:flex-1">
-                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} today={today} />
+                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} totalEstimated={billsDueEstimated} today={today} />
               </div>
               <div className="flex flex-1 flex-col empty:hidden [&>*]:flex-1">
                 <AccountsCard accounts={accounts} total={accountsTotal} overdraftMode={overdraftMode} />

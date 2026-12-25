@@ -1,4 +1,5 @@
-import { monthlyRate } from "@/lib/debt-interest";
+import { paymentCoversInterest, monthlyRate } from "@/lib/debt-interest";
+import { scaledAmount } from "@/lib/money-scale";
 
 /**
  * Pay-off simulation across several debts at once, for the Debts page's simulator, its
@@ -34,6 +35,14 @@ export interface SimDebt {
   payment: number;
   /** Annual nominal percentage; null or 0 for none. */
   annualRate: number | null;
+  /** Constant capital: the principal of every instalment, the month's interest on top. */
+  principal?: number | null;
+  /** Fixed insurance and other charges inside the monthly payment; never lower the balance. */
+  charges?: number | null;
+  /** Contracted term in instalments still to pay; the last one absorbs the remainder. */
+  monthsLeft?: number | null;
+  /** Months before its first payment falls; no minimum and no interest until then. */
+  startsIn?: number;
 }
 
 export interface PayoffSimulation {
@@ -97,6 +106,10 @@ export function simulatePayoff(
     balance: Math.max(0, d.balance),
     payment: Math.max(0, d.payment),
     rate: monthlyRate(d.annualRate),
+    principal: d.principal ?? null,
+    charges: Math.max(0, d.charges ?? 0),
+    monthsLeft: d.monthsLeft ?? null,
+    startsIn: d.startsIn ?? 0,
     interest: 0,
     open: d.balance > 0,
   }));
@@ -129,15 +142,34 @@ export function simulatePayoff(
         interests.get(d.id)!.push(0);
         continue;
       }
+      if (month <= d.startsIn) {
+        interests.get(d.id)!.push(0);
+        continue;
+      }
       const i = d.rate > 0 ? round(d.balance * d.rate) : 0;
-      const minimum = round(Math.min(d.payment, d.balance + i));
+      if (d.principal != null) d.payment = round(d.principal + i + d.charges);
+      const termMonth = month - d.startsIn;
+      // The last term month clears the remainder only when the payment services the
+      // interest; a payment at or below it never writes the balance off.
+      const service = Math.max(0, d.payment - d.charges);
+      const coversInterest = d.principal != null || paymentCoversInterest(d.balance, service, d.rate);
+      const lastTerm = d.monthsLeft != null && termMonth >= d.monthsLeft && coversInterest;
+      // Total cash: the payment (charges included), or the remaining balance plus this
+      // month's interest and charges on the last instalment.
+      const cash = lastTerm
+        ? round(d.balance + i + d.charges)
+        : round(Math.min(d.payment, d.balance + i + d.charges));
+      // Only what is above the charges services interest and principal.
+      const toBalance = Math.max(0, round(cash - d.charges));
       interest = round(interest + i);
       d.interest = round(d.interest + i);
       d.balance = round(d.balance + i);
-      pay(d, minimum);
+      const applied = Math.min(d.balance, toBalance);
+      d.balance = Math.max(0, round(d.balance - applied));
+      paid.set(d.id, round((paid.get(d.id) ?? 0) + cash));
       interests.get(d.id)!.push(i);
       // A prorated last payment leaves part of the minimum over.
-      if (rollover && minimum < d.payment) pool = round(pool + d.payment - minimum);
+      if (rollover && cash < d.payment) pool = round(pool + d.payment - cash);
     }
 
     if (spread) {
@@ -238,7 +270,7 @@ export function buildPayoffPlan(debts: readonly SimDebt[], sim: PayoffSimulation
   return sim.order.flatMap((id): PayoffPlanRow[] => {
     const s = simById.get(id);
     if (!s) return [];
-    const minimum = Math.max(0, debtById.get(id)?.payment ?? 0);
+    const minimum = (debtById.get(id)?.startsIn ?? 0) > 0 ? 0 : Math.max(0, debtById.get(id)?.payment ?? 0);
     const pay = round(s.payments[1] ?? 0);
     const extraNow = Math.max(0, round(pay - minimum));
     const months = s.months;
@@ -266,4 +298,20 @@ export function buildPayoffPlan(debts: readonly SimDebt[], sim: PayoffSimulation
 
     return [{ id, minimum, extraNow, pay, months, step, rollsTo, rolls }];
   });
+}
+
+/** Extra-payment slider defaults: starts at 0 and steps at a scale that fits the currency. */
+export const DEFAULT_DEBT_EXTRA = 0;
+
+/** One slider step: €10 or its peso-scale equivalent (10.000 COP), never zero. */
+export function debtExtraStep(currency: string): number {
+  return Math.max(1, scaledAmount(10, currency));
+}
+
+/** Slider ceiling: the currency-scaled €500, or the monthly minimums when higher. */
+export function debtExtraMax(totalMonthly: number, currency: string): number {
+  const step = debtExtraStep(currency);
+  const base = scaledAmount(500, currency);
+  const monthly = Math.max(0, totalMonthly);
+  return Math.max(base, Math.ceil(monthly / step) * step);
 }

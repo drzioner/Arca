@@ -22,13 +22,16 @@ import {
   DEFAULT_ASSET_COLOR,
   DEFAULT_BANK_COLOR,
   assetGlyph,
+  useAccountTypeLabels,
   type AccountDraft,
 } from "@/app/settings/account-edit-dialogs";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
-import { hasNoBalance } from "@/lib/account-names";
+import type { ComparedBalance } from "@/lib/reported-balances";
+import { hasNoBalance, BANK_GROUPS, bankGroupOf, owesOnCard, totalOfAccounts } from "@/lib/account-names";
+import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
 import { OverdraftModeSwitch } from "@/components/settings/accounts/overdraft-mode-switch";
 import { AccountSuggestions } from "@/components/settings/accounts/account-suggestions";
@@ -43,17 +46,11 @@ const RANGES = [
 
 type RangeKey = (typeof RANGES)[number]["key"];
 
-// The groups the one account list is split into, in this order. An account's group
-// follows from its type, whether it is imported or kept by hand.
-const GROUPS = ["checking", "savings", "investments", "joint", "creditcard", "cash", "possessions"] as const;
+// The groups the one account list is split into, in this order (BANK_GROUPS): an
+// account's group follows from its type (bankGroupOf), whether it is imported or kept
+// by hand. An account without a type sits in its own group and reads "Sin tipo".
+const GROUPS = BANK_GROUPS;
 type Group = (typeof GROUPS)[number];
-
-function bankGroup(b: Bank): Group {
-  if (b.cardType === "savings") return b.transferKind === "investments" ? "investments" : "savings";
-  if (b.cardType === "creditcard") return "creditcard";
-  if (b.cardType === "cash") return "cash";
-  return b.transferKind === "shared_account" ? "joint" : "checking";
-}
 
 const HAND_KEPT_GROUP: Record<string, Group> = {
   spaarrekening: "savings",
@@ -71,18 +68,24 @@ interface Props {
   history: BalancePoint[];
   overdraftMode: OverdraftMode;
   suggestions: AccountSuggestion[];
+  /** The bank's latest figure beside Arca's, for the accounts that have one. */
+  compared: ComparedBalance[];
+  /** Household members, for the account holder picker and label. */
+  members: { id: number; name: string }[];
 }
 
 /**
  * The Accounts settings panel: the combined total and its history, then every account
- * in one list grouped by type (checking, savings, investments, joint, credit cards, cash,
- * possessions). Imported accounts and accounts kept by hand sit side by side; the row
- * says where the balance comes from. "Add account" asks which of the two it is. Below,
- * accounts found in the transactions. The old /settings/accounts/{banks,vermogen}/add
- * routes redirect here with ?add=bank|asset, which opens the matching add dialog.
+ * in one list grouped by type (checking, savings, low-amount deposits, investments,
+ * joint, credit cards, cash, untyped, possessions). Imported accounts and accounts kept
+ * by hand sit side by side; the row says what the account is and where the balance comes
+ * from. "Add account" asks which of the two it is. Below, accounts found in the
+ * transactions. The old /settings/accounts/{banks,vermogen}/add routes redirect here
+ * with ?add=bank|asset, which opens the matching add dialog.
  */
-export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions }: Props) {
+export function AccountsOverviewClient({ banks: initialBanks, assets: initialAssets, history, overdraftMode, suggestions, compared, members }: Props) {
   const t = useTranslations("accountForms");
+  const labels = useAccountTypeLabels();
   const tSettings = useTranslations("settings");
   const locale = useLocale();
   const router = useRouter();
@@ -110,6 +113,18 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   const [adding, setAdding] = useState<"bank" | "asset" | null>(
     requestedAdd === "bank" || requestedAdd === "asset" ? requestedAdd : null,
   );
+  const [settingBalances, setSettingBalances] = useState(searchParams.get("balances") === "1");
+
+  function closeBalances() {
+    setSettingBalances(false);
+    // Drop ?balances= so a reload doesn't open the dialog again.
+    if (searchParams.get("balances")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("balances");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }
   // A hand-kept account to add, filled in from a suggestion.
   const [draft, setDraft] = useState<AccountDraft | null>(null);
 
@@ -125,7 +140,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
     }
   }
 
-  const total = banks.reduce((s, b) => s + b.balance, 0) + assets.reduce((s, a) => s + a.value, 0);
+  const total = totalOfAccounts(banks, assets);
   const accountCount = banks.length + assets.length;
 
   const days = RANGES.find((r) => r.key === range)!.days;
@@ -139,7 +154,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   const hasOverdraft = banks.some((b) => (b.overdraftLimit ?? 0) > 0);
 
   const rows: Row[] = [
-    ...banks.map((b) => ({ key: `bank-${b.id}`, group: bankGroup(b), balance: b.balance, kind: "bank" as const, bank: b })),
+    ...banks.map((b) => ({ key: `bank-${b.id}`, group: bankGroupOf(b.cardType, b.transferKind), balance: b.balance, kind: "bank" as const, bank: b })),
     ...assets.map((a) => ({ key: `asset-${a.id}`, group: HAND_KEPT_GROUP[a.type] ?? "possessions", balance: a.value, kind: "handKept" as const, account: a })),
   ];
   const groups = GROUPS.map((g) => ({ group: g, rows: rows.filter((r) => r.group === g) })).filter((g) => g.rows.length > 0);
@@ -147,6 +162,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
   // How much of its overdraft an account uses, for its row: past the limit, the part
   // used, or just the limit while it's above zero.
   function overdraftMeta(b: BankBalance): string | null {
+    if (b.cardType === "creditcard") return b.creditLimit ? t("panel.creditLimitMeta", { amount: formatEur(b.creditLimit) }) : null;
     const limit = b.overdraftLimit ?? 0;
     if (limit <= 0) return null;
     if (b.balance < -limit) return t("panel.overdraftPast", { amount: formatEur(-limit - b.balance) });
@@ -154,7 +170,21 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
     return t("panel.overdraftMeta", { amount: formatEur(limit) });
   }
 
+  /** "matches the bank on 30 Dec", or by how much the bank's figure differs. */
+  function bankMeta(b: BankBalance): string | null {
+    const found = compared.find((c) => c.bankId === b.id);
+    if (!found) return null;
+    const date = updatedFmt.format(new Date(`${found.date}T12:00:00`));
+    if (found.difference === 0) return t("panel.bankAgrees", { date });
+    return t("panel.bankDiffers", { amount: formatEur(found.difference, true), date });
+  }
+
   const tail = (number: string | null) => (number && !number.startsWith("CUSTOM-") ? `••${number.replace(/\s/g, "").slice(-4)}` : null);
+  const holderLabel = (b: BankBalance): string | null => {
+    if (b.holderUserId == null) return t("panel.joint");
+    const holder = members.find((m) => m.id === b.holderUserId);
+    return holder ? t("panel.holderName", { name: holder.name }) : null;
+  };
 
   function renderRow(r: Row) {
     if (r.kind === "bank") {
@@ -167,7 +197,16 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           onClick={() => setEditingBank(b)}
           icon={<AccountGlyph icon={b.icon} color={b.color ?? DEFAULT_BANK_COLOR} fallback={IconBuildingBank} />}
           title={name}
-          meta={[tail(b.accountNumber), imported ? t("panel.imported") : t("panel.fromTransactions"), overdraftMeta(b)].filter(Boolean).join(" · ")}
+          meta={[
+            labels.bankType(b.cardType),
+            holderLabel(b),
+            tail(b.accountNumber),
+            imported ? t("panel.imported") : t("panel.fromTransactions"),
+            owesOnCard(b) ? t("panel.owed", { amount: formatEur(-b.balance) }) : null,
+            b.startingBalance == null ? t("panel.unconfirmed") : null,
+            overdraftMeta(b),
+            bankMeta(b),
+          ].filter(Boolean).join(" · ")}
           trailing={<RowTrailing value={b.balance} editLabel={t("panel.edit", { name })} />}
         />
       );
@@ -205,6 +244,12 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
             {t("panel.total")} · {t("panel.accountCount", { count: accountCount })}
           </span>
           <Amount value={total} className="text-[40px] leading-none tracking-[-0.03em]" />
+          {accountCount > 0 && (
+            <button type="button" onClick={() => setSettingBalances(true)} className={clearButtonVariants({ variant: "secondary", size: "sm", className: "mt-1 self-start" })}>
+              <IconPencil aria-hidden />
+              {t("panel.setBalances")}
+            </button>
+          )}
           <div className="mt-1 flex items-center gap-2">
             <DeltaChip direction={delta >= 0 ? "up" : "down"} good={delta >= 0}>
               {delta >= 0 ? "+" : "−"}
@@ -276,8 +321,10 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         {/* Overdraft limits are set inside a bank account's dialog — point at the list. */}
         <AnchoredTip id="accountsOverdraft" anchor="accountsBanks" active={banks.length > 0} />
 
+        <SetBalancesDialog open={settingBalances} onOpenChange={(v) => !v && closeBalances()} />
         <BankFormDialog
           bank={editingBank}
+          members={members}
           open={editingBank !== null}
           onOpenChange={(v) => !v && setEditingBank(null)}
           onSaved={(updated) => setBanks((list) => list.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)))}
@@ -285,6 +332,7 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
         />
         <BankFormDialog
           bank={null}
+          members={members}
           open={adding === "bank"}
           onOpenChange={(v) => !v && closeAdd()}
           onSaved={(bank) => setBanks((list) => [...list, { ...bank, balance: bank.startingBalance ?? 0 }])}
@@ -341,7 +389,7 @@ function BalanceChart({ data, locale }: { data: BalancePoint[]; locale: string }
 
   return (
     <ResponsiveContainer width="100%" height={150}>
-      <AreaChart data={display} margin={{ top: 10, right: 6, bottom: 0, left: 6 }}>
+      <AreaChart data={display} margin={{ top: 10, right: 28, bottom: 0, left: 28 }}>
         <defs>
           <linearGradient id="acctBalGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.3} />

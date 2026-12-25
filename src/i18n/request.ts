@@ -7,7 +7,7 @@ import { LOCALE_COOKIE, parseLocale } from "./config";
 // from the URL, so there is no [locale] route segment to maintain.
 export default getRequestConfig(async () => {
   const store = await cookies();
-  const locale = parseLocale(store.get(LOCALE_COOKIE)?.value);
+  const locale = parseLocale(store.get(LOCALE_COOKIE)?.value ?? process.env.ARCA_DEFAULT_LOCALE);
 
   return {
     locale,

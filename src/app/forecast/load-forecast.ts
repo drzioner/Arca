@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, isNotNull, lte, or } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import { db } from "@/db";
 import {
   banks,
@@ -8,13 +9,13 @@ import {
   goals as goalsTable,
   prognoseOverrides,
   recurringItems,
-  savingsGoals,
-  savingsMonthOverrides,
+  goalMonthOverrides,
   transactions,
   variablePrognoseOverrides,
 } from "@/db/schema";
-import type { Category, Goal, RecurringItem, SavingsGoal } from "@/db/schema";
+import type { Category, Goal, RecurringItem } from "@/db/schema";
 import { getBudgetRecurringMode, getBudgetStrategy, getFinancialMonthConfig } from "@/lib/app-settings";
+import { isBudgetPart, plannedByPart, type BudgetStrategy } from "@/lib/budget-parts";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
 import { getCashFlowForecast, type CashFlowForecast } from "@/lib/cash-flow-forecast";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr } from "@/lib/date-range";
@@ -25,7 +26,9 @@ import type { TransactionDetail } from "@/app/transactions/transaction-types";
 import { budgetCategoryInfo, coveredByBudget, freeToSpend, getOverallMonthlyBudget, PLAN_EXPENSE_TYPES } from "@/lib/monthly-free-to-spend";
 import { loadDebtsData, unlinkedDebtMinimums } from "@/app/debts/load-debts";
 import { projectedDebts, projectNetWorth } from "@/lib/net-worth-forecast";
-import { amountFor } from "./plan-amounts";
+import { amountFor, isEstimateFor } from "./plan-amounts";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
+import { loadRecurringEstimates, paidInMonth, withEstimates } from "@/lib/recurring-estimate";
 
 // Everything the Forecast tab shows, loaded in one place. Two halves:
 //  - the cash flow forecast: day by day from today, always 90 days ahead (the chart,
@@ -66,8 +69,13 @@ export interface PlanItem {
   /** The usual amount differs per month: category budgets (month-specific targets), and
    *  recurrences with a start or end date (0 outside their period). */
   defaults?: Record<string, number>;
+  /** Set for a variable recurring item: the months whose figure is what was really paid. */
+  variable?: { paidMonths: string[] };
   /** Month key → the amount set for that month only. */
   overrides: Record<string, number>;
+  /** Recurring items only: when the recurrence starts and ends, for the "from <date>" note. */
+  startsOn?: string | null;
+  endsOn?: string | null;
 }
 
 export interface ForecastData {
@@ -103,10 +111,13 @@ export interface ForecastData {
     free: number;
     days: number;
     needs: number;
+    commitments: number;
     wants: number;
     savingsKind: number;
+    /** Which figures count an estimate (a variable item not paid yet). */
+    estimated: { income: boolean; recurring: boolean; covered: boolean; parts: string[] };
   };
-  strategy: { nodig: number; willen: number; sparen: number };
+  strategy: BudgetStrategy;
   projection: { history: { date: string; netWorth: number }[]; forecast: { date: string; netWorth: number }[] } | null;
 }
 
@@ -130,7 +141,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     getLocale(),
     getTranslations("insights.forecast.items.meta"),
   ]);
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
 
   const baseMonth = requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : currentFinancialMonth(financialMonth);
 
@@ -144,25 +155,27 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   const windowEnd = maxKey(offsetFinancialMonth(baseMonth, 11), offsetFinancialMonth(maxKey(baseMonth, allowedMonths[allowedMonths.length - 1]), 2));
   const windowKeys = monthKeysBetween(windowStart, windowEnd);
 
-  const [itemsRaw, overridesRaw, savings, savingsOverridesRaw, allCategories, targets, variableOverridesRaw, netWorthData, cashFlow] = await Promise.all([
+  const [storedItems, overridesRaw, savings, savingsOverridesRaw, allCategories, targets, variableOverridesRaw, netWorthData, cashFlow, estimates] = await Promise.all([
     // Not-yet-started items too (switched off until their start date): their months
     // ahead belong in the plan, and the ones before the start read 0 (see defaults below).
     db
       .select()
       .from(recurringItems)
-      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), gt(recurringItems.startDate, todayStr()))))
+      .where(or(eq(recurringItems.active, true), and(eq(recurringItems.dismissed, false), eq(recurringItems.paused, false), gt(recurringItems.startDate, todayStr()))))
       .orderBy(recurringItems.type, recurringItems.name),
     db.select().from(prognoseOverrides).where(and(gte(prognoseOverrides.month, windowStart), lte(prognoseOverrides.month, windowEnd))),
-    db.select().from(savingsGoals).where(eq(savingsGoals.active, true)).orderBy(savingsGoals.name),
-    db.select().from(savingsMonthOverrides).where(and(gte(savingsMonthOverrides.month, windowStart), lte(savingsMonthOverrides.month, windowEnd))),
+    db.select().from(goalsTable).where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))).orderBy(goalsTable.name),
+    db.select().from(goalMonthOverrides).where(and(gte(goalMonthOverrides.month, windowStart), lte(goalMonthOverrides.month, windowEnd))),
     db.select().from(categories),
     db.select().from(budgetTargets).where(isNotNull(budgetTargets.categoryId)),
     db.select().from(variablePrognoseOverrides).where(and(gte(variablePrognoseOverrides.month, windowStart), lte(variablePrognoseOverrides.month, windowEnd))),
     computeNetWorth(),
     getCashFlowForecast(financialMonth),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const itemsRaw = withEstimates(storedItems, estimates);
 
-  const [cashFlowTxRows, cashFlowSavingsGoals] = await Promise.all([
+  const [cashFlowTxRows] = await Promise.all([
     db
       .select({
         id: transactions.id,
@@ -182,6 +195,11 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         brandIconColor: transactions.brandIconColor,
         brandIconBgColor: transactions.brandIconBgColor,
         bankName: banks.displayName,
+        bankCardType: banks.cardType,
+        originalAmount: transactions.originalAmount,
+        originalCurrency: transactions.originalCurrency,
+        fxRate: transactions.fxRate,
+        fxRateDate: transactions.fxRateDate,
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,
@@ -196,7 +214,6 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .leftJoin(banks, eq(transactions.account, banks.accountNumber))
       .where(and(gt(transactions.date, cashFlow.from), lte(transactions.date, cashFlow.to))),
-    db.select().from(goalsTable).where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))),
   ]);
 
   // ── Month labels ────────────────────────────────────────────────────────────
@@ -236,14 +253,18 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
 
   // ── Recurring items ─────────────────────────────────────────────────────────
   function recurringMeta(item: RecurringItem) {
-    const amount = item.amount != null ? formatEur(item.amount) : "—";
+    const amount = item.amount != null ? approx(formatEur(item.amount), isVariableAmount(item)) : "—";
     switch (item.frequency) {
       case "monthly":
         return item.dueDay ? t("monthlyOn", { day: item.dueDay }) : t("monthly");
       case "four_weekly":
         return t("four_weekly", { amount });
+      case "every_30_days":
+        return t("every_30_days", { amount });
       case "weekly":
         return t("weekly", { amount });
+      case "semiannual":
+        return t("semiannual", { amount });
       case "quarterly":
         return t("quarterly", { amount });
       case "yearly":
@@ -265,10 +286,18 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     const defaultAmount = toMonthly(item.amount, item.frequency);
     // A recurrence with a start or end date (a payment plan, a debt's bill) costs nothing
     // in the months outside that period, so those months read 0 instead of the usual amount.
+    // A month a variable item was paid in counts what was paid.
     let defaults: Record<string, number> | undefined;
-    if (item.startDate || item.endDate) {
+    const paidMonths: string[] = [];
+    if (item.startDate || item.endDate || isVariableAmount(item)) {
       defaults = {};
       for (const key of windowKeys) {
+        const paid = paidInMonth(item, key, estimates);
+        if (paid != null) {
+          defaults[key] = paid;
+          paidMonths.push(key);
+          continue;
+        }
         const range = financialMonthRangeByMonth(key, financialMonth);
         const inPeriod = (!item.startDate || range.to >= item.startDate) && (!item.endDate || range.from <= item.endDate);
         defaults[key] = inPeriod ? defaultAmount : 0;
@@ -286,12 +315,15 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       background: icon.background,
       defaultAmount,
       defaults,
+      variable: isVariableAmount(item) ? { paidMonths } : undefined,
       overrides: recurringOverrides.get(item.id) ?? {},
+      startsOn: item.startDate ?? null,
+      endsOn: item.endDate ?? null,
     });
   }
 
   // ── Savings goals ───────────────────────────────────────────────────────────
-  function goalMeta(goal: SavingsGoal) {
+  function goalMeta(goal: Goal) {
     const current = formatEurWhole(goal.currentAmount);
     const target = formatEurWhole(goal.targetAmount);
     return goal.endDate
@@ -326,7 +358,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     else monthTarget.set(`${row.categoryId}:${row.year}-${String(row.month).padStart(2, "0")}`, row.targetAmount);
   }
   const budgetCats = allCategories
-    .filter((c) => c.budgetType === "nodig" || c.budgetType === "willen" || c.budgetType === "sparen")
+    .filter((c) => isBudgetPart(c.budgetType))
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const cat of budgetCats) {
     const defaults: Record<string, number> = {};
@@ -357,7 +389,8 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   // part of it, not counted again; plus the debt minimums no bill pays (paid from the
   // overall budget when there is one, like any other spending).
   const [overallBudget, debtsData, recurringMode] = await Promise.all([getOverallMonthlyBudget(), loadDebtsData(), getBudgetRecurringMode()]);
-  const unlinkedDebts = overallBudget != null ? 0 : unlinkedDebtMinimums(debtsData.computed);
+  const unlinkedMinimums = unlinkedDebtMinimums(debtsData.computed, months[baseMonth].to);
+  const unlinkedDebts = overallBudget != null ? 0 : unlinkedMinimums;
   const budgetFor = (list: PlanItem[], month: string) => overallBudget ?? sum(list, month);
   const byAmount = (list: PlanItem[]) => [...list].sort((a, b) => amountFor(b, baseMonth) - amountFor(a, baseMonth)).filter((i) => amountFor(i, baseMonth) > 0).map((i) => i.name);
 
@@ -382,13 +415,27 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
   const budgets = budgetFor(budgetItems, baseMonth);
   const free = freeToSpend({ income, recurring: recurring + unlinkedDebts, savings: savingsTotal, budget: budgets });
 
-  // Needs / wants / savings against the budget strategy: recurring items by their own
-  // budget type, category budgets by the category's, savings goals count as savings.
+  // Needs / commitments / wants / savings against the budget strategy (plannedByPart):
+  // recurring items by their own budget type, category budgets by the category's for what
+  // those items leave of them, debt minimums no bill pays as commitments (an overall
+  // budget pays for them, but they stay commitments) and savings goals as savings. A bill
+  // linked to a debt owed to the household is money coming in, not a commitment.
   const itemBudgetType = new Map(itemsRaw.map((i) => [i.id, i.budgetType]));
-  const kindTotal = (kind: "nodig" | "willen" | "sparen") =>
-    allCostItems.filter((i) => itemBudgetType.get(i.id) === kind).reduce((s, i) => s + amountFor(i, baseMonth), 0) +
-    budgetItems.filter((i) => categoriesById.get(i.id)?.budgetType === kind).reduce((s, i) => s + amountFor(i, baseMonth), 0);
+  const owedBillIds = new Set(debtsData.computedOwed.flatMap((c) => c.linkedBillIds));
+  const budgetPaying = (i: PlanItem) => {
+    const category = categoriesById.get(itemCategory.get(i.id) ?? -1);
+    if (!category || !coveredByBudget(categoryInfo.get(category.id) ?? null, "categories", recurringMode)) return null;
+    return (budgetTargetFor.get(category.id) ?? 0) > 0 ? category.id : category.parentCategoryId;
+  };
+  const byPart = plannedByPart(
+    allCostItems
+      .filter((i) => !owedBillIds.has(i.id))
+      .map((i) => ({ part: itemBudgetType.get(i.id) ?? null, amount: amountFor(i, baseMonth), budgetId: budgetPaying(i) })),
+    budgetItems.map((i) => ({ id: i.id, part: categoriesById.get(i.id)?.budgetType ?? null, amount: amountFor(i, baseMonth) })),
+    unlinkedMinimums,
+  );
 
+  const anyEstimate = (list: PlanItem[]) => list.some((i) => isEstimateFor(i, baseMonth));
   const range = months[baseMonth];
   const days = Math.max(1, Math.round((new Date(`${range.to}T12:00:00`).getTime() - new Date(`${range.from}T12:00:00`).getTime()) / 86_400_000) + 1);
 
@@ -404,7 +451,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       months: 12,
       cashChange: (i) => {
         const m = offsetFinancialMonth(baseMonth, i);
-        return sum(incomeItems, m) - sum(costItems, m) - unlinkedDebts - budgetFor(budgetItems, m);
+        return sum(incomeItems, m) - sum(costItems, m) - (overallBudget != null ? 0 : unlinkedDebtMinimums(debtsData.computed, financialMonthRangeByMonth(m, financialMonth).to)) - budgetFor(budgetItems, m);
       },
       ...projectedDebts(debtsData.computed, debtsData.computedOwed),
     });
@@ -416,9 +463,9 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
     today: cashFlow.from,
     cashFlow,
     comingUp: {
-      transactions: cashFlowTxRows as TransactionDetail[],
+      transactions: cashFlowTxRows,
       categories: allCategories,
-      savingsGoals: cashFlowSavingsGoals,
+      savingsGoals: savings,
       recurringItems: itemsRaw,
     },
     month: baseMonth,
@@ -439,9 +486,19 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
       debts: unlinkedDebts,
       free,
       days,
-      needs: kindTotal("nodig"),
-      wants: kindTotal("willen"),
-      savingsKind: savingsTotal + kindTotal("sparen"),
+      needs: byPart.nodig,
+      commitments: byPart.schulden,
+      wants: byPart.willen,
+      savingsKind: savingsTotal + byPart.sparen,
+      estimated: {
+        income: anyEstimate(incomeItems),
+        recurring: anyEstimate(costItems),
+        covered: anyEstimate(coveredItems),
+        parts: [
+          ...allCostItems.filter((i) => isEstimateFor(i, baseMonth)).map((i) => itemBudgetType.get(i.id) ?? ""),
+          ...(anyEstimate(goalItems) ? ["sparen"] : []),
+        ],
+      },
     },
     strategy,
     projection,

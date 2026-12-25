@@ -1,7 +1,10 @@
 import { db } from "@/db";
-import { appSettings, financialMonthOverrides } from "@/db/schema";
+import { scaledAmount } from "@/lib/money-scale";
+import { appSettings, financialMonthOverrides, userAppLocks } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
+import { isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
 import { asc, eq } from "drizzle-orm";
+import { DEFAULT_BUDGET_STRATEGY, parseBudgetStrategy, type BudgetStrategy } from "@/lib/budget-parts";
 import { parseDebtSort, type DebtSort } from "@/app/debts/debt-shared";
 
 function parseStartDay(value: string | null | undefined) {
@@ -25,10 +28,10 @@ export async function getFinancialMonthConfig(): Promise<FinancialMonthConfig> {
   };
 }
 
-export async function getDefaultCurrency(): Promise<string> {
+export async function getDefaultCurrency(): Promise<SupportedCurrencyCode> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "default_currency")).limit(1);
   const value = row[0]?.value;
-  return value === "USD" || value === "GBP" ? value : "EUR";
+  return value && isSupportedCurrency(value) ? value : "EUR";
 }
 
 export async function getStartDay(): Promise<number> {
@@ -36,17 +39,39 @@ export async function getStartDay(): Promise<number> {
   return config.defaultStartDay;
 }
 
-export async function getBudgetStrategy(): Promise<{ nodig: number; willen: number; sparen: number }> {
+/** How the last days of a month's salary fund the next month (lib/funding-month.ts). */
+export interface IncomeFundingConfig {
+  /** 0 disables the rule; otherwise the last N calendar days of the month, 1..10. */
+  days: number;
+  /** A window that begins on a Saturday/Sunday starts the Friday before. */
+  weekendRollback: boolean;
+  /**
+   * The day the funds-month feature moved in (YYYY-MM-DD), stored once when the
+   * migration first ran. The automatic rule never applies to rows dated before it, so
+   * history keeps counting by its real date. Null when the setting isn't stored: then
+   * the rule applies to every row (fresh test fixtures, and a database older than the
+   * setting's write).
+   */
+  since: string | null;
+}
+
+export async function getIncomeFundingConfig(): Promise<IncomeFundingConfig> {
+  const [daysRow, rollbackRow, sinceRow] = await Promise.all([
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_days")).limit(1),
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_weekend_rollback")).limit(1),
+    db.select().from(appSettings).where(eq(appSettings.key, "income_funding_since")).limit(1),
+  ]);
+  const parsed = Number.parseInt(daysRow[0]?.value ?? "", 10);
+  const days = Number.isNaN(parsed) ? 5 : Math.min(10, Math.max(0, parsed));
+  // Default on, like the financial month's rollback.
+  const weekendRollback = rollbackRow[0]?.value == null ? true : rollbackRow[0].value !== "0";
+  const since = sinceRow[0]?.value ?? null;
+  return { days, weekendRollback, since: since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null };
+}
+
+export async function getBudgetStrategy(): Promise<BudgetStrategy> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "budget_strategy")).limit(1);
-  if (row[0]?.value) {
-    try {
-      const p = JSON.parse(row[0].value);
-      if (typeof p.nodig === "number" && typeof p.willen === "number" && typeof p.sparen === "number") {
-        return p;
-      }
-    } catch { /* fall through */ }
-  }
-  return { nodig: 60, willen: 25, sparen: 15 };
+  return parseBudgetStrategy(row[0]?.value) ?? DEFAULT_BUDGET_STRATEGY;
 }
 
 // How transactions matched to a recurring bill count toward a category's budget spend:
@@ -79,12 +104,10 @@ export async function getSharedCostMode(): Promise<SharedCostMode> {
 // Cash-flow forecast "getting low" line. The forecast is Warning once the projected
 // low point dips under this (and Critical once it goes negative) — see
 // src/lib/cash-flow-forecast.ts.
-export const DEFAULT_CASH_FLOW_WARNING_THRESHOLD = 500;
-
 export async function getCashFlowWarningThreshold(): Promise<number> {
   const row = await db.select().from(appSettings).where(eq(appSettings.key, "cash_flow_warning_threshold")).limit(1);
-  const parsed = Number(row[0]?.value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_CASH_FLOW_WARNING_THRESHOLD;
+  const parsed = Number(row[0]?.value ?? NaN);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : scaledAmount(500, await getDefaultCurrency());
 }
 
 // What an account's overdraft (banks.overdraftLimit) means for the money you have:
@@ -129,15 +152,12 @@ export async function getHomeGetStartedDismissed(): Promise<boolean> {
   return row?.value === "1";
 }
 
-export async function getAppLockConfig(): Promise<AppLockConfig> {
-  const [enabledRow, webAuthnRow, pinLengthRow] = await Promise.all([
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_enabled")).limit(1),
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_webauthn_credential")).limit(1),
-    db.select().from(appSettings).where(eq(appSettings.key, "app_lock_pin_length")).limit(1),
-  ]);
-
-  const enabled = enabledRow[0]?.value === "1";
-  const webAuthnVal = webAuthnRow[0]?.value;
+/** The signed-in person's lock; off for nobody signed in. */
+export async function getAppLockConfig(userId: number | null): Promise<AppLockConfig> {
+  const [lock] = userId == null ? [] : await db.select().from(userAppLocks).where(eq(userAppLocks.userId, userId)).limit(1);
+  // Switched on without a passcode would lock its owner out: it counts as off.
+  const enabled = !!lock?.enabled && !!lock.pinHash;
+  const webAuthnVal = lock?.webauthnCredential;
   let webAuthnCredentialId: string | null = null;
   if (webAuthnVal) {
     try {
@@ -146,7 +166,7 @@ export async function getAppLockConfig(): Promise<AppLockConfig> {
     } catch { /* ignore */ }
   }
 
-  const parsedLength = parseInt(pinLengthRow[0]?.value ?? "", 10);
+  const parsedLength = lock?.pinLength ?? Number.NaN;
   const pinLength = parsedLength >= 4 && parsedLength <= 6 ? parsedLength : null;
 
   return {

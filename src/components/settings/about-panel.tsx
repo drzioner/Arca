@@ -37,9 +37,11 @@ export interface AboutStatus {
   newestBackup: string | null;
   /** This user's devices that get pushes (Settings › Notifications). */
   pushDevices: number;
+  /** The monthly look-up of Colombia's usury rate; null when the currency isn't the peso. */
+  usuryRate: boolean | null;
 }
 
-type Connection = { key: "bank" | "ai" | "ocr" | "map" | "update" | "push"; state: "on" | "off" | "onTap" };
+type Connection = { key: "bank" | "ai" | "ocr" | "map" | "usury" | "update" | "push"; state: "on" | "off" | "onTap" };
 
 /**
  * Settings › About: who you are running (version, licence, links), what leaves your
@@ -74,6 +76,7 @@ export function AboutPanel({
     { key: "ai", state: status.aiOn ? "on" : "off" },
     { key: "ocr", state: status.receiptScan ? "on" : "off" },
     { key: "map", state: "onTap" },
+    ...(status.usuryRate == null ? [] : [{ key: "usury", state: status.usuryRate ? "on" : "off" } as const]),
     { key: "update", state: updates.enabled ? "on" : "off" },
     // Per user: on once this user turned push on for at least one device.
     { key: "push", state: status.pushDevices > 0 ? "on" : "off" },

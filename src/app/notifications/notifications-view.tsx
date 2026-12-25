@@ -168,10 +168,10 @@ export function NotificationsView({
                     >
                       <NotificationIcon kind={n.kind} />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className={cn("truncate text-[15px]", read ? "font-semibold text-clear-ink-2" : "font-extrabold")}>
+                        <span className={cn("text-[15px] leading-snug break-words whitespace-normal", read ? "font-semibold text-clear-ink-2" : "font-extrabold")}>
                           <MoneyText>{n.title}</MoneyText>
                         </span>
-                        <span className="truncate text-[13px] text-clear-muted">
+                        <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                           <MoneyText>{n.body}</MoneyText>
                         </span>
                       </span>

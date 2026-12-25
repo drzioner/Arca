@@ -40,6 +40,8 @@ export interface ManualImportResult {
   skipped: number;
   autoCategorised: number;
   invalidDates: number;
+  /** Rows in a closed month: skipped and reported, never a failed batch. */
+  locked: number;
   total: number;
   newAccounts: Bank[];
 }

@@ -1,12 +1,16 @@
 import { and, eq, gt, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, recurringItems, transactions } from "@/db/schema";
+import { categories, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { resolveRecurringIcon, resolveTransactionIcon } from "@/lib/auto-brand";
-import { isInternalTransferExpr } from "@/lib/internal-transfers";
+import { findOwnAccountTransfer, isInternalTransferExpr } from "@/lib/internal-transfers";
 import { getBankBalances } from "@/lib/account-balances";
-import { getBillStatuses } from "@/lib/bill-status";
+import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { roundToCents } from "@/lib/transaction-splits";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { getCashFlowWarningThreshold, getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
-import { currentFinancialMonth, financialMonthRangeByMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { occurrencesBetween } from "@/lib/recurring-occurrence";
 import {
   FORECAST_HORIZON_DAYS,
@@ -24,15 +28,16 @@ import {
 export * from "@/lib/cash-flow-forecast-shared";
 
 // Forward-looking cash flow projection: where the money lands over the next N days
-// given what Arca already knows — the live account balance, the recurring
+// given what Arca already knows — today's account balance, the recurring
 // bills/subscriptions/debts/income that haven't happened yet, and any transactions
 // already booked with a future date.
 //
-// The one thing this must never do is invent a starting balance. Bank balances here
-// are transaction-derived (see account-balances.ts), which is only a real balance
-// once at least one account has a manually-set startingBalance. Without that the
-// projection starts at zero and everything downstream is *cumulative cash flow*, not
-// a balance — `hasStartingBalance` is what every UI surface keys its wording off.
+// The one thing this must never do is invent a starting balance. Bank balances here are
+// transaction-derived (see account-balances.ts), which is only a real balance once the
+// account has a set startingBalance. While any account lacks one the projection starts at
+// zero and everything downstream is *cumulative cash flow*, not a balance —
+// `hasStartingBalance` is what every UI surface keys its wording off, and no alert is
+// raised from it.
 
 // ── Forecast ─────────────────────────────────────────────────────────────────
 
@@ -47,8 +52,9 @@ export async function getCashFlowForecast(
   const from = shiftDate(today, 1);
   const to = shiftDate(today, horizonDays);
 
-  const [bankBalances, threshold, overdraftMode, items, cats, futureTx, billStatuses] = await Promise.all([
-    getBankBalances(),
+  const [bankBalances, threshold, overdraftMode, storedItems, cats, futureTx, allStatuses, estimates] = await Promise.all([
+    // As of today: what is booked for later is an event below, on its own day.
+    getBankBalances({ through: today }),
     getCashFlowWarningThreshold(),
     getOverdraftMode(),
     // Items starting later are switched off until then (syncRecurringLifecycle), but their
@@ -56,7 +62,7 @@ export async function getCashFlowForecast(
     db
       .select()
       .from(recurringItems)
-      .where(and(eq(recurringItems.dismissed, false), or(eq(recurringItems.active, true), gt(recurringItems.startDate, today)))),
+      .where(and(eq(recurringItems.dismissed, false), or(eq(recurringItems.active, true), and(eq(recurringItems.paused, false), gt(recurringItems.startDate, today))))),
     db.select({ id: categories.id, icon: categories.icon, color: categories.color, group: categories.group }).from(categories),
     db
       .select({
@@ -64,7 +70,11 @@ export async function getCashFlowForecast(
         date: transactions.date,
         direction: transactions.direction,
         amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
+        account: transactions.account,
+        transferPairId: transactions.transferPairId,
+        transferType: transactions.transferType,
+        counterAccount: transactions.counterAccount,
+        rawDescription: transactions.rawDescription,
         description: transactions.description,
         customName: transactions.customName,
         brandIcon: transactions.brandIcon,
@@ -72,6 +82,7 @@ export async function getCashFlowForecast(
         brandIconBgColor: transactions.brandIconBgColor,
         categoryIcon: categories.icon,
         categoryColor: categories.color,
+        categoryId: transactions.categoryId,
         recurringItemId: transactions.recurringItemId,
         isInternalTransfer: isInternalTransferExpr,
       })
@@ -79,14 +90,24 @@ export async function getCashFlowForecast(
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .where(and(gt(transactions.date, today), lte(transactions.date, to)))
       .orderBy(transactions.date),
-    // Skipped occurrences ("Skip October") included, so they can count as settled below.
-    getBillStatuses(currentFinancialMonth(financialMonth), financialMonth, undefined, { includeSkipped: true }),
+    // Skipped occurrences ("Skip October") included, so they can count as settled below,
+    // and income types, so a salary that arrived isn't expected again. The next months
+    // too (the horizon can cross three financial months): a salary often lands before
+    // the month it is due in starts, and debt/card obligations live in the same list.
+    Promise.all(
+      [0, 1, 2, 3].map((ahead) =>
+        getBillStatuses(offsetFinancialMonth(currentFinancialMonth(financialMonth), ahead), financialMonth, UPCOMING_TYPES, { includeSkipped: true }),
+      ),
+    ),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const items = withEstimates(storedItems, estimates);
+  const [billStatuses, nextStatuses] = [allStatuses[0], allStatuses[1]];
 
-  // A real starting balance only exists once the user has told Arca what an account
-  // actually held at some point — otherwise the "balance" is just summed history.
-  const hasStartingBalance = bankBalances.some((b) => b.startingBalance != null);
-  const current = hasStartingBalance ? bankBalances.reduce((sum, b) => sum + b.balance, 0) : 0;
+  // Real only when every account's balance was set: one left as summed movements can be
+  // off by anything, in either direction.
+  const hasStartingBalance = bankBalances.length > 0 && bankBalances.every((b) => b.startingBalance != null);
+  const current = hasStartingBalance ? roundToCents(bankBalances.reduce((sum, b) => sum + b.balance, 0)) : 0;
   // The projection is one combined line, so the room below zero is every account's
   // overdraft together. Without a real balance there is nothing for a limit to apply to.
   const overdraftLimit = hasStartingBalance ? bankBalances.reduce((sum, b) => sum + (b.overdraftLimit ?? 0), 0) : 0;
@@ -97,12 +118,31 @@ export async function getCashFlowForecast(
 
   const events: ForecastEvent[] = [];
 
-  // 1. Already-booked future transactions. Internal transfers move money between the
-  //    user's own accounts, so they net to zero against the combined balance.
+  // What is owed on a card is already off the starting point, so a bill paying the debt
+  // that stands for that card (Plan › Debts) would take it off again.
+  const [debtRows, debtLinks] = await Promise.all([db.select().from(debts), db.select().from(debtRecurring)]);
+  const onCards = cardDebtsOnce(bankBalances, debtRows).skipDebts;
+  const paysCard = new Set(debtLinks.filter((l) => onCards.has(l.debtId)).map((l) => l.recurringItemId));
+
+  // 1. Already-booked future transactions. A transfer between own accounts nets to zero
+  //    when both its legs are still to come, or when its one leg says the other side is a
+  //    bank account or a card here. Otherwise a leg on a bank account does leave (or reach)
+  //    the combined balance, e.g. to an account kept by hand.
   const bookedRecurringMonths = new Set<string>();
+  const bankNumbers = new Set(bankBalances.map((b) => b.accountNumber));
+  const booked = new Set(futureTx.map((row) => row.id));
+  const moves = new Set<string>();
+  const hasCard = bankBalances.some((b) => b.cardType === "creditcard");
+  const staysHere = (row: (typeof futureTx)[number]) =>
+    (hasCard && (row.transferType === "credit_card_payment" || row.transferType === "cash_advance")) ||
+    findOwnAccountTransfer({ account: row.account, counterAccount: row.counterAccount, name: row.description, description: row.rawDescription }, bankBalances)?.kind === "bank";
   for (const row of futureTx) {
-    if (row.isInternalTransfer) continue;
-    const amount = row.correctedAmount ?? row.amount;
+    if (row.isInternalTransfer) {
+      if (!row.account || !bankNumbers.has(row.account)) continue;
+      // A paired leg whose other one is already in today's balance still has to happen.
+      if (row.transferPairId != null ? booked.has(row.transferPairId) : staysHere(row)) continue;
+      moves.add(`tx-${row.id}`);
+    }
     const name = row.customName ?? row.description;
     const resolved = resolveTransactionIcon(row);
     if (row.recurringItemId != null) bookedRecurringMonths.add(`${row.recurringItemId}|${row.date.slice(0, 7)}`);
@@ -110,10 +150,11 @@ export async function getCashFlowForecast(
       key: `tx-${row.id}`,
       date: row.date,
       name,
-      amount: row.direction === "income" ? amount : -amount,
+      amount: row.direction === "income" ? row.amount : -row.amount,
       kind: "transaction",
       transactionId: row.id,
       recurringItemId: row.recurringItemId,
+      categoryId: row.categoryId ?? null,
       icon: resolved.iconKey ?? null,
       iconColor: resolved.color,
       iconBackground: resolved.background,
@@ -127,7 +168,7 @@ export async function getCashFlowForecast(
   // its own, and once every date this month is paid the whole month is.
   // A skipped month counts as settled: nothing leaves the account for it.
   const settled = (s: (typeof billStatuses)[number]) => s.paid === true || s.skipped;
-  const paidDates = new Set(billStatuses.filter((s) => settled(s) && s.dueDate).map((s) => `${s.item.id}|${s.dueDate}`));
+  const paidDates = new Set([...billStatuses, ...nextStatuses].filter((s) => settled(s) && s.dueDate).map((s) => `${s.item.id}|${s.dueDate}`));
   const unpaidItems = new Set(billStatuses.filter((s) => !settled(s)).map((s) => s.item.id));
   const paidThisMonth = new Set(billStatuses.filter((s) => settled(s) && !unpaidItems.has(s.item.id)).map((s) => s.item.id));
   // "This month" is the financial month the statuses were read for (payday to payday),
@@ -136,7 +177,7 @@ export async function getCashFlowForecast(
   const statusMonth = financialMonthRangeByMonth(currentFinancialMonth(financialMonth), financialMonth);
 
   for (const item of items) {
-    if (item.amount == null || item.amount === 0) continue;
+    if (item.amount == null || item.amount === 0 || paysCard.has(item.id)) continue;
     const isIncome = item.type === "income" || (item.categoryId != null && groupById.get(item.categoryId) === "income");
     const resolved = resolveRecurringIcon(item, categoriesById);
 
@@ -150,12 +191,48 @@ export async function getCashFlowForecast(
         date,
         name: item.friendlyName ?? item.name,
         amount: isIncome ? item.amount : -item.amount,
+        estimated: isVariableAmount(item),
         kind: "recurring",
         transactionId: null,
         recurringItemId: item.id,
+        categoryId: item.categoryId ?? null,
         icon: resolved.iconKey ?? null,
         iconColor: resolved.color,
         iconBackground: resolved.background,
+      });
+    }
+  }
+
+  // 2b. Debt instalments and credit-card payments from the one obligation source.
+  // A card payment settles the card from a cash account: in the combined total the card
+  // already nets it (the debt is in the starting balance), so it is listed but does not
+  // move the line — the cash-only running balance on Upcoming counts it. A loan
+  // instalment leaves the household for good, so it does move it.
+  const seenObligations = new Set<string>();
+  for (const statuses of allStatuses) {
+    for (const s of statuses) {
+      if (s.source === "recurring" || s.paid === true || s.skipped || s.dueDate == null) continue;
+      if (s.dueDate < from || s.dueDate > to || s.amount == null || s.amount === 0) continue;
+      if (seenObligations.has(s.key)) continue;
+      seenObligations.add(s.key);
+      const name = s.item.friendlyName ?? s.item.name;
+      events.push({
+        key: `obligation-${s.source}-${s.item.id}-${s.dueDate}`,
+        date: s.dueDate,
+        name,
+        amount: -Math.abs(s.amount),
+        estimated: s.estimated,
+        kind: "recurring",
+        transactionId: null,
+        recurringItemId: null,
+        source: s.source,
+        debtId: s.debtId,
+        cardId: s.cardId,
+        categoryId: s.item.categoryId ?? null,
+        affectsBalance: s.source !== "card",
+        icon: s.icon,
+        iconColor: s.iconColor,
+        iconBackground: s.iconBackground,
       });
     }
   }
@@ -167,6 +244,7 @@ export async function getCashFlowForecast(
   let totalIncome = 0;
   let totalExpenses = 0;
   for (const event of events) {
+    if (event.affectsBalance === false) continue;
     changeByDate.set(event.date, (changeByDate.get(event.date) ?? 0) + event.amount);
     if (event.amount >= 0) totalIncome += event.amount;
     else totalExpenses += -event.amount;
@@ -183,14 +261,15 @@ export async function getCashFlowForecast(
     if (running < lowest.amount) lowest = { amount: running, date: cursor };
   }
 
-  const nextIncome = events.find((e) => e.amount > 0) ?? null;
+  // Money moved from another own account is no income.
+  const nextIncome = events.find((e) => e.amount > 0 && !moves.has(e.key)) ?? null;
 
   // Nothing to project from — no known balance and no future movement — so the flat
   // zero line is an absence of data, not a cash flow problem. Scoring it would warn
   // every fresh install that it drops below the threshold "today".
   const hasAnything = hasStartingBalance || events.length > 0;
 
-  const status: ForecastStatus = hasAnything ? judgeForecast(lowest.amount, threshold, floor).status : "empty";
+  const status: ForecastStatus = !hasAnything ? "empty" : !hasStartingBalance ? "unknown" : judgeForecast(lowest.amount, threshold, floor).status;
 
   return {
     from: today,
@@ -201,8 +280,8 @@ export async function getCashFlowForecast(
     events,
     // A "lowest point" on a flat line nobody has data for is noise — the detail page
     // renders an em dash for it instead.
-    lowest: hasAnything ? lowest : null,
-    firstShortDate: firstShortPoint(points, overdraftLimit)?.date ?? null,
+    lowest: hasStartingBalance ? lowest : null,
+    firstShortDate: hasStartingBalance ? (firstShortPoint(points, overdraftLimit)?.date ?? null) : null,
     nextIncome,
     totalIncome,
     totalExpenses,

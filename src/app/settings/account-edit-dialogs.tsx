@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconBuildingBank,
-  IconCash,
+  IconCalculator,
   IconChartLine,
   IconCheck,
-  IconCreditCard,
   IconHome,
   IconInfoCircle,
   IconLink,
@@ -24,7 +24,6 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ClearDialogFooter, ClearDialogFooterDock, ClearDialogHeader } from "@/components/clear/dialog-chrome";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { ClearSwitch } from "@/components/clear/switch";
-import { Segmented } from "@/components/clear/segmented";
 import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
@@ -33,28 +32,37 @@ import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { DatePicker } from "@/components/date-picker";
 import { IconPickerDialog } from "@/components/icon-picker";
 import { Icon, softIconColors } from "@/components/icon";
-import { parseAmountInput } from "@/app/debts/debt-form-dialog";
-import { currencySymbol, formatEur } from "@/lib/format";
+import { parseMoneyInput } from "@/lib/money-input";
+import { formatEur, getCurrentCurrency } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
-import { MIN_MATCH_NAME_LENGTH, hasNoBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
+import { MIN_MATCH_NAME_LENGTH, BANK_CARD_TYPES, hasNoBalance, isBankCardType, ledgerBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
 import { cn } from "@/lib/utils";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyInput } from "@/components/clear/money-input";
 
 // ─── Account vocabularies ────────────────────────────────────────────────────
 // banks.cardType and vermogen_accounts.type keep their stored values; only the
 // labels (accountForms.bankTypes / accountForms.assetTypes) and glyphs live here.
+// "untyped" is not a stored value: it is how an account with no type yet reads
+// (bankForm.untyped), and picking it clears the type.
 
-export const BANK_TYPES = ["debitcard", "savings", "creditcard", "cash"] as const;
+export const BANK_TYPES = [...BANK_CARD_TYPES] as const;
 type BankType = (typeof BANK_TYPES)[number];
 
-const BANK_TYPE_ICON: Record<BankType, typeof IconWallet> = {
-  debitcard: IconWallet,
-  savings: IconPigMoney,
-  creditcard: IconCreditCard,
-  cash: IconCash,
-};
+/** The type picker's options: the five types plus "Sin tipo" for the not set one. */
+export const BANK_TYPE_OPTIONS = [...BANK_TYPES, "untyped"] as const;
+export type BankTypeOption = (typeof BANK_TYPE_OPTIONS)[number];
+
+export function isBankTypeOption(v: string | null | undefined): v is BankTypeOption {
+  return v === "untyped" || isBankCardType(v);
+}
+
+/** What an account type picker holds as the value to store: "untyped" is null. */
+export function bankTypeToStore(v: BankTypeOption): string | null {
+  return v === "untyped" ? null : v;
+}
 
 // The order the type tiles show in: accounts first, then things you own.
 export const ASSET_TYPES = ["spaarrekening", "beleggingen", "betaalrekening", "gezamenlijk", "bezitting"] as const satisfies readonly HandKeptType[];
@@ -68,7 +76,7 @@ export const ASSET_TYPE_STYLE: Record<AssetType, { icon: typeof IconWallet; tone
   bezitting: { icon: IconHome, tone: "butter" },
 };
 
-const TRANSFER_KINDS = TRANSFER_TYPES.filter((t) => t.value !== "other").map((t) => t.value);
+const TRANSFER_KINDS = TRANSFER_TYPES.map((t) => t.value).filter((v) => v !== "other" && v !== "cash_advance" && v !== "loan_received");
 
 export const DEFAULT_BANK_COLOR = "#2f7bf6";
 export const DEFAULT_ASSET_COLOR = "#0f9d8c";
@@ -85,7 +93,8 @@ function isAssetType(v: string | null | undefined): v is AssetType {
 export function useAccountTypeLabels() {
   const t = useTranslations("accountForms");
   return {
-    bankType: (v: string | null | undefined) => (isBankType(v) ? t(`bankTypes.${v}`) : v ?? ""),
+    // No type yet reads as "Sin tipo" of its own, never as a default's label.
+    bankType: (v: string | null | undefined) => (isBankType(v) ? t(`bankTypes.${v}`) : v == null || v === "" ? t("bankTypes.untyped") : v),
     assetType: (v: string | null | undefined) => (isAssetType(v) ? t(`assetTypes.${v}`) : v ?? ""),
   };
 }
@@ -126,62 +135,16 @@ function todayISO() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** An amount as typed, a leading minus allowed ("−420,00", "-1.950,50", "100+25"). */
-export function parseMoney(raw: string): number | null {
-  const s = raw.trim();
-  const negative = /^[-−]/.test(s);
-  const value = parseAmountInput(negative ? s.slice(1) : s);
-  return value == null ? null : negative ? -value : value;
-}
-
 /** A number as the money field shows it: "1950,5" → "1950,50"-style, no float noise. */
 export function moneyToExpr(n: number) {
   return String(roundToCents(n)).replace(".", ",");
 }
 
-const OPERATOR = /\d\s*[+*/×÷]\s*\d|\d\s*[-−]\s*\d/;
-
 const FIELD_BOX =
   "flex h-12 items-center gap-1.5 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 transition-colors focus-within:border-clear-ink";
-const FIELD_INPUT =
-  "min-w-0 w-full flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder";
 export const FIELD_LABEL = "text-[13px] font-bold text-clear-ink-2";
 export const DATE_TRIGGER =
   "mt-0 mb-0 h-12 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-bold text-clear-ink focus-visible:border-clear-ink focus-visible:ring-0";
-
-/** A money field: currency sign, the amount (sums and a leading minus allowed) and what a sum comes to. */
-export function MoneyInput({
-  id,
-  value,
-  onChange,
-  describedBy,
-  className,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  describedBy?: string;
-  className?: string;
-}) {
-  const result = OPERATOR.test(value) ? parseMoney(value) : null;
-  return (
-    <div className={cn(FIELD_BOX, className)}>
-      <span aria-hidden className="text-[15px] font-bold text-clear-muted">{currencySymbol()}</span>
-      <input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="0,00"
-        aria-describedby={describedBy}
-        className={FIELD_INPUT}
-      />
-      {result != null && <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-clear-muted">= <MoneyText>{formatEur(result)}</MoneyText></span>}
-    </div>
-  );
-}
 
 function useDateLabel() {
   const t = useTranslations("accountForms");
@@ -219,9 +182,8 @@ function DateField({
   );
 }
 
-/** The "Include in net worth" tile. */
 /**
- * The other names an account goes by in transactions ("Revolut**4527"), one field each
+ * The other names an account goes by in transactions ("MY BANK**4527"), one field each
  * with a remove button, and "Add a name". Names shorter than MIN_MATCH_NAME_LENGTH are
  * dropped on save (they would match half the transactions).
  */
@@ -241,7 +203,7 @@ function MatchNamesField({ names, onChange, label, hint }: { names: string[]; on
             autoFocus={i === focusIndex}
             value={name}
             onChange={(e) => onChange(names.map((n, j) => (j === i ? e.target.value : n)))}
-            placeholder="Revolut**1234"
+            placeholder={t("names.placeholder")}
             className="min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-bold text-clear-ink outline-none placeholder:font-semibold placeholder:text-clear-placeholder"
           />
           <button
@@ -268,20 +230,46 @@ function MatchNamesField({ names, onChange, label, hint }: { names: string[]; on
           {t("names.add")}
         </button>
       </span>
-      {names.some((n) => n.trim() && n.replace(/s+/g, "").length < MIN_MATCH_NAME_LENGTH) && (
+      {names.some((n) => n.trim() && n.replace(/\s+/g, "").length < MIN_MATCH_NAME_LENGTH) && (
         <span className="text-[13px] text-clear-ember-text">{t("names.tooShort", { count: MIN_MATCH_NAME_LENGTH })}</span>
       )}
     </div>
   );
 }
 
-function NetWorthSwitch({ checked, onChange, hint }: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
+/** A day of the month, 1 to 31; empty when not set. */
+function MonthDayField({ id, label, hint, value, onChange }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <ClearField label={label} htmlFor={id} hint={hint}>
+      <ClearInput
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+          onChange(digits === "" ? "" : String(Math.min(31, Math.max(1, Number(digits)))));
+        }}
+        placeholder="—"
+        className="font-bold tabular-nums"
+      />
+    </ClearField>
+  );
+}
+
+/** The "Include in net worth" tile. */
+function NetWorthSwitch(props: { checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   const t = useTranslations("accountForms");
+  return <SwitchTile label={t("includeInNetWorth")} {...props} />;
+}
+
+function SwitchTile({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint: string }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4 rounded-clear-tile bg-clear-tile px-4 py-3.5">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span id={`${id}-label`} className="text-[15px] font-bold">{t("includeInNetWorth")}</span>
+        <span id={`${id}-label`} className="text-[15px] font-bold">{label}</span>
         <span id={`${id}-hint`} className="text-[13px] text-clear-muted">{hint}</span>
       </div>
       <ClearSwitch checked={checked} onCheckedChange={onChange} labelledBy={`${id}-label`} />
@@ -416,12 +404,15 @@ function FormFooter({
  */
 export function BankFormDialog({
   bank,
+  members,
   open,
   onOpenChange,
   onSaved,
   onDeleted,
 }: {
   bank: Bank | null;
+  /** Household members, for the optional holder of the account. */
+  members: { id: number; name: string }[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (bank: Bank) => void;
@@ -436,10 +427,10 @@ export function BankFormDialog({
   const title = current ? t("bank.editTitle") : t("bank.addTitle");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideHeaderRow title={title} className="gap-[18px] pt-6 font-clear text-clear-ink" sheetClassName="lg:max-w-[560px]">
+      <DialogContent hideHeaderRow title={title} className="gap-[18px] pt-6 font-clear text-clear-ink" sheetClassName="lg:w-[560px]">
         {/* Mounted per opening (the sheet unmounts its content once closed), so every
             opening starts from the account as saved — or a blank form. */}
-        <BankFormBody bank={current} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
+        <BankFormBody bank={current} members={members} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
       </DialogContent>
     </Dialog>
   );
@@ -447,18 +438,21 @@ export function BankFormDialog({
 
 function BankFormBody({
   bank,
+  members,
   title,
   onClose,
   onSaved,
   onDeleted,
 }: {
   bank: Bank | null;
+  members: { id: number; name: string }[];
   title: string;
   onClose: () => void;
   onSaved: (bank: Bank) => void;
   onDeleted?: (id: number) => void;
 }) {
   const t = useTranslations("accountForms");
+  const tCost = useTranslations("cardCost");
   const router = useRouter();
   const confirm = useConfirm();
   const isEdit = bank != null;
@@ -470,16 +464,33 @@ function BankFormBody({
   const [color, setColor] = useState(bank?.color ?? DEFAULT_BANK_COLOR);
   const [iconColorOpen, setIconColorOpen] = useState(false);
   const savedType = bank?.cardType;
-  const [cardType, setCardType] = useState<BankType>(isBankType(savedType) ? savedType : "debitcard");
+  // Editing keeps whatever the account has, including no type at all ("Sin tipo");
+  // adding starts on the current account.
+  const [cardType, setCardType] = useState<BankTypeOption>(bank && !isBankType(savedType) ? "untyped" : isBankType(savedType) ? savedType : "debitcard");
   const [expiration, setExpiration] = useState(bank?.expirationDate ?? "");
-  const [includeInNetWorth, setIncludeInNetWorth] = useState(bank?.includeInNetWorth ?? false);
+  const [includeInNetWorth, setIncludeInNetWorth] = useState(!(bank?.netWorthExcluded ?? false));
+  const [holderUserId, setHolderUserId] = useState(bank?.holderUserId != null ? String(bank.holderUserId) : "");
   const [overdraftExpr, setOverdraftExpr] = useState(bank?.overdraftLimit ? moneyToExpr(bank.overdraftLimit) : "");
+  // Credit cards have a credit limit instead. One saved as an overdraft (from before, or
+  // before the account became a card) is what the field starts from.
+  const storedCreditLimit = bank?.creditLimit ?? bank?.overdraftLimit;
+  const [creditLimitExpr, setCreditLimitExpr] = useState(storedCreditLimit ? moneyToExpr(storedCreditLimit) : "");
+  const [statementDay, setStatementDay] = useState(bank?.statementDay ? String(bank.statementDay) : "");
+  const [paymentDueDay, setPaymentDueDay] = useState(bank?.paymentDueDay ? String(bank.paymentDueDay) : "");
+  const isCard = cardType === "creditcard";
+  // Only what the chosen type shows is sent: what the other type had stays stored.
+  const limits = isCard
+    ? { creditLimit: parseMoneyInput(creditLimitExpr), statementDay: statementDay || null, paymentDueDay: paymentDueDay || null }
+    : { overdraftLimit: parseMoneyInput(overdraftExpr) };
   const [matchNames, setMatchNames] = useState(() => parseMatchNames(bank?.matchNames));
+  // Edited here for a savings account only (asksSetAside); the whole list when adding.
+  const [transferKind, setTransferKind] = useState(bank?.transferKind ?? "");
+  // A savings account may be the everyday one: only its owner knows if money is set aside in it.
+  const asksSetAside = cardType === "savings" && (transferKind === "" || transferKind === "savings");
   // Adding only.
   const [accountNumber, setAccountNumber] = useState("");
   const [startingExpr, setStartingExpr] = useState("");
   const [startingDate, setStartingDate] = useState(todayISO());
-  const [transferKind, setTransferKind] = useState("");
 
   // Editing only: the live balance (transactions + starting balance). The field shows
   // it until the user types; a changed amount is a balance correction (see save()).
@@ -500,9 +511,14 @@ function BankFormBody({
     };
   }, [bank]);
 
-  const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(liveBalance) : "");
-  const enteredBalance = balanceExpr != null ? parseMoney(balanceExpr) : null;
-  const balanceChanged = enteredBalance != null && liveBalance != null && Math.abs(enteredBalance - liveBalance) >= 0.005;
+  // A card's field holds what is owed; the balance stored and compared is the account's own.
+  const shownBalance = balanceExpr ?? (liveBalance != null ? moneyToExpr(ledgerBalance(liveBalance, cardType)) : "");
+  const typedBalance = balanceExpr != null ? parseMoneyInput(balanceExpr) : null;
+  const enteredBalance = typedBalance != null ? ledgerBalance(typedBalance, cardType) : null;
+  // With no balance set yet, typing one states it, even when it equals the movements' sum.
+  const balanceChanged = enteredBalance != null && liveBalance != null && (bank?.startingBalance == null || Math.abs(enteredBalance - liveBalance) >= 0.005);
+
+  const startingBalance = parseMoneyInput(startingExpr);
 
   // A real IBAN (not the CUSTOM-<id> placeholder a manual account gets) is shown on edit.
   const iban = bank?.accountNumber && !bank.accountNumber.startsWith("CUSTOM-") ? bank.accountNumber : null;
@@ -520,11 +536,11 @@ function BankFormBody({
         }))
       )
         return;
-      // startingBalance + (existing transaction sum) must equal the confirmed balance.
+      // startingBalance + (existing transaction sum) must equal the confirmed balance. With
+      // none set yet there is nothing to correct: what was typed is today's balance.
       let nextStartingBalance = bank.startingBalance ?? null;
       if (balanceChanged && enteredBalance != null && liveBalance != null) {
-        const txnSum = liveBalance - (bank.startingBalance ?? 0);
-        nextStartingBalance = roundToCents(enteredBalance - txnSum);
+        nextStartingBalance = bank.startingBalance == null ? enteredBalance : roundToCents(enteredBalance - (liveBalance - bank.startingBalance));
       }
       setBusy(true);
       const res = await fetch("/api/banks", {
@@ -535,11 +551,13 @@ function BankFormBody({
           displayName: name.trim() || null,
           icon: icon || null,
           color: color || null,
-          cardType,
+          cardType: bankTypeToStore(cardType),
           expirationDate: expiration || null,
+          holderUserId: holderUserId ? Number(holderUserId) : null,
           startingBalance: nextStartingBalance,
+          ...(asksSetAside ? { transferKind: transferKind || null } : {}),
           includeInNetWorth,
-          overdraftLimit: parseMoney(overdraftExpr),
+          ...limits,
           matchNames,
         }),
       });
@@ -554,13 +572,14 @@ function BankFormBody({
           displayName: name.trim() || null,
           icon: icon || null,
           color: color || null,
-          cardType,
+          cardType: bankTypeToStore(cardType),
           expirationDate: expiration || null,
-          startingBalance: parseMoney(startingExpr),
+          holderUserId: holderUserId ? Number(holderUserId) : null,
+          startingBalance: startingBalance == null ? null : ledgerBalance(startingBalance, cardType),
           startingDate: startingDate || null,
           transferKind: transferKind || null,
           includeInNetWorth,
-          overdraftLimit: parseMoney(overdraftExpr),
+          ...limits,
           matchNames,
         }),
       });
@@ -639,38 +658,47 @@ function BankFormBody({
       <MatchNamesField names={matchNames} onChange={setMatchNames} label={t("names.label")} hint={t("bank.namesHint")} />
 
       <div className="flex flex-col gap-1.5">
-        <span className={FIELD_LABEL} aria-hidden>{t("bank.type")}</span>
-        <Segmented
-          label={t("bank.type")}
-          surface="tile"
+        <span id={`${ids}-holder`} className={FIELD_LABEL}>{t("bank.holder")}</span>
+        <ClearSelect
+          value={holderUserId}
+          onChange={setHolderUserId}
+          ariaLabelledBy={`${ids}-holder`}
+          options={[
+            { value: "", label: t("bank.holderJoint") },
+            ...members.map((member) => ({ value: String(member.id), label: member.name })),
+          ]}
+        />
+        <span className="text-[13px] text-clear-muted">{t("bank.holderHint")}</span>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span id={`${ids}-type`} className={FIELD_LABEL}>{t("bank.type")}</span>
+        <ClearSelect
           value={cardType}
           onChange={setCardType}
-          className="w-full [&>button]:flex-1 [&>button]:gap-2 [&>button]:px-2"
-          items={BANK_TYPES.map((v) => {
-            const TypeIcon = BANK_TYPE_ICON[v];
-            return {
-              value: v,
-              label: (
-                <>
-                  <TypeIcon aria-hidden size={16} stroke={2} className="hidden sm:block" />
-                  {t(`bankTypes.${v}`)}
-                </>
-              ),
-            };
-          })}
+          ariaLabelledBy={`${ids}-type`}
+          options={BANK_TYPE_OPTIONS.map((v) => ({
+            value: v,
+            label: v === "untyped" ? t("bankTypes.untyped") : t(`bankTypes.${v}`),
+          }))}
         />
+        <p className="m-0 text-[13px] text-clear-muted">{cardType === "low_deposit" ? t("bank.lowDepositHint") : cardType === "untyped" ? t("bank.untypedHint") : t("bank.typeHint")}</p>
       </div>
+
+      {asksSetAside && (
+        <SwitchTile label={t("bank.setAside")} hint={t("bank.setAsideHint")} checked={transferKind === "savings"} onChange={(on) => setTransferKind(on ? "savings" : "")} />
+      )}
 
       {isEdit ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <ClearField label={t("bank.balance")} htmlFor={`${ids}-balance`} hint={t("bank.balanceHint")}>
+          <ClearField label={isCard ? t("bank.owed") : t("bank.balance")} htmlFor={`${ids}-balance`} hint={isCard ? t("bank.owedHint") : t("bank.balanceHint")}>
             <MoneyInput id={`${ids}-balance`} value={shownBalance} onChange={setBalanceExpr} />
           </ClearField>
           <DateField label={t("bank.expiry")} value={expiration} onChange={setExpiration} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          <ClearField label={t("bank.startingBalance")} htmlFor={`${ids}-start`}>
+          <ClearField label={isCard ? t("bank.owed") : t("bank.startingBalance")} htmlFor={`${ids}-start`}>
             <MoneyInput id={`${ids}-start`} value={startingExpr} onChange={setStartingExpr} describedBy={`${ids}-start-hint`} />
           </ClearField>
           <DateField label={t("bank.balanceAsOf")} value={startingDate} onChange={setStartingDate} />
@@ -696,10 +724,28 @@ function BankFormBody({
         </div>
       )}
 
-      {/* Stored positive whatever sign is typed: 500 means the account may reach −500. */}
-      <ClearField label={t("bank.overdraft")} htmlFor={`${ids}-overdraft`} hint={t("bank.overdraftHint")}>
-        <MoneyInput id={`${ids}-overdraft`} value={overdraftExpr} onChange={setOverdraftExpr} />
-      </ClearField>
+      {isCard ? (
+        <>
+          <ClearField label={t("bank.creditLimit")} htmlFor={`${ids}-credit-limit`} hint={t("bank.creditLimitHint")}>
+            <MoneyInput id={`${ids}-credit-limit`} value={creditLimitExpr} onChange={setCreditLimitExpr} allowNegative={false} />
+          </ClearField>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <MonthDayField id={`${ids}-statement-day`} label={t("bank.statementDay")} hint={t("bank.statementDayHint")} value={statementDay} onChange={setStatementDay} />
+            <MonthDayField id={`${ids}-payment-day`} label={t("bank.paymentDueDay")} hint={t("bank.paymentDueDayHint")} value={paymentDueDay} onChange={setPaymentDueDay} />
+          </div>
+          {bank?.cardType === "creditcard" && getCurrentCurrency() === "COP" && (
+            <Link href={`/debts/cost?card=${bank.id}`} onClick={onClose} className={clearButtonVariants({ variant: "secondary", className: "self-start no-underline" })}>
+              <IconCalculator aria-hidden />
+              {tCost("open")}
+            </Link>
+          )}
+        </>
+      ) : (
+        /* Stored positive whatever sign is typed: 500 means the account may reach −500. */
+        <ClearField label={t("bank.overdraft")} htmlFor={`${ids}-overdraft`} hint={t("bank.overdraftHint")}>
+          <MoneyInput id={`${ids}-overdraft`} value={overdraftExpr} onChange={setOverdraftExpr} />
+        </ClearField>
+      )}
 
       <NetWorthSwitch checked={includeInNetWorth} onChange={setIncludeInNetWorth} hint={t("bank.netWorthHint")} />
 
@@ -751,7 +797,7 @@ export function AssetFormDialog({
   const title = current ? t("asset.editTitle") : t("asset.addTitle");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hideHeaderRow title={title} className="gap-5 pt-6 font-clear text-clear-ink" sheetClassName="lg:max-w-[560px]">
+      <DialogContent hideHeaderRow title={title} className="gap-5 pt-6 font-clear text-clear-ink" sheetClassName="lg:w-[560px]">
         <AssetFormBody account={current} draft={current ? null : draft ?? null} title={title} onClose={() => onOpenChange(false)} onSaved={onSaved} onDeleted={onDeleted} />
       </DialogContent>
     </Dialog>
@@ -796,7 +842,7 @@ function AssetFormBody({
   const [iconColorOpen, setIconColorOpen] = useState(false);
   const [includeInNetWorth, setIncludeInNetWorth] = useState(account?.includeInNetWorth ?? true);
 
-  const value = parseMoney(valueExpr);
+  const value = parseMoneyInput(valueExpr);
   const canSave = !busy && !!name.trim() && !!type;
 
   async function save() {

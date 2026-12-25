@@ -5,7 +5,8 @@ import { recordImport } from "@/lib/activity-log";
 import { runNotificationChecks } from "@/lib/notifications";
 import { parseWithMapping, saveProfile, type ColumnMapping } from "@/lib/import-profiles";
 import { peekRawImport } from "@/lib/import-raw-cache";
-import { requireAuth } from "@/lib/auth";
+import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { saveRowsOriginal } from "@/lib/statement-originals";
 
 interface ManualImportBody {
   rawId: string;
@@ -16,6 +17,7 @@ interface ManualImportBody {
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
   if (denied) return denied;
+  const user = await getCurrentUser();
 
   const body = (await req.json()) as ManualImportBody;
   const { rawId, label, mapping } = body;
@@ -52,6 +54,11 @@ export async function POST(req: NextRequest) {
 
   const { insertedIds, ...result } = await importParsedRows(parsed.rows);
   await recordImport(insertedIds, { skipped: result.skipped });
+  try {
+    await saveRowsOriginal({ userId: user?.id ?? null, rawId, rows: parsed.rows, addedCount: result.imported });
+  } catch (error) {
+    console.error("statement original: could not be saved", { rawId, error });
+  }
   // "N new transactions, M waiting for a category" (Notifications), without waiting for it.
   if (insertedIds.length > 0) void runNotificationChecks();
   // New rows move the sidebar's account balances (root layout).

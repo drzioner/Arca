@@ -109,10 +109,12 @@ export async function OverviewHero({
           <h2 id="insights-hero-title" className="m-0 text-[13px] font-medium text-clear-hero-ink-2">
             {ongoing ? (month ? t("hero.soFarMonth") : t("hero.soFarPeriod")) : t("hero.thisPeriod")}
           </h2>
-          <p className="m-0 mt-1.5 flex flex-wrap items-baseline gap-x-2">
-            <Amount value={spent} whole className="text-[32px] font-bold! tracking-[-0.03em] lg:text-[40px]" />
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+            <div className="fit-container min-w-0">
+              <Amount value={spent} whole fit className="text-[32px] font-bold! tracking-[-0.03em] lg:text-[40px]" />
+            </div>
             <span className="text-lg font-medium text-clear-hero-ink-2">{t("hero.spent")}</span>
-          </p>
+          </div>
           {compare && (
             <div className="mt-2">
               <ClearChip tone={compare.good ? "mint" : "peach"} className="h-auto max-w-full py-1 text-xs font-semibold whitespace-normal">
@@ -123,6 +125,11 @@ export async function OverviewHero({
           {pace && (
             <p className="m-0 mt-3 text-sm leading-normal text-clear-hero-ink-2">
               <MoneyText>{pace}</MoneyText>
+            </p>
+          )}
+          {left && left.reservedUnrecorded > 0 && (
+            <p className="m-0 mt-1.5 text-xs leading-snug text-clear-hero-ink-2">
+              <MoneyText>{t("hero.reservedUnrecorded", { amount: formatEurWhole(left.reservedUnrecorded) })}</MoneyText>
             </p>
           )}
           <HeroRunningTotal totals={totals} ongoing={ongoing} label={chartLabel} />
@@ -184,11 +191,15 @@ function HeroRunningTotal({ totals, ongoing, label }: { totals: RunningTotals; o
 function HeroTile({ label, value, chip }: { label: string; value: number; chip: string | null }) {
   return (
     <div className="flex min-w-0 flex-col justify-between gap-3 rounded-clear-tile bg-clear-hero-ink/8 px-4 py-3.5">
-      <span className="truncate text-xs font-medium text-clear-hero-ink-2">{label}</span>
+      <span className="text-xs leading-snug font-medium text-clear-hero-ink-2 whitespace-normal break-words">{label}</span>
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <Amount value={value} whole className="text-[22px] font-bold! tracking-[-0.02em]" />
+        <div className="fit-container self-stretch">
+          <Amount value={value} whole fit className="text-[22px] font-bold! tracking-[-0.02em]" />
+        </div>
         {chip && (
-          <span className="max-w-full truncate rounded-full bg-clear-hero-ink/12 px-2.5 py-[3px] text-xs font-semibold">
+          // Wraps instead of truncating: the chips carry money figures or period
+          // names, and a clipped one reads as a wrong number.
+          <span className="max-w-full rounded-full bg-clear-hero-ink/12 px-2.5 py-[3px] text-xs font-semibold whitespace-normal">
             <MoneyText>{chip}</MoneyText>
           </span>
         )}

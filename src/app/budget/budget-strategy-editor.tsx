@@ -7,23 +7,15 @@ import { cn } from "@/lib/utils";
 import { formatEurWhole } from "@/lib/format";
 import { ClearChip } from "@/components/clear/chip";
 import { MoneyText } from "@/components/clear/money";
+import { BUDGET_PARTS, strategyTotal, type BudgetPart, type BudgetStrategy } from "@/lib/budget-parts";
 import type { StrategyBaseSource } from "@/lib/budget-strategy-base";
 
-export type BudgetStrategyDraft = { nodig: number; willen: number; sparen: number };
-
-const KINDS = ["nodig", "willen", "sparen"] as const;
-type Kind = (typeof KINDS)[number];
-
 // The same colours as the strategy card on the Budget page.
-const FILL: Record<Kind, string> = { nodig: "bg-clear-primary", willen: "bg-clear-ember", sparen: "bg-clear-info" };
-const RING: Record<Kind, string> = { nodig: "border-clear-primary", willen: "border-clear-ember", sparen: "border-clear-info" };
-
-export function strategyTotal(s: BudgetStrategyDraft) {
-  return s.nodig + s.willen + s.sparen;
-}
+const FILL: Record<BudgetPart, string> = { nodig: "bg-clear-primary", schulden: "bg-clear-rose-ink", willen: "bg-clear-ember", sparen: "bg-clear-info" };
+const RING: Record<BudgetPart, string> = { nodig: "border-clear-primary", schulden: "border-clear-rose-ink", willen: "border-clear-ember", sparen: "border-clear-info" };
 
 /**
- * The Needs / Wants / Savings split as three sliders on a grey tile: each share with
+ * The Needs / Commitments / Wants / Savings split as four sliders on a grey tile: each share with
  * what it comes to a month on the base (the overall budget, else the income the budget is
  * planned on — see strategyBase), a check that they add up to 100% and the combined bar.
  * A slider can't take the total past 100%.
@@ -35,8 +27,8 @@ export function BudgetStrategyEditor({
   baseSource = "received",
   title,
 }: {
-  value: BudgetStrategyDraft;
-  onChange: (next: BudgetStrategyDraft) => void;
+  value: BudgetStrategy;
+  onChange: (next: BudgetStrategy) => void;
   /** What the split divides, per month. */
   base: number;
   /** What `base` is, for the wording; only read when base > 0. */
@@ -50,7 +42,7 @@ export function BudgetStrategyEditor({
   const total = strategyTotal(value);
   const ok = total === 100;
 
-  function set(kind: Kind, next: number) {
+  function set(kind: BudgetPart, next: number) {
     const max = 100 - (total - value[kind]);
     onChange({ ...value, [kind]: Math.max(0, Math.min(max, Math.round(next))) });
   }
@@ -81,7 +73,7 @@ export function BudgetStrategyEditor({
       </div>
 
       <div className="flex flex-col gap-3.5">
-        {KINDS.map((kind) => {
+        {BUDGET_PARTS.map((kind) => {
           const v = value[kind];
           const inputId = `${id}-${kind}`;
           const at = `calc(11px + (100% - 22px) * ${v / 100})`;
@@ -123,7 +115,7 @@ export function BudgetStrategyEditor({
       </div>
 
       <div aria-hidden className="flex h-2.5 gap-[3px] overflow-hidden">
-        {KINDS.map((kind) => (
+        {BUDGET_PARTS.map((kind) => (
           <span key={kind} className={cn("rounded-full", FILL[kind])} style={{ width: `${value[kind]}%` }} />
         ))}
       </div>

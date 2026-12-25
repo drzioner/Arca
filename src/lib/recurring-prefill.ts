@@ -1,4 +1,5 @@
 import type { Category } from "@/db/schema";
+import { isBudgetPart } from "@/lib/budget-parts";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import type { RecurringPrefill } from "@/components/settings/recurring/recurring-client";
@@ -32,7 +33,7 @@ export function buildRecurringPrefill(row: TransactionDetail, categories: Catego
     name: resolveDisplayName(row),
     type: row.direction === "income" ? "income" : "bill",
     amount: amount != null ? String(Math.abs(amount)) : undefined,
-    budgetType: budgetType && ["nodig", "willen", "sparen"].includes(budgetType) ? budgetType : undefined,
+    budgetType: isBudgetPart(budgetType) ? budgetType : undefined,
     // The editor turns this into dueDay on save. A transaction whose date never parsed
     // (a mis-mapped CSV import) is left out, so the form falls back to today.
     startDate: isValidISODate(row.date) ? row.date : undefined,

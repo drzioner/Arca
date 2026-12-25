@@ -9,6 +9,7 @@ import { PanelHeader } from "@/components/settings/settings-panel-chrome";
 import { BankConnectionSection } from "@/components/settings/bank-connection-section";
 import { useBankErrorText } from "@/components/settings/bank-error-text";
 import { ImportFlow, useCsvImport, type CsvImporter, type ImportStep } from "@/components/import-csv-card";
+import { StatementOriginalsTile } from "@/components/settings/statement-originals-tile";
 import { ContextualTip } from "@/components/contextual-tip";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { Segmented } from "@/components/clear/segmented";
@@ -19,6 +20,7 @@ import type { ClearTone } from "@/components/clear/tones";
 import { useBankSyncText } from "@/components/shell/bank-sync-line";
 import type { BankSyncStatus } from "@/lib/bank-sync-status";
 import type { ImportOverview } from "@/lib/import-overview";
+import { getCurrentCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Tab = "csv" | "bank";
@@ -37,9 +39,14 @@ export function ImportPanel({ overview, bankSync }: { overview: ImportOverview; 
   const t = useTranslations("importPage");
   const tPanels = useTranslations("settings.panels");
   const params = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() =>
+  // In Colombia the European banks behind the built-in readers and the Enable Banking
+  // connection don't apply: the panel shows only the file flow (which reads the card
+  // statement PDF and the savings statement XLSX), with no bank tab at all.
+  const colombia = getCurrentCurrency() === "COP";
+  const [tabState, setTab] = useState<Tab>(() =>
     params.get("tab") === "bank" || params.has("bank") || params.has("bankError") ? "bank" : "csv",
   );
+  const tab: Tab = colombia ? "csv" : tabState;
   const importer = useCsvImport();
   const sync = useBankSyncText(bankSync);
 
@@ -47,27 +54,31 @@ export function ImportPanel({ overview, bankSync }: { overview: ImportOverview; 
     <>
       <PanelHeader title={tPanels("import.title")} action={tab === "csv" ? <ImportSteps step={importer.step} /> : undefined} />
       <div className="flex flex-col gap-5 px-4 pt-1 pb-4 font-clear text-clear-ink">
-        <div data-tip-anchor="importTabs" className="self-start">
-          <Segmented<Tab>
-            label={t("tabs.label")}
-            surface="tile"
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: "csv", label: t("tabs.csv") },
-              {
-                value: "bank",
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    {t("tabs.bank")}
-                    {sync?.attention && <span aria-hidden className="size-2 rounded-full bg-clear-warning-fill" />}
-                  </span>
-                ),
-              },
-            ]}
-          />
-        </div>
-        <AnchoredTip id="importTabs" anchor="importTabs" />
+        {!colombia && (
+          <>
+            <div data-tip-anchor="importTabs" className="self-start">
+              <Segmented<Tab>
+                label={t("tabs.label")}
+                surface="tile"
+                value={tab}
+                onChange={setTab}
+                items={[
+                  { value: "csv", label: t("tabs.csv") },
+                  {
+                    value: "bank",
+                    label: (
+                      <span className="inline-flex items-center gap-2">
+                        {t("tabs.bank")}
+                        {sync?.attention && <span aria-hidden className="size-2 rounded-full bg-clear-warning-fill" />}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+            <AnchoredTip id="importTabs" anchor="importTabs" />
+          </>
+        )}
 
         {tab === "csv" ? (
           <>
@@ -78,6 +89,7 @@ export function ImportPanel({ overview, bankSync }: { overview: ImportOverview; 
               <ProfilesTile overview={overview} importer={importer} />
               <RecentTile recent={overview.recent} />
             </div>
+            <StatementOriginalsTile files={overview.statementFiles} />
           </>
         ) : (
           <>
@@ -168,6 +180,9 @@ function ProfilesTile({ overview, importer }: { overview: ImportOverview; import
   const t = useTranslations("importPage.profiles");
   const short = useShortDate();
   const { phase } = importer;
+  // The built-in readers are the European banks; in Colombia the list would promise
+  // banks that don't apply, so it stays hidden (their CSVs still import via mapping).
+  const showBuiltIn = getCurrentCurrency() !== "COP";
   const inUse = phase.step === "check" && phase.preview.source.kind === "profile" ? phase.preview.source.id : null;
   const bankInUse = phase.step === "check" && phase.preview.source.kind === "bank" ? phase.preview.source.label : null;
 
@@ -197,14 +212,16 @@ function ProfilesTile({ overview, importer }: { overview: ImportOverview; import
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-bold text-clear-ink-2">{t("builtIn")}</span>
-        <div className="flex flex-wrap gap-1.5">
-          {overview.builtInBanks.map((bank) => (
-            <ClearChip key={bank} tone={bank === bankInUse ? "ink" : "neutral"} className="h-6 bg-clear-card px-2 text-xs">{bank}</ClearChip>
-          ))}
+      {showBuiltIn && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-bold text-clear-ink-2">{t("builtIn")}</span>
+          <div className="flex flex-wrap gap-1.5">
+            {overview.builtInBanks.map((bank) => (
+              <ClearChip key={bank} tone={bank === bankInUse ? "ink" : "neutral"} className="h-6 bg-clear-card px-2 text-xs">{bank}</ClearChip>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -150,6 +150,8 @@ function parseCardDescription(description: string): ParsedLocation | null {
 // Extract the merchant/brand name from a raw bank transaction description.
 export function extractMerchantName(description: string | null | undefined): string | null {
   if (!description) return null;
+  // "Pago a Banco Davivienda": the payee is the merchant, not the payment verb.
+  description = stripPaymentVerb(description);
 
   // Try location-aware parsing first (handles "MERCHANT CITY CITY NLD" patterns). Its
   // merchant is whatever stands before the city; when nothing does ("1451 Lienden
@@ -181,6 +183,15 @@ export function extractMerchantName(description: string | null | undefined): str
   if (skippedNoise && cleaned.length === 1 && cleaned[0].length <= 3) return null;
 
   return cleaned.map(capitalize).join(" ");
+}
+
+/**
+ * Drops a leading payment phrase ("Pago a ", "Pago al ", "Pago ") so the payee that
+ * follows becomes the merchant name: "Pago a Banco Davivienda" → "Banco Davivienda".
+ */
+export function stripPaymentVerb(description: string): string {
+  const stripped = description.replace(/^\s*pago(?:\s+(?:a|al))?[\s:.-]+/i, "").trim();
+  return stripped || description;
 }
 
 /** A description's card line parsed: the merchant before the town ("" when nothing

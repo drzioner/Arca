@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { transactions, banks, vermogenAccounts } from "@/db/schema";
 import type { Bank } from "@/db/schema";
 import { and, eq, getTableColumns, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { isSetAside } from "@/lib/account-names";
 import { roundToCents } from "@/lib/transaction-splits";
 
 // Live account balances + a best-effort balance-over-time series for the Accounts
@@ -19,15 +20,33 @@ export interface BalancePoint {
   balance: number;
 }
 
-// Signed transaction flow: income adds, everything else subtracts. Transactions on
-// or before banks.startingDate are the ones the starting balance was recorded from
-// (e.g. the first CSV import), so they're excluded to avoid double-counting them on
-// top of startingBalance.
-const signedFlow = sql<number>`CASE
-  WHEN ${banks.startingDate} IS NOT NULL AND ${transactions.date} <= ${banks.startingDate} THEN 0
-  WHEN ${transactions.direction} = 'income' THEN ${transactions.amount}
-  ELSE -${transactions.amount}
-END`;
+// What a movement is worth to its account: what the bank moved, money in adding and
+// everything else subtracting. A corrected amount ("Your share") is for reports and budgets.
+const movement = sql<number>`CASE WHEN ${transactions.direction} = 'income'
+  THEN ${transactions.amount} ELSE -${transactions.amount} END`;
+
+// Whether the balance the owner set already holds a movement: everything before its day,
+// and that day's too unless it was read before them. One recorded after it was set, on
+// the same day, is new money, except a statement's, which tells of movements the bank had
+// already counted. Without a set balance nothing is held, whatever date is stored.
+const heldByStartingBalance = sql`(
+  ${banks.startingBalance} IS NOT NULL AND ${banks.startingDate} IS NOT NULL AND (
+    ${transactions.date} < ${banks.startingDate}
+    OR (${transactions.date} = ${banks.startingDate}
+      AND COALESCE(${banks.startingIncludesDay}, 1) = 1
+      AND (${banks.startingAfterId} IS NULL OR ${transactions.id} <= ${banks.startingAfterId} OR ${transactions.source} = 'csv_import'))
+  )
+)`;
+
+/** A movement's change to the balance on top of the starting one. The one rule: every
+ *  query that adds up an account's balance joins banks and sums this. */
+export const signedFlow = sql<number>`CASE WHEN ${heldByStartingBalance} THEN 0 ELSE ${movement} END`;
+
+/** The columns that record when a balance was set (see heldByStartingBalance). */
+export async function balanceAnchor(date: string, includesDay = true) {
+  const [{ last }] = await db.select({ last: sql<number>`COALESCE(MAX(${transactions.id}), 0)` }).from(transactions);
+  return { startingDate: date, startingIncludesDay: includesDay, startingAfterId: Number(last) };
+}
 
 // Amounts are REAL, so SUM() over a few hundred of them accumulates binary-float error:
 // a balance that should read 610.06 comes back as 610.0599999999996. Rounding to cents
@@ -47,15 +66,35 @@ export async function getBankBalance(bankId: number): Promise<number | null> {
   return row ? Number(row.balance) : null;
 }
 
-/** Every linked bank account with its live transaction-derived balance. */
-export async function getBankBalances(): Promise<BankBalance[]> {
+/**
+ * What an account with a set balance held at the end of `date`: the same rule, also run
+ * backwards over the movements the set balance already holds from later days. Null
+ * without a set balance.
+ */
+export async function getBalanceOn(bankId: number, date: string): Promise<number | null> {
+  const atDate = sql<number>`ROUND(${banks.startingBalance} + COALESCE(SUM(CASE
+    WHEN ${heldByStartingBalance} THEN CASE WHEN ${transactions.date} > ${date} THEN -(${movement}) ELSE 0 END
+    WHEN ${transactions.date} <= ${date} THEN ${movement}
+    ELSE 0 END), 0), 2)`;
+  const [row] = await db
+    .select({ balance: atDate })
+    .from(banks)
+    .leftJoin(transactions, eq(transactions.account, banks.accountNumber))
+    .where(eq(banks.id, bankId))
+    .groupBy(banks.id);
+  return row?.balance == null ? null : Number(row.balance);
+}
+
+/** Every linked bank account with its live transaction-derived balance; with `through`,
+ *  without the movements booked for a later day than that. */
+export async function getBankBalances({ through }: { through?: string } = {}): Promise<BankBalance[]> {
   return db
     .select({
       ...getTableColumns(banks),
       balance: liveBalance,
     })
     .from(banks)
-    .leftJoin(transactions, eq(transactions.account, banks.accountNumber))
+    .leftJoin(transactions, and(eq(transactions.account, banks.accountNumber), through ? lte(transactions.date, through) : undefined))
     .groupBy(banks.id)
     .orderBy(banks.displayName);
 }
@@ -122,18 +161,18 @@ function tomorrowIso(from: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The everyday accounts: debit cards and accounts without a type (not savings,
- *  credit cards or cash, and none tagged as a savings or investment account). */
+/** The everyday accounts: debit cards, savings accounts and accounts without a type (not
+ *  credit cards or cash, and none marked for savings or investments). */
 function isCheckingAccount(b: Bank) {
-  return (b.cardType == null || b.cardType === "debitcard") && b.transferKind !== "savings" && b.transferKind !== "investments";
+  return b.cardType !== "creditcard" && b.cardType !== "cash" && !isSetAside(b);
 }
 
 export interface CheckingBalance {
   /** The account's name when there is exactly one; null for several (or none). */
   name: string | null;
   count: number;
-  /** Their live balance together; null until one of them has a starting balance, since
-   *  until then the "balance" is only summed history. */
+  /** Their live balance together; null until each has a starting balance, since until
+   *  then the "balance" is partly summed history. */
   balance: number | null;
   /** Net money moved per day (income in, the rest out) from `from` through `through`. */
   flows: Map<string, number>;
@@ -143,7 +182,7 @@ export interface CheckingBalance {
  *  now and how it moved day by day this month. */
 export async function getCheckingBalance(from: string, through: string): Promise<CheckingBalance> {
   const accounts = (await getBankBalances()).filter(isCheckingAccount);
-  const known = accounts.some((b) => b.startingBalance != null);
+  const known = accounts.length > 0 && accounts.every((b) => b.startingBalance != null);
   const ids = accounts.map((b) => b.id);
   const daily = ids.length === 0 || from > through
     ? []

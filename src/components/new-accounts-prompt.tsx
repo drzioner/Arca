@@ -10,8 +10,11 @@ import { ClearChip } from "@/components/clear/chip";
 import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { DatePicker } from "@/components/date-picker";
-import { DATE_TRIGGER, FIELD_LABEL, MoneyInput, parseMoney, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { DATE_TRIGGER, FIELD_LABEL, useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { MoneyInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
+import { ledgerBalance } from "@/lib/account-names";
 import type { Bank } from "@/db/schema";
 
 /**
@@ -61,14 +64,14 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
       accounts
         .filter((a) => {
           const f = fieldsFor(a);
-          return parseMoney(f.balance) != null || f.name.trim() !== (a.displayName ?? "");
+          return parseMoneyInput(f.balance) != null || f.name.trim() !== (a.displayName ?? "");
         })
         .map((a) => {
           const f = fieldsFor(a);
           const body: Record<string, unknown> = { id: a.id };
-          const balance = parseMoney(f.balance);
+          const balance = parseMoneyInput(f.balance);
           if (balance != null) {
-            body.startingBalance = balance;
+            body.startingBalance = ledgerBalance(balance, a.cardType);
             body.startingDate = f.date || null;
           }
           if (f.name.trim() !== (a.displayName ?? "")) body.displayName = f.name.trim() || null;
@@ -101,7 +104,8 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
         {accounts.map((a) => {
           const f = fieldsFor(a);
           const heading = a.displayName ?? a.accountNumber ?? "";
-          const typeLabel = a.cardType ? labels.bankType(a.cardType) : null;
+          // No type yet reads "Sin tipo" of its own, never as a default's label.
+          const typeLabel = labels.bankType(a.cardType);
           return (
             <section key={a.id} aria-labelledby={`${ids}-${a.id}`} className="flex flex-col gap-4 rounded-clear-tile bg-clear-tile p-4">
               <div className="flex items-center gap-3">
@@ -110,7 +114,7 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
                 </IconTile>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span id={`${ids}-${a.id}`} className="truncate text-[15px] font-bold">{heading}</span>
-                  <span className="truncate text-[13px] text-clear-muted">{typeLabel ? `${typeLabel} · ${t("foundHere")}` : t("foundHere")}</span>
+                  <span className="truncate text-[13px] text-clear-muted">{typeLabel} · {t("foundHere")}</span>
                 </span>
                 <ClearChip tone="peach">{t("new")}</ClearChip>
               </div>
@@ -124,7 +128,7 @@ function PromptBody({ accounts, title, onDone }: { accounts: Bank[]; title: stri
                     className="bg-clear-card"
                   />
                 </ClearField>
-                <ClearField label={t("startingBalance")} htmlFor={`${ids}-${a.id}-balance`} className="col-span-2 min-[420px]:col-span-1">
+                <ClearField label={a.cardType === "creditcard" ? t("owed") : t("startingBalance")} htmlFor={`${ids}-${a.id}-balance`} className="col-span-2 min-[420px]:col-span-1">
                   <MoneyInput id={`${ids}-${a.id}-balance`} value={f.balance} onChange={(v) => setField(a, "balance", v)} className="bg-clear-card" />
                 </ClearField>
                 <div role="group" aria-labelledby={`${ids}-${a.id}-date`} className="col-span-2 flex flex-col gap-1.5 min-[420px]:col-span-1">

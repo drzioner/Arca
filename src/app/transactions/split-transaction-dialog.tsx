@@ -18,6 +18,8 @@ import { formatEur, currencySymbol } from "@/lib/format";
 import { allocateByCounts, amountsMatch, roundToCents, type TransactionSplitRow } from "@/lib/transaction-splits";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 type DraftSplit = {
   uid: string;
@@ -40,8 +42,8 @@ interface SplitTransactionDialogProps {
 /** "12.5" → "12,50": the inputs take a comma as the decimal separator. */
 const toInput = (n: number) => n.toFixed(2).replace(".", ",");
 const parseAmount = (v: string) => {
-  const parsed = Number(v.replace(",", "."));
-  return Number.isFinite(parsed) ? roundToCents(parsed) : 0;
+  const parsed = parseMoneyInput(v, { allowExpressions: false, allowNegative: false });
+  return parsed == null ? 0 : roundToCents(parsed);
 };
 
 /** The shared-cost section: others pay part of this expense back. */
@@ -153,7 +155,7 @@ export function SplitTransactionDialog({
     setSaving(false);
     if (!response.ok) {
       const result = await response.json().catch(() => null);
-      setError(result?.error ?? failure);
+      setError(result?.error === "month_closed" ? t("errors.monthClosed") : result?.error ?? failure);
       return;
     }
     onOpenChange(false);
@@ -272,12 +274,12 @@ export function SplitTransactionDialog({
                     <span aria-hidden className="text-[15px] font-bold text-clear-muted">
                       {currencySymbol()}
                     </span>
-                    <input
-                      inputMode="decimal"
-                      autoComplete="off"
+                    <MoneyTextInput
                       value={split.amount}
                       placeholder="0,00"
-                      onChange={(e) => updateSplit(index, { amount: e.target.value.replace(/[^0-9.,]/g, "") })}
+                      onChange={(value) => updateSplit(index, { amount: value })}
+                      allowExpressions={false}
+                      allowNegative={false}
                       className="min-w-0 flex-1 bg-transparent p-0 text-right text-base font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
                     />
                   </label>
@@ -396,12 +398,12 @@ export function SplitTransactionDialog({
                       <span aria-hidden className="text-sm font-bold text-clear-muted">
                         {currencySymbol()}
                       </span>
-                      <input
-                        inputMode="decimal"
-                        autoComplete="off"
+                      <MoneyTextInput
                         value={shared.share}
                         placeholder="0,00"
-                        onChange={(e) => editShared({ share: e.target.value.replace(/[^0-9.,]/g, "") })}
+                        onChange={(value) => editShared({ share: value })}
+                        allowExpressions={false}
+                        allowNegative={false}
                         className="min-w-0 flex-1 bg-transparent p-0 text-right text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
                       />
                     </label>

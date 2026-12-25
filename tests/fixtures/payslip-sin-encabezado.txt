@@ -1,0 +1,9 @@
+                        Taller Mecanico Gomez S.A.S.
+
+   Concepto                             Valor
+
+   Sueldo                                           4.500.000
+   Aporte Pension                                     405.000
+   Retencion en la Fuente                             336.000
+   Total                                  4.500.000   741.000
+   Neto Pagado                            3.759.000

@@ -9,6 +9,7 @@ import { IconTile } from "@/components/clear/icon-tile";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActivitySpendChart, ActivityTiles } from "./context";
+import { approx } from "@/lib/amount-mode";
 
 const iso = (d: string) => new Date(`${d}T12:00:00`);
 
@@ -47,17 +48,13 @@ export function PeriodHero({
 
   return (
     <section aria-label={t("label")} data-tip-anchor="activityPeriod" className="flex min-w-0 flex-col rounded-clear-card bg-clear-hero p-[18px] font-clear text-clear-hero-ink lg:p-6">
-      {/* Phones */}
-      <div className="flex flex-col gap-3 lg:hidden">
-        <div className="flex items-center justify-between gap-3">
+      <div className="fit-container flex min-w-0 flex-col gap-3 lg:hidden">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <span className="text-[15px] font-bold text-clear-hero-ink-2">{title}</span>
           {month}
         </div>
-        <div className="flex items-end justify-between gap-3">
-          <Amount value={net} sign="always" className="min-w-0 truncate text-[36px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
-          <SpendChart chart={chart} compact className="h-10 w-32 shrink-0" />
-        </div>
-        <div className="flex gap-[18px] text-sm text-clear-hero-ink-2">
+        <Amount value={net} sign="always" fit className="text-[30px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
+        <div className="flex flex-wrap items-center gap-x-[18px] gap-y-1 text-sm text-clear-hero-ink-2">
           <span>
             {t("in")} <Amount value={income} sign="none" splitCents={false} className="text-sm font-bold tracking-normal text-clear-hero-positive" />
           </span>
@@ -65,15 +62,16 @@ export function PeriodHero({
             {t("out")} <Amount value={expense} sign="none" splitCents={false} className="text-sm font-bold tracking-normal text-clear-hero-ink" />
           </span>
         </div>
+        <SpendChart chart={chart} compact className="h-10 w-full" />
       </div>
 
       {/* Desktop */}
       <div className="hidden min-h-0 flex-1 gap-6 lg:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:gap-7">
         <div className="flex min-w-0 flex-col gap-4">
           <span className="self-start">{month}</span>
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="fit-container flex min-w-0 flex-col gap-1.5">
             <span className="text-[15px] font-bold text-clear-hero-ink-2">{title}</span>
-            <Amount value={net} sign="always" className="truncate text-[40px] xl:text-[48px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
+            <Amount value={net} sign="always" fit className="text-[40px] xl:text-[48px]" centsClassName="text-clear-hero-ink-2 opacity-100" />
           </div>
           <div className="mt-auto grid grid-cols-2 gap-2.5">
             <div className={tile}>
@@ -210,7 +208,7 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
               <span className="truncate text-[15px] font-extrabold">{t("upcoming", { count: upcoming.count })}</span>
               <span className="inline-flex min-w-0 items-center gap-0.5 text-xs text-clear-ink-2">
                 <span className="truncate">
-                  <MoneyText>{t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}</MoneyText>
+                  <MoneyText>{t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}</MoneyText>
                 </span>
                 <IconChevronRight aria-hidden className="size-3.5 shrink-0" stroke={2.2} />
               </span>
@@ -231,12 +229,12 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
           <span className="truncate text-[13px] text-clear-ink-2">
             <MoneyText>
               {first
-                ? t("upcomingNext", { name: first.name, amount: formatEur(first.amount), date: shortFmt.format(iso(first.date)) })
-                : t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}
+                ? t("upcomingNext", { name: first.name, amount: approx(formatEur(first.amount), first.estimated), date: shortFmt.format(iso(first.date)) })
+                : t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}
             </MoneyText>
           </span>
         </span>
-        <Amount value={upcoming.total} sign="none" splitCents={false} className="shrink-0 text-[15px]" />
+        <Amount value={upcoming.total} estimated={upcoming.estimated} sign="none" splitCents={false} className="shrink-0 text-[15px]" />
       </Link>
     );
   }
@@ -288,7 +286,7 @@ export function ActivitySideCards({ tiles, layout }: { tiles: ActivityTiles; lay
                       {t("dueIn", { date: dayFmt.format(iso(b.date)), days })}
                     </span>
                   </span>
-                  <Amount value={b.amount} sign="none" splitCents={false} className="shrink-0 text-sm" />
+                  <Amount value={b.amount} estimated={b.estimated} sign="none" splitCents={false} className="shrink-0 text-sm" />
                 </span>
               );
             })
@@ -305,7 +303,7 @@ function UpcomingTitle({ upcoming }: { upcoming: NonNullable<ActivityTiles["upco
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[17px] font-extrabold">{t("upcoming", { count: upcoming.count })}</span>
       <span className="truncate text-[13px] text-clear-ink-2">
-        <MoneyText>{t("upcomingSub", { amount: formatEur(upcoming.total), date: upcoming.until })}</MoneyText>
+        <MoneyText>{t("upcomingSub", { amount: approx(formatEur(upcoming.total), upcoming.estimated), date: upcoming.until })}</MoneyText>
       </span>
     </span>
   );

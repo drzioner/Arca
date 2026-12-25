@@ -189,6 +189,15 @@ export const TOURS = {
       { key: "extra", anchor: "debtsSimulator" },
     ],
   },
+  // Colombian pesos only, like its page (left out of Settings › Help otherwise).
+  cardCost: {
+    href: "/debts/cost",
+    steps: [
+      { key: "form", anchor: "costForm" },
+      { key: "card", anchor: "costCard" },
+      { key: "result", anchor: "costResult" },
+    ],
+  },
   goals: {
     href: "/goals",
     startsAfter: "goal",
@@ -205,6 +214,15 @@ export const TOURS = {
       { key: "runningTotal", anchor: "insightsRunningTotal" },
       { key: "whereItWent", anchor: "insightsBlockMap" },
       { key: "merchants", anchor: "insightsMerchants" },
+    ],
+  },
+  monthClose: {
+    href: "/month-close",
+    steps: [
+      { key: "month", anchor: "monthCloseMonth" },
+      { key: "status", anchor: "monthCloseStatus" },
+      { key: "checklist", anchor: "monthCloseChecklist" },
+      { key: "reconcile", anchor: "monthCloseReconcile" },
     ],
   },
 } as const satisfies Record<string, TourDef>;
@@ -269,7 +287,7 @@ export function parseGuideState(raw: string | null | undefined): GuideState {
 export type GuideChange =
   | { kind: "tipSeen"; id: TipId }
   | { kind: "tourSeen"; id: TourId }
-  | { kind: "switch"; which: "tours" | "tips"; on: boolean }
+  | { kind: "switch"; which: "tours" | "tips" | "all"; on: boolean }
   | { kind: "version"; which: "whatsNew" | "updateAvailable"; version: string }
   /** "Show every tip and tour again": forgets what was seen and turns both back on. */
   | { kind: "reset" }
@@ -284,6 +302,8 @@ export function applyGuideChange(state: GuideState, change: GuideChange): GuideS
     case "tourSeen":
       return state.toursSeen.includes(change.id) ? state : { ...state, toursSeen: [...state.toursSeen, change.id] };
     case "switch":
+      // "all" is the one master switch in Settings › Help: every tour and every tip.
+      if (change.which === "all") return { ...state, toursOn: change.on, tipsOn: change.on };
       return change.which === "tours" ? { ...state, toursOn: change.on } : { ...state, tipsOn: change.on };
     case "version":
       return change.which === "whatsNew" ? { ...state, whatsNewVersion: change.version } : { ...state, updateAvailableVersion: change.version };
@@ -311,7 +331,7 @@ export function isGuideChange(value: unknown): value is GuideChange {
     case "tourSeen":
       return isTourId(c.id);
     case "switch":
-      return (c.which === "tours" || c.which === "tips") && typeof c.on === "boolean";
+      return (c.which === "tours" || c.which === "tips" || c.which === "all") && typeof c.on === "boolean";
     case "version":
       return (c.which === "whatsNew" || c.which === "updateAvailable") && isVersion(c.version);
     case "reset":

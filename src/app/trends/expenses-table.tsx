@@ -9,7 +9,8 @@ import { MoneyText } from "@/components/clear/money";
 import { Segmented } from "@/components/clear/segmented";
 import { CategoryDetailPortal } from "@/components/category-detail-portal";
 import { Icon, softIconColors } from "@/components/icon";
-import { changeTone } from "@/lib/trends";
+import type { SpendingKind } from "@/lib/money-kind";
+import { changeTone, spendingFilter } from "@/lib/trends";
 import { formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { FinancialMonthConfig } from "@/lib/date-range";
@@ -19,7 +20,7 @@ export interface ExpenseRow {
   name: string;
   color: string | null;
   icon: string | null;
-  group: "needs" | "wants";
+  group: SpendingKind;
   values: number[];
   total: number;
   avg: number;
@@ -89,10 +90,10 @@ export function ExpensesTable({
   className?: string;
 }) {
   const t = useTranslations("insights.trendsTab.table");
-  const [group, setGroup] = useState<"all" | "needs" | "wants">("all");
+  const [picked, setPicked] = useState<"all" | SpendingKind>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { groups, group } = spendingFilter(rows.map((r) => r.group), picked);
   const shown = group === "all" ? rows : rows.filter((r) => r.group === group);
-  const hasGroups = rows.some((r) => r.group === "needs") && rows.some((r) => r.group === "wants");
   const selected = rows.find((r) => r.id === selectedId) ?? null;
 
   return (
@@ -101,20 +102,22 @@ export function ExpensesTable({
         title={<span id="trends-table-title">{t("title")}</span>}
         subtitle={subtitle}
         action={
-          <div className="flex flex-wrap items-center gap-3">
-            {hasGroups && (
-              <Segmented
-                label={t("filter")}
-                surface="tile"
-                size="sm"
-                value={group}
-                onChange={setGroup}
-                items={[
-                  { value: "all", label: t("all") },
-                  { value: "needs", label: t("needs") },
-                  { value: "wants", label: t("wants") },
-                ]}
-              />
+          <div className="flex max-w-full flex-wrap items-center gap-3">
+            {groups.length > 1 && (
+              // Scrolls sideways on the narrowest phones rather than squeezing four labels.
+              <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 scrollbar-hide">
+                <Segmented
+                  label={t("filter")}
+                  surface="tile"
+                  size="sm"
+                  value={group}
+                  onChange={setPicked}
+                  items={[
+                    { value: "all" as const, label: t("all") },
+                    ...groups.map((kind) => ({ value: kind, label: t(kind) })),
+                  ]}
+                />
+              </div>
             )}
             <ClearCardLink href="/transactions">{t("seeTransactions")}</ClearCardLink>
           </div>

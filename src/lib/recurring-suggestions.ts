@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { isValidRange } from "@/lib/amount-mode";
 import {
   merchantPatterns,
   merchants,
@@ -12,6 +13,7 @@ import {
 } from "@/db/schema";
 import { detectRecurring, type DetectTransaction, type RecurringCandidate } from "@/lib/recurring-detect";
 import { counterpartyKey } from "@/lib/recurring-detect/grouping";
+import { recurringItemPatterns } from "@/lib/recurring-patterns";
 import { matchRecurringItem, type RecurringMatcher } from "@/lib/recurring-match";
 import { notInternalTransferCondition } from "@/lib/internal-transfers";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
@@ -75,6 +77,21 @@ function groupKeyOf(signature: string): string {
   return signature.replace(/^r:/, "").split(":").slice(0, 2).join(":");
 }
 
+/** Case- and accent-insensitive words, punctuation (gateway prefixes like "PAYU*") as spaces. */
+function nameWords(text: string): string {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * Whether an existing name or pattern appears as whole words in one of the texts, so
+ * "PAYU*NETFLIX" (a payment gateway's prefix) still names "Netflix".
+ */
+export function nameCoversText(name: string, texts: readonly string[]): boolean {
+  const needle = nameWords(name);
+  if (needle.length < 3) return false;
+  return texts.some((text) => ` ${nameWords(text)} `.includes(` ${needle} `));
+}
+
 export type DetectionRun = {
   /** New suggestions waiting for the user. */
   suggested: number;
@@ -107,10 +124,9 @@ export async function detectRecurringSuggestions(touchedTransactionIds?: number[
 
   const candidates = detectRecurring(txns, { today: todayStr(), merchantPatterns: hints });
 
-  // An item the user has (active) covers its payments already; a dismissed one is a
-  // "no" the user gave before this detector existed. Either way: don't suggest it.
-  const active = items.filter((i) => i.active && !i.dismissed).map(toMatcher);
-  const dismissed = items.filter((i) => i.dismissed).map(toMatcher);
+  // An item the user already has covers its payments already, whatever its state:
+  // paused or starting later still says "I know this one". Dismissed is a "no" too.
+  const allMatchers = items.map(toMatcher);
   const byId = new Map(txns.map((t) => [t.id, t]));
   const mostlyMatched = (c: RecurringCandidate, matchers: RecurringMatcher[]) => {
     const hits = c.transactionIds.filter((id) => {
@@ -119,20 +135,25 @@ export async function detectRecurringSuggestions(touchedTransactionIds?: number[
     }).length;
     return hits * 2 > c.transactionIds.length;
   };
+  const itemNames = (item: RecurringItem) => [item.name, ...recurringItemPatterns(item)];
+  const existingCovers = (texts: readonly string[]) => items.some((i) => itemNames(i).some((name) => nameCoversText(name, texts)));
+  const covered = (c: RecurringCandidate) =>
+    mostlyMatched(c, allMatchers) ||
+    existingCovers([c.name, c.matchPattern, ...c.transactionIds.map((id) => byId.get(id)?.description ?? "")]);
   const storedBySignature = new Map(stored.map((s) => [s.signature, s]));
   const itemSignatures = new Set(items.map((i) => i.signature).filter(Boolean));
   const fresh = candidates.filter((c) =>
     !itemSignatures.has(c.signature) &&
     (storedBySignature.get(c.signature)?.status ?? "pending") === "pending" &&
-    !mostlyMatched(c, active) &&
-    !mostlyMatched(c, dismissed),
+    !covered(c),
   );
 
   // Re-tested groups: pending suggestions that no longer pass go (never one from the
   // migration pass, which waits for the user's answer).
   const found = new Set(fresh.map((c) => c.signature));
   const stale = stored.filter((s) =>
-    s.status === "pending" && !s.wasActive && !found.has(s.signature) && (!testedGroups || testedGroups.has(s.groupKey)),
+    s.status === "pending" && !s.wasActive && !found.has(s.signature) &&
+    ((!testedGroups || testedGroups.has(s.groupKey)) || existingCovers([s.name, s.matchPattern])),
   );
   if (stale.length > 0) await db.delete(recurringSuggestions).where(inArray(recurringSuggestions.id, stale.map((s) => s.id)));
 
@@ -186,6 +207,8 @@ function suggestionValues(c: RecurringCandidate) {
 async function createItemFor(s: RecurringSuggestion): Promise<void> {
   const schedule = {
     type: s.type,
+    // A bill whose payments move inside a range is one with a variable amount.
+    amountMode: s.type === "bill" && isValidRange(s.matchAmountMin, s.matchAmountMax) ? "variable" : "fixed",
     amount: s.amount,
     frequency: s.frequency,
     dueDay: s.dueDay,

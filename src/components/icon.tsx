@@ -1,4 +1,4 @@
-import { BRAND_MAP } from "@/lib/brand-map";
+import { BRAND_MAP, brandEntrySvg } from "@/lib/brand-map";
 import { IconQuestionMark } from "@tabler/icons-react";
 import { TablerGlyph } from "@/components/tabler-glyph";
 import { resolveLegacyIconKey } from "@/lib/legacy-icon-map";
@@ -250,7 +250,7 @@ export function Icon({
     // Brand SVGs must fit within the inscribed circle (rounded-full) with ~2px padding from the edge.
     const BRAND_PX: Record<string, number> = { "size-6": 13, "size-10": 25, "size-12": 30, "size-14": 35 };
     const brandSvgSize = glyphSize ?? BRAND_PX[wrap] ?? svgSize;
-    const sizedSvg = icon.svg.replace("<svg ", `<svg width="${brandSvgSize}" height="${brandSvgSize}" `);
+    const sizedSvg = brandEntrySvg(icon, brandSvgSize);
 
     return (
       <div

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { IconHome } from "@tabler/icons-react";
 import { clearButtonVariants } from "@/components/clear/button-variants";
@@ -13,10 +12,13 @@ export default async function NotFound() {
       title={t("title")}
       body={t("body")}
       actions={
-        <Link href="/" className={clearButtonVariants({ variant: "primary", size: "lg" })}>
+        // Not a Link: this page can be under a public path, whose layout has neither the
+        // app's messages nor its onboarding check. A full load brings both.
+        // oxlint-disable-next-line next/no-html-link-for-pages
+        <a href="/" className={clearButtonVariants({ variant: "primary", size: "lg" })}>
           <IconHome stroke={2} aria-hidden />
           {t("backHome")}
-        </Link>
+        </a>
       }
     />
   );

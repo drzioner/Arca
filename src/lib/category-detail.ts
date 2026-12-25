@@ -1,11 +1,9 @@
 import { db } from "@/db";
-import { transactions, categories, budgetTargets, banks } from "@/db/schema";
-import { eq, and, gte, lte, inArray } from "drizzle-orm";
-import { outOfReportsExpr } from "@/lib/internal-transfers";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
-import { getSharedCostMode } from "@/lib/app-settings";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
+import { categories, budgetTargets, banks } from "@/db/schema";
+import { eq, and, inArray } from "drizzle-orm";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind, moneyValue } from "@/lib/money-kind";
+import { roundToCents } from "@/lib/transaction-splits";
 import { resolveDisplayName } from "@/lib/friendly-names";
 
 const DEFAULT_BUDGET_MONTH_YEAR = 0;
@@ -87,53 +85,20 @@ export interface CategoryDetail {
   excludeFromSpendingRow: boolean;
   /** A group: the totals cover every category in it. */
   isGroup: boolean;
-  /** The category's own budget type ("nodig" / "willen" / "sparen", or legacy English). */
+  /** The category's own budget type (one of BUDGET_PARTS, or legacy English). */
   budgetType: string | null;
   /** The stored, period-agnostic budget target (one budget period's worth), unscaled. */
   budgetTarget: number | null;
 }
 
-/** Per-category (rolled up to include children) variable-expense spend, honoring
- * splits and internal-transfer exclusion — mirrors variableSpend() in budget-overview.ts
- * but scoped to a single category and returning per-transaction allocations instead of
- * just totals, since the detail page needs the raw list too. Spend is gross unless the
- * shared_cost_mode setting is "net" — see getSharedCostMode. */
+/** What the categories counted over [from, to], part by part, as every screen counts it
+ * (lib/money-flow.ts): received for `direction` "income", else spent, or put aside (net)
+ * for a savings category. With each movement's own name and account for the list. */
 async function categoryAllocations(from: string, to: string, categoryIds: number[], direction: "income" | "expense" = "expense") {
-  const rows = await db.select({
-    id: transactions.id,
-    date: transactions.date,
-    direction: transactions.direction,
-    amount: transactions.amount,
-    correctedAmount: transactions.correctedAmount,
-    reimbursedAmount: reimbursedAmountExpr,
-    categoryId: transactions.categoryId,
-    isReimbursement: transactions.isReimbursement,
-    outOfReports: outOfReportsExpr,
-    account: transactions.account,
-    customName: transactions.customName,
-    description: transactions.description,
-  }).from(transactions)
-    .where(and(gte(transactions.date, from), lte(transactions.date, to)));
-
-  const splitRows = await getTransactionSplitRows(rows.map((r) => r.id));
-  const splitMap = groupTransactionSplits(splitRows);
-  const netReimbursements = (await getSharedCostMode()) === "net";
-  const allocations = buildSplitAllocations(rows, splitMap, { netReimbursements });
-  // The transaction's own display name and account live on the base row, not on the
-  // per-split allocation — carry them across so the detail list can show them.
-  const metaById = new Map(rows.map((r) => [r.id, r]));
-
-  const idSet = new Set(categoryIds);
-  return allocations
-    .filter((row) => row.direction === direction && !row.outOfReports && row.categoryId != null && idSet.has(row.categoryId))
-    .map((row) => {
-      const meta = metaById.get(row.transactionId);
-      return {
-        ...row,
-        account: meta?.account ?? null,
-        name: meta ? resolveDisplayName({ customName: meta.customName, description: meta.description }) : "",
-      };
-    });
+  const { movements, rowById } = await loadMovements({ from, to, categoryIds });
+  return movements
+    .filter((m) => (direction === "income" ? m.kind === "income" : isSpendingKind(m.kind) || m.kind === "saved"))
+    .map((m) => ({ transactionId: m.transactionId, date: m.date, periodDate: m.periodDate, amount: moneyValue(m), account: m.account, name: resolveDisplayName(rowById.get(m.transactionId)!) }));
 }
 
 /** Always exactly 6 buckets ending at `endDateRaw` (clamped to today, so no empty
@@ -167,7 +132,8 @@ async function getAvgChartBuckets(categoryIds: number[], unit: BucketUnit, endDa
 
   const allocations = await categoryAllocations(rangeStart, end, categoryIds, direction);
   const totals = new Map<string, number>();
-  for (const a of allocations) totals.set(keyOf(a.date), (totals.get(keyOf(a.date)) ?? 0) + a.amount);
+  // Income counts on the 1st of its funding month; spending on its real date.
+  for (const a of allocations) totals.set(keyOf(a.periodDate), (totals.get(keyOf(a.periodDate)) ?? 0) + a.amount);
 
   return bucketKeys.map((key) => ({ key, amount: totals.get(key) ?? 0 }));
 }
@@ -197,7 +163,7 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
     )),
   ]);
 
-  const spent = allocations.reduce((s, a) => s + a.amount, 0);
+  const spent = roundToCents(allocations.reduce((s, a) => s + a.amount, 0));
 
   const rangeDays = daysBetweenInclusive(from, to);
   const rawBudget = targetRow?.targetAmount ?? null;
@@ -210,7 +176,13 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
   const lastActualDate = todayStr < from ? null : (todayStr > to ? to : todayStr);
 
   const byDate = new Map<string, number>();
-  for (const a of allocations) byDate.set(a.date, (byDate.get(a.date) ?? 0) + a.amount);
+  for (const a of allocations) {
+    // The cumulative curve is the money as it happened: an income row sits on the day it
+    // arrived when that day is inside the period, else on the day its funding month
+    // counts (its period date), so the curve still adds up to the total.
+    const day = a.date >= from && a.date <= to ? a.date : a.periodDate;
+    byDate.set(day, (byDate.get(day) ?? 0) + a.amount);
+  }
 
   let running = 0;
   const cumulativeByDate = new Map<string, number>();

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { transactions, banks, categories } from "@/db/schema";
 import { and, desc, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { signedFlow } from "@/lib/account-balances";
 
 // Powers the default (empty-query) view of the global search overlay:
 // the Categories / Accounts / Brands cards, each with live 30-day activity.
@@ -15,15 +16,8 @@ export async function GET() {
   cutoff.setDate(cutoff.getDate() - 30);
   const since = cutoff.toISOString().slice(0, 10);
 
-  // Transaction-derived running balance plus the account's manually-set opening
-  // balance (see banks.startingBalance) — display only, never used in reports.
-  // Transactions on/before banks.startingDate are the ones the opening balance was
-  // recorded from, so they're excluded to avoid double-counting on top of it.
-  const signedAmount = sql<number>`COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(CASE
-    WHEN ${banks.startingDate} IS NOT NULL AND ${transactions.date} <= ${banks.startingDate} THEN 0
-    WHEN ${transactions.direction} = 'income' THEN ${transactions.amount}
-    ELSE -${transactions.amount}
-  END), 0)`;
+  // The account's balance, by the one rule in lib/account-balances.
+  const signedAmount = sql<number>`ROUND(COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(${signedFlow}), 0), 2)`;
 
   const [catRows, accountRows, brandRows] = await Promise.all([
     // Top categories by transaction count over the last 30 days.

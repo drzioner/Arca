@@ -43,7 +43,7 @@ export function StatTile({
           </span>
         )}
       </div>
-      <div className="text-[32px]"><MoneyText>{value}</MoneyText></div>
+      <div className="fit-container text-[32px]"><MoneyText>{value}</MoneyText></div>
       {foot && <div className={cn("text-[13px] font-semibold", !highlight && "text-clear-ink-2")}><MoneyText>{foot}</MoneyText></div>}
     </div>
   );

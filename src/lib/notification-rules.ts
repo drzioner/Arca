@@ -7,17 +7,27 @@ import type { NotificationKind } from "@/lib/notification-kinds";
 // or version is only ever announced once.
 //
 // Params are stored as JSON and rendered at read time (src/lib/notification-text.ts):
-// `amount` and `threshold` render as money, `date` as a short date, everything else as is.
+// `amount` and `threshold` render as money (`estimated` marks the amount as an estimate), `date` as a short date, everything else as is.
 
 export interface BillInput {
   itemId: number;
   name: string;
   amount: number;
+  /** The amount is an estimate (a variable bill): the notice says so. */
+  estimated?: boolean;
   /** YYYY-MM-DD */
   dueDate: string;
   /** null = unknown (nothing to match it by), false = known unpaid. */
   paid: boolean | null;
   skipped: boolean;
+}
+
+/** A credit card with a payment day. */
+export interface CardInput {
+  id: number;
+  name: string;
+  /** Due date of the card's unpaid statement. */
+  dueDate: string;
 }
 
 export interface ForecastInput {
@@ -74,6 +84,7 @@ export interface RuleInputs {
   /** YYYY-MM-DD, local. */
   today: string;
   bills: readonly BillInput[];
+  cards?: readonly CardInput[];
   forecast: ForecastInput | null;
   forecastState: ForecastState | null;
   payday: PaydayInput | null;
@@ -124,7 +135,7 @@ export function billNotices(today: string, bills: readonly BillInput[]): NoticeD
   for (const bill of bills) {
     if (bill.skipped || bill.paid === true) continue;
     const days = daysBetween(today, bill.dueDate);
-    const params = { name: bill.name, amount: bill.amount, date: bill.dueDate };
+    const params = { name: bill.name, amount: bill.amount, date: bill.dueDate, ...(bill.estimated ? { estimated: 1 } : {}) };
     const subject = `${bill.itemId}:${bill.dueDate}`;
     if (days >= 1 && days <= BILL_DUE_SOON_DAYS) {
       out.push({ kind: "billDueSoon", subject, params: { ...params, days }, href: UPCOMING_HREF });
@@ -134,6 +145,16 @@ export function billNotices(today: string, bills: readonly BillInput[]): NoticeD
     }
   }
   return out;
+}
+
+/** An unpaid card statement's payment day, announced like a bill. The amount is only an
+ *  estimate, so the notice names none and never calls a payment late. */
+export function cardNotices(today: string, cards: readonly CardInput[]): NoticeDraft[] {
+  return cards.flatMap((card): NoticeDraft[] => {
+    const days = daysBetween(today, card.dueDate);
+    if (days < 1 || days > BILL_DUE_SOON_DAYS) return [];
+    return [{ kind: "cardPaymentDue", subject: `${card.id}:${card.dueDate}`, params: { name: card.name, date: card.dueDate, days }, href: "/settings?panel=accounts" }];
+  });
 }
 
 /**
@@ -206,6 +227,7 @@ export function dueNotices(input: RuleInputs): { notices: NoticeDraft[]; forecas
   const forecast = forecastNotice(input.forecast, input.forecastState);
   const notices = [
     ...billNotices(input.today, input.bills),
+    ...cardNotices(input.today, input.cards ?? []),
     forecast.notice,
     paydayNotice(input.today, input.payday),
     ...connectionNotices(input.today, input.connections),

@@ -4,7 +4,6 @@ import {
   addDays,
   balanceSeries,
   biggestStep,
-  contributionSeries,
   daysBetween,
   isStale,
   manualHistory,
@@ -58,9 +57,6 @@ describe("balanceSeries", () => {
     expect(balanceSeries(1284, flows, ["2026-09-30", "2026-10-01", "2026-10-10", "2026-10-21"])).toEqual([184.5, 2534.5, 1334.5, 1284]);
   });
 
-  it("works the same for goal contributions", () => {
-    expect(contributionSeries(6000, [{ date: "2026-10-01", amount: 150 }], ["2026-09-30", "2026-10-01"])).toEqual([5850, 6000]);
-  });
 });
 
 describe("manual values", () => {
@@ -132,7 +128,6 @@ describe("stackSeries", () => {
 describe("whatChanged", () => {
   it("groups the month's changes and adds them up", () => {
     const { groups, total } = whatChanged([
-      { key: "goal", group: "contributions", start: 5850, end: 6000 },
       { key: "car-loan", group: "debts", start: 4295, end: 4120, owed: true },
       { key: "visa", group: "debts", start: 455, end: 468, owed: true },
       { key: "fund", group: "manual", start: 18280, end: 18920 },
@@ -140,13 +135,12 @@ describe("whatChanged", () => {
       { key: "still", group: "cash", start: 10, end: 10 },
     ]);
     expect(groups.map((g) => [g.group, g.total])).toEqual([
-      ["contributions", 150],
       ["debts", 162],
       ["manual", 640],
       ["cash", -1834],
     ]);
-    expect(groups[1].rows.map((r) => r.key)).toEqual(["car-loan", "visa"]);
-    expect(total).toBe(-882);
+    expect(groups[0].rows.map((r) => r.key)).toEqual(["car-loan", "visa"]);
+    expect(total).toBe(-1032);
   });
 });
 

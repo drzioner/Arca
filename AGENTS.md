@@ -4,6 +4,28 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+# Commands
+
+Node 26, the version in `.node-version`: `sh scripts/with-project-node.sh <command>` runs a
+command on it from a shell that has another one, and the git hooks do the same. The image
+in the `Dockerfile` has to stay on the same major.
+
+pnpm only (never npm; `website/` is a separate npm project). `pnpm check` runs
+`pnpm typecheck`, `pnpm lint` (oxlint, `.oxlintrc.json`) and `pnpm test`; run it before a
+commit, and `pnpm build` before a release. A new dependency with an install script needs an
+entry in `allowBuilds` (`pnpm-workspace.yaml`). There is no formatter: keep the style of
+the file you are in.
+
+# Money
+
+What counts as income, spent, saved or commitments has one definition:
+`docs/money-semantics.md`. Read it before changing a total, an import, Needs review or the
+pairing of transfers. A screen that shows any of those figures loads them with
+`loadMovements` / `getMoneyTotals` (`src/lib/money-flow.ts`) and never filters transactions
+by direction itself. `tests/lib/golden-month.test.ts` and `money-invariants.test.ts` guard it.
+Account balances likewise have one rule (`signedFlow` in `src/lib/account-balances.ts`, the
+same document); `tests/lib/screens-agree.test.ts` guards it.
+
 # Clear design system (the redesign target)
 
 The app is being redesigned to the "Clear" concept. The visual source of truth is the

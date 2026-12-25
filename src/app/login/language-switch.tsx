@@ -7,7 +7,7 @@ import { Segmented } from "@/components/clear/segmented";
 import { setLocale } from "@/app/actions/locale";
 import { localeNames, locales, type Locale } from "@/i18n/config";
 
-/** EN · NL under the sign-in card. Saves the locale cookie and re-renders the page. */
+/** EN · NL · ES under the sign-in card. Saves the locale cookie and re-renders the page. */
 export function LanguageSwitch() {
   const t = useTranslations("auth.signIn");
   const locale = useLocale() as Locale;

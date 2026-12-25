@@ -9,8 +9,8 @@ import { OptionList } from "@/components/option-list";
 
 // Each language is offered under its own name, so it can be found whatever the app
 // speaks right now; the hint under it names it in the current language.
-const ENDONYM: Record<Locale, string> = { en: "English", nl: "Nederlands" };
-const MONOGRAM: Record<Locale, string> = { en: "EN", nl: "NL" };
+const ENDONYM: Record<Locale, string> = { en: "English", nl: "Nederlands", es: "Español" };
+const MONOGRAM: Record<Locale, string> = { en: "EN", nl: "NL", es: "ES" };
 
 /** The language picker on the Language settings panel. Writes the locale cookie via a
  *  server action, then refreshes so the new messages (and <html lang>) render. */

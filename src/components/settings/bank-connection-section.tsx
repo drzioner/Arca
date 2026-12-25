@@ -633,7 +633,10 @@ function AccountMappingDialog({
 
   const options = [
     { value: "new" as Choice, label: t("mapNew") },
-    ...banks.map((b) => ({ value: `${b.id}` as Choice, label: b.accountNumber ? `${b.name} ${maskAccountNumber(b.accountNumber)}` : b.name })),
+    ...banks.map((b) => {
+      const suffix = b.accountNumber ? maskAccountNumber(b.accountNumber) : "";
+      return { value: `${b.id}` as Choice, label: suffix ? `${b.name} ${suffix}` : b.name };
+    }),
     { value: "skip" as Choice, label: t("mapSkip") },
   ];
 

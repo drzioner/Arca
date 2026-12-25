@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { IconArrowRight, IconCalendar, IconCategory, IconCheck, IconChevronRight, IconInfoCircle, IconListDetails, IconSparkles, IconTransfer } from "@tabler/icons-react";
+import { IconArrowRight, IconCalendar, IconCategory, IconCheck, IconChevronRight, IconCreditCard, IconInfoCircle, IconListDetails, IconReportMoney, IconScale, IconSparkles, IconTransfer } from "@tabler/icons-react";
 import type { Category, Goal } from "@/db/schema";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
@@ -13,6 +13,11 @@ import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { MoneyText } from "@/components/clear/money";
+import { ClearField, ClearInput } from "@/components/clear/field";
+import { ClearSelect } from "@/components/settings/accounts/clear-select";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { resolveMovementAction } from "@/app/actions/money-moves";
+import { MOVEMENT_NOTE_MAX, choiceTakesDebt, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { containsRuleFields, useSaveRule } from "@/components/rule-actions";
 import { RuleSwitchCard } from "@/components/rule-switch-card";
@@ -43,6 +48,8 @@ const PAGE_SIZE = 60;
 /** A merchant with at least this many transactions waiting gets a "Worth teaching" row. */
 const TEACH_MIN = 5;
 const TEACH_ROWS = 3;
+const MOVE_ICONS = { own_account: IconTransfer, credit_card_payment: IconCreditCard, loan_received: IconReportMoney, debt_repayment: IconScale };
+
 /** Money out negative, money in positive; a reimbursement counts at its full amount. */
 function signedValue(row: TransactionDetail) {
   const value = Math.abs(row.isReimbursement ? row.amount : row.correctedAmount ?? row.amount);
@@ -51,7 +58,12 @@ function signedValue(row: TransactionDetail) {
 
 async function send(url: string, method: string, body: unknown) {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${method} ${url} failed`);
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    const error = new Error(`${method} ${url} failed`) as Error & { code?: string };
+    error.code = typeof payload?.error === "string" ? payload.error : undefined;
+    throw error;
+  }
   return res;
 }
 
@@ -76,6 +88,8 @@ export function NeedsReviewView({
   savingsGoals,
   aiReady,
   mostUsedIds,
+  debts,
+  accounts,
 }: {
   rows: TransactionDetail[];
   categories: Category[];
@@ -84,8 +98,14 @@ export function NeedsReviewView({
   aiReady: boolean;
   /** The ten categories used most over the last six months, most used first. */
   mostUsedIds: number[];
+  /** The household's debts, for a loan received or paid back. */
+  debts: { id: number; name: string }[];
+  /** The household's accounts, for the other side of a transfer or card payment. */
+  accounts: { accountNumber: string; displayName: string | null; cardType: string | null }[];
 }) {
   const t = useTranslations("needsReview");
+  const tMoves = useTranslations("moneyMoves");
+  const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const ruleLabelId = useId();
@@ -105,13 +125,15 @@ export function NeedsReviewView({
   const total = done + queue.length;
 
   const [info, setInfo] = useState<{ id: number; data: CategorySuggestions } | null>(null);
-  // The choice staged for a row: a category id, or "transfer" (Internal transfer).
-  const [picked, setPicked] = useState<{ id: number; choice: number | "transfer" } | null>(null);
+  // The choice staged for a row: a category id, or what the money did instead.
+  const [picked, setPicked] = useState<{ id: number; choice: number | MoneyChoice } | null>(null);
+  // The debt, the other account and the note typed for the row on screen.
+  const [extra, setExtra] = useState<{ id: number; debtId: string; note: string; account: string } | null>(null);
   const [ruleOn, setRuleOn] = useState(false);
   // Matches of the rule unticked in "Show the N transactions", per row: left out when it runs.
   const [excludedFor, setExcludedFor] = useState<{ id: number; ids: Set<number> } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"failed" | "month_closed" | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // The row just filed without a rule: offer to file its merchant that way always.
   const [teach, setTeach] = useState<TeachMoment | null>(null);
@@ -158,8 +180,14 @@ export function NeedsReviewView({
   const suggested = aiPick && !localSuggested.some((c) => c.id === aiPick.id) ? [...localSuggested, aiPick] : localSuggested;
   // The top suggestion is staged until another choice is picked.
   const staged = current ? (picked?.id === current.id ? picked.choice : suggested[0]?.id ?? null) : null;
-  const stagedTransfer = staged === "transfer";
+  const stagedMove = typeof staged === "string" ? staged : null;
   const stagedId = typeof staged === "number" ? staged : null;
+  const note = current && extra?.id === current.id ? extra.note : (current?.notes ?? "");
+  const debtId = current && extra?.id === current.id ? extra.debtId : "";
+  const otherAccount = current && extra?.id === current.id ? extra.account : "";
+  const otherAccountOptions = current
+    ? accounts.filter((a) => a.accountNumber !== current.account)
+    : accounts;
   // Until something is unticked, the rule leaves the matches that already have a
   // category alone ("Only without a category"); never changed: a change makes a new set.
   const defaultExcluded = useMemo(() => new Set(data?.categorizedIds ?? []), [data]);
@@ -233,7 +261,7 @@ export function NeedsReviewView({
     setDone((d) => d + queue.filter((r) => gone.has(r.id)).length);
     setSorted((prev) => new Set([...prev, ...ids]));
     setCurrentId(after?.id ?? null);
-    setFailed(false);
+    setFailed(null);
   }
 
   async function refresh() {
@@ -244,21 +272,22 @@ export function NeedsReviewView({
   function skip() {
     if (queue.length < 2 || index < 0) return;
     setCurrentId(queue[(index + 1) % queue.length].id);
-    setFailed(false);
+    setFailed(null);
   }
 
   const sendRule = useSaveRule();
 
   async function save() {
     if (!current || busy) return;
-    if (stagedTransfer) return markTransfer();
+    if (stagedMove) return saveMove(stagedMove);
     if (stagedId == null) return;
     // Unticked matches ("Show the N transactions") stay out of the rule's first run.
     const ids = withRule ? [...new Set([current.id, ...ruleSimilarIds.filter((id) => !excluded.has(id))])] : [current.id];
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await send("/api/transactions", "PATCH", { ids, categoryId: stagedId });
+      if (note.trim() !== (current.notes ?? "")) await send("/api/transactions", "PATCH", { id: current.id, notes: note.trim() || null });
       if (withRule) {
         // The same rule the category picker's switch creates — or the one edited in
         // "Edit rule". One that already files elsewhere asks before it moves; a Cancel
@@ -275,26 +304,32 @@ export function NeedsReviewView({
       setTeach(withRule || current.recurringItemId != null ? null : { transactionId: current.id, categoryId: stagedId });
       markSorted(ids);
       await refresh();
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof Error && (error as Error & { code?: string }).code === "month_closed" ? "month_closed" : "failed");
     } finally {
       setBusy(false);
     }
   }
 
-  /** Internal transfer: money to one of your own accounts (also one Arca doesn't have),
-   *  kept out of budgets and spending like the transfers Arca finds itself. */
-  async function markTransfer() {
+  /** Money that only changed places, was borrowed or was paid back (lib/resolve-movement.ts). */
+  async function saveMove(choice: MoneyChoice) {
     if (!current || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
-      await send("/api/transactions", "PATCH", { id: current.id, isManualTransfer: true });
+      const result = await resolveMovementAction({
+        id: current.id,
+        choice,
+        debtId: debtId ? Number(debtId) : null,
+        note,
+        account: (choice === "own_account" || choice === "credit_card_payment") && otherAccount ? otherAccount : null,
+      });
+      if (result.error) throw new Error(result.error);
       setTeach(null);
       markSorted([current.id]);
       await refresh();
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof Error && (error as Error & { code?: string }).code === "month_closed" ? "month_closed" : "failed");
     } finally {
       setBusy(false);
     }
@@ -326,7 +361,7 @@ export function NeedsReviewView({
 
   // Enter saves, S skips — outside fields, menus and open dialogs. Enter on another
   // button keeps doing what that button does.
-  const canSave = (stagedId != null || stagedTransfer) && !busy;
+  const canSave = staged != null && !busy;
   const keysOn = current != null && !selectMode;
   useEffect(() => {
     if (!keysOn) return;
@@ -506,24 +541,6 @@ export function NeedsReviewView({
                     </button>
                   );
                 })}
-                {/* Money to one of your own accounts — also one Arca doesn't have. */}
-                <button
-                  type="button"
-                  data-suggestion="true"
-                  data-tip-anchor="reviewTransfer"
-                  aria-pressed={stagedTransfer}
-                  onClick={() => setPicked({ id: current.id, choice: "transfer" })}
-                  className={cn(
-                    "inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full border-2 bg-clear-tile pr-[18px] pl-1.5 text-[15px] font-bold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-clear-ember/50",
-                    stagedTransfer ? "border-clear-ink" : "border-transparent hover:bg-clear-line",
-                  )}
-                >
-                  <span aria-hidden className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-clear-sky text-clear-sky-ink">
-                    <IconTransfer size={16} stroke={2.2} />
-                  </span>
-                  {t("transfer.choice")}
-                  {stagedTransfer && <IconCheck size={16} stroke={3} aria-hidden />}
-                </button>
                 {aiReady && (
                   <button
                     type="button"
@@ -551,6 +568,82 @@ export function NeedsReviewView({
               onAll={() => setPickerOpen(true)}
             />
 
+            {/* What the money did, when it was neither earned nor spent. */}
+            <div data-tip-anchor="reviewTransfer" className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <h3 id={`${ruleLabelId}-move`} className="m-0 text-base font-bold">{tMoves("title")}</h3>
+                <span className="text-[13px] text-clear-muted">{tMoves("help")}</span>
+              </div>
+              <div role="group" aria-labelledby={`${ruleLabelId}-move`} className="flex flex-wrap gap-2.5">
+                {moneyChoicesFor(current.direction).map((choice) => {
+                  const on = stagedMove === choice;
+                  const ChoiceIcon = MOVE_ICONS[choice];
+                  return (
+                    <button
+                      key={choice}
+                      type="button"
+                      data-suggestion="true"
+                      aria-pressed={on}
+                      onClick={() => setPicked({ id: current.id, choice })}
+                      className={cn(
+                        "inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full border-2 bg-clear-tile pr-[18px] pl-1.5 text-[15px] font-bold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-clear-ember/50",
+                        on ? "border-clear-ink" : "border-transparent hover:bg-clear-line",
+                      )}
+                    >
+                      <span aria-hidden className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-clear-sky text-clear-sky-ink">
+                        <ChoiceIcon size={16} stroke={2.2} />
+                      </span>
+                      {tMoves(`choices.${choice}`)}
+                      {on && <IconCheck size={16} stroke={3} aria-hidden />}
+                    </button>
+                  );
+                })}
+              </div>
+              {stagedMove && <p className="m-0 text-[13px] text-clear-ink-2">{tMoves(`effect.${stagedMove}`)}</p>}
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              {stagedMove && choiceTakesDebt(stagedMove) && debts.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${ruleLabelId}-debt`} className="text-[13px] font-bold text-clear-ink-2">{tMoves("debt")}</span>
+                  <ClearSelect
+                    value={debtId}
+                    onChange={(value) => setExtra({ id: current.id, debtId: value, note, account: otherAccount })}
+                    ariaLabelledBy={`${ruleLabelId}-debt`}
+                    options={[{ value: "", label: tMoves("noDebt") }, ...debts.map((d) => ({ value: String(d.id), label: d.name }))]}
+                  />
+                  <span className="text-[13px] text-clear-muted">{tMoves("debtHint")}</span>
+                </div>
+              )}
+              {stagedMove && (stagedMove === "own_account" || stagedMove === "credit_card_payment") && otherAccountOptions.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${ruleLabelId}-account`} className="text-[13px] font-bold text-clear-ink-2">{tMoves("otherAccount")}</span>
+                  <ClearSelect
+                    value={otherAccount}
+                    onChange={(value) => setExtra({ id: current.id, debtId, note, account: value })}
+                    ariaLabelledBy={`${ruleLabelId}-account`}
+                    options={[
+                      { value: "", label: tMoves("noOtherAccount") },
+                      ...otherAccountOptions.map((a) => ({
+                        value: a.accountNumber,
+                        label: `${a.displayName ?? a.accountNumber} · ${typeLabels.bankType(a.cardType)}`,
+                      })),
+                    ]}
+                  />
+                  <span className="text-[13px] text-clear-muted">{tMoves("otherAccountHint")}</span>
+                </div>
+              )}
+              <ClearField label={tMoves("note")} htmlFor={`${ruleLabelId}-note`}>
+                <ClearInput
+                  id={`${ruleLabelId}-note`}
+                  value={note}
+                  maxLength={MOVEMENT_NOTE_MAX}
+                  placeholder={tMoves("notePlaceholder")}
+                  onChange={(e) => setExtra({ id: current.id, debtId, note: e.target.value, account: otherAccount })}
+                />
+              </ClearField>
+            </div>
+
             {/* The rule */}
             {ruleAvailable && (
               <RuleSwitchCard
@@ -574,7 +667,7 @@ export function NeedsReviewView({
             <div className={cn("flex-wrap items-center gap-2.5 border-t border-clear-ground pt-4", failed ? "flex" : "hidden lg:flex")}>
               {failed ? (
                 <p role="alert" className="m-0 min-w-0 flex-[1_1_200px] text-[13px] font-semibold text-clear-negative">
-                  {t("failed")}
+                  {failed === "month_closed" ? t("monthClosed") : t("failed")}
                 </p>
               ) : (
                 <span className="hidden min-w-0 flex-[1_1_200px] text-[13px] text-clear-muted lg:inline">{t("keys")}</span>

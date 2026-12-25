@@ -9,15 +9,18 @@ import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { ClearChip } from "@/components/clear/chip";
 import { BillStatusControl } from "@/components/bill-status-control";
-import { billControl, billsTotal, foldSummary } from "@/lib/bill-groups";
+import { setDebtMinimumPaidForMonthAction } from "@/app/debts/actions";
+import { approx } from "@/lib/amount-mode";
+import { billControl, billsTotal, foldSummary, hasEstimate } from "@/lib/bill-groups";
 import { groupUpcomingBills } from "@/lib/upcoming-plan";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { UpcomingBill, UpcomingData } from "./upcoming-view";
 import { daysBetween, useDates } from "./use-dates";
 
-const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "quarterly", "yearly"]);
+const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "every_30_days", "quarterly", "semiannual", "yearly"]);
 
 /**
  * Still due: what is left to pay this month, under Overdue, This week and Later this
@@ -40,7 +43,7 @@ export function StillDueCard({
   const t = useTranslations("upcoming.list");
   const d = useDates();
   const [doneOpen, setDoneOpen] = useState(false);
-  const { groups, done } = groupUpcomingBills(data.bills, data.today, data.from, data.to);
+  const { groups, expected, done } = groupUpcomingBills(data.bills, data.today, data.from, data.to);
   const counted = data.bills.filter((b) => !b.skipped);
   const open = counted.filter((b) => !b.isIncome && !b.paid);
   const received = counted.filter((b) => b.isIncome && b.paid);
@@ -49,18 +52,21 @@ export function StillDueCard({
   const skippedCount = done.filter((b) => b.skipped).length;
   const allPaid = !day && groups.length === 0;
 
-  const dayBills = day ? data.bills.filter((b) => b.dueDate === day) : null;
+  // What comes in is its own card: it is never among what there is to pay.
+  const dayBills = day ? data.bills.filter((b) => b.dueDate === day && !b.isIncome) : null;
+  const incoming = day ? data.bills.filter((b) => b.dueDate === day && b.isIncome) : expected;
   // The tip points at the first row that shows a status control.
   const firstShown = (dayBills ?? groups.flatMap((g) => g.items))[0] ?? (doneOpen ? done[0] : undefined);
 
   const row = (b: UpcomingBill) => <BillLine key={`${b.id}-${b.dueDate}`} bill={b} data={data} tipAnchor={b === firstShown} />;
 
   return (
-    <ClearCard aria-labelledby="upcoming-due-title" className={cn("gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-5", className)}>
+    <ClearCard aria-labelledby="upcoming-due-title" className="gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4">
       <div className="flex items-baseline justify-between gap-3 px-1 pb-1.5">
         <h2 id="upcoming-due-title" className="m-0 text-lg font-bold">{t("title")}</h2>
         <span className="text-[15px] font-extrabold tabular-nums">
-          <MoneyText>{formatEur(billsTotal(open))}</MoneyText>
+          <MoneyText>{approx(formatEur(billsTotal(open)), hasEstimate(open))}</MoneyText>
         </span>
       </div>
 
@@ -68,7 +74,7 @@ export function StillDueCard({
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-3 px-1 pt-1 pb-1">
             <span className="text-[13px] font-bold text-clear-muted first-letter:uppercase">
-              <MoneyText>{t("dayHeading", { date: d.long(day!), amount: formatEur(billsTotal(dayBills)) })}</MoneyText>
+              <MoneyText>{t("dayHeading", { date: d.long(day!), amount: approx(formatEur(billsTotal(dayBills)), hasEstimate(dayBills)) })}</MoneyText>
             </span>
             <button type="button" onClick={onClearDay} className={clearButtonVariants({ variant: "ghost", size: "sm" })}>
               <IconX aria-hidden />
@@ -88,7 +94,7 @@ export function StillDueCard({
           <div key={g.key} className="flex flex-col">
             <div className={cn("flex items-center justify-between px-1 pt-2.5 pb-0.5 text-[13px] font-bold", g.key === "overdue" ? "text-clear-ember-text" : "text-clear-muted")}>
               <span>{t(`groups.${g.key}`)}</span>
-              {g.total > 0 && <span className="tabular-nums"><MoneyText>{formatEur(g.total)}</MoneyText></span>}
+              {g.total > 0 && <span className="tabular-nums"><MoneyText>{approx(formatEur(g.total), hasEstimate(g.items))}</MoneyText></span>}
             </div>
             <ul className="m-0 flex list-none flex-col p-0">{g.items.map(row)}</ul>
           </div>
@@ -110,7 +116,7 @@ export function StillDueCard({
               <span className="text-sm font-bold">
                 <MoneyText>
                   {[
-                    fold.count > 0 ? t("foldPaid", { count: fold.count, amount: formatEur(fold.total) }) : null,
+                    fold.count > 0 ? t("foldPaid", { count: fold.count, amount: approx(formatEur(fold.total), hasEstimate(done.filter((b) => !b.skipped))) }) : null,
                     skippedCount > 0 ? t("foldSkipped", { count: skippedCount }) : null,
                   ]
                     .filter(Boolean)
@@ -118,7 +124,7 @@ export function StillDueCard({
                 </MoneyText>
                 {received.length > 0 && (
                   <span className="text-clear-positive">
-                    <MoneyText>{`${fold.count + skippedCount > 0 ? " · " : ""}${t("foldIncome", { count: received.length, amount: formatEur(receivedTotal) })}`}</MoneyText>
+                    <MoneyText>{`${fold.count + skippedCount > 0 ? " · " : ""}${t("foldIncome", { count: received.length, amount: approx(formatEur(receivedTotal), received.some((b) => b.estimated)) })}`}</MoneyText>
                   </span>
                 )}
               </span>
@@ -134,6 +140,13 @@ export function StillDueCard({
         </div>
       )}
     </ClearCard>
+    {incoming.length > 0 && (
+      <ClearCard aria-labelledby="upcoming-expected-title" className="gap-1 px-4 pt-5 pb-3.5 lg:px-5 lg:pt-6 lg:pb-4">
+        <h2 id="upcoming-expected-title" className="m-0 px-1 pb-1.5 text-lg font-bold">{t("expected")}</h2>
+        <ul className="m-0 flex list-none flex-col p-0">{incoming.map(row)}</ul>
+      </ClearCard>
+    )}
+    </div>
   );
 }
 
@@ -161,7 +174,7 @@ function AllPaid({ data }: { data: UpcomingData }) {
         <span className="text-sm text-clear-muted">
           <MoneyText>
             {next.amount != null
-              ? t("nextUp", { name: next.name, date: d.short(next.date), amount: formatEur(next.amount) })
+              ? t("nextUp", { name: next.name, date: d.short(next.date), amount: approx(formatEur(next.amount), next.estimated) })
               : t("nextUpNoAmount", { name: next.name, date: d.short(next.date) })}
           </MoneyText>
         </span>
@@ -196,10 +209,11 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
   if (b.dueDate) parts.push(d.day(b.dueDate));
   else parts.push(t("thisMonth"));
   const days = b.dueDate ? daysBetween(data.today, b.dueDate) : null;
+  const late = days != null && days < 0 && data.period === "current";
   if (b.skipped) parts.push(t("skippedNote", { month: data.monthName }));
   else if (b.paid) parts.push(b.isIncome ? t("received") : b.paidSource === "match" ? t("matched") : t("marked"));
-  else if (b.overdue && days != null) {
-    parts.push(t("overdueDays", { count: -days }));
+  else if ((b.overdue || late) && days != null) {
+    parts.push(t(b.isIncome ? "expectedAgo" : "overdueDays", { count: -days }));
     if (b.hasPattern) parts.push(t("noPayment"));
     tone = "text-clear-negative";
   } else if (days != null && data.period === "current" && days >= 0) {
@@ -208,13 +222,17 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
     if (!b.isIncome && days <= 2) tone = "text-clear-ember-text";
     if (b.isIncome) tone = "text-clear-positive";
   }
+  if (b.estimated) parts.push(t("estimated"));
   if (!b.paid && !b.skipped) {
-    if (b.type === "debt") parts.push(t("debt"));
+    if (b.source === "card") parts.push(t("cardPayment"));
+    else if (b.type === "debt") parts.push(t("debt"));
     else if (b.type === "savings") parts.push(t("savings"));
     if (b.frequency !== "monthly" && FREQUENCIES.has(b.frequency)) parts.push(tFreq(b.frequency));
-    if (!b.hasPattern) parts.push(t("noPattern"));
+    if (b.source === "recurring" && !b.hasPattern) parts.push(t("noPattern"));
     if (b.part != null && b.endDate) parts.push(t("ends", { month: d.month(b.endDate) }));
   }
+
+  if (b.minimumPayment != null) parts.push(t("minimum", { amount: formatEur(b.minimumPayment) }));
 
   const canSkip = b.skippable && !b.paid && data.period !== "past";
   const control = billControl(b, data.today);
@@ -230,19 +248,20 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
       <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[15px] font-bold">{b.name}</span>
+          <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{b.name}</span>
           {b.part != null && b.parts != null && (
             <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-clear-sky px-2 text-xs font-bold text-clear-sky-ink">
               {t("part", { part: b.part, parts: b.parts })}
             </span>
           )}
         </span>
-        <span className={cn("line-clamp-2 text-[13px] font-semibold", tone)}>{parts.join(" · ")}</span>
+        <span className={cn("text-[13px] leading-snug font-semibold break-words", tone)}><MoneyText>{parts.join(" · ")}</MoneyText></span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {b.amount != null && (
           <Amount
             value={b.amount}
+            estimated={b.estimated}
             sign={b.isIncome ? "always" : "none"}
             splitCents={false}
             className={cn("text-[15px]", b.isIncome ? "text-clear-positive" : (b.paid || b.skipped) && "text-clear-ink-2", b.skipped && "line-through")}
@@ -259,17 +278,25 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
               <span className="inline-block first-letter:uppercase">{b.skipped ? t("undoSkip") : t("skip", { month: data.monthName })}</span>
             </button>
           )}
-          {!b.skipped && (
+          {!b.skipped && (b.source === "card" ? (
+            b.estimated && <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
+          ) : (
             <BillStatusControl
               state={control}
-              recurringItemId={b.id}
+              recurringItemId={b.source === "recurring" ? b.id : undefined}
               month={data.month}
               item={b.item}
+              estimate={b.variable ? b.amount : undefined}
               income={b.isIncome}
               onIncomeRow={b.isIncome && !b.paid}
               tipAnchor={tipAnchor}
+              onMark={
+                b.source === "debt" && b.debtId != null
+                  ? async (paid) => !(await setDebtMinimumPaidForMonthAction(b.debtId!, paid, data.month)).error
+                  : undefined
+              }
             />
-          )}
+          ))}
         </span>
       </span>
     </li>

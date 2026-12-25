@@ -5,16 +5,16 @@ import { useLocale, useTranslations } from "next-intl";
 import { IconChevronDown } from "@tabler/icons-react";
 import { ResponsivePopover } from "@/components/clear/responsive-popover";
 import { MoneyText, SvgMoneyText } from "@/components/clear/money";
-import { compactTick, niceRange } from "@/lib/chart-scale";
+import { compactTick, niceRange, stackSegments } from "@/lib/chart-scale";
 import { formatEurWhole } from "@/lib/format";
+import { SPENDING_KINDS, type SpendingKind } from "@/lib/money-kind";
 import { cn } from "@/lib/utils";
 
 export interface SpendingFocus {
   key: string;
   label: string;
-  /** "All spending": needs and wants stacked. */
-  needs?: number[];
-  wants?: number[];
+  /** "All spending": its parts, stacked from the bottom up. */
+  parts?: { kind: SpendingKind; values: number[] }[];
   /** One group or category: a single bar per month. */
   values?: number[];
 }
@@ -34,10 +34,12 @@ function signed(v: number) {
 }
 
 const PAD = { left: 36, right: 8, top: 28, bottom: 46 };
-const VISIBLE_CHIPS = 7;
+const VISIBLE_CHIPS = 8;
+
+const KIND_COLOR: Record<SpendingKind, string> = { needs: "var(--clr-ink)", commitments: "var(--clr-rose-ink)", wants: "var(--clr-placeholder)" };
 
 /**
- * Spending per budget month: needs (ink) and wants (grey) stacked, the running month
+ * Spending per budget month: needs (ink), commitments (rose) and wants (grey) stacked, the running month
  * hatched, income as a green line (its running month dashed to what is still due), the
  * average spend dashed, and what was left over under each month. The chips swap the
  * bars for one group or category. Hover, tap or the arrow keys show a month's figures.
@@ -56,7 +58,7 @@ export function SpendingChart({
 }: {
   months: ChartMonth[];
   runningIndex: number | null;
-  /** The first is "All spending" (needs + wants); the rest one series each. */
+  /** The first is "All spending" (its parts stacked); the rest one series each. */
   focuses: SpendingFocus[];
   income: number[];
   /** The running month's income including what is still due, or null. */
@@ -88,10 +90,10 @@ export function SpendingChart({
   }, []);
 
   const focus = focuses.find((f) => f.key === focusKey) ?? focuses[0];
-  const stacked = !!focus?.needs;
+  const stacked = !!focus?.parts;
   const n = months.length;
   const finished = months.map((_, i) => i).filter((i) => i !== runningIndex);
-  const totals = months.map((_, i) => (stacked ? (focus.needs![i] ?? 0) + (focus.wants![i] ?? 0) : (focus?.values?.[i] ?? 0)));
+  const totals = months.map((_, i) => (focus?.parts ? focus.parts.reduce((s, p) => s + (p.values[i] ?? 0), 0) : (focus?.values?.[i] ?? 0)));
   const avg = stacked
     ? avgSpend
     : finished.length > 0
@@ -119,7 +121,10 @@ export function SpendingChart({
 
   const step = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 56))));
   const showLabel = (i: number) => (n - 1 - i) % step === 0;
-  const roomForRow = col >= 52;
+  // The per-month money row needs ~96px a column so neighbouring labels never
+  // overlap (a COP label runs ~140px); below that the month row and the tooltip
+  // carry the numbers.
+  const roomForRow = col >= 96;
 
   const move = (clientX: number, rect: DOMRect) => {
     const i = Math.floor((clientX - rect.left - PAD.left) / col);
@@ -129,9 +134,8 @@ export function SpendingChart({
   // The month's figures, for the tooltip and the live region.
   const readout = (i: number) => {
     const parts: { key: string; label: string; value: string; tone?: string }[] = [];
-    if (stacked) {
-      parts.push({ key: "needs", label: t("needs"), value: formatEurWhole(focus.needs![i] ?? 0) });
-      parts.push({ key: "wants", label: t("wants"), value: formatEurWhole(focus.wants![i] ?? 0) });
+    if (focus?.parts) {
+      for (const p of focus.parts) parts.push({ key: p.kind, label: t(p.kind), value: formatEurWhole(p.values[i] ?? 0) });
       parts.push({ key: "income", label: t("income"), value: formatEurWhole(income[i] ?? 0), tone: "text-clear-positive" });
       if (i === runningIndex && expectedIncome != null && expectedIncome > (income[i] ?? 0)) {
         parts.push({ key: "due", label: t("stillDue"), value: formatEurWhole(expectedIncome - (income[i] ?? 0)), tone: "text-clear-positive" });
@@ -222,14 +226,12 @@ export function SpendingChart({
             }}
           >
             <defs>
-              <pattern id={`${patternId}-ink`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <rect width="6" height="6" fill="var(--clr-card)" />
-                <rect width="3" height="6" fill="var(--clr-ink)" />
-              </pattern>
-              <pattern id={`${patternId}-grey`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <rect width="6" height="6" fill="var(--clr-card)" />
-                <rect width="3" height="6" fill="var(--clr-placeholder)" />
-              </pattern>
+              {SPENDING_KINDS.map((kind) => (
+                <pattern key={kind} id={`${patternId}-${kind}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="6" height="6" fill="var(--clr-card)" />
+                  <rect width="3" height="6" fill={KIND_COLOR[kind]} />
+                </pattern>
+              ))}
             </defs>
 
             {hovered != null && <rect x={PAD.left + hovered * col + 2} y={PAD.top - 8} width={col - 4} height={plotH + 8} rx={12} fill="var(--clr-tile)" />}
@@ -246,20 +248,21 @@ export function SpendingChart({
             {months.map((m, i) => {
               const running = i === runningIndex;
               const x = cx(i) - barW / 2;
-              if (stacked) {
-                const needs = focus.needs![i] ?? 0;
-                const wants = focus.wants![i] ?? 0;
-                const hN = base - y(needs);
-                const hW = base - y(needs + wants) - (needs > 0 && wants > 0 ? 2 : 0);
+              if (focus?.parts) {
                 return (
                   <g key={m.key}>
-                    {needs > 0 && <rect x={x} y={y(needs)} width={barW} height={Math.max(1, hN)} rx={Math.min(5, barW / 4)} fill={running ? `url(#${patternId}-ink)` : "var(--clr-ink)"} />}
-                    {wants > 0 && hW > 0 && <rect x={x} y={y(needs + wants)} width={barW} height={hW} rx={Math.min(5, barW / 4)} fill={running ? `url(#${patternId}-grey)` : "var(--clr-placeholder)"} />}
+                    {stackSegments(focus.parts.map((p) => p.values[i] ?? 0)).map(({ index, from, to }) => {
+                      const kind = focus.parts![index].kind;
+                      // A 2px gap keeps a part apart from the one under it.
+                      const h = y(from) - y(to) - (from > 0 ? 2 : 0);
+                      if (from > 0 && h <= 0) return null;
+                      return <rect key={kind} x={x} y={y(to)} width={barW} height={Math.max(1, h)} rx={Math.min(5, barW / 4)} fill={running ? `url(#${patternId}-${kind})` : KIND_COLOR[kind]} />;
+                    })}
                   </g>
                 );
               }
               const v = totals[i];
-              return v > 0 ? <rect key={m.key} x={x} y={y(v)} width={barW} height={Math.max(1, base - y(v))} rx={Math.min(5, barW / 4)} fill={running ? `url(#${patternId}-ink)` : "var(--clr-ink)"} /> : null;
+              return v > 0 ? <rect key={m.key} x={x} y={y(v)} width={barW} height={Math.max(1, base - y(v))} rx={Math.min(5, barW / 4)} fill={running ? `url(#${patternId}-needs)` : "var(--clr-ink)"} /> : null;
             })}
 
             {avg > 0 && <line x1={PAD.left} x2={width - PAD.right} y1={y(avg)} y2={y(avg)} stroke="var(--clr-placeholder)" strokeWidth={1.5} strokeDasharray="5 4" />}
@@ -299,7 +302,8 @@ export function SpendingChart({
                   key={m.key}
                   x={cx(i)}
                   y={H - 26}
-                  textAnchor="middle"
+                  // End labels anchor to their edge instead of overrunning the chart.
+                  textAnchor={i === 0 ? "start" : i === months.length - 1 ? "end" : "middle"}
                   fontSize="12"
                   fontWeight={i === runningIndex || i === hovered ? 600 : 500}
                   fill={i === runningIndex || i === hovered ? "var(--clr-ink)" : "var(--clr-placeholder)"}
@@ -315,7 +319,7 @@ export function SpendingChart({
                 const text = stacked ? (running ? t("running") : signed(leftOver[i])) : formatEurWhole(totals[i]);
                 const fill = !stacked || running ? "var(--clr-placeholder)" : leftOver[i] >= 0 ? "var(--clr-positive)" : "var(--clr-negative)";
                 return (
-                  <text key={m.key} x={cx(i)} y={H - 6} textAnchor="middle" fontSize="12" fontWeight={600} fill={fill} className="tabular-nums">
+                  <text key={m.key} x={cx(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === months.length - 1 ? "end" : "middle"} fontSize="12" fontWeight={600} fill={fill} className="tabular-nums">
                     <SvgMoneyText>{text}</SvgMoneyText>
                   </text>
                 );

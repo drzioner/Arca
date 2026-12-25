@@ -1,10 +1,14 @@
 import { db } from "@/db";
 import { transactions, categories, banks, goals, merchants, recurringItems } from "@/db/schema";
-import { eq, and, gte, lte, desc, like, or, sql, asc, isNotNull, inArray } from "drizzle-orm";
-import { isInternalTransferExpr, effectiveTransferTypeExpr, outOfReportsExpr } from "@/lib/internal-transfers";
-import { currentFinancialMonth, financialMonthRange, shiftDate } from "@/lib/date-range";
+import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray, or } from "drizzle-orm";
+import { transactionSearchFilter } from "@/lib/activity-search";
+import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
+import { currentFinancialMonth, financialMonthRange, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
+import { loadMovements } from "@/lib/money-flow";
+import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { getActivityContext } from "@/lib/activity-context";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { fundsMonthCandidates, rowCountsInPeriod } from "@/lib/funding-month";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { billsDueTotal } from "@/lib/bill-amounts";
 import { normalizeBudgetType } from "@/lib/format";
@@ -17,18 +21,18 @@ import { ActivityNavigationProvider } from "./_activity/filter-transition";
 import { ALL_FROM, todayStr } from "./periods";
 import { buildSpendChart } from "./_activity/spend-chart";
 import {
-  buildSplitAllocations,
   getDisplayedTransactionCategory,
   groupTransactionSplits,
 } from "@/lib/transaction-splits";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
+import { hasEstimate } from "@/lib/bill-groups";
 
 type SortField = "date" | "description" | "amount" | "category" | "bank";
 type SortDir = "asc" | "desc";
 
 async function getTransactions(
-  from?: string,
-  to?: string,
+  from: string | undefined,
+  to: string | undefined,
   direction?: string,
   search?: string,
   accounts?: string[],
@@ -38,18 +42,35 @@ async function getTransactions(
   recurring?: boolean,
   min?: number,
   max?: number,
+  financialMonth?: FinancialMonthConfig,
 ) {
   const conditions = [];
   // While searching we deliberately look across every date so results aren't hidden
   // by the active month/date filter.
-  if (from && !ignoreDateFilter) conditions.push(gte(transactions.date, from));
-  if (to && !ignoreDateFilter) conditions.push(lte(transactions.date, to));
+  if (from && to && !ignoreDateFilter) {
+    // A salary paid in the last days of a month funds the next one (lib/funding-month.ts):
+    // rows funding this period come in too, even though they are dated outside it. A
+    // funds month's period reaches one calendar month either side of the range's months,
+    // so the SQL takes that superset and the exact period date decides below. Over a
+    // range of years the superset is every stored month anyway: then the plain
+    // "income with a funds month" fetch is cheaper and the filter below still narrows.
+    const candidates = fundsMonthCandidates(from, to);
+    const fundsMatch = candidates.length && candidates.length <= 24
+      ? inArray(transactions.fundsMonth, candidates)
+      : isNotNull(transactions.fundsMonth);
+    conditions.push(
+      or(
+        and(gte(transactions.date, from), lte(transactions.date, to)),
+        and(eq(transactions.direction, "income" as const), fundsMatch),
+      ),
+    );
+  } else {
+    if (from && !ignoreDateFilter) conditions.push(gte(transactions.date, from));
+    if (to && !ignoreDateFilter) conditions.push(lte(transactions.date, to));
+  }
   if (direction) conditions.push(eq(transactions.direction, direction as "income" | "expense"));
-  if (search) conditions.push(or(
-    like(transactions.description, `%${search}%`),
-    like(sql`CAST(${transactions.amount} AS TEXT)`, `%${search}%`),
-    like(categories.name, `%${search}%`),
-  )!);
+  const searchCondition = search ? transactionSearchFilter(search) : undefined;
+  if (searchCondition) conditions.push(searchCondition);
   if (accounts && accounts.length > 0) conditions.push(inArray(transactions.account, accounts));
   if (recurring) conditions.push(isNotNull(transactions.recurringItemId));
   // Sum range is sign-agnostic — it matches the magnitude of the operation, letting the
@@ -69,7 +90,7 @@ async function getTransactions(
     bank: banks.displayName,
   }[sortField] ?? transactions.date;
 
-  return db
+  const rowsRaw = await db
     .select({
       id: transactions.id,
       date: transactions.date,
@@ -83,6 +104,8 @@ async function getTransactions(
       categoryColor: categories.color,
       categoryIcon: categories.icon,
       categoryBudgetType: categories.budgetType,
+      account: transactions.account,
+      counterAccount: transactions.counterAccount,
       brandIcon: transactions.brandIcon,
       brandIconColor: transactions.brandIconColor,
       brandIconBgColor: transactions.brandIconBgColor,
@@ -91,22 +114,30 @@ async function getTransactions(
       isReimbursement: transactions.isReimbursement,
       isManualTransfer: transactions.isManualTransfer,
       isInternalTransfer: isInternalTransferExpr,
-      outOfReports: outOfReportsExpr,
       transferType: effectiveTransferTypeExpr,
       categoryGroup: categories.group,
       bankName: banks.displayName,
+      bankCardType: banks.cardType,
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
       goalId: transactions.goalId,
+      debtId: transactions.debtId,
       recurringItemId: transactions.recurringItemId,
       recurringName: recurringItems.name,
       recurringFriendlyName: recurringItems.friendlyName,
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
       merchantName: merchants.name,
+      // The month the money is available in (income only), and whether it was set by hand.
+      fundsMonth: transactions.fundsMonth,
+      fundsMonthManual: transactions.fundsMonthManual,
+      originalAmount: transactions.originalAmount,
+      originalCurrency: transactions.originalCurrency,
+      fxRate: transactions.fxRate,
+      fxRateDate: transactions.fxRateDate,
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -115,6 +146,14 @@ async function getTransactions(
     .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(orderFn(sortExpr), desc(transactions.id));
+
+  // Exactly the rows the period shows: their real date in [from, to], or their money
+  // counting in it (an income row whose effective period date is in the range).
+  const rows =
+    from && to && !ignoreDateFilter && financialMonth
+      ? rowsRaw.filter((row) => rowCountsInPeriod(row, from, to, financialMonth))
+      : rowsRaw;
+  return rows;
 }
 
 async function getCategories() {
@@ -135,7 +174,8 @@ export default async function TransactionsPage({
   // would silently open on a range/account the user never picked from this filter.
   const from = sp.from ?? ALL_FROM;
   const to = sp.to ?? todayStr();
-  const { direction, category, search } = sp;
+  const { direction, category } = sp;
+  const search = sp.search?.trim() || undefined;
   const account = sp.account ?? undefined;
   const accountList = account ? account.split(",").filter(Boolean) : [];
   const sort = sp.sort;
@@ -155,7 +195,7 @@ export default async function TransactionsPage({
   const upcomingMonth = currentFinancialMonth(financialMonth);
 
   const [rows, cats, allBanks, savingsGoalOptions, billStatuses, needsReview] = await Promise.all([
-    getTransactions(from, to, direction, search, accountList, sort, dir, searchAll, recurring, min, max),
+    getTransactions(from, to, direction, search, accountList, sort, dir, searchAll, recurring, min, max, financialMonth),
     getCategories(),
     db.select().from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
     db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))).orderBy(asc(goals.name)),
@@ -166,13 +206,10 @@ export default async function TransactionsPage({
   // Upcoming = active recurring items with a due date this financial month that haven't
   // been paid yet. Items without a due date are excluded.
   const upcomingStatuses = billStatuses
-    .filter((s) => s.dueDate != null && s.paid !== true)
+    .filter((s) => s.dueDate != null && s.paid !== true && s.item.type !== "income")
     .sort((a, z) => (a.dueDate! < z.dueDate! ? -1 : 1));
   const upcomingCount = upcomingStatuses.length;
-  // Expenses only — upcoming income belongs on the calendar, not in the amount due.
-  const upcomingTotal = billsDueTotal(
-    upcomingStatuses.map((s) => ({ amount: s.item.amount, isIncome: s.item.type === "income" })),
-  );
+  const upcomingTotal = billsDueTotal(upcomingStatuses);
 
   const splitRows = await getTransactionSplitRows(rows.map((row) => row.id));
 
@@ -222,20 +259,13 @@ export default async function TransactionsPage({
   // ── The hero: always the current financial month, whatever the list shows (period
   // and filters only narrow the list).
   const monthRange = financialMonthRange(financialMonth, 0);
-  const monthRows = await getTransactions(monthRange.from, monthRange.to);
-  const monthSplitMap = groupTransactionSplits(await getTransactionSplitRows(monthRows.map((row) => row.id)));
-  const allocationRows = buildSplitAllocations(monthRows, monthSplitMap);
-  const incomeRows = allocationRows.filter(
-    (row) => row.direction === "income" && !row.isReimbursement && !row.outOfReports && row.categoryGroup !== "savings",
-  );
-  const expenseRows = allocationRows.filter((row) => row.direction === "expense" && !row.outOfReports && row.categoryGroup !== "savings");
-  const income = incomeRows.reduce((sum, row) => sum + row.amount, 0);
-  const expense = expenseRows.reduce((sum, row) => sum + row.amount, 0);
+  const { movements: monthMovements } = await loadMovements(monthRange);
+  const { income, spent: expense } = moneyTotals(monthMovements);
+  const expenseRows = monthMovements.filter((m) => isSpendingKind(m.kind));
   // For the hero's In and Out explanations: how many payments came in, and how much of
   // the money out went to recurring bills.
-  const incomeCount = new Set(incomeRows.map((row) => row.transactionId)).size;
-  const recurringIds = new Set(monthRows.filter((row) => row.recurringItemId != null).map((row) => row.id));
-  const fixed = expenseRows.filter((row) => recurringIds.has(row.transactionId)).reduce((sum, row) => sum + row.amount, 0);
+  const incomeCount = new Set(monthMovements.filter((m) => m.kind === "income").map((m) => m.transactionId)).size;
+  const fixed = expenseRows.filter((m) => m.recurring).reduce((sum, m) => sum + m.amount, 0);
 
   // "Show more" link — bumps the row limit by 50 while keeping every other filter intact.
   const showMoreHref = (() => {
@@ -287,7 +317,7 @@ export default async function TransactionsPage({
     end: monthRange.to,
     today,
     spending: expenseRows,
-    scheduled: upcomingStatuses.filter((s) => s.item.type !== "income").map((s) => ({ date: s.dueDate!, amount: Math.abs(s.item.amount ?? 0) })),
+    scheduled: upcomingStatuses.map((s) => ({ date: s.dueDate!, amount: Math.abs(s.amount ?? 0) })),
   });
 
   // ── The cards beside the hero ──────────────────────────────────────────────
@@ -297,9 +327,9 @@ export default async function TransactionsPage({
   const next = upcomingStatuses
     .filter((s) => s.dueDate! >= today)
     .slice(0, 3)
-    .map((s) => ({ id: `${s.item.id}-${s.dueDate}`, name: s.item.name, date: s.dueDate!, amount: Math.abs(s.item.amount ?? 0) }));
+    .map((s) => ({ id: `${s.item.id}-${s.dueDate}`, name: s.item.name, date: s.dueDate!, amount: Math.abs(s.amount ?? 0), estimated: s.estimated }));
   const tiles = {
-    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, until, next } : null,
+    upcoming: upcomingCount > 0 ? { count: upcomingCount, total: upcomingTotal, estimated: hasEstimate(upcomingStatuses), until, next } : null,
     needsReview:
       needsReview.length > 0
         ? { count: needsReview.length, total: needsReview.reduce((sum, r) => sum + (r.correctedAmount ?? r.amount), 0) }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { IconBuildingBank, IconReceipt, IconScale, IconTarget } from "@tabler/icons-react";
+import { IconBuildingBank, IconReceipt, IconScale } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/card";
@@ -18,7 +18,7 @@ function signed(v: number) {
 /**
  * Home's Net worth card: today's figure, how it moved since the budget month started,
  * what you own against what you owe, the last six months as a line, and the three sums
- * behind it (accounts, savings goals, debts), each linking to its page. The figures are
+ * behind it (accounts, debts), each linking to its page. The figures are
  * the ones Insights › Net worth draws (load-net-worth.ts), so the two never disagree.
  */
 export async function NetWorthCard({ data }: { data: NetWorthData }) {
@@ -47,11 +47,10 @@ export async function NetWorthCard({ data }: { data: NetWorthData }) {
   const monthLabel = (date: string) => new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(`${date}T12:00:00`));
 
   // The three sums under the chart: what sits on accounts (synced, entered by hand and
-  // money owed to you), what is saved towards goals, and what is owed.
+  // money owed to you) and what is owed. A goal's money is in an account already.
   const sum = (pick: (a: NetWorthData["accounts"][number]) => boolean) => data.accounts.filter(pick).reduce((s, a) => s + a.end, 0);
   const rows = [
-    { key: "accounts", icon: IconBuildingBank, value: sum((a) => a.side === "asset" && a.type !== "goal"), href: "/reports?tab=vermogen" },
-    { key: "goals", icon: IconTarget, value: sum((a) => a.type === "goal"), href: "/goals" },
+    { key: "accounts", icon: IconBuildingBank, value: sum((a) => a.side === "asset"), href: "/reports?tab=vermogen" },
     { key: "debts", icon: IconReceipt, value: -sum((a) => a.side === "debt"), href: "/debts" },
   ].filter((r) => r.value !== 0);
 
@@ -77,7 +76,9 @@ export async function NetWorthCard({ data }: { data: NetWorthData }) {
       />
 
       <div className="flex flex-col gap-2.5">
-        <Amount value={data.netWorth} whole className="text-[34px] leading-[1.05] tracking-[-0.02em]" />
+        <div className="fit-container">
+          <Amount value={data.netWorth} whole fit className="text-[34px] leading-[1.05] tracking-[-0.02em]" />
+        </div>
         <div className="flex">
           {Math.abs(monthChange) < 0.5 ? (
             <ClearChip>{t("level")}</ClearChip>
@@ -97,7 +98,7 @@ export async function NetWorthCard({ data }: { data: NetWorthData }) {
           </div>
           <div className="flex justify-between gap-2 text-xs text-clear-ink-2">
             <span>{t("own")} <Amount value={data.assets} whole className="text-xs" /></span>
-            <span>{t("owe")} <Amount value={data.debts} whole className="text-xs" /></span>
+            <span>{t("owe")} {data.accounts.some((a) => a.bankDate) && "≈ "}<Amount value={data.debts} whole className="text-xs" /></span>
           </div>
         </div>
       )}

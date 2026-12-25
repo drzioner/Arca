@@ -27,7 +27,7 @@ import { AnchoredTip } from "@/components/anchored-tip";
 import { IconCropDialog } from "@/components/icon-crop-dialog";
 import { Icon, buildBrandKey, buildImgKey, isBrandIcon, parseBrandKey, parseImgKey, softIconColors } from "@/components/icon";
 import { TablerGlyph } from "@/components/tabler-glyph";
-import { BRAND_MAP } from "@/lib/brand-map";
+import { BRAND_MAP, brandEntrySvg } from "@/lib/brand-map";
 import {
   buildTablerIndex,
   lineKeyOf,
@@ -194,7 +194,7 @@ function GlyphTile({ iconKey, label, color, selected, onPick }: { iconKey: strin
 
 function BrandTile({ brandKey, label, selected, onPick }: { brandKey: string; label: string; selected: boolean; onPick: () => void }) {
   const entry = BRAND_MAP[brandKey];
-  const svg = entry.svg.replace("<svg ", '<svg width="30" height="30" ');
+  const svg = brandEntrySvg(entry, 30);
   return (
     <Tile label={label} selected={selected} onPick={onPick} className="bg-clear-tile dark:bg-clear-ink/90">
       <span aria-hidden className="leading-[0]" dangerouslySetInnerHTML={{ __html: svg }} />

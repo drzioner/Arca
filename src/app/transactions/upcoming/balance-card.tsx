@@ -8,7 +8,7 @@ import { SvgMoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { niceStep } from "@/app/forecast/cash-flow-chart";
 import { dotSize } from "@/lib/upcoming-plan";
-import { formatCompactEur, formatEurWhole } from "@/lib/format";
+import { formatCompactEur, formatEurWhole, getCurrentCurrency } from "@/lib/format";
 import { shiftDate } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import type { UpcomingBill, UpcomingData } from "./upcoming-view";
@@ -178,7 +178,7 @@ export function BalanceCard({ data, className }: { data: UpcomingData; className
         {[...perDay].map(([day, list]) =>
           list.map((b, i) => {
             const s = dotStyle(b);
-            const r = dotSize(b.amount) / 2 + 0.5;
+            const r = dotSize(b.amount, getCurrentCurrency()) / 2 + 0.5;
             return (
               <circle
                 key={`${b.id}-${day}-${i}`}

@@ -1,7 +1,8 @@
 import { loadDebtsData, unlinkedDebtMinimums } from "@/app/debts/load-debts";
 import type { ComputedDebt } from "@/app/debts/debt-shared";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
-import { monthlyRate } from "@/lib/debt-interest";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth } from "@/lib/date-range";
+import { monthlyRate, paymentCoversInterest } from "@/lib/debt-interest";
 import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 
 export type ForecastPoint = { date: string; netWorth: number };
@@ -18,6 +19,14 @@ export interface ProjectedDebt {
   payment: number;
   /** Annual interest rate in percent (debts you owe). */
   interestRate?: number | null;
+  /** The fixed principal of a constant-capital debt. */
+  principal?: number | null;
+  /** Fixed insurance and other charges inside the payment; never lower the balance. */
+  charges?: number | null;
+  /** Contracted term in instalments still to pay; the last one repays what is left. */
+  termMonths?: number | null;
+  /** Months before its first payment. */
+  startsIn?: number;
 }
 
 /**
@@ -38,21 +47,25 @@ export function projectNetWorth(input: {
   /** Debts owed to you whose repayment is part of the income in `cashChange`. */
   owedInIncome: readonly ProjectedDebt[];
 }): number[] {
-  const owe = input.owe.map((d) => ({ ...d, rate: monthlyRate(d.interestRate) }));
-  const owed = input.owedInIncome.map((d) => ({ ...d }));
+  const owe = input.owe.map((d) => ({ ...d, rate: monthlyRate(d.interestRate), charges: Math.max(0, d.charges ?? 0) }));
+  const owed = input.owedInIncome.map((d) => ({ ...d, charges: Math.max(0, d.charges ?? 0) }));
   const out: number[] = [];
   let netWorth = input.start;
   for (let i = 0; i < input.months; i++) {
     let change = input.cashChange(i);
     for (const d of owe) {
-      if (d.balance <= 0 || d.payment <= 0) continue;
+      if (d.balance <= 0 || d.payment <= 0 || i < (d.startsIn ?? 0)) continue;
       const interest = d.balance * d.rate;
-      const principal = Math.min(d.balance, Math.max(0, d.payment - interest));
+      const service = Math.max(0, d.payment - d.charges);
+      const coversInterest = d.principal != null || paymentCoversInterest(d.balance, service, d.rate);
+      const lastTerm = d.termMonths != null && i - (d.startsIn ?? 0) + 1 >= d.termMonths && coversInterest;
+      const principal = Math.min(d.balance, lastTerm ? d.balance : (d.principal ?? Math.max(0, service - interest)));
       d.balance -= principal;
-      change += principal;
+      // The plan keeps paying today's instalment; a constant-capital one gets smaller.
+      change += d.principal != null && d.balance > 0 && !lastTerm ? Math.max(principal, service - interest) : principal;
     }
     for (const d of owed) {
-      const collected = Math.min(d.balance, Math.max(0, d.payment));
+      const collected = Math.min(d.balance, Math.max(0, d.payment - d.charges));
       d.balance -= collected;
       change -= collected;
     }
@@ -65,9 +78,21 @@ export function projectNetWorth(input: {
 /** The debts the projection carries, from the Debts page's own figures. */
 export function projectedDebts(computed: readonly ComputedDebt[], owed: readonly ComputedDebt[]) {
   return {
-    owe: computed.filter((c) => c.currentBalance > 0).map((c) => ({ balance: c.currentBalance, payment: c.debt.minimumPayment, interestRate: c.debt.interestRate })),
+    owe: computed
+      .filter((c) => c.currentBalance > 0)
+      .map((c) => ({
+        balance: c.currentBalance,
+        payment: c.instalment,
+        interestRate: c.debt.interestRate,
+        principal: c.principal,
+        charges: c.debt.monthlyCharges,
+        termMonths: c.debt.endMonth || c.debt.termMonths ? c.monthsRemaining : null,
+        startsIn: c.startsIn,
+      })),
     // Only a debt owed to you that a recurring income item pays back is in the income.
-    owedInIncome: owed.filter((c) => c.currentBalance > 0 && c.linkedBillIds.length > 0).map((c) => ({ balance: c.currentBalance, payment: c.debt.minimumPayment })),
+    owedInIncome: owed
+      .filter((c) => c.currentBalance > 0 && c.linkedBillIds.length > 0)
+      .map((c) => ({ balance: c.currentBalance, payment: c.instalment, charges: c.debt.monthlyCharges })),
   };
 }
 
@@ -81,12 +106,15 @@ export async function getNetWorthForecast(
   lastActualDate: string,
   monthsAhead = 6,
 ): Promise<ForecastPoint[]> {
-  const [plan, debts] = await Promise.all([getMonthlyFreeToSpend(await getFinancialMonthConfig()), loadDebtsData()]);
+  const config = await getFinancialMonthConfig();
+  const [plan, debts] = await Promise.all([getMonthlyFreeToSpend(config), loadDebtsData()]);
   if (plan.income <= 0) return [];
   // Spending is the bills outside the budget, the budget and the minimums no bill pays
   // (an overall budget already covers those); savings are not spending.
-  const unlinked = plan.budgetSource === "overall" ? 0 : unlinkedDebtMinimums(debts.computed);
-  const cash = plan.income - plan.recurring - plan.budget - unlinked;
-  const values = projectNetWorth({ start: currentNetWorth, months: monthsAhead, cashChange: () => cash, ...projectedDebts(debts.computed, debts.computedOwed) });
+  const thisMonth = currentFinancialMonth(config);
+  const unlinked = (i: number) =>
+    plan.budgetSource === "overall" ? 0 : unlinkedDebtMinimums(debts.computed, financialMonthRangeByMonth(offsetFinancialMonth(thisMonth, i + 1), config).to);
+  const cash = plan.income - plan.recurring - plan.budget;
+  const values = projectNetWorth({ start: currentNetWorth, months: monthsAhead, cashChange: (i) => cash - unlinked(i), ...projectedDebts(debts.computed, debts.computedOwed) });
   return values.map((netWorth, i) => ({ date: addMonths(lastActualDate, i + 1), netWorth: Math.round(netWorth) }));
 }

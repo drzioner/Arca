@@ -1,4 +1,4 @@
-import { BRAND_MAP } from "@/lib/brand-map";
+import { BRAND_MAP, brandEntrySvg } from "@/lib/brand-map";
 import { parseImgKey, parseBrandKey } from "@/components/icon";
 
 // Brand icon -- renders a @thesvg SVG on a flat white chip.
@@ -63,7 +63,7 @@ export function BrandIcon({ iconKey, size = "md" }: BrandIconProps) {
   }
 
   const { scale, ox, oy } = parseBrandKey(iconKey);
-  const sizedSvg = icon.svg.replace("<svg ", `<svg width="${svgSize}" height="${svgSize}" `);
+  const sizedSvg = brandEntrySvg(icon, svgSize);
 
   return (
     <div className={`${wrap} rounded-full ${CHIP_BG} shrink-0 relative overflow-hidden`} aria-label={icon.title}>

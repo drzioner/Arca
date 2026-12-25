@@ -5,11 +5,22 @@ import { db } from "@/db";
 import { resetDefaultCategories } from "@/lib/config-sync";
 import { requireAuth } from "@/lib/auth";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n/config";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 
 // Destructive: drops every category (including user-created ones) and re-seeds
 // src/config/categories.ts. Transactions themselves are kept — see
 // resetDefaultCategories() for exactly what gets unlinked.
 export async function POST() {
+  try {
+    return await handlePost();
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
+}
+
+async function handlePost() {
   const denied = await requireAuth();
   if (denied) return denied;
 

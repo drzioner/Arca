@@ -9,11 +9,16 @@
 // on the sign-in page). /api/onboarding is the first-run account-creation endpoint, called
 // from the public /register page before any session exists. /api/bank/cron is the
 // external bank-sync trigger; it checks its own BANK_SYNC_TOKEN instead of a session.
+// /api/ingest is the same idea for a local service recording one bank alert as a
+// transaction; it checks its own INGEST_TOKEN.
 export const PUBLIC_PATHS = [
   "/login",
   "/register",
   "/api/onboarding",
   "/api/bank/cron",
+  "/api/ingest",
+  // Read-only summary; it checks its own ARCA_REVIEW_TOKEN.
+  "/api/review",
   "/uploads",
   "/offline",
   "/sw.js",

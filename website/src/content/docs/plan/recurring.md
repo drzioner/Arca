@@ -24,13 +24,24 @@ Each item has an amount, a **frequency** (once, daily, weekly, monthly, quarterl
 
 Paused items and items past their end date move to **Archived** at the bottom of **Settings › Recurring**, so the list only shows what's running. They keep their charges there, and you can open one to resume or edit it.
 
+## Fixed or variable amount
+
+Next to the amount you choose what kind it is. A new bill starts as **Variable**, everything else as **Fixed**.
+
+- **Fixed**: one amount, like rent or a subscription.
+- **Variable**: a **minimum** and a **maximum**, for bills whose value changes, like energy or water. A payment inside that range is recognised, so there is no separate match amount to fill in.
+
+Until a variable item is paid, Arca estimates it: the last amount you paid or, before the first payment, the middle of the range. Estimates carry a **≈** wherever they are shown or added up. Once it is paid, that month counts the exact amount of the transaction. If you mark it paid by hand, Arca asks what it was, starting from the estimate.
+
+Items from before this choice existed are fixed; edit one to make it variable.
+
 ## Matching to your transactions
 
 Arca ticks a recurring item off when a transaction matches it:
 
 - **Match pattern**: text that appears in the bank's description, for example "VATTENFALL". Switch on **Whole word only** so a short pattern doesn't catch longer names it happens to sit inside.
 - **Another name**: banks sometimes rename a payee. Tap **Add another name** to match the old and the new name, so every charge stays linked to the item.
-- **Match amount**: an **exact amount**, an amount **between** two numbers (for bills that vary), or **any amount**.
+- **Match amount** (under **Advanced**, for a fixed amount): an **exact amount**, an amount **between** two numbers, or **any amount**.
 
 As you type, a chart shows which past charges the item would pick up, so you can check before you save. A matched transaction gets the recurring item's category.
 

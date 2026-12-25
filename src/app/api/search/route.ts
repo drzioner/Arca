@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { transactions, recurringItems, debts, categories } from "@/db/schema";
 import { like, or, desc } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 
 export async function GET(req: NextRequest) {
   const denied = await requireAuth();
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
       .limit(5),
 
     db
-      .select({ id: recurringItems.id, name: recurringItems.name, amount: recurringItems.amount, type: recurringItems.type })
+      .select({ id: recurringItems.id, name: recurringItems.name, amount: recurringItems.amount, amountMode: recurringItems.amountMode, type: recurringItems.type })
       .from(recurringItems)
       .where(like(recurringItems.name, pattern))
       .limit(3),
@@ -40,5 +41,5 @@ export async function GET(req: NextRequest) {
       .limit(3),
   ]);
 
-  return NextResponse.json({ transactions: txns, recurring, debts: debtResults, categories: catResults });
+  return NextResponse.json({ transactions: txns, recurring: recurring.length > 0 ? withEstimates(recurring, await loadRecurringEstimates()) : [], debts: debtResults, categories: catResults });
 }

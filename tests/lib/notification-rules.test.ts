@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   billNotices,
+  cardNotices,
   connectionNotices,
   daysBetween,
   dueNotices,
@@ -199,5 +200,16 @@ describe("parseDisabledKinds", () => {
     expect(parseDisabledKinds('["billDueSoon","nope","billDueSoon"]')).toEqual(["billDueSoon"]);
     expect(parseDisabledKinds("not json")).toEqual([]);
     expect(parseDisabledKinds(null)).toEqual([]);
+  });
+});
+
+describe("cardPaymentDue", () => {
+  const card = (dueDate: string) => ({ id: 4, name: "Visa", dueDate });
+
+  it("announces the payment day one to three days ahead, without an amount", () => {
+    expect(cardNotices(TODAY, [card("2026-10-18")])).toEqual([
+      { kind: "cardPaymentDue", subject: "4:2026-10-18", params: { name: "Visa", date: "2026-10-18", days: 3 }, href: "/settings?panel=accounts" },
+    ]);
+    expect(cardNotices(TODAY, [card("2026-10-15"), card("2026-10-19"), card("2026-10-14")])).toEqual([]);
   });
 });

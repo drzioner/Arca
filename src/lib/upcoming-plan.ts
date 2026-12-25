@@ -1,5 +1,6 @@
 import { shiftDate } from "@/lib/date-range";
 import { billsTotal, byDueDate } from "@/lib/bill-groups";
+import { scaledAmount } from "@/lib/money-scale";
 
 // The sums behind Activity › Upcoming, kept pure so the page and the tests share them:
 // the grouped bills list, what still leaves the account before payday, the running
@@ -31,13 +32,16 @@ export function weekEnd(date: string) {
 }
 
 /**
- * One list for the month. The month in progress: Overdue, This week (to Sunday), Later
+ * One list for the month of what there is to pay. The month in progress: Overdue (the due
+ * date passed, whether or not Arca can check the payment), This week (to Sunday), Later
  * this month (a bill without a due day at its end). An ended month: Not paid. A month
- * still to come: Coming up. Income sits in the groups on its day; every group's total
- * counts expenses only. Paid, received and skipped items go to `done` (the folded row).
+ * still to come: Coming up. Money still to come in is never among them: it is
+ * `expected`. Paid, received and skipped items go to `done` (the folded row).
  */
 export function groupUpcomingBills<T extends PlanBill>(bills: readonly T[], today: string, from: string, to: string) {
-  const open = bills.filter(isOpen).sort(byDueDate);
+  const waiting = bills.filter(isOpen).sort(byDueDate);
+  const open = waiting.filter((b) => !b.isIncome);
+  const expected = waiting.filter((b) => b.isIncome);
   const done = bills.filter((b) => !isOpen(b)).sort(byDueDate);
   const make = (key: GroupKey, items: T[]) => ({ key, items, total: billsTotal(items) });
   let groups: { key: GroupKey; items: T[]; total: number }[];
@@ -45,12 +49,13 @@ export function groupUpcomingBills<T extends PlanBill>(bills: readonly T[], toda
   else if (today < from) groups = [make("comingUp", open)];
   else {
     const end = weekEnd(today);
-    const overdue = open.filter((b) => b.overdue);
-    const thisWeek = open.filter((b) => !b.overdue && b.dueDate != null && b.dueDate <= end);
-    const later = open.filter((b) => !b.overdue && (b.dueDate == null || b.dueDate > end));
+    const late = (b: T) => b.overdue || (b.dueDate != null && b.dueDate < today);
+    const overdue = open.filter(late);
+    const thisWeek = open.filter((b) => !late(b) && b.dueDate != null && b.dueDate <= end);
+    const later = open.filter((b) => !late(b) && (b.dueDate == null || b.dueDate > end));
     groups = [make("overdue", overdue), make("thisWeek", thisWeek), make("later", later)];
   }
-  return { groups: groups.filter((g) => g.items.length > 0), done };
+  return { groups: groups.filter((g) => g.items.length > 0), expected, done };
 }
 
 /**
@@ -147,9 +152,9 @@ export function runningBalance({
 }
 
 /** The dot a bill gets on the running balance: bigger for bigger amounts. */
-export function dotSize(amount: number | null) {
+export function dotSize(amount: number | null, currency: string) {
   const a = amount ?? 0;
-  return a >= 500 ? 9 : a >= 50 ? 7 : 5;
+  return a >= scaledAmount(500, currency) ? 9 : a >= scaledAmount(50, currency) ? 7 : 5;
 }
 
 export interface PreviewItem {
@@ -158,6 +163,8 @@ export interface PreviewItem {
   amount: number | null;
   dueDate: string | null;
   isIncome: boolean;
+  /** Already paid (or received): it moved money before this month started. */
+  paid?: boolean;
   /** A payment plan's part on this date, and how many parts it has. */
   part: number | null;
   parts: number | null;
@@ -202,6 +209,10 @@ export function previewNextMonth<T extends PreviewItem>(current: readonly T[], n
     bills: billsNext,
     billCount: nextOut.length,
     income: next.filter((b) => b.isIncome).reduce((s, b) => s + (b.amount ?? 0), 0),
+    // What still moves money: a bill paid (or income received) ahead of its month already
+    // left (or entered) the balance this month ends with, so it must not count twice.
+    stillToPay: billsTotal(nextOut.filter((b) => !b.paid)),
+    stillToReceive: next.filter((b) => b.isIncome && !b.paid).reduce((s, b) => s + (b.amount ?? 0), 0),
     diff: billsNext - billsTotal(current),
   };
 }

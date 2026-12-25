@@ -326,9 +326,20 @@ type SheetProps = {
   | { apply: CategoryApply; onChange?: never }
 );
 
+class RequestError extends Error {
+  code: string | null;
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function postJson(url: string, method: string, body: unknown) {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${method} ${url} failed`);
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    throw new RequestError(`${method} ${url} failed`, typeof payload?.error === "string" ? payload.error : null);
+  }
   return res;
 }
 
@@ -352,7 +363,7 @@ export function CategoryPickerSheet(props: SheetProps) {
   // null until something is changed (then the ones that already have a category).
   const [excludedPicked, setExcluded] = useState<Set<number> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"failed" | "month_closed" | null>(null);
   const [info, setInfo] = useState<{ key: string; data: CategorySuggestions } | null>(null);
   const ruleLabelId = useId();
 
@@ -366,7 +377,7 @@ export function CategoryPickerSheet(props: SheetProps) {
       setStaged(current);
       setRuleOn(false);
       setExcluded(null);
-      setFailed(false);
+      setFailed(null);
     }
   }
 
@@ -411,7 +422,7 @@ export function CategoryPickerSheet(props: SheetProps) {
     // Nothing changes: the same category and no rule.
     if (staged === (current ?? "none") && !withRule) return change(false);
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       if (staged === TRANSFER && apply.onTransfer) {
         if ((await apply.onTransfer()) === "done") change(false);
@@ -436,8 +447,8 @@ export function CategoryPickerSheet(props: SheetProps) {
       }
       apply.onApplied(stagedId, applyIds, withRule);
       change(false);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof RequestError && error.code === "month_closed" ? "month_closed" : "failed");
     } finally {
       setBusy(false);
     }
@@ -551,7 +562,7 @@ export function CategoryPickerSheet(props: SheetProps) {
           <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-t border-clear-ground pt-4">
             {failed && (
               <p role="alert" className="m-0 min-w-0 flex-1 text-[13px] font-semibold text-clear-negative">
-                {t("applyFailed")}
+                {failed === "month_closed" ? t("monthClosed") : t("applyFailed")}
               </p>
             )}
             <span className="flex-1" />

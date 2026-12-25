@@ -6,8 +6,9 @@ import { IconCheck, IconChevronLeft, IconChevronRight } from "@tabler/icons-reac
 import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
 import { clearButtonVariants } from "@/components/clear/button-variants";
-import { billsTotal } from "@/lib/bill-groups";
-import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
+import { billsTotal, hasEstimate } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
+import { currencySymbol, formatCompactEur, formatEur } from "@/lib/format";
 import { shiftDate } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import type { UpcomingBill, UpcomingData } from "./upcoming-view";
@@ -22,8 +23,19 @@ function chipClass(b: UpcomingBill) {
   return "bg-clear-peach text-clear-ember-text";
 }
 
-/** "1.126" or "+3.650": a whole amount without the currency sign, for the phone cells. */
-const bare = (amount: number) => formatEurWhole(amount).replace(currencySymbol(), "");
+/** Compact money without the non-breaking gap ("$1,2M"): in a narrow day cell the
+ *  non-breaking space between number and suffix pushed the figure past the edge. */
+const compactAmount = (amount: number) => formatCompactEur(amount).replace(/\u00a0/g, "");
+
+/** The day total for phone cells, compact and without the currency sign ("1,2M", "+1,2M"). */
+const bare = (amount: number) => compactAmount(amount).replace(currencySymbol(), "");
+
+/** A chip's figure in the compact money format ("$1,2M"), the only one a calendar cell
+ *  always holds; the exact figure lives in Still due and in the day's accessible name. */
+function chipAmount(b: UpcomingBill) {
+  const text = compactAmount(b.amount ?? 0);
+  return b.isIncome ? `+${text}` : text;
+}
 
 /**
  * The month as a big Monday–Sunday calendar spanning the financial month (which may
@@ -65,7 +77,7 @@ export function BillsCalendar({
   const short = new Intl.DateTimeFormat(locale, { weekday: "short" });
 
   return (
-    <ClearCard aria-label={t("label", { month: data.monthLabel })} className={cn("gap-3 px-4 py-[18px] lg:gap-4 lg:p-6", className)}>
+    <ClearCard aria-label={t("label", { month: data.monthLabel })} className={cn("gap-3 px-4 py-[18px] lg:gap-4 lg:p-6 @container", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthStepper data={data} />
         <div aria-hidden className="hidden flex-wrap gap-3.5 text-[13px] font-semibold text-clear-ink-2 lg:flex">
@@ -101,15 +113,15 @@ export function BillsCalendar({
             const inTotal = income.reduce((s, b) => s + (b.amount ?? 0), 0);
             const compact =
               outTotal > 0
-                ? { text: bare(outTotal), tone: out.some((b) => !b.paid) ? "text-clear-ember-text" : "text-clear-positive" }
+                ? { text: approx(bare(outTotal), hasEstimate(out)), tone: out.some((b) => !b.paid) ? "text-clear-ember-text" : "text-clear-positive" }
                 : inTotal > 0
-                  ? { text: `+${bare(inTotal)}`, tone: "text-clear-positive" }
+                  ? { text: approx(`+${bare(inTotal)}`, income.some((b) => b.estimated)), tone: "text-clear-positive" }
                   : null;
             const shown = list.length > MAX_CHIPS ? MAX_CHIPS - 1 : MAX_CHIPS;
 
             const cell = cn(
               "relative flex h-[52px] min-w-0 flex-col items-center justify-between overflow-hidden rounded-clear-icon px-0.5 pt-[5px] pb-1 tabular-nums",
-              "lg:h-auto lg:min-h-[92px] lg:items-stretch lg:justify-start lg:gap-1 lg:rounded-clear-row lg:p-2",
+              "lg:h-auto lg:min-h-[92px] lg:items-stretch lg:justify-start lg:gap-1 lg:rounded-clear-row lg:p-2 @max-[44rem]:lg:p-1 @max-[30rem]:lg:px-0.5",
               !inRange && "text-clear-placeholder",
               inRange && (isToday ? "bg-clear-primary text-clear-primary-ink" : payday ? "bg-clear-mint lg:bg-clear-tile" : "bg-clear-tile"),
               inRange && !isToday && (date < today ? "text-clear-muted" : "text-clear-ink"),
@@ -139,12 +151,19 @@ export function BillsCalendar({
                         key={`${b.id}-${b.name}`}
                         title={b.name}
                         className={cn(
-                          "inline-flex h-[22px] max-w-full shrink-0 items-center gap-1 overflow-hidden rounded-full px-[7px] text-xs font-bold whitespace-nowrap",
+                          "inline-flex h-[22px] max-w-full shrink-0 items-center gap-1 overflow-hidden rounded-full px-1 text-xs font-bold whitespace-nowrap @[38rem]:px-[7px]",
                           chipClass(b),
                         )}
                       >
-                        {b.paid && !b.isIncome && <IconCheck size={12} stroke={3} aria-hidden className="shrink-0" />}
-                        <MoneyText>{b.amount != null ? (b.isIncome ? `+${formatEurWhole(b.amount)}` : formatEur(b.amount)) : b.name}</MoneyText>
+                        {b.paid && !b.isIncome && <IconCheck size={12} stroke={3} aria-hidden className="hidden shrink-0 @[50rem]:block" />}
+                        {b.amount != null ? (
+                          // Compact always ("$1,2M"): a narrow desktop cell cannot hold the
+                          // full figure either, and the exact amount is in Still due and in
+                          // the day's accessible name.
+                          <MoneyText>{approx(chipAmount(b), b.estimated)}</MoneyText>
+                        ) : (
+                          <MoneyText>{b.name}</MoneyText>
+                        )}
                       </span>
                     ))}
                     {list.length > shown && (
@@ -164,7 +183,7 @@ export function BillsCalendar({
                 </span>
               );
             }
-            const label = `${d.long(date)}: ${list.map((b) => (b.amount != null ? `${b.name} ${formatEur(b.amount)}` : b.name)).join(", ")}`;
+            const label = `${d.long(date)}: ${list.map((b) => (b.amount != null ? `${b.name} ${approx(formatEur(b.amount), b.estimated)}` : b.name)).join(", ")}`;
             return (
               <button
                 key={date}

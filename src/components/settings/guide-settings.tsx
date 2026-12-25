@@ -7,6 +7,7 @@ import { ClearSwitch } from "@/components/clear/switch";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useGuide } from "@/lib/guide-context";
 import { TOURS, TOUR_IDS, type TourId } from "@/lib/guide";
+import { getCurrentCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,6 +41,20 @@ export function GuideSettings() {
         <span className="text-sm text-clear-ink-2">{t("subtitle")}</span>
       </div>
 
+      {/* The one master switch: every tour and every tip off (or on) at once. The two
+          switches below still govern tours and tips separately. */}
+      <div className="flex min-h-[68px] items-center gap-3.5 border-b border-clear-ground px-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span id={`${id}-all`} className="text-[15px] font-bold">{t("all.title")}</span>
+          <span className="text-[13px] text-clear-ink-2">{t("all.meta")}</span>
+        </span>
+        <ClearSwitch
+          checked={state.toursOn && state.tipsOn}
+          onCheckedChange={(on) => update({ kind: "switch", which: "all", on })}
+          labelledBy={`${id}-all`}
+        />
+      </div>
+
       {switches.map((s) => (
         <div key={s.key} className="flex min-h-[68px] items-center gap-3.5 border-b border-clear-ground px-2">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -56,7 +71,7 @@ export function GuideSettings() {
 
       <h4 className="m-0 px-2 pt-4 pb-1 text-[13px] font-bold text-clear-ink-2">{t("toursHeading")}</h4>
       <ul className="m-0 flex list-none flex-col p-0">
-        {TOUR_IDS.map((tour) => {
+        {TOUR_IDS.filter((tour) => tour !== "cardCost" || getCurrentCurrency() === "COP").map((tour) => {
           const def = TOURS[tour];
           const count = def.steps.length;
           const seen = state.toursSeen.includes(tour);

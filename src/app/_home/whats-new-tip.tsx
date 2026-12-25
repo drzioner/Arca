@@ -11,7 +11,7 @@ import { useGuide } from "@/lib/guide-context";
  * account remembers the version the card last spoke about (lib/guide.ts
  * whatsNewVersion); a first visit ever only records the version, it shows no card.
  */
-export function WhatsNewTip({ version, title }: { version: string; title: string }) {
+export function WhatsNewTip({ version }: { version: string }) {
   const t = useTranslations("home.whatsNew");
   const { state, update } = useGuide();
   const last = state?.whatsNewVersion;
@@ -29,7 +29,8 @@ export function WhatsNewTip({ version, title }: { version: string; title: string
       active={due}
       onShown={() => update({ kind: "version", which: "whatsNew", version })}
       title={t("title", { version })}
-      body={title ? t("body", { title }) : t("bodyNoTitle")}
+      body={t("bodyNoTitle")}
+      link={{ href: "/settings?panel=about", label: t("link") }}
     />
   );
 }

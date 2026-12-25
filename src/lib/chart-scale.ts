@@ -34,3 +34,44 @@ export function compactTick(value: number, locale: string): string {
   const body = abs >= 1_000_000 ? `${fmt.format(abs / 1_000_000)}M` : abs >= 1000 ? `${fmt.format(abs / 1000)}k` : fmt.format(abs);
   return `${value < 0 ? "−" : ""}${body}`;
 }
+
+/**
+ * Places labels that want to sit at `y` without letting them overlap: sorted top to
+ * bottom, each is pushed at least `gap` below the previous one, then the group is
+ * shifted back inside [min, max]. Used by the chart end labels (net worth's right edge).
+ */
+export function spreadLabels<T extends { y: number }>(
+  labels: readonly T[],
+  { gap = 14, min, max }: { gap?: number; min: number; max: number },
+): T[] {
+  const sorted = [...labels].sort((a, b) => a.y - b.y).map((label) => ({ ...label }));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].y < sorted[i - 1].y + gap) sorted[i].y = sorted[i - 1].y + gap;
+  }
+  const top = sorted[0];
+  const bottom = sorted[sorted.length - 1];
+  if (!top || !bottom) return sorted;
+  if (bottom.y > max) {
+    const shift = bottom.y - max;
+    for (const label of sorted) label.y -= shift;
+  }
+  if (top.y < min) {
+    const shift = min - top.y;
+    for (const label of sorted) label.y += shift;
+  }
+  return sorted;
+}
+
+/**
+ * The segments of one stacked bar, from the bottom up: where each value above zero starts
+ * and ends on the axis. `index` is its place in `values`.
+ */
+export function stackSegments(values: number[]): { index: number; from: number; to: number }[] {
+  let from = 0;
+  return values.flatMap((value, index) => {
+    if (value <= 0) return [];
+    const segment = { index, from, to: from + value };
+    from = segment.to;
+    return [segment];
+  });
+}

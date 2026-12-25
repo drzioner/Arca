@@ -20,12 +20,16 @@ import { getBuildInfo } from "@/lib/build-info";
 import { getBankSyncStatus } from "@/lib/bank-sync";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { ServiceWorkerRegister } from "@/components/sw-register";
+import { OutboxSync } from "@/components/outbox-sync";
 import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { MotionProvider } from "@/components/motion-provider";
 import { GooFilterDefs } from "@/components/ui/goo-filter-defs";
 import { PageTransition } from "@/components/page-transition";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale } from "next-intl/server";
+import { getLocale, getMessages } from "next-intl/server";
+import { clientMessages, type Visitor } from "@/lib/client-messages";
+import { isOpenSignupAllowed } from "@/lib/invites";
+import { isFirstUser } from "@/app/actions/auth";
 import { parseLocale } from "@/i18n/config";
 import { ensureCategoryNamesLocale } from "@/lib/category-locale";
 import "leaflet/dist/leaflet.css";
@@ -72,9 +76,9 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [user, appLock, locale, defaultCurrency] = await Promise.all([
-    getCurrentUser(),
-    getAppLockConfig(),
+  const user = await getCurrentUser();
+  const [appLock, locale, defaultCurrency] = await Promise.all([
+    getAppLockConfig(user?.id ?? null),
     getLocale(),
     getDefaultCurrency(),
   ]);
@@ -104,6 +108,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     redirect("/register");
   }
 
+  let visitor: Visitor = "visitor";
+  if (user) visitor = user.onboardingComplete ? "member" : "joining";
+  else if (isOpenSignupAllowed() || (await isFirstUser())) visitor = "joining";
+
   // Fire-and-forget-ish: cheap select-first check after the first request of the day,
   // wrapped internally in try/catch so it can never break the layout render.
   // One time, for installs seeded before category names followed the language: the
@@ -111,7 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // (src/lib/category-locale.ts). Afterwards only a language change renames them, and
   // this is a single settings read (none once this process has seen the setting).
   // Not mid-onboarding: the wizard's language step makes that choice (setLocale).
-  if (user?.onboardingComplete) ensureCategoryNamesLocale(parseLocale(locale));
+  if (user?.onboardingComplete && user.isAdmin) ensureCategoryNamesLocale(parseLocale(locale));
 
   if (user) {
     void maybeRecordDailyNetWorthSnapshot();
@@ -145,7 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-dvh antialiased">
       <CurrencySync currency={defaultCurrency} />
       <GooFilterDefs />
-      <NextIntlClientProvider>
+      <NextIntlClientProvider messages={clientMessages(await getMessages(), pathname, visitor)}>
         <SettingsPortalProvider>
           <FinishTransitionProvider>
             {/* Tips and page tours: what this account has seen, loaded once here. Nothing
@@ -153,6 +161,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <GuideProvider initial={user?.onboardingComplete ? parseGuideState(user.guideState) : null}>
             <MotionProvider>
               <AppLockGate
+                userId={user?.id ?? null}
                 // Only gate the app once the user is actually logged in and on a private
                 // route — otherwise the lock screen would cover the login/register pages,
                 // showing the PIN prompt before authentication instead of after it.
@@ -181,6 +190,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </GuideProvider>
           </FinishTransitionProvider>
         </SettingsPortalProvider>
+        {/* The offline outbox flush runs only for a signed-in session: queued
+            transaction creates belong to a user, and the login page has nothing to send.
+            Inside the intl provider: the component translates its pill. */}
+        {user && <OutboxSync />}
       </NextIntlClientProvider>
         <ServiceWorkerRegister />
         <RefreshOnReturn />

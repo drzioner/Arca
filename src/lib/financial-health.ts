@@ -268,6 +268,9 @@ export interface FinancialHealthResult {
 
 // ─── Scoring ─────────────────────────────────────────────────────────────────
 
+/** Areas that must be measurable before there is a score: one alone says too little. */
+export const MIN_SCORED_AREAS = 2;
+
 /**
  * Turns measured metrics into the full result.
  *
@@ -304,7 +307,8 @@ export function scoreFinancialHealth(metrics: HealthMetrics): FinancialHealthRes
   const measurable = categories.filter((c) => c.available);
   const earned = measurable.reduce((sum, c) => sum + (c.points ?? 0), 0);
   const available = measurable.reduce((sum, c) => sum + c.maxPoints, 0);
-  const score = available > 0 ? Math.round((earned / available) * 100) : null;
+  // A single good area read as 100 out of 100.
+  const score = measurable.length >= MIN_SCORED_AREAS && available > 0 ? Math.round((earned / available) * 100) : null;
 
   // Ranked by how many points of the FINAL score each category is leaving on the
   // table, so the ordering reflects real impact rather than raw category size.

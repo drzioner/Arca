@@ -8,8 +8,10 @@ const PERIOD_DAYS: Record<string, number> = {
   daily: 1,
   weekly: 7,
   four_weekly: 28,
+  every_30_days: 30,
   monthly: 365.25 / 12,
   quarterly: 365.25 / 4,
+  semiannual: 365.25 / 2,
   yearly: 365.25,
 };
 

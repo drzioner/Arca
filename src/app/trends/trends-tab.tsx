@@ -8,6 +8,7 @@ import { ClearChip } from "@/components/clear/chip";
 import { MoneyText } from "@/components/clear/money";
 import { currentFinancialMonth, financialMonthForDate, financialMonthRangeByMonth, offsetFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { formatEurWhole } from "@/lib/format";
+import { SPENDING_KINDS } from "@/lib/money-kind";
 import { parseTrendsRange, trendsMonths } from "@/lib/trends";
 import { cn } from "@/lib/utils";
 import { loadTrends, type TrendsData } from "./load-trends";
@@ -15,6 +16,7 @@ import { SpendingChart, type SpendingFocus } from "./spending-chart";
 import { ExpensesTable, type ExpenseRow } from "./expenses-table";
 import { CompareMonthsDialog } from "./compare-months-dialog";
 import { TrendsPeriodControl, type CustomMonth } from "./trends-period-control";
+import { approx } from "@/lib/amount-mode";
 
 /** Sign first with a real minus: "+€151", "−€55". */
 function signed(v: number) {
@@ -27,7 +29,7 @@ const CUSTOM_MONTHS = 36;
 
 /**
  * Insights › Trends, per budget month: what you keep per month as the hero, income and
- * expenses, the needs / wants / savings split against the plan, one chart of spending
+ * expenses, the needs / commitments / wants / savings split against the plan, one chart of spending
  * against income, the biggest movers against the months before, and every category as
  * a table that scrolls inside its card. The period is `range=3|6|12` or a `from`/`to`
  * pair in the URL; its control (<TrendsPeriodSlot>) sits in the Insights Filters panel.
@@ -80,15 +82,21 @@ export async function TrendsTab({
     <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <KeptHero data={data} t={t} short={short} />
 
-      {/* Income and expenses side by side, per finished month. */}
+      {/* Income and expenses side by side, per finished month. On a narrow phone the
+          tile holds about eight figures at 22px, so the average goes compact there. */}
       <ClearCard aria-label={t("averages")} className="grid grid-cols-2 gap-3.5 px-5 py-[18px]">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] font-semibold text-clear-ink-2">{t("avgIncome")}</span>
           <span className="flex items-baseline gap-0.5">
-            <Amount value={summary.avgIncome} whole className="text-[22px] font-bold! tracking-[-0.02em]" />
+            {data.incomeBasis ? (
+              <Amount value={summary.avgIncome} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
+            ) : (
+              <span className="text-[22px] font-bold">—</span>
+            )}
             <span className="text-[13px] font-semibold text-clear-placeholder">{t("perMonth")}</span>
           </span>
-          <span className="truncate text-xs text-clear-muted">
+          {/* Two lines, not truncated: the sentence carries a money figure. */}
+          <span className="line-clamp-2 text-xs text-clear-muted">
             <MoneyText>
               {data.incomeNote
                 ? t("incomeNote", { name: data.incomeNote.name, month: name(data.incomeNote.month) })
@@ -101,10 +109,10 @@ export async function TrendsTab({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] font-semibold text-clear-ink-2">{t("avgExpenses")}</span>
           <span className="flex items-baseline gap-0.5">
-            <Amount value={summary.avgExpense} whole className="text-[22px] font-bold! tracking-[-0.02em]" />
+            <Amount value={summary.avgExpense} whole compact={8} className="text-[22px] font-bold! tracking-[-0.02em]" />
             <span className="text-[13px] font-semibold text-clear-placeholder">{t("perMonth")}</span>
           </span>
-          <span className="truncate text-xs text-clear-muted">
+          <span className="line-clamp-2 text-xs text-clear-muted">
             <MoneyText>
               {summary.peakExpense ? t("highest", { month: short(summary.peakExpense.month), amount: formatEurWhole(summary.peakExpense.expense) }) : t("noExpenses")}
             </MoneyText>
@@ -122,6 +130,7 @@ export async function TrendsTab({
           action={
             <span aria-hidden className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold text-clear-ink-2">
               <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-ink" />{t("chart.needs")}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-rose-ink" />{t("chart.commitments")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="size-[9px] rounded-[3px] bg-clear-placeholder" />{t("chart.wants")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-[2.2px] w-4 rounded-full bg-clear-positive" />{t("chart.income")}</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t-[1.5px] border-dashed border-clear-placeholder" />{t("chart.avgSpend")}</span>
@@ -146,7 +155,7 @@ export async function TrendsTab({
       <MoversCard
         data={data}
         t={t}
-        subtitle={t("movers.subtitle", { after: span(basisMonths), before: beforeSpan })}
+        subtitle={beforeSpan ? t("movers.subtitle", { after: span(basisMonths), before: beforeSpan }) : t("movers.subtitleNoBefore", { after: span(basisMonths) })}
         compare={{
           subtitle: data.comparison.cmpA === running
             ? t("movers.compareSubtitleSoFar", { a: name(data.comparison.cmpA), b: name(data.comparison.cmpB) })
@@ -174,7 +183,7 @@ export async function TrendsTab({
           spike: c.trend.spike,
           meta: c.merchants.length > 0
             ? t("table.metaMerchants", { pct: c.share, merchants: c.merchants.join(", ") })
-            : t("table.metaShare", { pct: c.share, group: c.group === "needs" ? t("table.groupNeeds") : t("table.groupWants") }),
+            : t("table.metaShare", { pct: c.share, group: t(GROUP_KEY[c.group]) }),
           due: c.dueDate ? t("table.due", { date: dayMonth(c.dueDate) }) : null,
         }))}
         subtitle={t("table.subtitle", { count: data.categories.length })}
@@ -253,12 +262,14 @@ function customMonths(current: string, financialMonth: FinancialMonthConfig, lon
   });
 }
 
-/** All spending (needs + wants), Needs, Wants, then every category, largest first. */
+/** How a category row names its part of spending ("38% of expenses · needs"). */
+const GROUP_KEY = { needs: "table.groupNeeds", commitments: "table.groupCommitments", wants: "table.groupWants" } as const;
+
+/** All spending (stacked by part), each part, then every category, largest first. */
 function chartFocuses(data: TrendsData, t: T): SpendingFocus[] {
   return [
-    { key: "all", label: t("chart.all"), needs: data.flows.map((f) => f.needs), wants: data.flows.map((f) => f.wants) },
-    { key: "needs", label: t("chart.needs"), values: data.flows.map((f) => f.needs) },
-    { key: "wants", label: t("chart.wants"), values: data.flows.map((f) => f.wants) },
+    { key: "all", label: t("chart.all"), parts: SPENDING_KINDS.map((kind) => ({ kind, values: data.flows.map((f) => f[kind]) })) },
+    ...SPENDING_KINDS.map((kind) => ({ key: kind, label: t(`chart.${kind}`), values: data.flows.map((f) => f[kind]) })),
     ...data.categories.map((c) => ({ key: `cat-${c.id}`, label: c.name, values: c.trend.values })),
   ];
 }
@@ -278,19 +289,25 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
   return (
     <ClearCard hero aria-labelledby="trends-kept-title" className="gap-0 px-5 py-[18px]">
       <span id="trends-kept-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("kept")}</span>
-      <div className="mt-1 flex items-end justify-between gap-2.5">
-        <span className="flex items-baseline gap-0.5">
-          <Amount value={summary.kept} whole sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      <div className="fit-container mt-1 flex flex-wrap items-end justify-between gap-2.5">
+        <span className="flex min-w-0 items-baseline gap-0.5">
+          {data.incomeBasis ? (
+            <Amount value={summary.kept} whole fit sign="always" className="text-[30px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+          ) : (
+            <span className="text-[30px] leading-[1.05] font-bold">—</span>
+          )}
           <span className="text-[15px] font-semibold text-clear-hero-ink-2">{t("perMonth")}</span>
         </span>
-        {n > 0 && (
+        {n > 0 && data.incomeBasis && (
           <svg
             width={W}
             height={H}
             viewBox={`0 0 ${W} ${H}`}
             role="img"
             aria-label={t("keptDescription", { months: kept.map((k) => `${short(k.month)} ${signed(k.value)}`).join(", ") })}
-            className="shrink-0"
+            // The month bars are a garnish; on a narrow phone the figure itself wins
+            // the row (the month table below carries the same numbers).
+            className="hidden shrink-0 min-[420px]:block"
           >
             <line x1="0" x2={W} y1={baseline} y2={baseline} stroke="var(--clr-hero-ink)" strokeOpacity={0.25} />
             {kept.map((k, i) => {
@@ -311,7 +328,9 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
         )}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-clear-hero-ink-2">
-        {summary.finished > 0 ? (
+        {!data.incomeBasis ? (
+          t("splitNone")
+        ) : summary.finished > 0 ? (
           <>
             <ClearChip className="h-6 bg-clear-hero-ink/15 px-2.5 text-xs font-semibold text-clear-hero-ink">{t("positive", { count: summary.positive, total: summary.finished })}</ClearChip>
             {t("finishedOnly")}
@@ -324,29 +343,31 @@ function KeptHero({ data, t, short }: { data: TrendsData; t: T; short: (ym: stri
   );
 }
 
-/** Needs, wants and savings as shares of income, against the plan's split. */
+/** Needs, commitments, wants and savings as shares of income, against the plan's split. */
 function SplitCard({ data, t, className }: { data: TrendsData; t: T; className?: string }) {
   const { split, strategy } = data;
   return (
     <ClearCard aria-labelledby="trends-split-title" className={cn("gap-0 px-5 py-[18px]", className)}>
       <div className="flex items-baseline justify-between gap-2">
         <span id="trends-split-title" className="text-[13px] font-semibold text-clear-ink-2">{t("split")}</span>
-        <span className="text-xs text-clear-muted">{t("splitPlan", { needs: strategy.nodig, wants: strategy.willen, savings: strategy.sparen })}</span>
+        <span className="text-xs text-clear-muted">{t("splitPlan", { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen })}</span>
       </div>
       {split ? (
         <>
           <div
             role="img"
-            aria-label={t("splitDescription", { needs: split.needs, wants: split.wants, savings: split.savings })}
+            aria-label={t("splitDescription", { needs: split.needs, commitments: split.commitments, wants: split.wants, savings: split.savings })}
             className="mt-2.5 flex h-2.5 gap-[3px]"
           >
             {split.needs > 0 && <span className="rounded-full bg-clear-ink" style={{ width: `${Math.min(100, split.needs)}%` }} />}
+            {split.commitments > 0 && <span className="rounded-full bg-clear-rose-ink" style={{ width: `${Math.min(100, split.commitments)}%` }} />}
             {split.wants > 0 && <span className="rounded-full bg-clear-placeholder" style={{ width: `${Math.min(100, split.wants)}%` }} />}
             {split.savings > 0 && <span className="rounded-full bg-clear-positive-fill" style={{ width: `${Math.min(100, split.savings)}%` }} />}
             <span className="min-w-0 flex-1 rounded-full bg-clear-stone" />
           </div>
-          <div className="mt-2 flex justify-between gap-2 text-xs font-semibold">
+          <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs font-semibold">
             <span>{t("chart.needs")} <span className={split.needsOk ? "text-clear-positive" : "text-clear-warning"}>{split.needs}%</span></span>
+            <span>{t("chart.commitments")} <span className={split.commitmentsOk ? "text-clear-positive" : "text-clear-warning"}>{split.commitments}%</span></span>
             <span>{t("chart.wants")} <span className={split.wantsOk ? "text-clear-positive" : "text-clear-warning"}>{split.wants}%</span></span>
             <span>{t("savings")} <span className={split.savingsOk ? "text-clear-positive" : "text-clear-warning"}>{split.savings}%</span></span>
           </div>
@@ -377,7 +398,8 @@ function MoversCard({
     <li key={m.id} className="flex items-center gap-2.5 py-[7px]">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold">{m.name}</span>
-        <span className="truncate text-xs text-clear-muted">
+        {/* Two lines, not truncated: the sentence carries two money figures. */}
+        <span className="line-clamp-2 text-xs text-clear-muted">
           <MoneyText>
             {m.reason
               ? t("movers.fromToReason", { from: formatEurWhole(m.before), to: formatEurWhole(m.after), reason: t("movers.mostly", { merchant: m.reason }) })
@@ -452,7 +474,7 @@ function comparisonFootnote(
   const list = due.length > MAX_BILL_NAMES
     ? t("movers.billsMore", { list: names.join(", "), count: due.length - MAX_BILL_NAMES })
     : new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
-  return t("movers.stillDue", { month, date, list, amount: formatEurWhole(due.reduce((s, b) => s + b.amount, 0)) });
+  return t("movers.stillDue", { month, date, list, amount: approx(formatEurWhole(due.reduce((s, b) => s + b.amount, 0)), due.some((b) => b.estimated)) });
 }
 
 /** No transactions yet: the shell, a shape, one sentence, the import action and placeholders. */
@@ -479,7 +501,7 @@ async function TrendsEmpty() {
           {t("action")}
         </Link>
       </ClearCard>
-      <div className="flex flex-col gap-5 lg:col-span-2 xl:col-span-1">
+      <div className="flex min-w-0 flex-col gap-5 lg:col-span-2 xl:col-span-1">
         <Placeholder title={t("chart")} body={t("chartBody")} Glyph={IconChartBar} />
         <Placeholder title={t("movers")} body={t("moversBody")} Glyph={IconTrendingUp} />
       </div>

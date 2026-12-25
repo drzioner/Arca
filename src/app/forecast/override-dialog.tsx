@@ -11,26 +11,17 @@ import { Icon } from "@/components/icon";
 import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PlanItem, PlanMonth } from "./load-forecast";
-import { amountFor, usualFor } from "./plan-amounts";
+import { amountFor, isEstimateFor, usualFor } from "./plan-amounts";
+import { approx } from "@/lib/amount-mode";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 const ENDPOINT = {
   recurring: { url: "/api/prognose/overrides", id: "recurringItemId", amount: "amount" },
   savings: { url: "/api/savings-overrides", id: "goalId", amount: "overrideAmount" },
   budget: { url: "/api/prognose/variable-overrides", id: "categoryId", amount: "overrideAmount" },
 } as const;
-
-/** "1.234,56", "1234.56" or "12,5" → a number; null when it isn't one. */
-function parseAmount(raw: string): number | null {
-  let s = raw.replace(/[\s€$£]/g, "");
-  if (s.includes(",") && s.includes(".")) {
-    s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  } else {
-    s = s.replace(",", ".");
-  }
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  return Number(s);
-}
 
 function inputValue(n: number) {
   return n.toFixed(2).replace(".", ",");
@@ -71,7 +62,8 @@ export function OverrideDialog({
   const label = months[month];
   const usual = usualFor(shown, month);
   const saved = shown.overrides[month];
-  const parsed = parseAmount(value);
+  const usualEstimated = isEstimateFor({ ...shown, overrides: {} }, month);
+  const parsed = parseMoneyInput(value, { allowExpressions: false, allowNegative: false });
   const diff = parsed != null ? parsed - usual : 0;
   const index = allowedMonths.indexOf(month);
   const prev = index > 0 ? allowedMonths[index - 1] : undefined;
@@ -124,7 +116,7 @@ export function OverrideDialog({
       const isCurrent = m === month;
       const amount = isCurrent && parsed != null ? parsed : amountFor(shown, m);
       const isOverride = isCurrent ? parsed != null && Math.abs(parsed - usualFor(shown, m)) >= 0.005 : shown.overrides[m] != null;
-      return { m, amount, isOverride, isCurrent };
+      return { m, amount, isOverride, isCurrent, estimated: !isOverride && isEstimateFor(shown, m) };
     });
   const top = Math.max(1, ...strip.map((s) => s.amount), usual);
   const BAR = 96;
@@ -158,7 +150,7 @@ export function OverrideDialog({
         <ClearDialogHeader
           icon={<Icon iconKey={shown.icon} color={shown.color} background={shown.background} size="xl" soft />}
           title={shown.name}
-          subtitle={<MoneyText>{t("subtitle", { kind: t(`kind.${shown.type}`), amount: formatEur(usual) })}</MoneyText>}
+          subtitle={<MoneyText>{t("subtitle", { kind: t(`kind.${shown.type}`), amount: approx(formatEur(usual), usualEstimated) })}</MoneyText>}
           onClose={onClose}
           closeLabel={t("close")}
         />
@@ -176,7 +168,7 @@ export function OverrideDialog({
               <IconChevronLeft size={20} stroke={2} aria-hidden />
             </button>
             <span aria-live="polite" className="flex flex-col items-center gap-px">
-              <span className="text-base font-extrabold capitalize">{label?.long ?? month}</span>
+              <span className="text-base font-extrabold first-letter:uppercase">{label?.long ?? month}</span>
               <span className="text-xs font-semibold text-clear-muted">{saved != null ? t("changed") : t("usual")}</span>
             </span>
             <button
@@ -204,13 +196,12 @@ export function OverrideDialog({
             <span aria-hidden className="text-xl font-extrabold text-clear-muted">
               {currencySymbol()}
             </span>
-            <input
+            <MoneyTextInput
               id={inputId}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={setValue}
+              allowExpressions={false}
+              allowNegative={false}
               onKeyDown={(e) => {
                 if (e.key === "Enter") save();
               }}
@@ -219,7 +210,7 @@ export function OverrideDialog({
               className="w-full min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[22px] font-extrabold tracking-[-0.02em] text-clear-ink tabular-nums outline-none"
             />
             <span id={`${inputId}-default`} className="text-[13px] font-semibold whitespace-nowrap text-clear-muted">
-              <MoneyText>{t("default", { amount: formatEur(usual) })}</MoneyText>
+              <MoneyText>{t("default", { amount: approx(formatEur(usual), usualEstimated) })}</MoneyText>
             </span>
           </div>
           {parsed == null ? (
@@ -258,7 +249,7 @@ export function OverrideDialog({
             role="img"
             aria-label={t("stripLabel", {
               name: shown.name,
-              months: strip.map((s) => `${months[s.m].long}: ${formatEurWhole(s.amount)}${s.isOverride ? ` (${t("overrideTag")})` : ""}`).join(", "),
+              months: strip.map((s) => `${months[s.m].long}: ${approx(formatEurWhole(s.amount), s.estimated)}${s.isOverride ? ` (${t("overrideTag")})` : ""}`).join(", "),
             })}
             className="grid gap-x-3"
             style={{ gridTemplateColumns: `repeat(${strip.length}, minmax(0, 1fr))` }}
@@ -268,7 +259,7 @@ export function OverrideDialog({
                 {s.isOverride && (
                   <span className="inline-flex h-[22px] items-center rounded-full bg-clear-primary px-2 text-xs font-extrabold text-clear-primary-ink">{t("overrideTag")}</span>
                 )}
-                <span className={cn("text-[13px] font-extrabold tabular-nums", s.isOverride || s.isCurrent ? "text-clear-ink" : "text-clear-ink-2")}><MoneyText>{formatEurWhole(s.amount)}</MoneyText></span>
+                <span className={cn("text-[13px] font-extrabold tabular-nums", s.isOverride || s.isCurrent ? "text-clear-ink" : "text-clear-ink-2")}><MoneyText>{approx(formatEurWhole(s.amount), s.estimated)}</MoneyText></span>
               </span>
             ))}
             <span aria-hidden className="relative col-span-full grid gap-x-3" style={{ height: BAR, gridTemplateColumns: `repeat(${strip.length}, minmax(0, 1fr))` }}>

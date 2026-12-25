@@ -5,12 +5,14 @@ import { getBudgetOverview } from "@/lib/budget-overview";
 import { getBudgetData } from "@/lib/budget-data";
 import { strategyBase } from "@/lib/budget-strategy-base";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
-import { safeToSpend } from "@/lib/safe-to-spend";
+import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { summarizeNeedsReview } from "@/lib/needs-review-summary";
 import { byDueDate } from "@/lib/bill-groups";
 import { BudgetEditorProvider } from "./budget-editor";
+import { getCategoryAverages, getFreeMoneyState } from "@/lib/free-money";
 import { BudgetView, type BudgetBill, type BudgetSuggestion, type BudgetViewData } from "./budget-view";
+import { isVariableAmount } from "@/lib/amount-mode";
 
 /** How far back the period switcher goes, in financial months. */
 const HISTORY_MONTHS = 24;
@@ -28,13 +30,15 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) && sp.month < current && sp.month >= oldest ? sp.month : current;
   const isCurrent = month === current;
 
-  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview] = await Promise.all([
+  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview, freeState, averages] = await Promise.all([
     getBudgetOverview(financialMonth, { month }),
     getBudgetData(month, financialMonth),
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     getBudgetRecurringMode(),
     getLocale(),
     getNeedsReviewTransactions(),
+    getFreeMoneyState(financialMonth),
+    getCategoryAverages(financialMonth),
   ]);
 
   const today = todayStr();
@@ -46,10 +50,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   // ── The hero: Home's safe-to-spend figures (the overall budget when one is set, else
   //    the sum of the category budgets), so both pages show the same per-day amount.
-  const unpaid = billStatuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    unpaid.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    budgetBills(billStatuses),
     recurringMode,
     asOf,
   );
@@ -114,8 +117,14 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const bills: BudgetBill[] = billStatuses
     .map((s) => ({
       id: s.item.id,
+      source: s.source,
+      recurringItemId: s.recurringItemId,
+      debtId: s.debtId,
+      cardId: s.cardId,
       name: s.item.friendlyName ?? s.item.name,
-      amount: s.item.amount,
+      amount: s.amount,
+      estimated: s.estimated,
+      variable: isVariableAmount(s.item),
       icon: s.icon,
       iconColor: s.iconColor,
       iconBackground: s.iconBackground,
@@ -125,7 +134,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       paidSource: s.paidSource,
       hasPattern: !!s.item.matchPattern,
       // Only a bill without a pattern needs the item itself: "Teach Arca the pattern".
-      item: s.item.matchPattern ? null : s.item,
+      item: s.source === "recurring" && !s.item.matchPattern ? s.item : null,
       overdue: s.overdue,
       isIncome: s.item.type === "income",
     }))
@@ -140,7 +149,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         .filter((s) => s.item.type === "income" && s.paid !== true && s.dueDate != null && s.dueDate >= today)
         .sort((a, z) => a.dueDate!.localeCompare(z.dueDate!))[0];
     const found = upcomingIncome(billStatuses) ?? upcomingIncome(await getBillStatuses(offsetFinancialMonth(month, 1), financialMonth, ["income"]));
-    if (found) nextIncome = { name: found.item.friendlyName ?? found.item.name, amount: found.item.amount, date: found.dueDate! };
+    if (found) nextIncome = { name: found.item.friendlyName ?? found.item.name, amount: found.amount, estimated: found.estimated, date: found.dueDate! };
   }
 
   const monthOf = (date: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${date}T12:00:00`));
@@ -162,6 +171,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     strategyBase: strategyBase(overview.budget, { income: overview.income, source: overview.incomeSource }),
     actuals: {
       nodig: budgetData.byBudgetType.nodig ?? 0,
+      schulden: budgetData.byBudgetType.schulden ?? 0,
       willen: budgetData.byBudgetType.willen ?? 0,
       sparen: budgetData.byBudgetType.sparen ?? 0,
     },
@@ -196,7 +206,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   return (
     // The provider wraps the whole page: the header carries the Edit budget button.
-    <BudgetEditorProvider data={overview}>
+    <BudgetEditorProvider data={overview} freeState={freeState} averages={averages}>
       <BudgetView data={data} />
     </BudgetEditorProvider>
   );

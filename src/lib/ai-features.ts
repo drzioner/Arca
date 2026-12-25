@@ -107,7 +107,7 @@ export async function getCachedSummary(key: string): Promise<PeriodSummary | nul
 
 /** Writes a fresh summary of `facts` in the user's language and keeps it under `key`. */
 export async function summarizePeriod(key: string, facts: SummaryFacts, locale: string): Promise<AiResult<PeriodSummary>> {
-  const language = locale === "nl" ? "Dutch" : "English";
+  const language = locale === "es" ? "Spanish" : locale === "nl" ? "Dutch" : "English";
   // Amounts go in already formatted, so the facts quote them exactly as the page does.
   const money = (v: number) => formatEur(v);
   const input = {

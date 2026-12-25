@@ -115,6 +115,7 @@ export function CategoriesClient({ categories, rulesByCat, banks, totals, budget
     const key = normalizeBudgetType(cat.budgetType);
     if (key === "sparen" || cat.group === "savings") return { tone: "mint" as const, label: t("budgetTypes.sparen") };
     if (key === "nodig") return { tone: "sky" as const, label: t("budgetTypes.nodig") };
+    if (key === "schulden") return { tone: "rose" as const, label: t("budgetTypes.schulden") };
     if (key === "willen") return { tone: "peach" as const, label: t("budgetTypes.willen") };
     return null;
   }

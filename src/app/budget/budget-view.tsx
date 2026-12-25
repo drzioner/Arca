@@ -3,15 +3,17 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconDots, IconPencil, IconPlus, IconSparkles, IconTag } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconDots, IconPencil, IconPlus, IconSparkles, IconTag, IconWallet } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { setDebtMinimumPaidForMonthAction } from "@/app/debts/actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PlanSwitch } from "@/components/shell/plan-switch";
 import { PageTour } from "@/components/page-tour";
@@ -19,15 +21,15 @@ import { BillStatusControl } from "@/components/bill-status-control";
 import { CategoryDetailPortal } from "@/components/category-detail-portal";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import type { BudgetPeriod } from "@/lib/budget-overview";
+import { BUDGET_PARTS, isOverShare, type BudgetPart, type BudgetStrategy } from "@/lib/budget-parts";
 import type { StrategyBase } from "@/lib/budget-strategy-base";
 import type { SafeToSpend } from "@/lib/safe-to-spend";
 import type { NeedsReviewSummary } from "@/lib/needs-review-summary";
 import type { RecurringItem } from "@/db/schema";
-import { billControl, billsTotal, foldSummary, groupBudgetBills } from "@/lib/bill-groups";
+import { billControl, billsTotal, foldSummary, groupBudgetBills, hasEstimate } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
 import { useBudgetEditor } from "./budget-editor";
 import { MoneyText } from "@/components/clear/money";
-
-type Strategy = { nodig: number; willen: number; sparen: number };
 
 export interface BudgetSuggestion {
   categoryId: number;
@@ -43,8 +45,16 @@ export interface BudgetSuggestion {
 
 export interface BudgetBill {
   id: number;
+  source: "recurring" | "debt" | "card";
+  recurringItemId: number | null;
+  debtId: number | null;
+  cardId: number | null;
   name: string;
   amount: number | null;
+  /** `amount` is an estimate: a variable bill not paid yet. */
+  estimated: boolean;
+  /** The amount changes every time: marking it paid asks what it was. */
+  variable: boolean;
   icon: string | null;
   iconColor: string | null;
   iconBackground: string | null;
@@ -78,10 +88,10 @@ export interface BudgetViewData {
   elapsed: number;
   allocated: number;
   unbudgeted: number;
-  strategy: Strategy;
+  strategy: BudgetStrategy;
   /** What the split divides each month: the overall budget, else the income (strategyBase). */
   strategyBase: StrategyBase;
-  actuals: Strategy;
+  actuals: BudgetStrategy;
   rows: {
     categoryId: number;
     name: string;
@@ -100,7 +110,7 @@ export interface BudgetViewData {
   /** An earlier budget month, looked back at: no pace, no suggestion, nothing still to pay. */
   ended: boolean;
   /** The next expected income, also when it lands in the next financial month. */
-  nextIncome: { name: string; amount: number | null; date: string } | null;
+  nextIncome: { name: string; amount: number | null; estimated: boolean; date: string } | null;
   /** Transactions without a category, for the "Needs a category" card. */
   needsReview: NeedsReviewSummary;
   /** Earlier / later budget month (?month=); "" is the current month, null is none. Null for weekly budgets. */
@@ -109,9 +119,9 @@ export interface BudgetViewData {
   financialMonth: FinancialMonthConfig;
 }
 
-const KINDS = ["nodig", "willen", "sparen"] as const;
-const KIND_FILL: Record<(typeof KINDS)[number], string> = {
+const KIND_FILL: Record<BudgetPart, string> = {
   nodig: "bg-clear-primary",
+  schulden: "bg-clear-rose-ink",
   willen: "bg-clear-ember",
   sparen: "bg-clear-info",
 };
@@ -257,6 +267,10 @@ function MoreMenu() {
           <IconPencil aria-hidden />
           {t("editBudget")}
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={editor.openAll}>
+          <IconWallet aria-hidden />
+          {t("editAll")}
+        </DropdownMenuItem>
         <DropdownMenuLinkItem render={<Link href="/settings?panel=financialMonth" />}>{t("resetDay")}</DropdownMenuLinkItem>
         <DropdownMenuItem variant="destructive" disabled={editor.busy} onClick={editor.deleteBudget}>
           {t("deleteBudget")}
@@ -277,11 +291,11 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
   const left = data.ended ? target - spent : amount;
   const paceTone = data.ended ? (left >= 0 ? "mint" : "rose") : pace === "onPace" ? "mint" : pace === "fast" ? "butter" : "rose";
   const billsToCome = data.bills.filter((b) => !b.isIncome && !b.paid && b.dueDate != null && b.dueDate >= data.today).length;
-  const tile = "flex min-w-0 flex-col gap-1 rounded-clear-tile px-3.5 py-3";
+  const tile = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile px-3.5 py-3";
 
   return (
     <ClearCard hero aria-labelledby="budget-hero-title" className="gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="budget-hero-title" className="m-0 text-[17px] font-bold">
           {data.period === "weekly" ? t("titleWeekly") : t("title", { month: data.budgetMonthName })}
         </h2>
@@ -298,7 +312,10 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
 
       <div className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <Amount value={left} className="text-[44px] lg:text-[52px]" />
+          {/* Full width: inside a wrapping row the box would shrink to nothing and the figure with it. */}
+          <div className="fit-container w-full">
+            <Amount value={left} fit className="text-[44px] lg:text-[52px]" />
+          </div>
           <span className="text-base font-semibold text-clear-hero-ink-2">
             <MoneyText>{left >= 0 ? t("leftOf", { amount: formatEurWhole(target) }) : t("overOf", { amount: formatEurWhole(target) })}</MoneyText>
           </span>
@@ -322,7 +339,7 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
           {reserved > 0 && (
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden className="clear-hatch-hero size-2.5 rounded-[3px]" />
-              <MoneyText>{t("bills", { amount: formatEur(reserved) })}</MoneyText>
+              <MoneyText>{t("bills", { amount: approx(formatEur(reserved), figures.reservedEstimated) })}</MoneyText>
             </span>
           )}
           {!data.ended && (
@@ -334,29 +351,29 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
         </div>
       </div>
 
-      <div className="mt-auto grid grid-cols-3 gap-2">
-        <div className={cn(tile, "bg-clear-hero-ink/8")}>
+      <div className="mt-auto grid grid-cols-3 gap-2 lg:grid-cols-1 2xl:grid-cols-3">
+        <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
           <span className="text-[13px] text-clear-hero-ink-2">{t("allocated")}</span>
-          <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(data.allocated)}</MoneyText></span>
-          <span className="truncate text-xs text-clear-hero-ink-2">{t("categories", { count: data.rows.length })}</span>
+          <TileAmount value={data.allocated} className="text-[15px]" />
+          <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("categories", { count: data.rows.length })}</span>
         </div>
         {data.hasOverall ? (
-          <div className={cn(tile, "bg-clear-hero-ink/8")}>
+          <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("free")}</span>
-            <Amount value={target - data.allocated} whole splitCents={false} className={cn("text-xl", target - data.allocated < 0 && "text-clear-negative")} />
-            <span className="truncate text-xs text-clear-hero-ink-2">{t("freeSub")}</span>
+            <TileAmount value={target - data.allocated} className={cn("text-[15px]", target - data.allocated < 0 && "text-clear-negative")} />
+            <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("freeSub")}</span>
           </div>
         ) : (
-          <div className={cn(tile, "bg-clear-hero-ink/8")}>
+          <div className={cn(tile, "fit-container bg-clear-hero-ink/8")}>
             <span className="text-[13px] text-clear-hero-ink-2">{t("billsLeft")}</span>
-            <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(reserved)}</MoneyText></span>
-            <span className="truncate text-xs text-clear-hero-ink-2">{t("billsLeftSub", { count: billsToCome })}</span>
+            <span className="clear-amount text-xl"><MoneyText>{approx(formatEurWhole(reserved), figures.reservedEstimated)}</MoneyText></span>
+            <span className="text-xs leading-tight text-clear-hero-ink-2 whitespace-normal break-words">{t("billsLeftSub", { count: billsToCome })}</span>
           </div>
         )}
-        <div className={cn(tile, "bg-clear-ember text-clear-ember-ink")}>
+        <div className={cn(tile, "fit-container bg-clear-ember text-clear-ember-ink")}>
           <span className="text-[13px] font-semibold">{data.ended ? t("avgPerDay") : t("perDay")}</span>
-          <span className="clear-amount text-xl"><MoneyText>{formatEurWhole(data.ended ? spent / data.totalDays : perDay)}</MoneyText></span>
-          <span className="truncate text-xs font-semibold">
+          <TileAmount value={data.ended ? spent / data.totalDays : perDay} className="text-[15px] font-bold!" />
+          <span className="text-xs leading-tight font-semibold whitespace-normal break-words">
             {data.ended ? t("overDays", { count: data.totalDays }) : t("until", { date: short(figures.resetsOn) })}
           </span>
         </div>
@@ -390,17 +407,17 @@ function EmptyHeroCard() {
 // ── Strategy ──────────────────────────────────────────────────────────────────
 
 /**
- * The Needs / Wants / Savings split, one bar per kind: the share of the base (the overall
+ * The Needs / Commitments / Wants / Savings split, one bar per kind: the share of the base (the overall
  * budget, else the income) actually spent or saved so far (solid) over the target share
  * (hatched, ending in a tick), all on one shared scale. Kept short so the cards beside it
  * don't stretch.
  */
-function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: StrategyBase; actuals: Strategy }) {
+function StrategyCard({ strategy, base, actuals }: { strategy: BudgetStrategy; base: StrategyBase; actuals: BudgetStrategy }) {
   const t = useTranslations("plan.budget.strategy");
   const editor = useBudgetEditor();
   const income = base.amount;
-  const actualPct = (k: (typeof KINDS)[number]) => (income > 0 ? (actuals[k] / income) * 100 : 0);
-  const top = Math.max(...KINDS.map((k) => Math.max(strategy[k], actualPct(k))));
+  const actualPct = (k: BudgetPart) => (income > 0 ? (actuals[k] / income) * 100 : 0);
+  const top = Math.max(...BUDGET_PARTS.map((k) => Math.max(strategy[k], actualPct(k))));
   // The scale runs to the next multiple of 20 (at least 60%), so short bars stay readable.
   const scale = Math.min(100, Math.max(60, Math.ceil(top / 20) * 20));
   const pos = (pct: number) => `${Math.min(100, (pct / scale) * 100)}%`;
@@ -413,14 +430,14 @@ function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: S
         subtitle={t("subtitle")}
         action={
           <ClearChip>
-            {strategy.nodig} / {strategy.willen} / {strategy.sparen}
+            {BUDGET_PARTS.map((k) => strategy[k]).join(" / ")}
           </ClearChip>
         }
       />
       <div className="flex flex-col gap-3">
-        {KINDS.map((k) => {
+        {BUDGET_PARTS.map((k) => {
           const actual = actualPct(k);
-          const over = actual > strategy[k] && k !== "sparen";
+          const over = isOverShare(k, actual, strategy[k]);
           return (
             <div key={k} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -461,7 +478,7 @@ function StrategyCard({ strategy, base, actuals }: { strategy: Strategy; base: S
       <div className="mt-auto flex items-center justify-between gap-3 rounded-clear-tile bg-clear-tile px-4 py-3.5">
         <span className="text-sm leading-[1.45] text-clear-ink-2">
           <MoneyText>{income > 0
-            ? t("onIncome", { source: base.source, income: formatEurWhole(income), needs: share(strategy.nodig), wants: share(strategy.willen), savings: share(strategy.sparen) })
+            ? t("onIncome", { source: base.source, income: formatEurWhole(income), needs: share(strategy.nodig), commitments: share(strategy.schulden), wants: share(strategy.willen), savings: share(strategy.sparen) })
             : t("noIncome")}</MoneyText>
         </span>
         <button type="button" onClick={editor.openStrategy} className="shrink-0 cursor-pointer text-[15px] font-bold text-clear-ember-text hover:underline">
@@ -511,7 +528,7 @@ function SuggestionCard({ data }: { data: BudgetViewData }) {
   if (data.rows.length === 0) return <StartCard />;
   if (!s || dismissed === dismissId) return <OnTrackCard data={data} />;
 
-  const tileClass = "flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
+  const tileClass = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
   const afterHot = s.move ? s.budget + s.move.amount - s.spent : null;
   const afterDonor = s.move ? s.move.fromBudget - s.move.amount - s.move.fromSpent : null;
 
@@ -576,7 +593,7 @@ function OnTrackCard({ data }: { data: BudgetViewData }) {
   const t = useTranslations("plan.budget.suggestion.onTrack");
   const closest = [...data.rows].sort((a, z) => z.spent / z.budget - a.spent / a.budget)[0];
   const roomiest = [...data.rows].sort((a, z) => z.budget - z.spent - (a.budget - a.spent))[0];
-  const tileClass = "flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
+  const tileClass = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile bg-white/70 px-3.5 py-3 dark:bg-clear-card/60";
   return (
     <ClearCard aria-labelledby="budget-suggestion-title" className="bg-clear-mint text-clear-ink lg:col-start-1 lg:self-start xl:col-start-auto xl:self-stretch">
       <div className="flex items-center gap-2.5">
@@ -620,7 +637,7 @@ function StartCard() {
         {t("title")}
       </h2>
       <div className="mt-auto">
-        <button type="button" onClick={editor.openManage} className={clearButtonVariants()}>
+        <button type="button" onClick={editor.openManage} className={cn(clearButtonVariants(), "h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal")}>
           <IconPlus aria-hidden />
           {t("add")}
         </button>
@@ -645,10 +662,15 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
         title={<span id="budget-categories-title">{t("title")}</span>}
         subtitle={<MoneyText>{data.rows.length > 0 ? t("subtitle", { spent: formatEurWhole(spent), allocated: formatEurWhole(data.allocated) }) : undefined}</MoneyText>}
         action={
-          <button type="button" onClick={editor.openManage} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
-            <IconPlus aria-hidden />
-            {t("add")}
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={editor.openAll} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
+              {t("editAll")}
+            </button>
+            <button type="button" onClick={editor.openManage} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
+              <IconPlus aria-hidden />
+              {t("add")}
+            </button>
+          </div>
         }
       />
 
@@ -675,9 +697,11 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
                 >
                   <Icon iconKey={row.icon} color={row.color} size={row.child ? "sm" : "md"} soft />
                   <span className="flex min-w-0 flex-1 flex-col gap-2">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="truncate text-[15px] font-bold">{row.name}</span>
-                      <span className="shrink-0 text-sm tabular-nums text-clear-ink-2">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <span className="min-w-0 truncate text-[15px] font-bold">{row.name}</span>
+                      {/* Wraps to its own line on narrow phones rather than squeezing or
+                          clipping the two money figures. */}
+                      <span className="min-w-0 text-sm tabular-nums text-clear-ink-2">
                         <MoneyText>{t.rich("of", { spent: formatEurWhole(row.spent), budget: formatEurWhole(row.budget), b: (c) => <b className="text-clear-ink"><MoneyText>{c}</MoneyText></b> })}</MoneyText>
                       </span>
                     </span>
@@ -721,12 +745,16 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
             <IconTag size={20} stroke={1.9} />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[15px] font-bold">{t("unbudgeted.title")}</span>
-            <span className="truncate text-[13px] text-clear-muted">
+            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-[15px] font-bold">{t("unbudgeted.title")}</span>
+              <Amount value={data.unbudgeted} sign="none" className="text-[17px]" splitCents={false} />
+            </span>
+            {/* Never clipped: the sentence carries a money figure and a cut one reads as
+                a wrong number (phones). */}
+            <span className="text-[13px] text-clear-muted">
               <MoneyText>{data.hasOverall ? t("unbudgeted.bodyFree", { amount: formatEurWhole(Math.max(0, free)) }) : t("unbudgeted.body")}</MoneyText>
             </span>
           </span>
-          <Amount value={data.unbudgeted} sign="none" className="text-[17px]" splitCents={false} />
           <IconChevronRight aria-hidden size={18} stroke={2.2} className="shrink-0 text-clear-muted" />
         </Link>
       )}
@@ -779,7 +807,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
     ? undefined
     : open.length === 0
       ? t("allPaid")
-      : [t("stillToPay", { amount: formatEur(dueTotal) }), next ? t("next", { name: next.name, days: days(next.dueDate!) }) : null]
+      : [t("stillToPay", { amount: approx(formatEur(dueTotal), hasEstimate(open)) }), next ? t("next", { name: next.name, days: days(next.dueDate!) }) : null]
           .filter(Boolean)
           .join(" · ");
 
@@ -792,30 +820,43 @@ function BillsCard({ data }: { data: BudgetViewData }) {
     }
     if (!b.dueDate) return { text: withFreq(t("thisMonth")), ink: "text-clear-muted" };
     const d = days(b.dueDate);
-    if (b.overdue) return { text: withFreq(t("dueAgo", { date: short(b.dueDate), days: -d })), ink: "text-clear-ember-text" };
-    if (!data.ended && d >= 0 && d <= 3) return { text: withFreq(t("dueIn", { date: short(b.dueDate), days: d })), ink: "text-clear-ember-text" };
+    // A date gone by with no payment seen reads the same whether or not Arca can check it.
+    if (b.overdue || d < 0) return { text: withFreq(t("dueAgo", { date: short(b.dueDate), days: -d })), ink: "text-clear-ember-text" };
+    if (!data.ended && d <= 3) return { text: withFreq(t("dueIn", { date: short(b.dueDate), days: d })), ink: "text-clear-ember-text" };
     return { text: withFreq(t("due", { date: short(b.dueDate) })), ink: "text-clear-muted" };
   }
 
   function row(b: BudgetBill) {
     const m = meta(b);
     return (
-      <li key={`${b.id}-${b.dueDate}`} className="flex min-h-[52px] items-center gap-3 py-1.5">
+      <li key={`${b.id}-${b.dueDate}`} className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
         <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-bold">{b.name}</span>
-          <span className={cn("truncate text-xs font-semibold", m.ink)}>{m.text}</span>
+        <span className="flex min-w-[110px] flex-1 flex-col gap-0.5">
+          <span className="text-sm leading-snug font-bold break-words whitespace-normal">{b.name}</span>
+          <span className={cn("text-xs leading-snug font-semibold break-words whitespace-normal", m.ink)}>{b.estimated ? `${m.text} · ${t("estimated")}` : m.text}</span>
         </span>
-        <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
-          <MoneyText>{b.amount != null ? formatEur(b.amount) : "—"}</MoneyText>
-        </span>
-        <span className="flex w-[68px] shrink-0 justify-end">
-          <BillStatusControl
-            state={billControl(b, data.today)}
-            recurringItemId={b.id}
-            month={data.billsMonth}
-            item={b.item}
-          />
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          <span className={cn("shrink-0 text-right text-sm font-extrabold tabular-nums", b.paid && "text-clear-ink-2")}>
+            <MoneyText>{b.amount != null ? approx(formatEur(b.amount), b.estimated) : "—"}</MoneyText>
+          </span>
+          <span className="flex min-w-[68px] shrink-0 justify-end">
+            {b.source === "card" ? (
+              <ClearChip tone="butter" className="h-7 px-2.5 text-xs font-bold">{t("estimated")}</ClearChip>
+            ) : (
+              <BillStatusControl
+                state={billControl(b, data.today)}
+                recurringItemId={b.source === "recurring" ? b.id : undefined}
+                month={data.billsMonth}
+                item={b.item}
+                estimate={b.variable ? b.amount : undefined}
+                onMark={
+                  b.source === "debt" && b.debtId != null
+                    ? async (paid) => !(await setDebtMinimumPaidForMonthAction(b.debtId!, paid, data.billsMonth)).error
+                    : undefined
+                }
+              />
+            )}
+          </span>
         </span>
       </li>
     );
@@ -839,8 +880,8 @@ function BillsCard({ data }: { data: BudgetViewData }) {
             <div className="flex flex-col gap-1.5">
               <ClearProgress size="sm" value={paidTotal / total} hatchRemainder fillClassName="bg-clear-primary" />
               <div className="flex justify-between gap-3 text-xs tabular-nums text-clear-muted">
-                <span><MoneyText>{t("paidAmount", { amount: formatEur(paidTotal) })}</MoneyText></span>
-                <span><MoneyText>{t("total", { amount: formatEur(total) })}</MoneyText></span>
+                <span><MoneyText>{t("paidAmount", { amount: approx(formatEur(paidTotal), hasEstimate(paid)) })}</MoneyText></span>
+                <span><MoneyText>{t("total", { amount: approx(formatEur(total), hasEstimate([...paid, ...open])) })}</MoneyText></span>
               </div>
             </div>
           )}
@@ -878,7 +919,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
                 className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-clear-tile bg-clear-tile px-3.5 py-2.5 text-left transition-colors hover:bg-clear-line"
               >
                 <span className="shrink-0 text-[13px] font-bold">
-                  <MoneyText>{t("paidFold", { count: fold.count, amount: formatEur(fold.total) })}</MoneyText>
+                  <MoneyText>{t("paidFold", { count: fold.count, amount: approx(formatEur(fold.total), hasEstimate(paid)) })}</MoneyText>
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-clear-muted">
                   <span className="truncate">
@@ -894,13 +935,19 @@ function BillsCard({ data }: { data: BudgetViewData }) {
       )}
 
       {nextIncome && (
-        <div className="mt-auto flex items-center justify-between gap-3 rounded-clear-tile bg-clear-mint px-3.5 py-3 text-clear-mint-ink">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-clear-tile bg-clear-mint px-3.5 py-3 text-clear-mint-ink">
           <span className="shrink-0 text-[13px] font-bold">{t("nextIncomeLabel")}</span>
-          <span className="min-w-0 truncate text-right text-[13px] font-bold">
+          {/* Wraps instead of truncating: the line carries a money figure and a clipped
+              one reads as a wrong number. The span stays shrinkable at every width
+              (min-w-0, never flex-none) or a long payee pushes the page wide. */}
+          <span className="min-w-0 flex-1 text-right text-[13px] font-bold">
             <MoneyText>
               {nextIncome.amount != null
-                ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: formatEurWhole(nextIncome.amount) })
+                ? t("nextIncomeValue", { name: nextIncome.name, date: short(nextIncome.date), amount: approx(formatEurWhole(nextIncome.amount), nextIncome.estimated) })
                 : t("nextIncomeNoAmount", { name: nextIncome.name, date: short(nextIncome.date) })}
+              {" · "}
+              {/* Expected, not received: it counts in no total until it arrives. */}
+              {t("nextIncomePending")}
             </MoneyText>
           </span>
         </div>
@@ -909,7 +956,7 @@ function BillsCard({ data }: { data: BudgetViewData }) {
   );
 }
 
-const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "quarterly", "yearly"]);
+const FREQUENCIES = new Set(["daily", "weekly", "four_weekly", "every_30_days", "quarterly", "semiannual", "yearly"]);
 
 // ── Needs a category ──────────────────────────────────────────────────────────
 

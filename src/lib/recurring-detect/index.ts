@@ -1,4 +1,5 @@
 import { RECURRING_MERCHANTS, type RecurringMerchant } from "@/config/recurring-merchants";
+import { defaultRecurringPart } from "@/lib/budget-parts";
 import { resolveFriendlyName } from "@/lib/friendly-names";
 import type { DetectTransaction, RecurringCandidate, RecurringKind } from "./types";
 import { classifyRhythm } from "./rhythm";
@@ -121,7 +122,7 @@ export function evaluateSeries(input: DetectTransaction[], ctx: SeriesContext): 
     matchAmount: amount.kind === "fixed" && !patternOnly ? amount.amount : null,
     matchAmountMin: amount.kind === "variable" ? Math.floor(amount.min * (1 - RANGE_MARGIN) * 100) / 100 : null,
     matchAmountMax: amount.kind === "variable" ? Math.ceil(amount.max * (1 + RANGE_MARGIN) * 100) / 100 : null,
-    budgetType: type === "income" ? null : (curated?.budgetType ?? (curated ? "willen" : "nodig")),
+    budgetType: type === "income" ? null : defaultRecurringPart(type, curated?.budgetType ?? (curated ? "willen" : "nodig")),
     merchantId: last.merchantId,
     occurrences: txns.length,
     firstDate: txns[0].date,

@@ -9,13 +9,14 @@ import { useTheme } from "@/lib/theme";
 import type { Locale } from "@/i18n/config";
 import { setLocale as saveLocale } from "@/app/actions/locale";
 import { useFinishTransition, type FinishTransitionOptions } from "@/lib/finish-transition-state";
-import type { BudgetStrategyDraft } from "@/app/budget/budget-strategy-editor";
+import { finishOnboarding } from "@/lib/onboarding-finish";
+import type { BudgetStrategy } from "@/lib/budget-parts";
 import { cn } from "@/lib/utils";
 import { OnboardingBrand, OnboardingStepper, StepFooterSlot, StepNotice, StepProgress, type StepperGroup } from "./onboarding-ui";
 import { AboutYouStep, PasswordStep, WelcomeStep, aboutYouValid, passwordValid, type AboutYou } from "./steps/account-steps";
 import { BackupCodesStep, TwoFactorStep } from "./steps/security-steps";
 import { MakeItYoursStep, ProfileStep } from "./steps/you-steps";
-import { BillStep, ImportStep, StrategyStep, type ImportedFile } from "./steps/money-steps";
+import { BillStep, ImportStep, STRATEGY_PRESETS, StrategyStep, type ImportedFile } from "./steps/money-steps";
 import { AppLockStep, FinishStep } from "./steps/lock-steps";
 
 // The Clear onboarding (Onboard-01 … Onboard-12): a black stepper panel on the left
@@ -31,6 +32,14 @@ const GROUPS = [
 type StepKey = (typeof GROUPS)[number]["steps"][number];
 const STEPS: StepKey[] = GROUPS.flatMap((g) => [...g.steps]);
 const groupOf = (step: StepKey) => GROUPS.find((g) => (g.steps as readonly StepKey[]).includes(step))!.key;
+
+/**
+ * A member who joins by invite only sets up their own account: security (skippable)
+ * and the photo (skippable). The theme, the budget strategy, the bills, the import and
+ * the app lock belong to the household that invited them — the wizard never writes
+ * any of those for an invitee, and the finish screen shows no household summary.
+ */
+const INVITE_STEPS: StepKey[] = ["welcome", "about", "password", "mfa", "backupCodes", "profile", "finish"];
 const at = (step: StepKey) => STEPS.indexOf(step);
 
 /** The card's width per step, as drawn. */
@@ -61,18 +70,31 @@ export interface ResumeUser {
 // run again (re-submitting the same email would 409 as "already registered").
 const RESUME_STEP: StepKey = "mfa";
 
-export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUser?: ResumeUser | null; inviteToken?: string | null }) {
+export function OnboardingWizard({
+  resumeUser,
+  inviteToken = null,
+  invited,
+}: {
+  resumeUser?: ResumeUser | null;
+  inviteToken?: string | null;
+  invited: boolean;
+}) {
   const t = useTranslations("onboarding");
   const router = useRouter();
   const currentLocale = useLocale() as Locale;
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { active: finishing, start: startFinishTransition } = useFinishTransition();
 
+  // The steps an invitee walks: their own account only (see INVITE_STEPS).
+  const steps = invited ? INVITE_STEPS : STEPS;
+  const at = (s: StepKey) => steps.indexOf(s);
+
   const [accountCreated, setAccountCreated] = useState(!!resumeUser);
   const [index, setIndex] = useState(() => (resumeUser ? at(RESUME_STEP) : 0));
   const [dir, setDir] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [finishingRequest, setFinishingRequest] = useState(false);
 
   // Account
   const [about, setAbout] = useState<AboutYou>({
@@ -94,7 +116,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   const [locale, setLocale] = useState<Locale>(currentLocale);
 
   // Money and lock
-  const [strategy, setStrategy] = useState<BudgetStrategyDraft>({ nodig: 50, willen: 30, sparen: 20 });
+  const [strategy, setStrategy] = useState<BudgetStrategy>(STRATEGY_PRESETS[0]);
   const [billsSaved, setBillsSaved] = useState(0);
   const [imports, setImports] = useState<ImportedFile[]>([]);
   const [appLockOn, setAppLockOn] = useState(false);
@@ -118,7 +140,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
     };
   }, [cardBody]);
 
-  const step = STEPS[index];
+  const step = steps[index];
   const minIndex = accountCreated ? at(RESUME_STEP) : 0;
 
   function go(next: StepKey, direction = at(next) > index ? 1 : -1) {
@@ -126,13 +148,13 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
     setDir(direction);
     setIndex(at(next));
   }
-  const forward = () => go(STEPS[index + 1], 1);
+  const forward = () => go(steps[index + 1], 1);
 
   function back() {
     if (index <= minIndex) return;
     // Backup codes only show right after turning two-factor on.
     if (step === "profile" && backupCodes.length === 0) return go("mfa", -1);
-    go(STEPS[index - 1], -1);
+    go(steps[index - 1], -1);
   }
   const onBack = index > minIndex && !finishing ? back : undefined;
 
@@ -204,6 +226,8 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   }
 
   async function saveStrategy() {
+    // The split belongs to the household: someone joining by invite must not replace it.
+    if (invited) return forward();
     setPending(true);
     try {
       const res = await fetch("/api/settings", {
@@ -224,22 +248,38 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   // /register needs this separate signal), then hands off to the overlay in the root
   // layout, which survives the navigation — see finish-transition-state.tsx.
   async function finish(origin: FinishTransitionOptions["origin"]) {
-    await fetch("/api/onboarding/finish", { method: "POST" }).catch(() => {});
-    startFinishTransition({
-      name: about.firstName,
-      origin,
-      summary: {
-        imported: imports.reduce((n, f) => n + f.imported, 0),
-        bills: billsSaved,
-        strategy: { needs: strategy.nodig, wants: strategy.willen, savings: strategy.sparen },
-      },
-    });
+    if (finishingRequest) return;
+    setFinishingRequest(true);
+    setError(null);
+    try {
+      if (!(await finishOnboarding())) {
+        setError(t("genericError"));
+        return;
+      }
+      // An invitee never set anything household-wide, so the welcome screen ticks off
+      // nothing: no import, bills or strategy summary for them.
+      startFinishTransition({
+        name: about.firstName,
+        origin,
+        ...(invited
+          ? {}
+          : {
+              summary: {
+                imported: imports.reduce((n, f) => n + f.imported, 0),
+                bills: billsSaved,
+                strategy: { needs: strategy.nodig, commitments: strategy.schulden, wants: strategy.willen, savings: strategy.sparen },
+              },
+            }),
+      });
+    } finally {
+      setFinishingRequest(false);
+    }
   }
 
   const groups: StepperGroup[] = GROUPS.map((g) => ({
     name: t(`groups.${g.key}`),
-    steps: g.steps.map((s) => ({ key: s, label: t(`steps.${s}`) })),
-  }));
+    steps: g.steps.filter((s) => steps.includes(s)).map((s) => ({ key: s, label: t(`steps.${s}`) })),
+  })).filter((g) => g.steps.length > 0);
 
   const signInLink = !accountCreated && (
     <>
@@ -253,7 +293,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
   function renderStep() {
     switch (step) {
       case "welcome":
-        return <WelcomeStep onStart={forward} signedIn={accountCreated} invited={!!inviteToken} />;
+        return <WelcomeStep onStart={forward} signedIn={accountCreated} invited={invited} />;
       case "about":
         return (
           <AboutYouStep
@@ -340,15 +380,19 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
         );
       case "finish":
         return (
-          <FinishStep
-            firstName={about.firstName}
-            imported={imports.reduce((n, f) => n + f.imported, 0)}
-            bills={billsSaved}
-            strategy={strategy}
-            appLock={appLockOn}
-            finishing={finishing}
-            onFinish={finish}
-          />
+          <>
+            {error && <StepNotice>{error}</StepNotice>}
+            <FinishStep
+              firstName={about.firstName}
+              imported={imports.reduce((n, f) => n + f.imported, 0)}
+              bills={billsSaved}
+              strategy={strategy}
+              appLock={appLockOn}
+              finishing={finishing || finishingRequest}
+              invited={invited}
+              onFinish={finish}
+            />
+          </>
         );
     }
   }
@@ -394,7 +438,7 @@ export function OnboardingWizard({ resumeUser, inviteToken = null }: { resumeUse
                         step === "welcome" ? "gap-[30px] sm:p-11" : "gap-6 pb-5 sm:p-9 sm:pb-5",
                       )}
                     >
-                      <StepProgress current={index + 1} total={STEPS.length} group={t(`groups.${groupOf(step)}`)} />
+                      <StepProgress current={index + 1} total={steps.length} group={t(`groups.${groupOf(step)}`)} />
                       {error && <StepNotice>{error}</StepNotice>}
                       <StepFooterSlot value={footerSlot}>{renderStep()}</StepFooterSlot>
                     </div>

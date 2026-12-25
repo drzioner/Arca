@@ -30,7 +30,10 @@ function nothingRenderedAfter(el: Element, scroller: Element) {
  * p-7 …), hence measured rather than hard-coded. Pulls into the padding only when the
  * bar is the first (header) or last (footer) thing in the box; otherwise it just sticks.
  * Sets `data-pinned` once it has found the scroll box it pins to, and `data-under`
- * while content is scrolled past the bar's edge (what the hairline shows).
+ * while content is scrolled past the bar's edge (what the hairline shows). It also tells
+ * the scroll box how tall the bar is (`--dialog-bar-top` / `--dialog-bar-bottom`, read as
+ * scroll-padding by DialogContent): without it the browser counts the strip under a
+ * pinned bar as visible, and a field reached with Tab stays hidden behind the footer.
  */
 function useStickyBleed(edge: "top" | "bottom") {
   const ref = useRef<HTMLDivElement>(null);
@@ -41,6 +44,7 @@ function useStickyBleed(edge: "top" | "bottom") {
     while (box && box !== document.body && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
     if (!box || box === document.body) return;
     const scroller = box;
+    const barVar = `--dialog-bar-${edge}`;
     const props = ["top", "bottom", "marginTop", "marginBottom", "marginLeft", "marginRight", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight"] as const;
     // Back to the bar's own layout, so it is measured where it really sits in the flow
     // (an earlier run — React runs effects twice in development — leaves its bleed).
@@ -48,6 +52,7 @@ function useStickyBleed(edge: "top" | "bottom") {
       for (const p of props) el!.style[p] = "";
       delete el!.dataset.pinned;
       delete el!.dataset.under;
+      scroller.style.removeProperty(barVar);
     }
     reset();
 
@@ -74,7 +79,11 @@ function useStickyBleed(edge: "top" | "bottom") {
       el!.toggleAttribute("data-under", under);
     }
     function apply() {
+      stretch();
+      scroller.style.setProperty(barVar, `${el!.offsetHeight}px`);
       markUnder();
+    }
+    function stretch() {
       const cs = getComputedStyle(scroller);
       const pl = px(cs.paddingLeft);
       const pr = px(cs.paddingRight);
@@ -93,9 +102,19 @@ function useStickyBleed(edge: "top" | "bottom") {
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(scroller);
+    // Content that grows inside a box already at its full height (a notice that appears
+    // while typing) doesn't resize the box, so its children are watched too.
+    const watchChildren = () => [...scroller.children].forEach((child) => ro.observe(child));
+    watchChildren();
+    const mo = new MutationObserver(() => {
+      watchChildren();
+      apply();
+    });
+    mo.observe(scroller, { childList: true });
     scroller.addEventListener("scroll", markUnder, { passive: true });
     return () => {
       ro.disconnect();
+      mo.disconnect();
       scroller.removeEventListener("scroll", markUnder);
       reset();
     };

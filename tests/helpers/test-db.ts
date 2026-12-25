@@ -9,7 +9,7 @@ import path from "node:path";
  * top of it exactly as they do on a deployed install.
  */
 export function migrateTestDb() {
-  execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path.join("src", "db", "migrate.ts")], {
+  execFileSync(process.execPath, ["--no-warnings", path.join("src", "db", "migrate.ts")], {
     env: { ...process.env },
     stdio: "ignore",
   });
@@ -24,6 +24,8 @@ export async function clearFixtures() {
   const { db } = await import("@/db");
   const { sql } = await import("drizzle-orm");
   const tables = [
+    "month_closures",
+    "account_reconciliations",
     "bill_payments",
     "bill_skips",
     "debt_recurring",
@@ -38,9 +40,12 @@ export async function clearFixtures() {
     "budgets",
     "recurring_suggestions",
     "recurring_items",
+    "goal_month_overrides",
     "goals",
     "savings_goals",
     "vermogen_accounts",
+    "bank_reported_balances",
+    "card_statements",
     "banks",
     "categories",
   ];

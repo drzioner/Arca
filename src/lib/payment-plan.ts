@@ -1,4 +1,4 @@
-import { nextOccurrence, weekendToMonday, type OccurrenceItem } from "@/lib/recurring-occurrence";
+import { nextOccurrence, weekendShifts, weekendToMonday, type OccurrenceItem } from "@/lib/recurring-occurrence";
 
 // Payment plans: a one-off cost paid off in parts (recurring items of type "plan").
 // Pure date and money maths only, so the editor, list rows and server code share it.
@@ -14,10 +14,11 @@ export function planPartAmount(total: number, parts: number): number {
 }
 
 /** The due dates of every part, starting on `startDate` and stepping by the frequency
- *  (a part due on a weekend is paid the Monday after, like every other bill). */
+ *  (a part due on a weekend is paid the Monday after, like every other bill — except
+ *  with the app currency COP, where the real date stands, see recurring-occurrence). */
 export function planSchedule(startDate: string, frequency: string, parts: number): string[] {
-  const item: OccurrenceItem = { frequency, startDate, dueDay: Number(startDate.slice(8, 10)) || 1 };
-  const dates = [weekendToMonday(startDate)];
+  const item: OccurrenceItem = { frequency, type: "plan", startDate, dueDay: Number(startDate.slice(8, 10)) || 1 };
+  const dates = [weekendShifts(item) ? weekendToMonday(startDate) : startDate];
   while (dates.length < parts) {
     const next = nextOccurrence(item, dates[dates.length - 1]);
     if (!next) break;

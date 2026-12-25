@@ -147,7 +147,9 @@ export function TransactionMap({ name }: { name: string }) {
 
       mapInstance.current = map;
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+      // OpenStreetMap answers "Access blocked" tiles without a Referer, which the app's
+      // Referrer-Policy (next.config.ts) leaves out; its tiles get the origin, no path.
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { referrerPolicy: "strict-origin" }).addTo(map);
 
       const customIcon = L.divIcon({
         html: `

@@ -5,7 +5,7 @@ import { IconBook2, IconBug, IconExternalLink } from "@tabler/icons-react";
 import type { User } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import type { BudgetRecurringMode, SharedCostMode } from "@/lib/app-settings";
-import { FinancialMonthForm } from "@/app/settings/general-client";
+import { FinancialMonthForm, IncomeFundingForm } from "@/app/settings/general-client";
 import { AppLockSectionContent } from "@/app/settings/profile-client";
 import { BudgetRecurringCard } from "@/components/settings/budget-recurring-card";
 import { SharedCostCard } from "@/components/settings/shared-cost-card";
@@ -109,11 +109,14 @@ function InlinePanel({ panelKey, user, settings }: { panelKey: SettingsPanelKey;
 
     case "financialMonth":
       return (
-        <FinancialMonthForm
-          currentStartDay={financialMonth.defaultStartDay}
-          currentWeekendRollback={financialMonth.weekendRollback ?? false}
-          overrides={financialMonth.overrides}
-        />
+        <>
+          <FinancialMonthForm
+            currentStartDay={financialMonth.defaultStartDay}
+            currentWeekendRollback={financialMonth.weekendRollback ?? false}
+            overrides={financialMonth.overrides}
+          />
+          <IncomeFundingForm />
+        </>
       );
 
     case "budgetRecurring":

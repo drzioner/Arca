@@ -204,6 +204,9 @@ export async function completeBankAuth(params: { state: string | null; code: str
 export interface BankSyncSummary {
   imported: number;
   alreadyThere: number;
+  /** Rows skipped because their date is in a closed month; the account's cursor stays
+   *  before them so a later sync retries after reopening. */
+  locked?: number;
   /** ISO timestamp. */
   at: string;
   error?: BankSyncError;
@@ -478,6 +481,8 @@ async function syncOne(connection: BankConnection): Promise<BankSyncSummary> {
 
   let imported = 0;
   let alreadyThere = 0;
+  let locked = 0;
+  const withLocked = (summary: BankSyncSummary): BankSyncSummary => (locked > 0 ? { ...summary, locked } : summary);
   try {
     for (const { account, accountNumber } of accounts) {
       const iban = account.iban ?? accountNumber ?? account.accountUid;
@@ -493,7 +498,7 @@ async function syncOne(connection: BankConnection): Promise<BankSyncSummary> {
       }
       if (!fetched.ok) {
         const expired = fetched.error === "sessionExpired";
-        return finish({ imported, alreadyThere, at, error: expired ? "expired" : fetched.error }, expired);
+        return finish(withLocked({ imported, alreadyThere, at, error: expired ? "expired" : fetched.error }), expired);
       }
       if (account.bankId != null) await fillMissingAccountType(account, account.bankId);
       const rows = dropBeforeImportFrom(
@@ -505,18 +510,23 @@ async function syncOne(connection: BankConnection): Promise<BankSyncSummary> {
       const { fresh, present } = await dropRowsAlreadyImported(rows, fileUnder);
       const result = fresh.length > 0 ? await importParsedRows(fresh, { source: "bank" }) : null;
       imported += result?.imported ?? 0;
-      alreadyThere += present + (result?.skipped ?? 0);
+      alreadyThere += present + Math.max(0, (result?.skipped ?? 0) - (result?.locked ?? 0));
+      locked += result?.locked ?? 0;
       insertedIds.push(...(result?.insertedIds ?? []));
 
-      const newest = rows.reduce<string | null>((max, r) => (!max || r.date > max ? r.date : max), account.lastSyncedDate);
-      await db.update(bankConnectionAccounts).set({ lastSyncedDate: newest ?? at.slice(0, 10) }).where(eq(bankConnectionAccounts.id, account.id));
+      // A locked row was not imported: leave the cursor where it was so the next sync
+      // after reopening the month fetches it again instead of losing it.
+      if ((result?.locked ?? 0) === 0) {
+        const newest = rows.reduce<string | null>((max, r) => (!max || r.date > max ? r.date : max), account.lastSyncedDate);
+        await db.update(bankConnectionAccounts).set({ lastSyncedDate: newest ?? at.slice(0, 10) }).where(eq(bankConnectionAccounts.id, account.id));
+      }
     }
   } catch (e) {
     // Still leaves a trace (and keeps what earlier accounts brought in undoable).
-    await finish({ imported, alreadyThere, at, error: "unavailable" });
+    await finish(withLocked({ imported, alreadyThere, at, error: "unavailable" }));
     throw e;
   }
-  return finish({ imported, alreadyThere, at });
+  return finish(withLocked({ imported, alreadyThere, at }));
 }
 
 export type SyncOutcome =

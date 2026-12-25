@@ -1,4 +1,5 @@
 import type { BudgetRecurringMode } from "@/lib/app-settings";
+import type { BillStatus } from "@/lib/bill-status";
 import type { BudgetOverview } from "@/lib/budget-overview";
 import { daysInclusive, shiftDate } from "@/lib/date-range";
 
@@ -11,6 +12,8 @@ export interface SafeToSpend {
   spent: number;
   /** Bills still due this period that will count toward the budget once paid. */
   reserved: number;
+  /** `reserved` counts an estimate (a variable bill not paid yet). */
+  reservedEstimated: boolean;
   /** target − spent − reserved. Negative when over. */
   amount: number;
   /** What's left per day, today included; 0 when nothing is left. */
@@ -35,11 +38,53 @@ export interface UpcomingBill {
   /** YYYY-MM-DD */
   dueDate: string;
   isIncome: boolean;
+  /** The amount is an estimate. */
+  estimated?: boolean;
+  /** Marked paid without a movement: gone from the budget, whatever its due date. */
+  unrecorded?: boolean;
+}
+
+/**
+ * The bills Safe to spend sets money aside for: the ones still due, and the ones marked
+ * paid that no movement shows. Marking a bill never frees its money: once the movement
+ * comes in it counts as spent instead.
+ */
+export function budgetBills(statuses: readonly BillStatus[]): UpcomingBill[] {
+  return statuses
+    // A card payment settles purchases already counted as spent; reserving it as well
+    // would count the same money twice.
+    .filter((s) => s.source !== "card")
+    .filter((s) => s.unrecorded || (s.dueDate != null && s.paid !== true))
+    .map((s) => ({
+      categoryId: s.item.categoryId,
+      amount: s.amount ?? 0,
+      dueDate: s.dueDate ?? "",
+      isIncome: s.item.type === "income",
+      estimated: s.estimated,
+      unrecorded: s.unrecorded,
+    }));
+}
+
+/**
+ * The bills Safe to spend counts toward the budget for the rest of the period (still due,
+ * or marked paid with no movement): the one list every screen reserves money for.
+ */
+export function reservedBills(
+  overview: Pick<BudgetOverview, "allocated" | "to" | "categories"> & Partial<Pick<BudgetOverview, "budget">>,
+  bills: readonly UpcomingBill[],
+  recurringMode: BudgetRecurringMode,
+  today: string,
+): UpcomingBill[] {
+  const hasOverall = (overview.budget?.amount ?? 0) > 0;
+  return bills
+    .filter((b) => !b.isIncome && (b.unrecorded || b.dueDate >= today) && b.dueDate <= overview.to)
+    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode));
 }
 
 /**
  * Safe to spend has one definition: the budget for this period, minus what is spent
- * against it, minus the bills still due that will count toward it once paid. A bill
+ * against it, minus the bills still due (or paid but not recorded, see budgetBills) that
+ * will count toward it once paid. A bill
  * counts when its category is a variable category inside the budget and the
  * budget-and-recurring mode lets recurring bills count there — the same rule
  * getBudgetOverview applies to spend — so paying it later moves the money from
@@ -58,10 +103,8 @@ export function safeToSpend(
   const spent = hasOverall ? overview.totalSpent : overview.budgetedSpent;
   const billsSpent = (hasOverall ? overview.billsSpent : overview.budgetedBillsSpent) ?? 0;
 
-  const reserved = bills
-    .filter((b) => !b.isIncome && b.dueDate >= today && b.dueDate <= overview.to)
-    .filter((b) => countsTowardBudget(b.categoryId, overview.categories, hasOverall, true, recurringMode))
-    .reduce((s, b) => s + b.amount, 0);
+  const counted = reservedBills(overview, bills, recurringMode, today);
+  const reserved = counted.reduce((s, b) => s + b.amount, 0);
 
   const amount = target - spent - reserved;
   const totalDays = Math.max(1, daysInclusive(overview.from, overview.to));
@@ -79,6 +122,7 @@ export function safeToSpend(
     target,
     spent,
     reserved,
+    reservedEstimated: counted.some((b) => b.estimated),
     amount,
     perDay: Math.max(0, amount) / daysLeft,
     resetsOn: shiftDate(overview.to, 1),

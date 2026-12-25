@@ -22,24 +22,28 @@ import { ClearField, ClearInput } from "@/components/clear/field";
 import { IconTile } from "@/components/clear/icon-tile";
 import { Segmented } from "@/components/clear/segmented";
 import { Amount } from "@/components/clear/amount";
-import { BudgetStrategyEditor, strategyTotal, type BudgetStrategyDraft } from "@/app/budget/budget-strategy-editor";
-import { MoneyInput, parseMoney } from "@/app/settings/account-edit-dialogs";
+import { BudgetStrategyEditor } from "@/app/budget/budget-strategy-editor";
+import { BUDGET_PARTS, defaultRecurringPart, strategyTotal, type BudgetStrategy } from "@/lib/budget-parts";
+import { MoneyInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 import { NewAccountsPrompt } from "@/components/new-accounts-prompt";
 import { ImportColumnMapping, type NeedsMappingResponse } from "@/components/import-column-mapping";
+import { getCurrentCurrency } from "@/lib/format";
 import type { Bank } from "@/db/schema";
 import { cn } from "@/lib/utils";
 import { StepFooter, StepHeading, StepNotice } from "../onboarding-ui";
 
 // ── 8 · Budget strategy (Onboard-08) ──────────────────────────────────────────
 
-const PRESETS: BudgetStrategyDraft[] = [
-  { nodig: 50, willen: 30, sparen: 20 },
-  { nodig: 60, willen: 20, sparen: 20 },
-  { nodig: 70, willen: 20, sparen: 10 },
+/** 50/30/20 and its usual variants, whose "savings and debts" share is halved between the two. */
+export const STRATEGY_PRESETS: BudgetStrategy[] = [
+  { nodig: 50, schulden: 10, willen: 30, sparen: 10 },
+  { nodig: 60, schulden: 10, willen: 20, sparen: 10 },
+  { nodig: 70, schulden: 5, willen: 20, sparen: 5 },
 ];
 
-const same = (a: BudgetStrategyDraft, b: BudgetStrategyDraft) => a.nodig === b.nodig && a.willen === b.willen && a.sparen === b.sparen;
-const splitLabel = (s: BudgetStrategyDraft) => `${s.nodig} / ${s.willen} / ${s.sparen}`;
+const same = (a: BudgetStrategy, b: BudgetStrategy) => BUDGET_PARTS.every((part) => a[part] === b[part]);
+const splitLabel = (s: BudgetStrategy) => BUDGET_PARTS.map((part) => s[part]).join(" / ");
 
 export function StrategyStep({
   value,
@@ -48,15 +52,15 @@ export function StrategyStep({
   onBack,
   onNext,
 }: {
-  value: BudgetStrategyDraft;
-  onChange: (v: BudgetStrategyDraft) => void;
+  value: BudgetStrategy;
+  onChange: (v: BudgetStrategy) => void;
   pending: boolean;
   onBack?: () => void;
   onNext: () => void;
 }) {
   const t = useTranslations("onboarding.strategy");
   const tApp = useTranslations("onboarding");
-  const presetIndex = PRESETS.findIndex((p) => same(p, value));
+  const presetIndex = STRATEGY_PRESETS.findIndex((p) => same(p, value));
   const ok = strategyTotal(value) === 100;
 
   const chip = (on: boolean) =>
@@ -72,7 +76,7 @@ export function StrategyStep({
       <div className="flex flex-col gap-[22px]">
         <div role="group" aria-labelledby="ob-presets" className="flex flex-wrap items-center gap-2">
           <span id="ob-presets" className="mr-1 text-[13px] font-bold text-clear-ink-2">{t("presets")}</span>
-          {PRESETS.map((p, i) => (
+          {STRATEGY_PRESETS.map((p, i) => (
             <button key={splitLabel(p)} type="button" aria-pressed={presetIndex === i} onClick={() => onChange(p)} className={chip(presetIndex === i)}>
               {splitLabel(p)}
             </button>
@@ -139,7 +143,7 @@ export function BillStep({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const parsedAmount = parseMoney(amount);
+  const parsedAmount = parseMoneyInput(amount);
   const day = /^\d+$/.test(dueDay) ? Number(dueDay) : null;
   const dayValid = day == null ? dueDay === "" : day >= 1 && day <= 31;
   const filled = name.trim() !== "" && parsedAmount != null && parsedAmount > 0 && dayValid;
@@ -158,7 +162,7 @@ export function BillStep({
           type,
           amount: parsedAmount,
           frequency: "monthly",
-          budgetType: "nodig",
+          budgetType: defaultRecurringPart(type),
           dueDay: day,
           matchPattern: name.trim(),
         }),
@@ -339,6 +343,10 @@ export function ImportStep({
 }) {
   const t = useTranslations("onboarding.import");
   const tApp = useTranslations("onboarding");
+  // In Colombia the banks behind the built-in readers don't apply: the movements come
+  // from the card statement PDF, the savings statement XLSX and the automatic e-mail
+  // capture, which live in Settings › Import — say that instead of the bank list.
+  const colombia = getCurrentCurrency() === "COP";
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [fileName, setFileName] = useState("");
@@ -377,7 +385,7 @@ export function ImportStep({
 
   return (
     <>
-      <StepHeading title={t("title")} subtitle={t("subtitle")} />
+      <StepHeading title={t("title")} subtitle={colombia ? t("subtitleCop") : t("subtitle")} />
 
       {files.map((f, i) => (
         <div key={`${f.name}-${i}`} role="status" className="flex items-center gap-3.5 rounded-clear-tile bg-clear-mint px-4 py-3.5">
@@ -437,7 +445,7 @@ export function ImportStep({
             </IconTile>
             <span className="flex flex-col gap-1">
               <span className="text-[15px] font-bold">{t("choose")}</span>
-              <span className="text-[13px] leading-[1.45] text-clear-muted">{t("chooseHint")}</span>
+              <span className="text-[13px] leading-[1.45] text-clear-muted">{colombia ? t("chooseHintCop") : t("chooseHint")}</span>
             </span>
           </>
         ) : (

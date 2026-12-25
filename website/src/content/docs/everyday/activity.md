@@ -22,7 +22,7 @@ The chips above the list narrow it down. Tap a chip to set it, and the × to cle
 | **Period** | All time, today, yesterday, this month, previous month, half a year, a year, or your own dates. Months follow your [financial month](/Arca/settings/preferences/#financial-month). |
 | **Accounts** | One or more accounts. |
 | **Categories** | One or more categories. |
-| **Nature** | Needs, wants or savings. |
+| **Nature** | Needs, commitments, wants or savings. |
 | **Recurring** | Only transactions that belong to a recurring item. |
 | **Amount** | A minimum and/or maximum. |
 | **Operation type** | Only income or only expenses. |

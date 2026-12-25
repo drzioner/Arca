@@ -1,8 +1,11 @@
 import { createTranslator } from "next-intl";
 import en from "../../messages/en.json";
 import nl from "../../messages/nl.json";
-import { defaultLocale, locales, type Locale } from "@/i18n/config";
-import { formatEur } from "@/lib/format";
+import es from "../../messages/es.json";
+import { defaultLocale, intlLocale, locales, type Locale } from "@/i18n/config";
+import { approx } from "@/lib/amount-mode";
+import { formatSignedEur, getCurrentCurrency } from "@/lib/format";
+import { scaledAmount } from "@/lib/money-scale";
 import type { NoticeParams } from "@/lib/notification-rules";
 
 // Renders a stored notice (translation keys + params) in one language: for the
@@ -10,7 +13,7 @@ import type { NoticeParams } from "@/lib/notification-rules";
 // device it goes to. `amount` and `threshold` render as money (the currency set for this
 // process, see setCurrentCurrency), `date` as a short date; other params as they are.
 
-const MESSAGES = { en, nl } as const;
+const MESSAGES = { en, nl, es } as const;
 
 export function parseParams(value: string | null | undefined): NoticeParams {
   if (!value) return {};
@@ -25,10 +28,10 @@ export function parseParams(value: string | null | undefined): NoticeParams {
 function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
   const out: NoticeParams = { ...params };
   for (const key of ["amount", "threshold"]) {
-    if (typeof out[key] === "number") out[key] = formatEur(out[key] as number);
+    if (typeof out[key] === "number") out[key] = formatSignedEur(out[key] as number);
   }
   if (typeof out.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(out.date)) {
-    out.date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${out.date}T12:00:00`));
+    out.date = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(new Date(`${out.date}T12:00:00`));
   }
   return out;
 }
@@ -36,7 +39,15 @@ function formatParams(params: NoticeParams, locale: Locale): NoticeParams {
 export function renderNotice(notice: { title: string; body: string; params: string | null }, localeIn: string): { title: string; body: string } {
   const locale = locales.includes(localeIn as Locale) ? (localeIn as Locale) : defaultLocale;
   const t = createTranslator({ locale, messages: MESSAGES[locale] as Record<string, unknown> });
-  const params = formatParams(parseParams(notice.params), locale);
+  const stored = parseParams(notice.params);
+  const params = formatParams(stored, locale);
+  // Notices stored before the forecast threshold was scaled to the currency carry the
+  // old €500 default; show today's scaled line for them too.
+  if (stored.threshold === 500) {
+    const scaled = scaledAmount(500, getCurrentCurrency());
+    if (scaled !== 500) params.threshold = formatSignedEur(scaled);
+  }
+  if (stored.estimated) params.amount = t("notifications.estimated" as never, { amount: approx(String(params.amount), true) } as never);
   const say = (key: string) => {
     try {
       return (t as unknown as (key: string, values: NoticeParams) => string)(key, params);

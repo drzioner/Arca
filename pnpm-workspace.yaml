@@ -1,0 +1,13 @@
+# pnpm settings (pnpm 12 reads them from here, not from .npmrc).
+
+# Install scripts run for the packages set to true only. pnpm fails the install on a
+# package with a script that is not listed, so a new one is a decision, not a surprise.
+allowBuilds:
+  # These ship their binary as an optional platform package; the script is only a fallback.
+  "@parcel/watcher": false
+  "@swc/core": false
+  fsevents: false
+  # Its script only installs the git hooks; that is `pnpm exec lefthook install`, on purpose.
+  lefthook: false
+  # Its postinstall only pings opencollective; the OCR worker needs no build step.
+  tesseract.js: false

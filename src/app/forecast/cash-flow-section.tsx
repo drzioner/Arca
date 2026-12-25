@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/config";
 import {
   IconAlertTriangle,
   IconArrowDownLeft,
@@ -11,11 +13,12 @@ import {
   IconPlus,
   IconTrendingDown,
   IconTrendingUp,
+  IconWallet,
 } from "@tabler/icons-react";
-import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader, ClearTile } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { Segmented } from "@/components/clear/segmented";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { StatTile } from "@/components/clear/stat-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { formatEur, formatEurWhole } from "@/lib/format";
@@ -34,6 +37,7 @@ const STATUS_CHIP: Record<ForecastStatus, { tone: "mint" | "butter" | "rose" | "
   warning: { tone: "butter", icon: <IconAlertTriangle stroke={2.4} aria-hidden /> },
   critical: { tone: "rose", icon: <IconTrendingDown stroke={2.4} aria-hidden /> },
   empty: { tone: "neutral", icon: <IconTrendingUp stroke={2.4} aria-hidden /> },
+  unknown: { tone: "neutral", icon: <IconWallet stroke={2.2} aria-hidden /> },
 };
 
 /**
@@ -44,7 +48,7 @@ const STATUS_CHIP: Record<ForecastStatus, { tone: "mint" | "butter" | "rose" | "
 export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecast; today: string }) {
   const t = useTranslations("insights.forecast");
   const locale = useLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const [range, setRange] = useState<Range>("d30");
 
   const shortDate = (date: string) => new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
@@ -53,8 +57,9 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
   const end = shiftDate(today, RANGE_DAYS[range]);
   const points = cashFlow.points.filter((p) => p.date <= end);
   const events = cashFlow.events.filter((e) => e.date <= end);
-  const totalIn = events.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
-  const totalOut = events.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
+  const counted = events.filter((e) => e.affectsBalance !== false);
+  const totalIn = counted.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
+  const totalOut = counted.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
   const net = totalIn - totalOut;
   const nextIncome = events.find((e) => e.amount > 0) ?? null;
 
@@ -65,7 +70,7 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
   const limit = cashFlow.overdraftLimit;
   const safety = safetyLine(threshold, cashFlow);
   const verdict = judgeForecast(lowest.amount, threshold, cashFlow);
-  const status: ForecastStatus = cashFlow.status === "empty" ? "empty" : verdict.status;
+  const status: ForecastStatus = cashFlow.status === "empty" || cashFlow.status === "unknown" ? cashFlow.status : verdict.status;
   // In spendable mode the overdraft is part of the money, so a healthy line is described
   // by how far it stays above the limit rather than above a safety line near zero.
   const healthyKey = limit > 0 && cashFlow.overdraftMode === "spendable" ? "status.healthyOverdraftBody" : "status.healthyBody";
@@ -125,7 +130,7 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
               <span className="size-2.5 rounded-full bg-clear-positive-fill" />
               {t("legend.in")}
             </span>
-            {threshold > 0 && (
+            {cashFlow.hasStartingBalance && threshold > 0 && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-4 border-t-2 border-dashed border-clear-negative-fill" />
                 {t("legend.safety")}
@@ -139,17 +144,19 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
             )}
           </span>
         </ClearTile>
-        <CashFlowChart points={points} events={events} safety={threshold > 0 ? safety : null} overdraftLimit={limit} label={chartLabel} />
+        <CashFlowChart points={points} events={events} safety={cashFlow.hasStartingBalance && threshold > 0 ? safety : null} overdraftLimit={limit} label={chartLabel} />
       </ClearCard>
 
-      <div className="flex flex-col gap-5 lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
+      {/* min-w-0: same reason as the other Insights cards — a truncated list row's
+          min-content must not widen the grid track past a phone's width. */}
+      <div className="flex min-w-0 flex-col gap-5 lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
         {/* The range in numbers */}
         <section aria-label={t("numbers.label", { range })} className="grid grid-cols-2 gap-2.5 rounded-clear-card bg-clear-card p-3.5 font-clear text-clear-ink">
           <StatTile
             highlight
             label={t("numbers.nextIncome")}
             icon={<IconCoins aria-hidden />}
-            value={nextIncome ? <Amount value={nextIncome.amount} whole className="text-[26px] lg:text-[30px]" /> : <span className="clear-amount text-[26px] lg:text-[30px]">—</span>}
+            value={nextIncome ? <TileAmount value={nextIncome.amount} className="text-[26px] lg:text-[30px]" /> : <span className="clear-amount text-[26px] lg:text-[30px]">—</span>}
             foot={
               nextIncome
                 ? t("numbers.nextIncomeFoot", { name: nextIncome.name, date: shortDate(nextIncome.date), days: daysInclusive(today, nextIncome.date) - 1 })
@@ -159,19 +166,19 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
           <StatTile
             label={t("numbers.in")}
             icon={<IconArrowDownLeft className="text-clear-positive" aria-hidden />}
-            value={<Amount value={totalIn} whole className="text-[26px] lg:text-[30px]" />}
-            foot={t("numbers.inFoot", { count: events.filter((e) => e.amount > 0).length })}
+            value={<TileAmount value={totalIn} className="text-[26px] lg:text-[30px]" />}
+            foot={t("numbers.inFoot", { count: counted.filter((e) => e.amount > 0).length })}
           />
           <StatTile
             label={t("numbers.out")}
             icon={<IconArrowUpRight className="text-clear-negative" aria-hidden />}
-            value={<Amount value={totalOut} whole className="text-[26px] lg:text-[30px]" />}
-            foot={t("numbers.outFoot", { count: events.filter((e) => e.amount < 0).length })}
+            value={<TileAmount value={totalOut} className="text-[26px] lg:text-[30px]" />}
+            foot={t("numbers.outFoot", { count: counted.filter((e) => e.amount < 0).length })}
           />
           <StatTile
             label={t("numbers.net")}
             icon={net >= 0 ? <IconTrendingUp aria-hidden /> : <IconTrendingDown aria-hidden />}
-            value={<Amount value={net} whole sign="always" className={cn("text-[26px] lg:text-[30px]", net > 0 && "text-clear-positive", net < 0 && "text-clear-negative")} />}
+            value={<TileAmount value={net} sign="always" className={cn("text-[26px] lg:text-[30px]", net > 0 && "text-clear-positive", net < 0 && "text-clear-negative")} />}
             foot={t("numbers.netFoot", { date: longDate(end) })}
           />
         </section>
@@ -196,6 +203,15 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
                 <IconPlus aria-hidden />
                 {t("status.emptyAction")}
               </AddRecurringButton>
+            </>
+          ) : status === "unknown" ? (
+            <>
+              <span className="text-[22px] leading-tight font-extrabold tracking-[-0.02em]">{t("status.unknownTitle")}</span>
+              <span className="text-[15px] leading-normal text-clear-hero-ink-2">{t("status.unknownBody")}</span>
+              <Link href="/settings?panel=accounts&balances=1" className={cn(clearButtonVariants(), "mt-auto self-start bg-clear-hero-ink text-clear-hero no-underline hover:opacity-90")}>
+                <IconWallet aria-hidden />
+                {t("status.unknownAction")}
+              </Link>
             </>
           ) : (
             <>
@@ -250,7 +266,6 @@ export function CashFlowSection({ cashFlow, today }: { cashFlow: CashFlowForecas
                         b: bold,
                       })}</MoneyText>
               </span>
-              {!cashFlow.hasStartingBalance && <span className="mt-auto text-[13px] text-clear-hero-ink-2">{t("status.cumulative")}</span>}
             </>
           )}
         </ClearCard>

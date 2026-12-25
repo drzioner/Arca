@@ -2,7 +2,8 @@ import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import path from "path";
-import { runConfigSync, applyDefaultCategoryRulesSync } from "@/lib/config-sync";
+import { runConfigSync } from "@/lib/config-sync";
+import { upgradeDefaultCategories } from "@/lib/default-categories-upgrade";
 import { migrateCategoryGroups } from "@/lib/category-groups-migration";
 import { migrateCategoryKinds } from "@/lib/category-kinds-migration";
 import { deriveMerchantName, normalizeMerchantKey } from "@/lib/merchant-name";
@@ -11,10 +12,16 @@ import { matchMerchantPattern, sortPatterns } from "@/lib/merchant-patterns";
 import { migrateBrandRulesToMerchants } from "@/lib/brand-rules-migration";
 import { migrateAutoRecurringItems } from "@/lib/recurring-migration";
 import { cleanUpCityMerchants } from "@/lib/merchant-cleanup-migration";
+import { renamePagoMerchants } from "@/lib/merchant-payee-migration";
 import { pairTransfers } from "@/lib/transfer-pairs";
+import { moveSavingsGoals } from "@/lib/savings-goals-migration";
+import { migrateOwnMoney } from "@/lib/own-money-reclassify";
+import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
+import { registerSearchFunctions } from "@/lib/search-text";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { DEFAULT_CATEGORIES, normalizeMatchingPattern } from "@/config/categories";
-import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, DEBT_PAYMENTS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, STATEMENT_FILES_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
+import { ensureMonthLock } from "@/lib/month-lock-sql";
+import { ensureUserAppLocks } from "@/lib/user-app-lock-sql";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
 // full schema for fresh databases — run on first start and by `npm run db:init`). Any
@@ -30,10 +37,15 @@ const DB_PATH =
 // until the first real query keeps the build DB-free and keeps finance.db out of the image.
 function initDb(): BetterSQLite3Database<typeof schema> {
   const sqlite = new Database(DB_PATH);
+  // Next.js ends the process itself after a SIGTERM (`docker stop`). Closing here folds the
+  // -wal file into the database, so what a stopped container leaves is one complete file.
+  process.once("exit", () => sqlite.close());
 
   // Enable WAL mode for better performance
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");
+registerOwnMoneyFunctions(sqlite);
+registerSearchFunctions(sqlite);
 
 // A brand-new database (first run, or DB_PATH pointing at a file that doesn't exist yet)
 // has no tables: create the full schema and default rows first, so `npm run db:init` is
@@ -99,6 +111,29 @@ sqlite.exec(`
 addColumnIfMissing("transactions", "account", "TEXT");
 addColumnIfMissing("transactions", "counter_account", "TEXT");
 
+// Auto-migrate: income funding month (lib/funding-month.ts). The month a salary paid in
+// the last days of the month is available in, and whether the owner set it by hand.
+addColumnIfMissing("transactions", "funds_month", "TEXT");
+addColumnIfMissing("transactions", "funds_month_manual", "INTEGER NOT NULL DEFAULT 0");
+// Per recurring income item: automatic / same_month / next_month (NULL = automatic).
+addColumnIfMissing("recurring_items", "funding_mode", "TEXT");
+
+// Auto-migrate: income_funding_since (lib/funding-month.ts). Stored once, the first time
+// the funds-month columns are in place: the first day of the current month. The automatic
+// rule never applies to rows dated before it, so history keeps counting by its real date
+// however often rules, imports or recurring items are edited afterwards.
+{
+  const cols = sqlite.prepare("PRAGMA table_info(transactions)").all() as Array<{ name: string }>;
+  if (cols.some((c) => c.name === "funds_month")) {
+    const stored = sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'income_funding_since'`).get();
+    if (!stored) {
+      const now = new Date();
+      const since = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('income_funding_since', ?)`).run(since);
+    }
+  }
+}
+
 // Auto-migrate: change categories.name UNIQUE → UNIQUE(name, "group")
 {
   const row = sqlite.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='categories'`).get() as { sql: string } | undefined;
@@ -131,6 +166,7 @@ sqlite.exec(`
     display_name    TEXT,
     card_type       TEXT,
     expiration_date TEXT,
+    holder_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at      TEXT    DEFAULT (datetime('now'))
   )
 `);
@@ -342,6 +378,8 @@ sqlite.exec(`
 // Auto-migrate: payments recorded on a debt by hand (extra and lump-sum payments, and the
 // "paid" mark for a debt without a linked bill), see DEBT_PAYMENTS_TABLE_SQL.
 sqlite.exec(DEBT_PAYMENTS_TABLE_SQL);
+sqlite.exec(DEBT_BANK_VALUES_TABLE_SQL);
+sqlite.exec(CARD_STATEMENTS_TABLE_SQL);
 
 // Auto-migrate: debt direction —"owe" (you owe someone) vs "owed" (someone owes you).
 addColumnIfMissing("debts", "direction", "TEXT NOT NULL DEFAULT 'owe'");
@@ -429,11 +467,17 @@ if (addColumnIfMissing("recurring_items", "paused", "INTEGER NOT NULL DEFAULT 0"
 // Auto-migrate: more names a recurring item matches (JSON array; see recurringItems.altMatchPatterns)
 addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
 
+// Auto-migrate: fixed or variable amount (see recurringItems.amountMode). Every existing
+// item stays fixed, one with a min/max match range included.
+addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fixed'");
+
   // Auto-migrate: per-account "count towards net worth" toggle
   addColumnIfMissing("banks", "include_in_net_worth", "INTEGER NOT NULL DEFAULT 0");
 
   // Auto-migrate: per-account overdraft limit (positive amount the account may go below zero)
   addColumnIfMissing("banks", "overdraft_limit", "REAL");
+  // 1.25.0: optional holder (one household member, or NULL = joint account), information only.
+  addColumnIfMissing("banks", "holder_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
   addColumnIfMissing("vermogen_accounts", "include_in_net_worth", "INTEGER NOT NULL DEFAULT 1");
 
   // Auto-migrate: per-asset-account glyph (editable in the account edit sheet)
@@ -518,6 +562,9 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   // One-time: drop the merchants the old extractor made out of a town name (see
   // src/lib/merchant-cleanup-migration.ts); the backfill below links their rows again.
   cleanUpCityMerchants(sqlite);
+  // One-time: "Pago a <payee>" merchants become the payee's name (see
+  // src/lib/merchant-payee-migration.ts).
+  renamePagoMerchants(sqlite);
 
   // Backfill: derive a merchant for every transaction that doesn't have one yet.
   // Runs on every boot but only ever looks at merchant_id IS NULL rows, so after the
@@ -595,41 +642,6 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
     }
   }
 
-  // Auto-migrate: short config-seeded patterns become whole-word matches. They were
-  // seeded as "contains", so a 2–5 character pattern matched inside unrelated words —
-  // "MBO" (Education) swallowed every "Jumbo" transaction, "Spa" every "Spar", etc.
-  // Only touches rules on config-managed (is_default) categories whose pattern still
-  // matches the config verbatim, so a user-edited or user-created rule is left alone.
-  {
-    const shortDefaults = new Set(
-      DEFAULT_CATEGORIES.flatMap((def) => def.matchingPatterns ?? [])
-        .map((raw) => normalizeMatchingPattern(raw))
-        .filter((p) => p.match === "word")
-        .map((p) => p.pattern.trim().toLowerCase()),
-    );
-    if (shortDefaults.size > 0) {
-      const candidates = sqlite
-        .prepare(`
-          SELECT r.id, r.name_pattern AS namePattern
-          FROM category_rules r JOIN categories c ON c.id = r.category_id
-          WHERE c.is_default = 1 AND r.name_whole_word = 0 AND r.name_pattern IS NOT NULL
-        `)
-        .all() as Array<{ id: number; namePattern: string }>;
-      const promote = sqlite.prepare(`UPDATE category_rules SET name_whole_word = 1 WHERE id = ?`);
-      const run = sqlite.transaction(() => {
-        let n = 0;
-        for (const rule of candidates) {
-          if (shortDefaults.has(rule.namePattern.trim().toLowerCase())) n += promote.run(rule.id).changes;
-        }
-        return n;
-      });
-      // Re-apply the default rules to existing transactions, so rows already filed under
-      // the wrong category by the old contains-match (every "Jumbo" in Education) are
-      // corrected on this boot rather than only on the next import.
-      if (run() > 0) applyDefaultCategoryRulesSync(sqlite);
-    }
-  }
-
   // Seed src/config/categories.ts (first run only) and repair rules and parents.
   // Runs synchronously as part of db init so it's guaranteed to complete before any
   // query in the app — see src/lib/config-sync.ts for why (layout/page render in
@@ -648,20 +660,23 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   // Brand icon rules become merchant patterns, logos and colours (one time).
   migrateBrandRulesToMerchants(sqlite);
 
-  // Backfill: normalize budget types to their canonical Dutch keys (nodig/willen/sparen).
-  // The category seed (src/config/categories.ts) stores English labels ("Needs"/"Wants"/
-  // "Savings") and config-sync inserts them verbatim, but every runtime query filters on
+  // Backfill: normalize budget types to their canonical Dutch keys (BUDGET_PARTS).
+  // The category seed (src/config/categories.ts) stores English labels ("Needs"/
+  // "Commitments"/"Wants"/"Savings") and config-sync inserts them verbatim, but every runtime query filters on
   // the Dutch keys — so an un-normalized row silently drops out of the dashboard and
   // analytics (it still shows on Trends, which groups by category regardless). Runs after
   // runConfigSync so freshly-seeded rows are healed on the same boot, and every boot so
   // existing databases self-heal. Idempotent — canonical rows already match and are skipped.
   sqlite.exec(`UPDATE categories        SET budget_type = 'nodig'  WHERE lower(budget_type) IN ('needs','need')`);
+  sqlite.exec(`UPDATE categories        SET budget_type = 'schulden' WHERE lower(budget_type) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE categories        SET budget_type = 'willen' WHERE lower(budget_type) IN ('wants','want')`);
   sqlite.exec(`UPDATE categories        SET budget_type = 'sparen' WHERE lower(budget_type) IN ('savings','saving')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'nodig'  WHERE lower(budget_type) IN ('needs','need')`);
+  sqlite.exec(`UPDATE recurring_items   SET budget_type = 'schulden' WHERE lower(budget_type) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'willen' WHERE lower(budget_type) IN ('wants','want')`);
   sqlite.exec(`UPDATE recurring_items   SET budget_type = 'sparen' WHERE lower(budget_type) IN ('savings','saving')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'nodig'  WHERE lower(budget_type_override) IN ('needs','need')`);
+  sqlite.exec(`UPDATE transactions      SET budget_type_override = 'schulden' WHERE lower(budget_type_override) IN ('commitments','commitment')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'willen' WHERE lower(budget_type_override) IN ('wants','want')`);
   sqlite.exec(`UPDATE transactions      SET budget_type_override = 'sparen' WHERE lower(budget_type_override) IN ('savings','saving')`);
 
@@ -687,8 +702,16 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   // "Clear all" on /notifications hides rows instead of deleting them (dedupe needs them).
   addColumnIfMissing("notifications", "cleared_at", "TEXT");
 
+  // Auto-migrate: idempotency keys for the offline outbox (POST /api/transactions with
+  // an Idempotency-Key header, see src/lib/offline-outbox.ts).
+  sqlite.exec(IDEMPOTENCY_KEYS_TABLE_SQL);
+
   // The old detector's items, re-tested against the new rules (one time).
   migrateAutoRecurringItems(sqlite);
+
+  // What this release adds to or changes in the default categories (each step one time).
+  // After everything above: it compares stored budget types, groups and kinds.
+  upgradeDefaultCategories(sqlite);
 
   // Auto-migrate: accounts are recognised in the transactions (src/lib/internal-transfers.ts):
   // a hand-kept account by its number and other names, an imported one by other names
@@ -700,7 +723,66 @@ addColumnIfMissing("recurring_items", "alt_match_patterns", "TEXT");
   migrateOwnAccounts(sqlite);
   addColumnIfMissing("transactions", "not_transfer", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("transactions", "transfer_pair_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
+  addColumnIfMissing("transactions", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL");
+  addColumnIfMissing("transactions", "alert_fingerprint", "TEXT");
+  // Foreign-currency alert conversion (lib/fx-trm.ts), added before the month-lock
+  // triggers below are ensured so a closed month and these columns coexist on upgrade.
+  addColumnIfMissing("transactions", "original_amount", "REAL");
+  addColumnIfMissing("transactions", "original_currency", "TEXT");
+  addColumnIfMissing("transactions", "fx_rate", "REAL");
+  addColumnIfMissing("transactions", "fx_rate_date", "TEXT");
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
+
+  // Auto-migrate: a debt's repayment terms and a credit card's limit and days.
+  addDebtTermAndCardColumns(sqlite);
+  addBalanceColumns(sqlite);
+  addDebtLoanColumns(sqlite);
+  moveSavingsGoals(sqlite);
+
+  // Stored rows are read again for own money in the bank's own words (one time). Before the
+  // pairing pass, so its log entry holds the pairs it makes and undoing it breaks them.
+  migrateOwnMoney(sqlite);
   pairTransfers(sqlite);
+
+  // Auto-migrate: a credit card's rates and fees.
+  sqlite.exec(CARD_COSTS_TABLE_SQL);
+
+  // Auto-migrate: payslip document types and the original file (1.22.0). The per-period
+  // unique index becomes per-period-and-type, so a prima of the same period as the
+  // salary (or cesantías, or another payment) coexists with it instead of being
+  // refused: index only, no column or row is rewritten — the old index is dropped after
+  // the new one is in place, so a failure in between never leaves the table without
+  // either protection. The columns must exist BEFORE PAYSLIP_TABLES_SQL runs because
+  // its CREATE UNIQUE INDEX names document_type on an already-deployed 1.21.0 table.
+  // payslip_files holds the metadata of the original upload (the file lives under the
+  // data dir, lib/payslip-documents.ts), like debt_documents does.
+  {
+    const cols = sqlite.prepare("PRAGMA table_info(payslips)").all() as Array<{ name: string }>;
+    if (cols.length > 0) {
+      addColumnIfMissing("payslips", "document_type", "TEXT NOT NULL DEFAULT 'salary'");
+      addColumnIfMissing("payslips", "pay_date", "TEXT");
+      addColumnIfMissing("payslips", "income_transaction_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
+      addColumnIfMissing("payslips", "income_created", "INTEGER NOT NULL DEFAULT 0");
+      sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_type_unique ON payslips(user_id, period_from, period_to, document_type)`);
+      sqlite.exec(`DROP INDEX IF EXISTS payslips_user_period_unique`);
+    }
+  }
+
+  // Auto-migrate: payroll statements ("Mi nómina"). Creates the payslip tables when
+  // missing (and their indexes when not already created by the upgrade above).
+  sqlite.exec(PAYSLIP_TABLES_SQL);
+
+  // 1.33.0: the original of every imported statement (lib/statement-files.ts).
+  sqlite.exec(STATEMENT_FILES_TABLE_SQL);
+
+  // 1.24.0: month close tables and lock triggers. Runs after every boot migration and
+  // backfill above, so an existing database upgrades its old rows before the triggers
+  // exist; idempotent on every later boot.
+  ensureMonthLock(sqlite);
+
+  // 1.24.1: the app lock moves from the household to each person.
+  ensureUserAppLocks(sqlite);
 
   return drizzle(sqlite, { schema });
 }

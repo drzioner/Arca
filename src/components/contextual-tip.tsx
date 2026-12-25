@@ -25,6 +25,7 @@ export function ContextualTip({
   inDialog = false,
   title,
   body,
+  link,
   onShown,
 }: {
   id: TipId;
@@ -35,6 +36,7 @@ export function ContextualTip({
   /** Copy overrides for a tip whose text depends on data (the version card). */
   title?: string;
   body?: string;
+  link?: { href: string; label: string } | null;
   /** For a tip that repeats on a new occasion: records the occasion (see useContextualTip). */
   onShown?: () => void;
 }) {
@@ -66,7 +68,7 @@ export function ContextualTip({
           // pointer-events lock vaul applies while a modal sheet is open.
           data-dialog-keep-open=""
         >
-          <TipCard id={id} onDismiss={dismiss} onDismissAll={dismissAll} title={title} body={body} />
+          <TipCard id={id} onDismiss={dismiss} onDismissAll={dismissAll} title={title} body={body} link={link} />
         </m.div>
       )}
     </AnimatePresence>,

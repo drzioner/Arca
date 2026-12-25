@@ -13,6 +13,8 @@ import { formatEur, currencySymbol } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { MoneyText } from "@/components/clear/money";
+import { MoneyTextInput } from "@/components/clear/money-input";
+import { parseMoneyInput } from "@/lib/money-input";
 
 interface Suggestion {
   id: number;
@@ -38,9 +40,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-const num = (v: string) => parseFloat(v.replace(",", "."));
+const num = (v: string) => parseMoneyInput(v, { allowExpressions: false, allowNegative: false }) ?? NaN;
 const toInput = (n: number) => n.toFixed(2).replace(".", ",");
-const AMOUNT_CHARS = /[^0-9.,]/g;
 
 /**
  * Link money that came in (a Tikkie, a refund) to the expense it paid back. Pick one of
@@ -145,12 +146,12 @@ export function LinkDialog({ tikkie, open, onOpenChange }: Props) {
         <span aria-hidden className="text-[15px] font-bold text-clear-muted">
           {currencySymbol()}
         </span>
-        <input
+        <MoneyTextInput
           id={id}
-          inputMode="decimal"
-          autoComplete="off"
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(AMOUNT_CHARS, ""))}
+          onChange={onChange}
+          allowExpressions={false}
+          allowNegative={false}
           className="h-full min-w-0 flex-1 bg-transparent p-0 text-[15px] font-extrabold tabular-nums text-clear-ink outline-none"
         />
       </div>

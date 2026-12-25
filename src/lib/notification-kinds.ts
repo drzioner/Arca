@@ -8,6 +8,7 @@
 export const NOTIFICATION_KINDS = [
   "billDueSoon",
   "billOverdue",
+  "cardPaymentDue",
   "forecastShortfall",
   "paydayCheckIn",
   "bankConsentExpiring",
@@ -27,6 +28,7 @@ export function isNotificationKind(value: unknown): value is NotificationKind {
 export const NOTIFICATION_TONE: Record<NotificationKind, "ember" | "peach" | "mint" | "sky" | "lilac" | "butter" | "stone"> = {
   billDueSoon: "butter",
   billOverdue: "ember",
+  cardPaymentDue: "butter",
   forecastShortfall: "ember",
   paydayCheckIn: "mint",
   bankConsentExpiring: "peach",

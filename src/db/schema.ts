@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -15,7 +16,7 @@ export const categories = sqliteTable("categories", {
   // What the money counts as: "income", "savings" or "" (spending). A group's kind is
   // the default for its categories. (Older rows may hold bill/debt/… — read as spending.)
   group: text("group").notNull().default(""),
-  // nodig (need) | willen (want) | sparen (save) — not income; that's `group` instead
+  // nodig (need) | schulden (commitment) | willen (want) | sparen (save) — not income; that's `group` instead
   budgetType: text("budget_type"),
   color: text("color"),
   icon: text("icon"),
@@ -107,7 +108,7 @@ export const transactions = sqliteTable("transactions", {
   brandIconBgColor: text("brand_icon_bg_color"),
   notes: text("notes"),
   customName: text("custom_name"),
-  // Per-transaction override of the category's budget type (nodig/willen/sparen).
+  // Per-transaction override of the category's budget type (nodig/schulden/willen/sparen).
   // Only applies to this one transaction; the category's own budgetType is untouched.
   budgetTypeOverride: text("budget_type_override"),
   // true = manually marked as own-account transfer (e.g. Google Pay without counter account)
@@ -136,7 +137,7 @@ export const transactions = sqliteTable("transactions", {
   // Drives the auto-assigned category and the recurring item's friendly-name override.
   recurringItemId: integer("recurring_item_id").references(() => recurringItems.id, { onDelete: "set null" }),
   // Manual override for the internal-transfer sub-type (savings/investments/credit_card_payment/
-  // cash_withdrawal/shared_account/other). Null = derive it from the opposite account's
+  // cash_advance/loan_received/cash_withdrawal/shared_account/other). Null = derive it from the opposite account's
   // banks.transferKind (see src/lib/internal-transfers.ts effectiveTransferTypeExpr).
   transferType: text("transfer_type"),
   // The other leg when this row is one half of a move between two imported accounts
@@ -146,6 +147,21 @@ export const transactions = sqliteTable("transactions", {
   // true = the owner said this is not a transfer ("Not a transfer" in the detail panel):
   // overrides every automatic rule (account match, pair) and keeps it out of pairing.
   notTransfer: integer("not_transfer", { mode: "boolean" }).notNull().default(false),
+  // The debt this movement belongs to: the money received when it was taken on, or a
+  // payment on it. A record for the debt's money trail (src/lib/debt-trail.ts); it never
+  // changes the debt's balance.
+  debtId: integer("debt_id").references((): AnySQLiteColumn => debts.id, { onDelete: "set null" }),
+  // The fingerprint of a bank alert (POST /api/ingest) about money that was recorded
+  // already, by a statement or by hand: the alert counts as seen and adds no second row.
+  alertFingerprint: text("alert_fingerprint"),
+  // A foreign-currency bank alert converted at ingest (POST /api/ingest, USD into a COP
+  // household at the official TRM): what the alert said, in its own currency, and the
+  // rate that turned it into `amount`. NULL on every domestic row; the detail panel
+  // shows the conversion as an estimate from these.
+  originalAmount: real("original_amount"),
+  originalCurrency: text("original_currency"),
+  fxRate: real("fx_rate"),
+  fxRateDate: text("fx_rate_date"),
   // The account balance the bank itself reported *after* this transaction ("Saldo na
   // mutatie" / "Resulting balance"), when the import mapped such a column. Null for
   // manual entries and for every import whose file has no balance column.
@@ -161,6 +177,16 @@ export const transactions = sqliteTable("transactions", {
   // kept so a reload shows it again without paying for another call. Only meaningful
   // while the transaction has no category; cleared when it gets one.
   aiSuggestedCategoryId: integer("ai_suggested_category_id").references(() => categories.id, { onDelete: "set null" }),
+  // The calendar month (YYYY-MM) this movement's money is available in: the salary paid
+  // in the last days of December pays for January. Only income uses it (lib/
+  // funding-month.ts); every other movement counts by its real date. NULL = its own
+  // month: legacy rows keep counting by date, and income that funds its own month stays
+  // NULL so changing the financial-month start day never moves historical totals.
+  fundsMonth: text("funds_month"),
+  // true = the owner picked that month by hand ("Disponible en" in the detail panel):
+  // it is never recalculated, while an automatic one is whenever date, category or the
+  // recurring link changes (src/lib/funding-month.ts).
+  fundsMonthManual: integer("funds_month_manual", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
@@ -194,8 +220,13 @@ export const recurringItems = sqliteTable("recurring_items", {
   name: text("name").notNull(),
   // bill | debt | subscription | income | savings | plan
   type: text("type").notNull(),
+  // What one charge costs. A variable item (amountMode) stores the middle of its range
+  // here; read its estimate through lib/recurring-estimate.ts instead.
   amount: real("amount"),
-  // daily | weekly | monthly | quarterly | yearly | once
+  // "fixed": `amount` is the amount. "variable": only the range matchAmountMin–Max is
+  // known; it matches the payment, and an unpaid month is an estimate (lib/amount-mode.ts).
+  amountMode: text("amount_mode").notNull().default("fixed"),
+  // daily | weekly | four_weekly | every_30_days | monthly | quarterly | semiannual | yearly | once
   frequency: text("frequency").notNull().default("monthly"),
   dueDay: integer("due_day"), // day of month (1-31); derived from startDate's day when set
   // Period: the recurrence's start (anchor/first due date) and an optional end date.
@@ -204,7 +235,7 @@ export const recurringItems = sqliteTable("recurring_items", {
   startDate: text("start_date"), // ISO date YYYY-MM-DD
   endDate: text("end_date"),     // ISO date YYYY-MM-DD, optional
   categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }),
-  // nodig | willen
+  // nodig | schulden | willen | sparen
   budgetType: text("budget_type"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   // Switched off by the user (Pause, or the editor's Active switch): the date lifecycle
@@ -257,6 +288,10 @@ export const recurringItems = sqliteTable("recurring_items", {
   // Progress is derived from the parts paid (see lib/payment-plan-progress.ts).
   planTotal: real("plan_total"),
   planParts: integer("plan_parts"),
+  // When the money of the movements this item matches is available (lib/funding-month.ts):
+  // "automatic" (the income-funding window, stored as NULL), "same_month" or
+  // "next_month". NULL = automatic. Two people can be paid on different schedules.
+  fundingMode: text("funding_mode"),
 });
 
 // ─── Recurring suggestions ──────────────────────────────────────────────────
@@ -302,25 +337,12 @@ export const recurringSuggestions = sqliteTable("recurring_suggestions", {
   updatedAt: text("updated_at").default(sql`(datetime('now'))`),
 });
 
-// ─── Savings goals ─────────────────────────────────────────────────────────
-export const savingsGoals = sqliteTable("savings_goals", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  targetAmount: real("target_amount").notNull(),
-  currentAmount: real("current_amount").notNull().default(0),
-  monthlyContribution: real("monthly_contribution"),
-  startDate: text("start_date"),
-  endDate: text("end_date"),
-  color: text("color"),
-  icon: text("icon"),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-});
-
 // ─── Goals ───────────────────────────────────────────────────────────────────
-// Combined budgeting + savings goals surfaced on /goals. `goalType` distinguishes
-// an expense goal (a spending cap to stay under) from a savings goal (a target to
-// build up to). Kept separate from savingsGoals so the existing savings page is
-// untouched while the new unified page owns its own data.
+// Combined budgeting + savings goals surfaced on /goals. The savings ones are the only
+// goals the plan and the forecast read (savings_goals, from before this table, was moved
+// here once: lib/savings-goals-migration.ts).
+// `goalType` distinguishes an expense goal (a spending cap to stay under) from a
+// savings goal (a target to build up to).
 export const goals = sqliteTable("goals", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   goalType: text("goal_type").notNull(), // expense | savings
@@ -404,6 +426,29 @@ export const debts = sqliteTable("debts", {
   // startDate — see debtBalanceDate in app/debts/debt-shared.ts.
   balanceDate: text("balance_date"),
   endMonth: text("end_month"), // YYYY-MM — optional payoff/payout target, drives the auto-computed monthly amount
+  // Contracted term in monthly instalments, when the owner set one. Null keeps the
+  // pre-terms behaviour (endMonth/amount arithmetic). See lib/debt-terms.ts.
+  termMonths: integer("term_months"),
+  // Fixed amount of insurance and other charges included in the monthly payment. Only
+  // the payment minus these charges services interest and principal; the rest of the
+  // payment never lowers the balance. 0 for every debt from before this column.
+  monthlyCharges: real("monthly_charges").notNull().default(0),
+  // The bank's own "pago total" for reconciliation: shown next to the computed
+  // instalment, never used to calculate anything.
+  reportedPayment: real("reported_payment"),
+  // YYYY-MM of the first instalment, when it isn't the month after the balance date. The
+  // schedule, payoff date and linked bills start there. Null = the original convention.
+  firstPaymentMonth: text("first_payment_month"),
+  // "fixed" | "variable": a variable rate is updated as the lender moves it, and its
+  // projections are estimates.
+  rateType: text("rate_type").notNull().default("fixed"),
+  // Rates that applied before the current one: JSON [{until: "YYYY-MM", rate}], so a rate
+  // change doesn't rewrite the months before it (see withNewRate in lib/debt-terms.ts).
+  rateHistory: text("rate_history"),
+  // "fixed" | "constant_capital" | "irregular", see INSTALMENT_TYPES in lib/debt-terms.ts.
+  instalmentType: text("instalment_type").notNull().default("fixed"),
+  // The credit card account this is the debt of, so it counts once (lib/card-debts.ts).
+  bankId: integer("bank_id").references((): AnySQLiteColumn => banks.id, { onDelete: "set null" }),
   color: text("color"),
   icon: text("icon"),
   notes: text("notes"),
@@ -418,6 +463,19 @@ export const debtRecurring = sqliteTable("debt_recurring", {
   debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
   recurringItemId: integer("recurring_item_id").notNull().references(() => recurringItems.id, { onDelete: "cascade" }),
 });
+
+// Files attached to a debt (contract, insurance policy, statements): stored under the
+// data dir next to receipts, with only metadata in SQLite. See src/lib/debt-documents.ts.
+export const debtDocuments = sqliteTable("debt_documents", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(), // generated safe name on disk, never the upload's
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type DebtDocument = typeof debtDocuments.$inferSelect;
 
 // ─── Debt payments ───────────────────────────────────────────────────────────
 // Payments recorded on a debt by hand, from Plan › Debts. "extra": an extra or lump-sum
@@ -434,6 +492,32 @@ export const debtPayments = sqliteTable("debt_payments", {
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
+// ─── Bank payoff values ──────────────────────────────────────────────────────
+// What the bank showed as a loan's "pago total" on a date, typed by the owner. The
+// latest one is rolled forward to today (lib/debt-bank-value.ts); one per debt and day.
+export const debtBankValues = sqliteTable("debt_bank_values", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  debtId: integer("debt_id").notNull().references(() => debts.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  amount: real("amount").notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+
+// ─── Card statements ─────────────────────────────────────────────────────────
+export const cardStatements = sqliteTable("card_statements", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  cutDate: text("cut_date").notNull(), // YYYY-MM-DD
+  periodFrom: text("period_from"),
+  payByDate: text("pay_by_date").notNull(),
+  totalPayment: real("total_payment").notNull(),
+  minimumPayment: real("minimum_payment"),
+  creditLimit: real("credit_limit"),
+  available: real("available"),
+  instalments: text("instalments").notNull().default("[]"), // DeferredPurchase[] as JSON
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+
 // ─── App settings ────────────────────────────────────────────────────────────
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),
@@ -446,14 +530,16 @@ export const financialMonthOverrides = sqliteTable("financial_month_overrides", 
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
-// ─── Savings month overrides ──────────────────────────────────────────────────
+// ─── Goal month overrides ─────────────────────────────────────────────────────
 // Per-goal, per-month contribution override. Does not touch monthlyContribution.
-export const savingsMonthOverrides = sqliteTable("savings_month_overrides", {
+export const goalMonthOverrides = sqliteTable("goal_month_overrides", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  goalId: integer("goal_id").notNull().references(() => savingsGoals.id, { onDelete: "cascade" }),
+  goalId: integer("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
   month: text("month").notNull(), // YYYY-MM
   overrideAmount: real("override_amount").notNull(),
-});
+}, (t) => [
+  uniqueIndex("goal_month_overrides_goal_month_unique").on(t.goalId, t.month),
+]);
 
 // ─── Prognose overrides ───────────────────────────────────────────────────────
 export const prognoseOverrides = sqliteTable("prognose_overrides", {
@@ -480,14 +566,19 @@ export const banks = sqliteTable("banks", {
   displayName: text("display_name"),
   icon: text("icon"),   // account glyph shown in the edit sheet / accounts overview
   color: text("color"), // accent color for the glyph + dialog wash
-  cardType: text("card_type"), // "debitcard" | "creditcard" | "savings" | "cash"
-  expirationDate: text("expiration_date"), // YYYY-MM-DD
+  cardType: text("card_type"), // "debitcard" | "savings" | "low_deposit" | "creditcard" | "cash" | null (no type yet: "Sin tipo")
+  expirationDate: text("expiration_date"), // YYYY-MM-DD, when the plastic card expires
   // Manually-set opening balance for this account, e.g. the balance at the moment a
   // CSV import first introduced it (import history rarely goes back to account opening).
   // Added to the transaction-derived balance for display; never included in reports,
   // budgets, or any spending calculation — those stay transaction-only.
   startingBalance: real("starting_balance"),
   startingDate: text("starting_date"), // ISO date YYYY-MM-DD
+  // Whether that balance already holds the movements of startingDate (null: it does, as
+  // before this column), and the last movement there was when it was set: one of that day
+  // recorded later, other than by a statement import, came after the balance was read.
+  startingIncludesDay: integer("starting_includes_day", { mode: "boolean" }),
+  startingAfterId: integer("starting_after_id"),
   // Tags this account's "kind" for auto-detecting internal-transfer sub-types: when a
   // transfer's opposite account has this set, the transfer inherits it (see
   // transactions.transferType / src/lib/internal-transfers.ts effectiveTransferTypeExpr).
@@ -497,17 +588,60 @@ export const banks = sqliteTable("banks", {
   // e.g. "Revolut**4527" for the card payments that top it up. Money to or from a row
   // that names it is an internal transfer (see src/lib/internal-transfers.ts).
   matchNames: text("match_names"),
+  // Optional holder: one household member, or null for a joint account (no holder).
+  // Informational only: never filters or changes permissions.
+  holderUserId: integer("holder_user_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
+  // Net worth counts every account unless the owner turned it off; includeInNetWorth says
+  // the same for rows saved from the dialog, but defaulted to off for imported accounts,
+  // so it is netWorthExcluded that is read.
   includeInNetWorth: integer("include_in_net_worth", { mode: "boolean" }).notNull().default(false),
+  netWorthExcluded: integer("net_worth_excluded", { mode: "boolean" }).notNull().default(false),
   // How far below zero the bank lets this account go, as a positive amount (500 = the
   // account may reach −500). Null = no overdraft. The forecast only calls a dip a
   // shortfall once it passes the combined limit; whether the unused room also counts as
   // money you can spend is the overdraft_mode setting (see getOverdraftMode).
   overdraftLimit: real("overdraft_limit"),
+  // Credit cards only. The credit limit is information: unlike overdraftLimit it never
+  // counts as room below zero in the forecast.
+  creditLimit: real("credit_limit"),
+  statementDay: integer("statement_day"), // 1–31, the day the statement closes
+  paymentDueDay: integer("payment_due_day"), // 1–31, clamped to the month's length
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
 export type Bank = typeof banks.$inferSelect;
 export type NewBank = typeof banks.$inferInsert;
+
+// The balance the bank itself gave for an account at the end of a day: a statement's
+// closing balance, a card statement's total to pay (below zero, as owed), an alert's
+// figure. Only compared with Arca's own (lib/reported-balances.ts), never used as it.
+export const bankReportedBalances = sqliteTable("bank_reported_balances", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  balance: real("balance").notNull(),
+  source: text("source"), // "alert" | "statement"
+  occurredAt: text("occurred_at"), // an alert's YYYY-MM-DDTHH:MM
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex("bank_reported_balances_bank_date_unique").on(t.bankId, t.date),
+]);
+
+// What a credit card costs (Plan › Debts › What will it cost me?), one row per card, see
+// src/lib/card-cost.ts. Rates are E.A. percentages as the bank quotes them; null means not
+// known, 0 no interest. Only used to simulate: nothing here changes a balance.
+export const cardCosts = sqliteTable("card_costs", {
+  bankId: integer("bank_id").primaryKey().references(() => banks.id, { onDelete: "cascade" }),
+  rateSingle: real("rate_single"), // a purchase in one instalment
+  rateDeferred: real("rate_deferred"), // a purchase in two or more
+  rateAdvance: real("rate_advance"),
+  rateTransfer: real("rate_transfer"), // balance transfer
+  rateLate: real("rate_late"),
+  advanceFees: text("advance_fees"), // JSON AdvanceFees: pesos per channel
+  monthlyFee: real("monthly_fee"),
+  method: text("method", { enum: ["fixed", "constant_capital"] }).notNull().default("constant_capital"),
+  updatedOn: text("updated_on").notNull(), // YYYY-MM-DD
+});
 
 // ─── Bank connections (Enable Banking) ──────────────────────────────────────
 // One consent at one bank (an Enable Banking session), valid until `validUntil` (at
@@ -801,8 +935,6 @@ export type NewTransactionSplit = typeof transactionSplits.$inferInsert;
 export type RecurringItem = typeof recurringItems.$inferSelect;
 export type NewRecurringItem = typeof recurringItems.$inferInsert;
 export type RecurringSuggestion = typeof recurringSuggestions.$inferSelect;
-export type SavingsGoal = typeof savingsGoals.$inferSelect;
-export type NewSavingsGoal = typeof savingsGoals.$inferInsert;
 export type Goal = typeof goals.$inferSelect;
 export type NewGoal = typeof goals.$inferInsert;
 export type CategoryRule = typeof categoryRules.$inferSelect;
@@ -813,7 +945,6 @@ export type DebtRecurring = typeof debtRecurring.$inferSelect;
 export type DebtPayment = typeof debtPayments.$inferSelect;
 export type FinancialMonthOverride = typeof financialMonthOverrides.$inferSelect;
 export type PrognoseOverride = typeof prognoseOverrides.$inferSelect;
-export type SavingsMonthOverride = typeof savingsMonthOverrides.$inferSelect;
 export type VariablePrognoseOverride = typeof variablePrognoseOverrides.$inferSelect;
 
 // ─── Notifications ──────────────────────────────────────────────────────────
@@ -864,3 +995,175 @@ export const pushSubscriptions = sqliteTable("push_subscriptions", {
   uniqueIndex("push_subscriptions_endpoint_unique").on(t.endpoint),
 ]);
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+
+// ─── Idempotency keys ───────────────────────────────────────────────────────
+// Offline outbox support for POST /api/transactions (see src/lib/offline-outbox.ts):
+// the client generates a UUID before submitting and sends it as the Idempotency-Key
+// header. When a response is lost (offline resend, flaky connection), resending with
+// the same key returns the stored response instead of creating the transaction again.
+// One row per (user, key): a key belongs to the session's user and nobody else can
+// replay it. `responseBody` is the JSON the first request answered with, `status` its
+// HTTP status. The route stores the row only after the transaction insert fully
+// succeeded, and prunes rows older than 30 days on every keyed create.
+export const idempotencyKeys = sqliteTable("idempotency_keys", {
+  key: text("key").notNull(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: integer("status").notNull(),
+  responseBody: text("response_body").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.key] }),
+]);
+
+// ─── Payslips ("Mi nómina") ─────────────────────────────────────────────────
+// 1.14.0: a payroll statement (desprendible de nómina) uploaded as a PDF or typed by
+// hand (src/lib/payslip-parser.ts, src/lib/payslip-store.ts, the /payslips page). A
+// record-keeping feature at heart: the figures, concepts and totals of what each
+// desprendible says, per household member. 1.22.0 adds the income side: saving a
+// salary payslip registers (or links) the income movement for its net amount
+// (lib/payslip-income.ts), never duplicating one the bank alert, statement or the
+// owner already recorded, and the original PDF is kept (payslip_files) like the debt
+// documents are. Budget and report totals keep reading the movements, not the payslips.
+//
+// One row per payslip and per user who uploads it. `shared` is false by default: the
+// rest of the household doesn't see it until the owner turns sharing on. `periodFrom`/
+// `periodTo` are the statement's printed period; the (user, period, documentType) unique
+// index is what stops the same payslip being saved twice (a second save for the same
+// period and type replaces the first, only after the user confirms), while a different
+// document type of the same period (a prima beside the salary) coexists with it. No
+// employee ID number, no account number — only the employer's name, the period and the
+// money concepts are kept.
+export const payslips = sqliteTable("payslips", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  periodFrom: text("period_from"), // ISO date string: YYYY-MM-DD
+  periodTo: text("period_to"), // ISO date string: YYYY-MM-DD
+  employer: text("employer"),
+  /** The statement's printed totals; null when the print didn't show them. */
+  totalEarned: real("total_earned"),
+  totalDeducted: real("total_deducted"),
+  netPaid: real("net_paid"),
+  // salary | prima | cesantias | cesantias_interest | other — which document of the
+  // period this is; each type is kept apart (lib/payslip-income.ts).
+  documentType: text("document_type").notNull().default("salary"),
+  /** The day the income was booked (or linked) on; asked on save, default the period's last business day. */
+  payDate: text("pay_date"),
+  /** The income movement this payslip registered (created) or linked to. */
+  incomeTransactionId: integer("income_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
+  /** true = the payslip CREATED that movement (deleting the payslip may offer to remove it); false = only linked. */
+  incomeCreated: integer("income_created", { mode: "boolean" }).notNull().default(false),
+  // pdf | manual — how this row was entered
+  source: text("source").notNull().default("pdf"),
+  /** The uploaded file's name, for the owner's reference. Never identity data. */
+  fileName: text("file_name"),
+  // true = the rest of the household can see it (owner keeps control of the toggle)
+  shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at"),
+}, (t) => [
+  // NULL periods are distinct in SQLite, so manual entries without a period coexist.
+  uniqueIndex("payslips_user_period_type_unique").on(t.userId, t.periodFrom, t.periodTo, t.documentType),
+]);
+export type Payslip = typeof payslips.$inferSelect;
+export type NewPayslip = typeof payslips.$inferInsert;
+
+// The original uploaded file of a payslip (1.22.0), under the data dir like the debt
+// documents (lib/payslip-documents.ts): only metadata here, the file on disk with a
+// generated safe name, served authenticated to the payslip's owner (or the household
+// when the payslip is shared). Several files per payslip: the first upload plus any
+// attached later ("attach the original, match by period").
+export const payslipFiles = sqliteTable("payslip_files", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  payslipId: integer("payslip_id").notNull().references(() => payslips.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type PayslipFile = typeof payslipFiles.$inferSelect;
+export type NewPayslipFile = typeof payslipFiles.$inferInsert;
+
+// One row per concept line of a payslip, in printed order ("Sueldo", "Aportes Salud…").
+export const payslipLines = sqliteTable("payslip_lines", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  payslipId: integer("payslip_id").notNull().references(() => payslips.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  name: text("name").notNull(),
+  /** Cantidad (days or units), when printed. */
+  quantity: real("quantity"),
+  /** Valor Unitario, when printed. */
+  unitValue: real("unit_value"),
+  /** Devengado column (money in), null when the row has none. */
+  earned: real("earned"),
+  /** Deducido column (money out), null when the row has none. */
+  deducted: real("deducted"),
+});
+export type PayslipLine = typeof payslipLines.$inferSelect;
+export type NewPayslipLine = typeof payslipLines.$inferInsert;
+
+// The original file of an imported statement (CSV/TXT, savings or card PDF/XLSX), kept
+// exactly as uploaded (1.33.0), under the data dir like the payslip originals
+// (lib/statement-files.ts). Only metadata here: the name on disk is generated, the
+// file is served authenticated from /api/import/files/[id] and deleted on its own
+// (movements stay). `sha256` deduplicates by content.
+export const statementFiles = sqliteTable("statement_files", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  bankId: integer("bank_id").references(() => banks.id, { onDelete: "set null" }),
+  account: text("account"),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: integer("size").notNull(),
+  sha256: text("sha256").notNull(),
+  periodFrom: text("period_from"),
+  periodTo: text("period_to"),
+  addedCount: integer("added_count").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex("statement_files_sha256_unique").on(t.sha256),
+]);
+export type StatementFile = typeof statementFiles.$inferSelect;
+export type NewStatementFile = typeof statementFiles.$inferInsert;
+
+// ─── Month close ─────────────────────────────────────────────────────────────
+// One row per closed financial month (YYYY-MM), with the real date range it covers (the
+// financial month may not start on the 1st), who closed it, when, and the JSON snapshot
+// of its totals and per-account balances. The SQLite triggers in month-lock-sql.ts read
+// this table; deleting the row reopens the month.
+export const monthClosures = sqliteTable("month_closures", {
+  month: text("month").primaryKey(), // financial month, YYYY-MM
+  periodFrom: text("period_from").notNull(), // YYYY-MM-DD
+  periodTo: text("period_to").notNull(), // YYYY-MM-DD
+  closedBy: integer("closed_by").references(() => users.id, { onDelete: "set null" }),
+  closedAt: text("closed_at").notNull().default(sql`(datetime('now'))`),
+  snapshot: text("snapshot"), // JSON MonthSnapshot
+});
+export type MonthClosure = typeof monthClosures.$inferSelect;
+export type NewMonthClosure = typeof monthClosures.$inferInsert;
+
+// A saved reconciliation of one bank account against the bank's own figure: the date,
+// the signed bank balance (a credit card is stored negative), the app's balance on that
+// date, who saved it and when. Never changes a starting balance or a movement.
+export const accountReconciliations = sqliteTable("account_reconciliations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bankId: integer("bank_id").notNull().references(() => banks.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  bankBalance: real("bank_balance").notNull(),
+  appBalance: real("app_balance"),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type AccountReconciliation = typeof accountReconciliations.$inferSelect;
+export type NewAccountReconciliation = typeof accountReconciliations.$inferInsert;
+
+// The app lock (passcode / biometrics) of each person (src/lib/user-app-lock-sql.ts).
+export const userAppLocks = sqliteTable("user_app_locks", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  pinHash: text("pin_hash"),
+  pinLength: integer("pin_length"),
+  webauthnCredential: text("webauthn_credential"),
+  webauthnChallenge: text("webauthn_challenge"),
+});

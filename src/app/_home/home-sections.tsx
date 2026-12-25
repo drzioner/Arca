@@ -2,14 +2,19 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { IconCalendar, IconCoins, IconInbox, IconShoppingBag, IconTarget } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
+import { TileAmount } from "@/components/clear/tile-amount";
 import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/components/clear/card";
 import { ListRow } from "@/components/clear/list-row";
 import { StatTile } from "@/components/clear/stat-tile";
 import { Icon } from "@/components/icon";
+import { dueLabel } from "@/lib/relative-due";
 import { formatEur, formatEurWhole } from "@/lib/format";
+import { compactTick } from "@/lib/chart-scale";
+import { intlLocale } from "@/i18n/config";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
 import type { OverdraftMode } from "@/lib/app-settings";
+import { approx } from "@/lib/amount-mode";
 
 /* ── Needs a category ─────────────────────────────────────────────────────────── */
 
@@ -40,8 +45,14 @@ export interface MonthFigures {
   spent: number;
   /** The part of `spent` that went to recurring bills. */
   fixed: number;
+  /** The part of `spent` that paid debts. */
+  commitments: number;
+  /** Money in nobody explained: not in `income`. */
+  unresolved: number;
   saved: number;
   billsDue: number;
+  /** `billsDue` counts an estimate (a variable bill). */
+  billsDueEstimated: boolean;
   billsDueCount: number;
   /** When the bills still due are paid by, formatted ("24 Oct"). */
   billsBy: string;
@@ -49,7 +60,7 @@ export interface MonthFigures {
 
 export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
   const t = await getTranslations("home.month");
-  const { income, incomeChange, spent, fixed, saved, billsDue, billsDueCount, billsBy } = figures;
+  const { income, incomeChange, spent, fixed, commitments, unresolved, saved, billsDue, billsDueEstimated, billsDueCount, billsBy } = figures;
   // Saved is net: a month that took more out of savings than it put in says so instead.
   const tookFromSavings = saved < 0;
   const savedShare = income > 0 && !tookFromSavings ? Math.round((saved / income) * 100) : null;
@@ -60,10 +71,14 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
         highlight
         label={t("income")}
         icon={<IconCoins aria-hidden />}
-        value={<Amount value={income} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={income} className="text-[26px] lg:text-[30px]" />}
         foot={
-          incomeChange != null && (
-            <span className="inline-flex items-center gap-1.5">
+          unresolved > 0 ? (
+            <Link href="/transactions/needs-review" aria-label={t("unresolvedLabel", { amount: formatEurWhole(unresolved) })} className="font-bold text-inherit underline underline-offset-2">
+              <MoneyText>{t("unresolved", { amount: formatEurWhole(unresolved) })}</MoneyText>
+            </Link>
+          ) : incomeChange != null && Math.abs(incomeChange) < 10 && (
+            <span className="flex flex-col items-start gap-0.5">
               <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-white/45 px-2 font-extrabold">
                 {incomeChange >= 0 ? "↑" : "↓"} {Math.abs(Math.round(incomeChange * 100))}%
               </span>
@@ -75,13 +90,19 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={t("spent")}
         icon={<IconShoppingBag aria-hidden />}
-        value={<Amount value={spent} whole className="text-[26px] lg:text-[30px]" />}
-        foot={fixed > 0 ? <MoneyText>{t("fixed", { amount: formatEurWhole(fixed) })}</MoneyText> : null}
+        value={<TileAmount value={spent} className="text-[26px] lg:text-[30px]" />}
+        foot={
+          fixed > 0 || commitments > 0 ? (
+            <MoneyText>
+              {[fixed > 0 && t("fixed", { amount: formatEurWhole(fixed) }), commitments > 0 && t("commitments", { amount: formatEurWhole(commitments) })].filter(Boolean).join(" · ")}
+            </MoneyText>
+          ) : null
+        }
       />
       <StatTile
         label={tookFromSavings ? t("takenFromSavings") : t("saved")}
         icon={<IconTarget aria-hidden />}
-        value={<Amount value={Math.abs(saved)} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={Math.abs(saved)} className="text-[26px] lg:text-[30px]" />}
         foot={
           savedShare != null && (
             <span className="inline-flex items-center gap-1.5">
@@ -94,7 +115,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
       <StatTile
         label={t("billsDue")}
         icon={<IconCalendar aria-hidden />}
-        value={<Amount value={billsDue} whole className="text-[26px] lg:text-[30px]" />}
+        value={<TileAmount value={billsDue} estimated={billsDueEstimated} className="text-[26px] lg:text-[30px]" />}
         foot={billsDueCount > 0 ? t("billsBefore", { count: billsDueCount, date: billsBy }) : t("noBills")}
       />
     </section>
@@ -160,8 +181,8 @@ export async function IncomeSpendingCard({ months }: { months: MonthBar[] }) {
           {[0, 0.5, 1].map((f) => (
             <g key={f}>
               <line x1="36" x2="396" y1={y(top * f)} y2={y(top * f)} stroke="var(--clr-line)" strokeDasharray={f === 0 ? undefined : "3 4"} />
-              <text x="28" y={y(top * f) + 4} textAnchor="end" fontSize="11" fill="var(--clr-muted)" className="money">
-                {f === 0 ? "0" : `${Math.round((top * f) / 1000)}k`}
+              <text x="30" y={y(top * f) + 4} textAnchor="end" fontSize="11" fill="var(--clr-muted)" className="money">
+                {compactTick(top * f, locale)}
               </text>
             </g>
           ))}
@@ -209,6 +230,10 @@ export interface ComingUpBill {
   id: number;
   name: string;
   amount: number;
+  /** `amount` is an estimate: a variable bill not paid yet. */
+  estimated: boolean;
+  /** What is left of a card statement's minimum payment. */
+  minimumPayment?: number;
   dueDate: string;
   overdue: boolean;
   isIncome: boolean;
@@ -219,22 +244,21 @@ export interface ComingUpBill {
 }
 
 /** The next bills still to pay (and income still to come) as a list, soonest first. */
-export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUpBill[]; totalDue: number; today: string }) {
+export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: { bills: ComingUpBill[]; totalDue: number; totalEstimated: boolean; today: string }) {
   const t = await getTranslations("home.comingUp");
   const locale = await getLocale();
 
   function when(b: ComingUpBill) {
-    if (b.overdue) return t("overdue");
-    const days = Math.round((new Date(`${b.dueDate}T12:00:00`).getTime() - new Date(`${today}T12:00:00`).getTime()) / 86_400_000);
+    const { key, days } = dueLabel(today, b.dueDate, b.isIncome);
     const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${b.dueDate}T12:00:00`));
-    return t("inDays", { count: days, date });
+    return t(key, { count: days, date });
   }
 
   return (
     <ClearCard aria-labelledby="home-coming-up-title">
       <ClearCardHeader
         title={<span id="home-coming-up-title">{t("title")}</span>}
-        action={<ClearCardLink href="/transactions/upcoming"><MoneyText>{totalDue > 0 ? t("due", { amount: formatEur(totalDue) }) : t("all")}</MoneyText></ClearCardLink>}
+        action={<ClearCardLink href="/transactions/upcoming"><MoneyText>{totalDue > 0 ? t("due", { amount: approx(formatEur(totalDue), totalEstimated) }) : t("all")}</MoneyText></ClearCardLink>}
       />
       {bills.length === 0 ? (
         <p className="m-0 text-sm text-clear-muted">{t("empty")}</p>
@@ -244,12 +268,14 @@ export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUp
             <li key={`${b.id}-${b.dueDate}`} className="border-b border-clear-ground last:border-b-0">
               <ListRow
                 className="min-h-14 border-b-0 px-0"
+                wrapTitle
                 icon={<Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />}
                 title={b.name}
-                meta={<span className={cn("font-bold", b.overdue || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}>{when(b)}</span>}
+                meta={<span className={cn("font-bold", b.overdue || b.dueDate < today || i === 0 ? "text-clear-ember-text" : "text-clear-ink-2")}><MoneyText>{[when(b), b.estimated ? t("estimated") : null, b.minimumPayment != null ? t("minimum", { amount: formatEur(b.minimumPayment) }) : null].filter(Boolean).join(" · ")}</MoneyText></span>}
                 trailing={
                   <Amount
                     value={b.amount}
+                    estimated={b.estimated}
                     sign={b.isIncome ? "always" : "none"}
                     className={cn("text-[15px]", b.isIncome && "text-clear-positive")}
                     splitCents={false}
@@ -269,6 +295,8 @@ export async function ComingUpCard({ bills, totalDue, today }: { bills: ComingUp
 export interface AccountTile {
   key: string;
   name: string;
+  /** The account's type label, already translated ("Ahorros", "Sin tipo", …). */
+  type: string;
   /** The last digits of the account number, when known. */
   suffix: string | null;
   balance: number;
@@ -304,9 +332,13 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
               href="/settings?panel=accounts"
               className="flex h-full min-w-0 flex-col justify-center gap-1 rounded-clear-tile bg-clear-tile p-3.5 text-clear-ink no-underline transition-colors hover:bg-clear-line"
             >
-              <span className="truncate text-[13px] text-clear-ink-2">{a.name}</span>
-              <Amount value={a.balance} splitCents={false} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
-              {overdraftLine(a) && <span className="truncate text-xs font-bold text-clear-ink-2"><MoneyText>{overdraftLine(a)}</MoneyText></span>}
+              <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-ink-2">{a.name}</span>
+              <span className="text-xs font-bold leading-[1.35] text-clear-muted">{a.type}</span>
+              <TileAmount value={a.balance} className={cn("text-[17px]", a.balance < -a.overdraftLimit && "text-clear-negative")} />
+              {overdraftLine(a) && (
+                // Two lines, not a truncated run: the sentence carries a money figure.
+                <span className="line-clamp-2 text-xs font-bold text-clear-ink-2"><MoneyText>{overdraftLine(a)}</MoneyText></span>
+              )}
               {a.suffix && <span className="text-xs font-bold text-clear-ink-2">••{a.suffix}</span>}
             </Link>
           </li>
@@ -320,12 +352,7 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
 
 /** A Money flow tile's figure: whole euros at 17px on phones, with cents from lg. */
 function FlowTileAmount({ value, sign, className }: { value: number; sign?: "always"; className?: string }) {
-  return (
-    <>
-      <Amount value={value} sign={sign} whole className={cn("text-[17px] lg:hidden", className)} />
-      <Amount value={value} sign={sign} splitCents={false} className={cn("hidden text-xl lg:inline", className)} />
-    </>
-  );
+  return <TileAmount value={value} sign={sign} className={cn("text-[17px] lg:text-xl", className)} />;
 }
 
 export interface FlowDay {
@@ -346,6 +373,7 @@ export interface FlowDay {
 export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]; expected: FlowDay[]; today: string }) {
   const t = await getTranslations("home.flow");
   const locale = await getLocale();
+  const ticksLocale = intlLocale(locale);
   const label = (d: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
 
   const shown = days.filter((d) => d.date <= today);
@@ -426,15 +454,15 @@ export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]
       />
       <div className="grid grid-cols-3 gap-2.5">
         {/* Smaller amounts and padding on phones, in whole euros, so three amounts fit side by side. */}
-        <ClearTile className="flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
+        <ClearTile className="fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
           <span className="text-[13px] text-clear-ink-2">{t("in")}</span>
           <FlowTileAmount value={cin} />
         </ClearTile>
-        <ClearTile className="flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
+        <ClearTile className="fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5">
           <span className="text-[13px] text-clear-ink-2">{t("out")}</span>
           <FlowTileAmount value={cout} />
         </ClearTile>
-        <ClearTile className={cn("flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5", net >= 0 ? "bg-clear-mint" : "bg-clear-peach")}>
+        <ClearTile className={cn("fit-container flex min-w-0 flex-col gap-1 px-3 py-3 lg:px-3.5", net >= 0 ? "bg-clear-mint" : "bg-clear-peach")}>
           <span className="text-[13px] text-clear-ink-2">{t("net")}</span>
           <FlowTileAmount value={net} sign="always" className={net >= 0 ? "text-clear-mint-ink" : "text-clear-negative"} />
         </ClearTile>
@@ -451,7 +479,7 @@ export async function MoneyFlowCard({ days, expected, today }: { days: FlowDay[]
                 className="absolute left-0 w-8 -translate-y-1/2 text-right text-[11px] text-clear-muted"
                 style={{ top: `${py(ceiling * f)}%` }}
               >
-                {f === 0 ? "0" : `${Math.round((ceiling * f) / 100) / 10}k`}
+                {compactTick(ceiling * f, ticksLocale)}
               </span>
             ))}
             <div className="absolute inset-y-0 left-10 right-1">

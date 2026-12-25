@@ -12,6 +12,8 @@ import { MerchantsClient } from "@/components/settings/merchants-client";
 import { DataHealthClient } from "@/components/settings/data-health-client";
 import { ImportProfilesClient } from "@/components/settings/import-profiles-client";
 import { findBrokenDateTransactions } from "@/lib/data-health";
+import { getMoneyHealth } from "@/lib/money-health";
+import { getReportedBalances } from "@/lib/reported-balances";
 import { listImportProfiles } from "@/lib/import-profiles";
 import { listMerchants } from "@/lib/merchants";
 import { UsersClient } from "@/components/settings/users-client";
@@ -20,8 +22,10 @@ import { getBankBalances, getAccountBalanceHistory } from "@/lib/account-balance
 import { listAccountSuggestions } from "@/lib/account-suggestions";
 import { getFinancialMonthConfig, getOverdraftMode } from "@/lib/app-settings";
 import { getPlanProgress } from "@/lib/payment-plan-progress";
+import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { syncRecurringLifecycle } from "@/lib/recurring-period";
 import { listPendingSuggestions } from "@/lib/recurring-suggestions";
+import { getRecurringNextDates } from "@/lib/bill-status";
 import { listActivity } from "@/lib/activity-log";
 import { listBackups } from "@/lib/backups";
 import { loadChangelog } from "@/lib/changelog";
@@ -32,6 +36,8 @@ import { loadImportOverview } from "@/lib/import-overview";
 import { ImportPanel } from "@/components/settings/import-panel";
 import { getAiSettings, isProviderConfigured } from "@/lib/ai-provider";
 import { getUpdateCheckState } from "@/lib/update-check";
+import { getDefaultCurrency } from "@/lib/app-settings";
+import { isRateReferenceDisabled } from "@/lib/rate-reference-store";
 import { getBuildInfo } from "@/lib/build-info";
 import { loadBetaChanges } from "@/lib/beta-changes";
 import { HEAVY_PANELS, type HeavyPanelKey } from "@/components/settings/settings-sections";
@@ -80,16 +86,19 @@ async function RecurringPanel() {
     listPendingSuggestions(),
   ]);
 
-  // The "next" date each row shows is derived client-side from the item's own
-  // schedule (see RecurringMenuClient) — the bill-status due date this used to pass
-  // is the occurrence within the *current* financial month, i.e. already in the past
-  // for anything due earlier this month.
-  const planProgress = Object.fromEntries(await getPlanProgress(recurringAll, await getFinancialMonthConfig()));
-  return <RecurringMenuClient items={recurringAll} categories={cats} planProgress={planProgress} suggestions={suggestions} />;
+  // The next date each row shows comes from the central obligation rule, so a payment
+  // that arrived early (a salary) skips its settled date on every screen.
+  const financialMonth = await getFinancialMonthConfig();
+  const items = withEstimates(recurringAll, await loadRecurringEstimates());
+  const [planProgress, nextDates] = await Promise.all([
+    getPlanProgress(recurringAll, financialMonth),
+    getRecurringNextDates(items, financialMonth),
+  ]);
+  return <RecurringMenuClient items={items} categories={cats} planProgress={Object.fromEntries(planProgress)} nextDates={nextDates} suggestions={suggestions} />;
 }
 
 async function AccountsPanel() {
-  const [bankBalances, assets, history, overdraftMode, suggestions] = await Promise.all([
+  const [bankBalances, assets, history, overdraftMode, suggestions, compared, members] = await Promise.all([
     getBankBalances(),
     db
       .select()
@@ -99,6 +108,12 @@ async function AccountsPanel() {
     getAccountBalanceHistory(),
     getOverdraftMode(),
     listAccountSuggestions(),
+    getReportedBalances(),
+    db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(eq(users.onboardingComplete, true))
+      .orderBy(asc(users.name), asc(users.id)),
   ]);
 
   return (
@@ -108,6 +123,8 @@ async function AccountsPanel() {
       history={history}
       overdraftMode={overdraftMode}
       suggestions={suggestions}
+      compared={compared}
+      members={members}
     />
   );
 }
@@ -119,9 +136,11 @@ async function MerchantsPanel() {
 }
 
 async function DataHealthPanel({ canManageBackups }: { canManageBackups: boolean }) {
+  const [rows, money] = await Promise.all([findBrokenDateTransactions(), getMoneyHealth()]);
   return (
     <DataHealthClient
-      rows={await findBrokenDateTransactions()}
+      rows={rows}
+      money={money}
       changes={listActivity()}
       backups={listBackups()}
       canManageBackups={canManageBackups}
@@ -138,7 +157,7 @@ async function ImportPanelContent() {
 
 /** Version, what leaves the server (with its live state), and the release notes. */
 async function AboutPanelContent({ canManageUpdates, userId }: { canManageUpdates: boolean; userId: number }) {
-  const [connections, ai, updates, betaChanges, pushDevices] = await Promise.all([listBankConnections(), getAiSettings(), getUpdateCheckState(), loadBetaChanges(), countPushDevices(userId)]);
+  const [connections, ai, updates, betaChanges, pushDevices, currency] = await Promise.all([listBankConnections(), getAiSettings(), getUpdateCheckState(), loadBetaChanges(), countPushDevices(userId), getDefaultCurrency()]);
   const status: AboutStatus = {
     bankConnections: connections.filter((c) => !c.expired).length,
     aiProvider: ai.provider,
@@ -147,6 +166,7 @@ async function AboutPanelContent({ canManageUpdates, userId }: { canManageUpdate
     receiptScan: !!ai.local.baseUrl && !!ai.local.visionModel,
     newestBackup: listBackups()[0]?.createdAt ?? null,
     pushDevices,
+    usuryRate: currency === "COP" ? !isRateReferenceDisabled() : null,
   };
   return <AboutPanel version={APP_VERSION} entries={loadChangelog()} status={status} updates={updates} canManageUpdates={canManageUpdates} build={getBuildInfo()} betaChanges={betaChanges} />;
 }

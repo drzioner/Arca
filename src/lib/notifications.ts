@@ -1,14 +1,15 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activityLog, appSettings, notifications, transactions, users, type NotificationRow } from "@/db/schema";
+import { activityLog, appSettings, banks, notifications, transactions, users, type NotificationRow } from "@/db/schema";
 import { getBudgetRecurringMode, getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { getCashFlowForecast } from "@/lib/cash-flow-forecast";
-import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { rowCountsInPeriod } from "@/lib/funding-month";
 import { listBankConnections } from "@/lib/bank-sync";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
-import { safeToSpend } from "@/lib/safe-to-spend";
+import { budgetBills, safeToSpend } from "@/lib/safe-to-spend";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { setCurrentCurrency } from "@/lib/format";
 import { NOTIFICATION_KINDS, notificationKeys, parseDisabledKinds, type NotificationKind, type NotificationView } from "@/lib/notification-kinds";
@@ -57,11 +58,14 @@ export async function setKindEnabled(userId: number, kind: NotificationKind, ena
 
 function billInputs(statuses: BillStatus[]): BillInput[] {
   return statuses
-    .filter((s) => s.dueDate != null && EXPENSE_TYPES.includes(s.item.type))
+    // Cards have their own statement-based notice below; a card payment derived from
+    // the account balance is not announced twice.
+    .filter((s) => s.source !== "card" && s.dueDate != null && EXPENSE_TYPES.includes(s.item.type))
     .map((s) => ({
       itemId: s.item.id,
       name: s.item.friendlyName ?? s.item.name,
-      amount: s.item.amount ?? 0,
+      amount: s.amount ?? 0,
+      estimated: s.estimated,
       dueDate: s.dueDate!,
       paid: s.paid,
       skipped: s.skipped,
@@ -69,26 +73,39 @@ function billInputs(statuses: BillStatus[]): BillInput[] {
 }
 
 /** The main income of the month: the largest income item, and the day it came in. */
-async function paydayInput(month: string, financialMonth: FinancialMonthConfig, statuses: BillStatus[], today: string): Promise<RuleInputs["payday"]> {
-  const income = statuses.filter((s) => s.item.type === "income").sort((a, z) => (z.item.amount ?? 0) - (a.item.amount ?? 0))[0];
+export async function paydayInput(month: string, financialMonth: FinancialMonthConfig, statuses: BillStatus[], today: string): Promise<RuleInputs["payday"]> {
+  const income = statuses.filter((s) => s.item.type === "income").sort((a, z) => (z.amount ?? 0) - (a.amount ?? 0))[0];
   if (!income) return null;
   let landedOn: string | null = null;
   if (income.paid === true) {
     const { from, to } = financialMonthRangeByMonth(month, financialMonth);
-    const [linked] = await db
-      .select({ date: sql<string>`min(${transactions.date})` })
+    // The month's salary may have been paid at the very end of the month before and
+    // funds this one (lib/funding-month.ts): rows whose money counts in this period
+    // count, whatever day they carry. A little over a month back reaches any row whose
+    // period date can still fall inside the range.
+    const candidates = await db
+      .select({ date: transactions.date, fundsMonth: transactions.fundsMonth })
       .from(transactions)
-      .where(and(eq(transactions.recurringItemId, income.item.id), eq(transactions.direction, "income"), sql`${transactions.date} BETWEEN ${from} AND ${to}`));
+      .where(
+        and(
+          eq(transactions.recurringItemId, income.item.id),
+          eq(transactions.direction, "income"),
+          sql`${transactions.date} BETWEEN ${shiftDate(from, -40)} AND ${to}`,
+        ),
+      );
+    const landed = candidates
+      .filter((r) => rowCountsInPeriod({ date: r.date, direction: "income", fundsMonth: r.fundsMonth ?? null }, from, to, financialMonth))
+      .map((r) => r.date)
+      .sort()[0];
     // Matched by its pattern without a link (or marked paid by hand): it landed by now.
-    landedOn = linked?.date ?? today;
+    landedOn = landed ?? today;
   }
   if (!landedOn) return { month, landedOn: null, safeToSpend: null };
 
   const [overview, recurringMode] = await Promise.all([getBudgetOverview(financialMonth), getBudgetRecurringMode()]);
-  const upcoming = statuses.filter((s) => s.dueDate != null && s.paid !== true);
   const figures = safeToSpend(
     overview,
-    upcoming.map((s) => ({ categoryId: s.item.categoryId, amount: s.item.amount ?? 0, dueDate: s.dueDate!, isIncome: s.item.type === "income" })),
+    budgetBills(statuses),
     recurringMode,
     today,
   );
@@ -149,8 +166,12 @@ async function gatherInputs(): Promise<RuleInputs> {
   return {
     today,
     bills: billInputs([...current, ...next]),
+    // Only unpaid statements are listed (a card paid by a linked bill is that bill).
+    cards: [...current, ...next]
+      .filter((s) => s.source === "card" && s.dueDate != null)
+      .map((s) => ({ id: s.cardId!, name: s.item.name, dueDate: s.dueDate! })),
     forecast:
-      forecast && forecast.status !== "empty"
+      forecast && forecast.status !== "empty" && forecast.status !== "unknown"
         ? { month, dipped: forecast.status !== "healthy", lowest: forecast.lowest, threshold: forecast.warningThreshold }
         : null,
     forecastState: state,
@@ -227,6 +248,43 @@ export function pushNotice(row: NotificationRow) {
   });
 }
 
+/** Kinds that describe a condition in force today; unread ones are withdrawn when it ends. */
+const CONDITIONAL_KINDS: NotificationKind[] = [
+  "billDueSoon",
+  "billOverdue",
+  "cardPaymentDue",
+  "forecastShortfall",
+  "bankConsentExpiring",
+  "bankSyncFailed",
+  "updateAvailable",
+];
+
+/**
+ * Withdraws notices whose condition no longer holds (a bill paused/paid/deleted, a
+ * projection no longer under the line), read or not: they disappear from /notifications
+ * and the unread count. Unread ones are deleted; read ones are hidden (clearedAt) so
+ * they keep counting as announced without stating something that is no longer true.
+ */
+export async function withdrawStaleNotices(
+  drafts: readonly NoticeDraft[],
+  /** Conditions that hold even when today's run emits no new draft (a forecast that
+   *  stays under the line only speaks once per episode). */
+  retain: Iterable<string> = [],
+): Promise<number> {
+  const fresh = new Set([...drafts.map((d) => `${d.kind}|${d.subject}`), ...retain]);
+  const rows = await db
+    .select({ id: notifications.id, kind: notifications.kind, subject: notifications.subject, read: notifications.readAt })
+    .from(notifications)
+    .where(and(isNull(notifications.clearedAt), inArray(notifications.kind, CONDITIONAL_KINDS)));
+  const stale = rows.filter((r) => !fresh.has(`${r.kind}|${r.subject}`));
+  if (stale.length === 0) return 0;
+  const unread = stale.filter((r) => r.read == null).map((r) => r.id);
+  const read = stale.filter((r) => r.read != null).map((r) => r.id);
+  if (unread.length > 0) await db.delete(notifications).where(inArray(notifications.id, unread));
+  if (read.length > 0) await db.update(notifications).set({ clearedAt: sql`(datetime('now'))` }).where(inArray(notifications.id, read));
+  return stale.length;
+}
+
 const jobState = globalThis as typeof globalThis & { __arcaNotifyRunning?: boolean; __arcaNotifyAgain?: boolean; __arcaNotifyScheduler?: boolean };
 
 /**
@@ -248,6 +306,13 @@ export async function runNotificationChecks(): Promise<void> {
         const inputs = await gatherInputs();
         const { notices, forecastState } = dueNotices(inputs);
         if (forecastState) await writeSetting(FORECAST_STATE_KEY, JSON.stringify(forecastState));
+        // A forecast still under the line keeps its current episode's notice; once it
+        // recovers it is no longer retained and the unread notice is withdrawn.
+        const retained: string[] = [];
+        if (inputs.forecast?.dipped && forecastState) {
+          retained.push(`forecastShortfall|${inputs.forecast.month}#${forecastState.episode}`);
+        }
+        await withdrawStaleNotices(notices, retained);
         const written = await writeDueNotices(notices, inputs.today);
         for (const row of written) void pushNotice(row);
       } catch (e) {

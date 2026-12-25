@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { fxLine } from "@/lib/fx-line";
 import {
   IconArrowUp,
   IconArrowDown,
@@ -39,8 +40,11 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
+import { setTransferAccountAction } from "@/app/actions/money-moves";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
+import { MoneyTextInput } from "@/components/clear/money-input";
 import { ClearChip } from "@/components/clear/chip";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { ClearDialogFooter, ClearDialogHeader } from "@/components/clear/dialog-chrome";
@@ -61,14 +65,16 @@ import { IconPickerDialog } from "@/components/icon-picker";
 import { TeachRuleStrip, type TeachMoment } from "@/components/teach-rule-strip";
 import { MerchantDetailPortal, type MerchantRef } from "@/components/merchant-detail-portal";
 import { RecurringClient } from "@/components/settings/recurring/recurring-client";
+import { BUDGET_PARTS } from "@/lib/budget-parts";
+import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
 import { formatEur, normalizeBudgetType, currencySymbol } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { getMatchedTransactionInfoFields } from "@/lib/transaction-info-fields";
-import { TRANSFER_TYPES, TRANSFER_TYPE_LABELS } from "@/lib/transfer-types";
+import { TRANSFER_TYPES, isTransferType } from "@/lib/transfer-types";
 import { getTransactionSplitTotal } from "@/lib/transaction-splits";
-import { nextOccurrence } from "@/lib/recurring-occurrence";
+import { nextOccurrence, skipSettled } from "@/lib/recurring-occurrence";
 import { cn } from "@/lib/utils";
 import type { Category, Goal, Merchant } from "@/db/schema";
 import { SplitTransactionDialog } from "../split-transaction-dialog";
@@ -83,6 +89,7 @@ import type { TransactionRow } from "../transaction-types";
 import { RowIcon, needsCategory } from "./activity-list";
 import type { ActivityContext } from "./context";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
 // Loaded lazily, as in the old detail sheet: the recurring sheet lists linked
 // transactions and can open transaction sheets in turn — a module cycle otherwise.
@@ -94,22 +101,42 @@ const RecurringDetailDialog = dynamic(
 // Nested sheets open above the phone detail sheet (z-50); harmless on desktop.
 const NESTED = { sheetClassName: "z-[85]", overlayClassName: "z-[85] backdrop-blur-lg bg-clear-primary/20" } as const;
 
-const BUDGET_KEY: Record<string, "needs" | "wants" | "save"> = { nodig: "needs", willen: "wants", sparen: "save" };
+const BUDGET_KEY: Record<string, "needs" | "commitments" | "wants" | "save"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "save" };
 
 type ReimbursementLink = { amount: number; reimbursementTransactionId: number; originalTransactionId: number };
 type Charge = { date: string; amount: number; correctedAmount: number | null };
 
-async function patchTransaction(body: Record<string, unknown>) {
-  await fetch("/api/transactions", {
+async function patchTransaction(body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error?: string }> {
+  const res = await fetch("/api/transactions", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (res.ok) return { ok: true };
+  const payload = await res.json().catch(() => null);
+  return { ok: false, error: typeof payload?.error === "string" ? payload.error : undefined };
 }
 
 function isoToday() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** "January" in the app's language. */
+function monthName(month: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${month}-01T12:00:00`));
+}
+
+/** The months a "Disponible en" picker offers: one before and one after the row's own
+ * month — enough to move a salary between the month it arrived in and the next. */
+function fundingChoices(date: string): string[] {
+  const own = date.slice(0, 7);
+  const [year, month] = own.split("-").map(Number);
+  const shifted = (n: number) => {
+    const d = new Date(year, month - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
+  return [shifted(-1), own, shifted(1)];
 }
 
 function daysUntil(date: string) {
@@ -153,9 +180,11 @@ export function TransactionDetailPanel({
   onDeleted: () => void;
 }) {
   const t = useTranslations("activity.detail");
+  const typeLabels = useAccountTypeLabels();
   const tHistory = useTranslations("activity.detail.history");
   const tTags = useTranslations("activity.tags");
   const tFreq = useTranslations("activity.frequency");
+  const tTypes = useTranslations("moneyMoves.types");
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -165,11 +194,29 @@ export function TransactionDetailPanel({
   const [categoryId, setCategoryId] = useState<number | null>(row.categoryId);
   const [budgetTypeOverride, setBudgetTypeOverride] = useState<string | null>(row.budgetTypeOverride ?? null);
   const [transferType, setTransferType] = useState<string | null>(row.transferType ?? null);
+  const [counterAccount, setCounterAccount] = useState<string | null>(row.counterAccount ?? null);
   const [goalId, setGoalId] = useState<number | null>(row.goalId);
+  const [debtId, setDebtId] = useState<number | null>(row.debtId ?? null);
   const [notes, setNotes] = useState<string | null>(row.notes);
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
+  // "Disponible en": the month the money is available in (income only; lib/funding-
+  // month.ts). Automatic until the owner picks one; a pick is never recalculated.
+  const [fundsMonth, setFundsMonth] = useState<string | null>(row.fundsMonth ?? null);
+  const [fundsMonthManual, setFundsMonthManual] = useState(!!row.fundsMonthManual);
+  const [fundsOpen, setFundsOpen] = useState(false);
+  const [actionError, setActionError] = useState<"failed" | "month_closed" | null>(null);
+
+  async function patch(body: Record<string, unknown>): Promise<boolean> {
+    setActionError(null);
+    const result = await patchTransaction(body);
+    if (!result.ok) {
+      setActionError(result.error === "month_closed" ? "month_closed" : "failed");
+      return false;
+    }
+    return true;
+  }
   // Just filed without a rule: the teach strip offers to file the merchant this way always.
   const [teach, setTeach] = useState<TeachMoment | null>(null);
 
@@ -231,6 +278,8 @@ export function TransactionDetailPanel({
   const [goalOpen, setGoalOpen] = useState(false);
   const [budgetTypeOpen, setBudgetTypeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [otherAccountOpen, setOtherAccountOpen] = useState(false);
+  const [debtOpen, setDebtOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
   const [iconOpen, setIconOpen] = useState(false);
@@ -256,6 +305,11 @@ export function TransactionDetailPanel({
   const infoFields = getMatchedTransactionInfoFields(row.rawDescription);
   const recurringItem = recurringId != null ? context.recurring[recurringId] ?? null : null;
   const goal = savingsGoals.find((g) => g.id === goalId) ?? null;
+  const debts = context.debts ?? [];
+  const debt = debts.find((d) => d.id === debtId) ?? null;
+  const accounts = context.accounts ?? [];
+  const otherAccounts = accounts.filter((a) => a.accountNumber !== row.account);
+  const counterAccountName = counterAccount ? accounts.find((a) => a.accountNumber === counterAccount)?.displayName ?? counterAccount : null;
   const uncategorised = needsCategory({ ...row, categoryId });
 
   const icon = resolveTransactionIcon({
@@ -270,14 +324,15 @@ export function TransactionDetailPanel({
   const fmtDay = (date: string, opts: Intl.DateTimeFormatOptions) =>
     isValidISODate(date) ? new Date(`${date}T12:00:00`).toLocaleDateString(locale, opts) : date;
   const dateLabel = fmtDay(row.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  const frequencyLabel = (f: string) => (["daily", "weekly", "four_weekly", "monthly", "quarterly", "yearly", "once"].includes(f) ? tFreq(f) : f);
+  const frequencyLabel = (f: string) => (["daily", "weekly", "four_weekly", "every_30_days", "monthly", "quarterly", "semiannual", "yearly", "once"].includes(f) ? tFreq(f) : f);
 
   // ── Budget impact
   const budget = categoryId != null ? context.budgets[categoryId] : undefined;
   const showBudget = isExpense && !row.isInternalTransfer && !row.isSplit && budget?.budget != null && budget.budget > 0;
 
   // ── Next charge
-  const nextDate = recurringItem && recurringItem.active ? nextOccurrence(recurringItem) : null;
+  const lastPaid = (charges ?? []).reduce<string | null>((latest, c) => (latest == null || c.date > latest ? c.date : latest), row.date);
+  const nextDate = recurringItem && recurringItem.active ? skipSettled(recurringItem, nextOccurrence(recurringItem), lastPaid) : null;
 
   // ── Last 12 charges, oldest first
   const last12 = (charges ?? [])
@@ -329,7 +384,7 @@ export function TransactionDetailPanel({
     ? {
         title: t("history.recurringTitle", {
           frequency: frequencyLabel(recurringItem.frequency),
-          amount: formatEur(Math.abs(recurringItem.amount ?? shownAmountOf(row))),
+          amount: approx(formatEur(Math.abs(recurringItem.amount ?? shownAmountOf(row))), isVariableAmount(recurringItem)),
         }),
         sub: nextDate
           ? t(isIncomeRow ? "history.nextPayment" : "history.nextCharge", {
@@ -360,34 +415,63 @@ export function TransactionDetailPanel({
 
   async function saveBudgetType(value: string | null) {
     setBudgetTypeOpen(false);
+    if (!(await patch({ id: row.id, budgetTypeOverride: value }))) return;
     setBudgetTypeOverride(value);
-    await patchTransaction({ id: row.id, budgetTypeOverride: value });
     router.refresh();
   }
 
   async function saveTransferType(value: string | null) {
     setTransferOpen(false);
+    if (!(await patch({ id: row.id, transferType: value }))) return;
     setTransferType(value);
-    await patchTransaction({ id: row.id, transferType: value });
+    router.refresh();
+  }
+
+  async function applyOtherAccount(account: string) {
+    setOtherAccountOpen(false);
+    setActionError(null);
+    const result = await setTransferAccountAction(row.id, account, transferType);
+    if (result.error) {
+      setActionError(result.error === "month_closed" ? "month_closed" : "failed");
+      return;
+    }
+    setCounterAccount(account);
+    await refreshLayoutAction();
+    router.refresh();
+  }
+
+  // null = back to automatic: the server recalculates, a pick is never touched again.
+  async function saveFundsMonth(value: string | null) {
+    setFundsOpen(false);
+    if (!(await patch({ id: row.id, fundsMonth: value, fundsMonthManual: value != null }))) return;
+    setFundsMonth(value);
+    setFundsMonthManual(value != null);
     router.refresh();
   }
 
   async function applyGoal(value: number | null) {
     setGoalOpen(false);
+    if (!(await patch({ id: row.id, goalId: value }))) return;
     setGoalId(value);
-    await patchTransaction({ id: row.id, goalId: value });
+    router.refresh();
+  }
+
+  async function applyDebt(value: number | null) {
+    setDebtOpen(false);
+    if (!(await patch({ id: row.id, debtId: value }))) return;
+    setDebtId(value);
     router.refresh();
   }
 
   async function toggleExcluded() {
     const next = !excluded;
+    if (!(await patch({ id: row.id, excludeFromReports: next }))) return;
     setExcluded(next);
-    await patchTransaction({ id: row.id, excludeFromReports: next });
     router.refresh();
   }
 
   async function toggleFlag(field: "isReimbursement", value: boolean) {
-    await patchTransaction({ id: row.id, [field]: value });
+    if (!(await patch({ id: row.id, [field]: value }))) return;
     await refreshLayoutAction();
     router.refresh();
   }
@@ -396,7 +480,7 @@ export function TransactionDetailPanel({
   // overrides an own-account match or a pair; anything else is marked by hand.
   async function toggleTransfer() {
     const transfer = !!row.isInternalTransfer;
-    await patchTransaction({ id: row.id, isManualTransfer: !transfer, notTransfer: transfer });
+    if (!(await patch({ id: row.id, isManualTransfer: !transfer, notTransfer: transfer }))) return;
     await refreshLayoutAction();
     router.refresh();
   }
@@ -410,7 +494,7 @@ export function TransactionDetailPanel({
     if (!created.ok) return;
     const next: Merchant = await created.json();
     setMerchantPickerOpen(false);
-    await patchTransaction({ id: row.id, merchantId: next.id });
+    if (!(await patch({ id: row.id, merchantId: next.id }))) return;
     setMerchantVersion((v) => v + 1);
     setOpenMerchant((current) => (current ? { id: next.id, name: next.name } : null));
     router.refresh();
@@ -449,11 +533,17 @@ export function TransactionDetailPanel({
       destructive: true,
     });
     if (!ok) return;
-    await fetch("/api/transactions", {
+    setActionError(null);
+    const res = await fetch("/api/transactions", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: row.id }),
     });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      setActionError(payload?.error === "month_closed" ? "month_closed" : "failed");
+      return;
+    }
     await refreshLayoutAction();
     onDeleted();
     router.refresh();
@@ -467,7 +557,7 @@ export function TransactionDetailPanel({
   // The amount as the list shows it (signedAmount): a reimbursement shows what came in,
   // anything else the corrected amount when there is one.
   const shownAmount = Math.abs(row.isReimbursement ? row.amount : row.correctedAmount ?? row.amount);
-  const budgetLabel = effectiveBudgetType && BUDGET_KEY[effectiveBudgetType] ? t(`budgetType.${BUDGET_KEY[effectiveBudgetType]}`) : null;
+  const budgetLabel = row.direction !== "income" && effectiveBudgetType && BUDGET_KEY[effectiveBudgetType] ? t(`budgetType.${BUDGET_KEY[effectiveBudgetType]}`) : null;
   const overBy = showBudget ? budget!.spent - budget!.budget! : 0;
   // This payment's own part of the budget bar, when it falls in the budget period.
   const period = context.budgetPeriod;
@@ -644,7 +734,7 @@ export function TransactionDetailPanel({
         {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange) && (
           <div className={cn("flex flex-wrap gap-2", layout === "card" && "justify-center")}>
             {!!row.isInternalTransfer && (
-              <ClearChip icon={<IconTransfer aria-hidden />}>{(transferType && TRANSFER_TYPE_LABELS[transferType]) || t("internalTransfer")}</ClearChip>
+              <ClearChip icon={<IconTransfer aria-hidden />}>{isTransferType(transferType) ? tTypes(transferType) : t("internalTransfer")}</ClearChip>
             )}
             {uncategorised && <ClearChip tone="peach">{t("needsCategory")}</ClearChip>}
             {row.isSplit && (
@@ -718,7 +808,7 @@ export function TransactionDetailPanel({
               <span className="flex min-w-0 flex-col">
                 <span className="text-xs font-semibold text-clear-muted">{t("fields.transferType")}</span>
                 <span className="inline-flex items-center gap-1 truncate text-[15px] font-extrabold">
-                  {(transferType && TRANSFER_TYPE_LABELS[transferType]) || t("transferAuto")}
+                  {isTransferType(transferType) ? tTypes(transferType) : t("transferAuto")}
                   <IconChevronDown className="size-3.5 shrink-0 text-clear-muted" stroke={2.2} aria-hidden />
                 </span>
               </span>
@@ -753,7 +843,7 @@ export function TransactionDetailPanel({
               aria-label={t("budgetTypeChange", { type: budgetLabel })}
               className={cn(
                 "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[13px] font-extrabold disabled:cursor-default",
-                effectiveBudgetType === "nodig" ? "bg-clear-sky text-clear-sky-ink" : effectiveBudgetType === "sparen" ? "bg-clear-mint text-clear-mint-ink" : "bg-clear-butter text-clear-butter-ink",
+                effectiveBudgetType === "nodig" ? "bg-clear-sky text-clear-sky-ink" : effectiveBudgetType === "schulden" ? "bg-clear-rose text-clear-rose-ink" : effectiveBudgetType === "sparen" ? "bg-clear-mint text-clear-mint-ink" : "bg-clear-butter text-clear-butter-ink",
               )}
             >
               {budgetLabel}
@@ -852,9 +942,29 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.savingsGoal")} onClick={savingsGoals.length > 0 && !row.isInternalTransfer ? () => setGoalOpen(true) : undefined}>
                 {goal ? <span className="truncate">{goal.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
               </FieldRow>
+              {row.isInternalTransfer && otherAccounts.length > 0 && (
+                <FieldRow label={t("fields.otherAccount")} onClick={() => setOtherAccountOpen(true)}>
+                  {counterAccountName ? <span className="truncate">{counterAccountName}</span> : <span className={mutedValue}>{t("fields.otherAccountNone")}</span>}
+                </FieldRow>
+              )}
+              {(debts.length > 0 || debtId != null) && (
+                <FieldRow label={t("fields.debt")} onClick={debts.length > 0 ? () => setDebtOpen(true) : undefined}>
+                  {debt ? <span className="truncate">{debt.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
+                </FieldRow>
+              )}
               <FieldRow label={t("fields.note")} onClick={() => setNoteOpen(true)}>
                 {notes ? <span className="truncate">{notes}</span> : <span className={mutedValue}>{t("addNote")}</span>}
               </FieldRow>
+              {row.direction === "income" && !row.isInternalTransfer && !row.isReimbursement && (
+                <FieldRow label={t("fields.fundsMonth")} onClick={() => setFundsOpen(true)}>
+                  {/* Always the month the money counts in: the stored one, or the row's own
+                      month while nothing is stored (automatic). The mode says so too. */}
+                  <span className="truncate">
+                    {monthName(fundsMonth ?? row.date.slice(0, 7), locale)}
+                    {!(fundsMonthManual && fundsMonth) && <span className={mutedValue}> · {t("fundsAutomaticInline")}</span>}
+                  </span>
+                </FieldRow>
+              )}
               <FieldRow label={t("fields.receipt")} onClick={receiptUrl ? () => setViewingReceipt(true) : () => fileRef.current?.click()}>
                 {receiptUrl ? (
                   <span className="inline-flex min-w-0 items-center gap-1.5 text-clear-ember-text">
@@ -907,10 +1017,22 @@ export function TransactionDetailPanel({
   const bankRows: { key: string; label: string; value: string; copy?: boolean }[] = [
     ...infoFields.map((f) => ({ key: f.key, label: f.label, value: f.value, copy: /iban|ref|kenmerk|id/i.test(`${f.key} ${f.label}`) })),
   ];
+  const fx = fxLine(row, locale);
   const transactionRows: { key: string; label: string; value: string; copy?: boolean }[] = [
     { key: "date", label: t("bank.date"), value: dateLabel },
-    ...(row.bankName ? [{ key: "account", label: t("bank.account"), value: row.bankName }] : []),
+    // The account and what it is ("Nequi · Depósito de bajo monto"); "Sin tipo" for one
+    // without a type yet.
+    ...(row.bankName
+      ? [{ key: "account", label: t("bank.account"), value: [row.bankName, typeLabels.bankType(row.bankCardType)].filter(Boolean).join(" · ") }]
+      : []),
     { key: "amount", label: t("bank.amount"), value: formatEur(row.amount) },
+    ...(fx
+      ? [{
+          key: "fx",
+          label: t("bank.fxLabel"),
+          value: t(fx.estimated ? "bank.fx" : "bank.fxStatement", { original: fx.original, converted: formatEur(row.amount), date: fx.date }),
+        }]
+      : []),
     ...(row.correctedAmount != null ? [{ key: "corrected", label: t("bank.corrected"), value: formatEur(row.correctedAmount) }] : []),
     { key: "description", label: t("bank.description"), value: row.description },
   ];
@@ -982,6 +1104,11 @@ export function TransactionDetailPanel({
   const body = (
     <>
       {header}
+      {actionError && (
+        <p role="alert" className="m-0 rounded-clear-tile bg-clear-peach px-3.5 py-2.5 text-[13px] font-semibold text-clear-peach-ink">
+          {actionError === "month_closed" ? t("monthClosed") : t("actionFailed")}
+        </p>
+      )}
       {tab === "summary" ? summary : details}
     </>
   );
@@ -1034,6 +1161,17 @@ export function TransactionDetailPanel({
         ))}
       </ChoiceDialog>
 
+      <ChoiceDialog open={debtOpen} onOpenChange={setDebtOpen} title={t("chooseDebt")} subtitle={txSubtitle}>
+        <ChoiceRow active={debtId == null} onClick={() => applyDebt(null)}>
+          {t("notLinked")}
+        </ChoiceRow>
+        {debts.map((d) => (
+          <ChoiceRow key={d.id} active={debtId === d.id} onClick={() => applyDebt(d.id)}>
+            <span className="truncate">{d.name}</span>
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
       <ChoiceDialog open={budgetTypeOpen} onOpenChange={setBudgetTypeOpen} title={t("fields.budgetType")} subtitle={currentCat?.name}>
         <ChoiceRow active={budgetTypeOverride == null} onClick={() => saveBudgetType(null)}>
           {t("budgetTypeDefault", {
@@ -1042,9 +1180,9 @@ export function TransactionDetailPanel({
               : "—",
           })}
         </ChoiceRow>
-        {(["nodig", "willen", "sparen"] as const).map((key) => (
+        {BUDGET_PARTS.map((key) => (
           <ChoiceRow key={key} active={normalizeBudgetType(budgetTypeOverride) === key} onClick={() => saveBudgetType(key)}>
-            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", key === "nodig" ? "bg-clear-sky-ink" : key === "sparen" ? "bg-clear-mint-ink" : "bg-clear-butter-ink")} />
+            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", key === "nodig" ? "bg-clear-sky-ink" : key === "schulden" ? "bg-clear-rose-ink" : key === "sparen" ? "bg-clear-mint-ink" : "bg-clear-butter-ink")} />
             {t(`budgetType.${BUDGET_KEY[key]}`)}
           </ChoiceRow>
         ))}
@@ -1056,7 +1194,27 @@ export function TransactionDetailPanel({
         </ChoiceRow>
         {TRANSFER_TYPES.map((x) => (
           <ChoiceRow key={x.value} active={transferType === x.value} onClick={() => saveTransferType(x.value)}>
-            {x.label}
+            {tTypes(x.value)}
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
+      <ChoiceDialog open={otherAccountOpen} onOpenChange={setOtherAccountOpen} title={t("fields.otherAccount")} subtitle={txSubtitle}>
+        {otherAccounts.map((a) => (
+          <ChoiceRow key={a.accountNumber} active={counterAccount === a.accountNumber} onClick={() => void applyOtherAccount(a.accountNumber)}>
+            <span className="min-w-0 flex-1 truncate">{a.displayName ?? a.accountNumber}</span>
+            <span className="shrink-0 text-sm text-clear-muted">{typeLabels.bankType(a.cardType)}</span>
+          </ChoiceRow>
+        ))}
+      </ChoiceDialog>
+
+      <ChoiceDialog open={fundsOpen} onOpenChange={setFundsOpen} title={t("fields.fundsMonth")} subtitle={txSubtitle}>
+        <ChoiceRow active={!fundsMonthManual} onClick={() => saveFundsMonth(null)}>
+          {t("fundsAutomatic")}
+        </ChoiceRow>
+        {fundingChoices(row.date).map((month) => (
+          <ChoiceRow key={month} active={fundsMonthManual && fundsMonth === month} onClick={() => saveFundsMonth(month)}>
+            {monthName(month, locale)}
           </ChoiceRow>
         ))}
       </ChoiceDialog>
@@ -1068,7 +1226,7 @@ export function TransactionDetailPanel({
         initial={notes ?? ""}
         onSave={async (value) => {
           const next = value.trim() || null;
-          await patchTransaction({ id: row.id, notes: next });
+          if (!(await patch({ id: row.id, notes: next }))) return;
           setNotes(next);
           setNoteOpen(false);
           router.refresh();
@@ -1084,7 +1242,7 @@ export function TransactionDetailPanel({
         initial={row.correctedAmount}
         budget={correctBudget}
         onSave={async (value) => {
-          await patchTransaction({ id: row.id, correctedAmount: value });
+          if (!(await patch({ id: row.id, correctedAmount: value }))) return;
           setCorrectOpen(false);
           router.refresh();
         }}
@@ -1099,7 +1257,7 @@ export function TransactionDetailPanel({
         renderPreview={(c) => brandPreview(c.icon)}
         noneLabel={t("brand.useDefault")}
         onApply={async (c) => {
-          await patchTransaction({ id: row.id, brandIcon: c.icon, brandIconColor: null, brandIconBgColor: null });
+          if (!(await patch({ id: row.id, brandIcon: c.icon, brandIconColor: null, brandIconBgColor: null }))) return;
           router.refresh();
         }}
       />
@@ -1159,7 +1317,7 @@ export function TransactionDetailPanel({
           recurringItem && last12.length > 0
             ? {
                 charges: last12,
-                next: nextDate ? { date: nextDate, value: Math.abs(recurringItem.amount ?? last12[last12.length - 1].value) } : null,
+                next: nextDate ? { date: nextDate, value: Math.abs(recurringItem.amount ?? last12[last12.length - 1].value), estimated: isVariableAmount(recurringItem) } : null,
                 info: [
                   recurringItem.friendlyName || recurringItem.name,
                   recurringItem.startDate && isValidISODate(recurringItem.startDate)
@@ -1449,7 +1607,7 @@ function HistoryDialog({
   period: { total: number; visits: number } | null;
   /** "This month", or the transaction's month name. */
   periodLabel: string;
-  recurring: { charges: { date: string; value: number }[]; next: { date: string; value: number } | null; info: string } | null;
+  recurring: { charges: { date: string; value: number }[]; next: { date: string; value: number; estimated: boolean } | null; info: string } | null;
   onEditRecurring?: () => void;
   onOpenProfile?: () => void;
   locale: string;
@@ -1490,7 +1648,7 @@ function HistoryDialog({
                 <ClearTile className="flex items-center justify-between gap-3 py-3">
                   <span className="text-[13px] font-semibold text-clear-muted">{tDetail(isIncome ? "nextPayment" : "nextCharge")}</span>
                   <span className="text-sm font-bold">
-                    <MoneyText>{fmt(recurring.next.date, { weekday: "short", day: "numeric", month: "short" })}</MoneyText> · <MoneyText>{formatEur(recurring.next.value)}</MoneyText>
+                    <MoneyText>{fmt(recurring.next.date, { weekday: "short", day: "numeric", month: "short" })}</MoneyText> · <MoneyText>{approx(formatEur(recurring.next.value), recurring.next.estimated)}</MoneyText>
                   </span>
                 </ClearTile>
               )}
@@ -1599,8 +1757,7 @@ function TxIcon({
 
 /** "12.5" → "12,50": amount inputs take a comma as the decimal separator. */
 const toAmountInput = (n: number) => n.toFixed(2).replace(".", ",");
-const parseAmountInput = (v: string) => parseFloat(v.replace(",", "."));
-const AMOUNT_INPUT_CHARS = /[^0-9.,]/g;
+const parseAmountInput = (v: string) => parseMoneyInput(v, { allowExpressions: false, allowNegative: false });
 
 /** A short choice list (savings goal, budget type, transfer type) in a Clear dialog. */
 function ChoiceDialog({
@@ -1826,8 +1983,8 @@ function AmountBody({
   const t = useTranslations("activity.detail");
   const [value, setValue] = useState(initial != null ? toAmountInput(initial) : "");
   const parsed = parseAmountInput(value);
-  const valid = value.trim() !== "" && !isNaN(parsed);
-  const next = valid ? parsed : original;
+  const valid = value.trim() !== "" && parsed != null;
+  const next = valid && parsed != null ? parsed : original;
   const diff = Math.round((next - original) * 100) / 100;
 
   // The budget before and after: the spend loses what this payment counts for now
@@ -1863,14 +2020,14 @@ function AmountBody({
             <span aria-hidden className="clear-amount text-[26px] text-clear-muted">
               {currencySymbol()}
             </span>
-            <input
+            <MoneyTextInput
               id={`${formId}-amount`}
-              inputMode="decimal"
-              autoComplete="off"
               autoFocus
               value={value}
-              onChange={(e) => setValue(e.target.value.replace(AMOUNT_INPUT_CHARS, ""))}
-              placeholder={toAmountInput(original)}
+              onChange={setValue}
+              allowExpressions={false}
+              allowNegative={false}
+              placeholder={formatMoneyInput(toAmountInput(original))}
               aria-describedby={`${formId}-help`}
               className="clear-amount h-full min-w-0 flex-1 bg-transparent p-0 text-[26px] tracking-[-0.02em] text-clear-ink outline-none placeholder:text-clear-placeholder"
             />

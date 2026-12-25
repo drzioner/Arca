@@ -17,15 +17,19 @@ import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringClient } from "./recurring-client";
 import { RecurringCharges, useLinkedTransactions, type LinkedTx } from "./recurring-charges";
 import { TransactionPanelSheet } from "@/app/transactions/_activity/transaction-panel-sheet";
+import { skipSettled } from "@/lib/recurring-occurrence";
+import { isRecurringPaused } from "@/lib/recurring-status";
 import { formatEur, normalizeBudgetType } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { planPartNumber, type PlanProgress } from "@/lib/payment-plan";
 import { parseAltMatchPatterns } from "@/lib/recurring-patterns";
 import { UNCATEGORIZED_ICON, UNCATEGORIZED_COLOR } from "@/lib/auto-brand";
+import { normalizeFundingMode } from "@/lib/funding-month-rule";
 import type { RecurringItem, Category } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
+import { approx, isVariableAmount } from "@/lib/amount-mode";
 
-const BUDGET_TYPE_KEY: Record<string, "needs" | "wants" | "savings"> = { nodig: "needs", willen: "wants", sparen: "savings" };
+const BUDGET_TYPE_KEY: Record<string, "needs" | "commitments" | "wants" | "savings"> = { nodig: "needs", schulden: "commitments", willen: "wants", sparen: "savings" };
 
 /** A payment plan's progress (see getPlanProgress); null while loading or for any other type. */
 function usePlanProgress(item: RecurringItem): PlanProgress | null {
@@ -112,32 +116,33 @@ function DetailBody({
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
-  const [active, setActive] = useState(item.active);
+  const [paused, setPaused] = useState(() => isRecurringPaused(item));
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<LinkedTx | null>(null);
   const txs = useLinkedTransactions(item.id);
   const planProgress = usePlanProgress(item);
 
-  // Saving "active" from the edit form (rather than the pause button, which sets local
-  // state itself) changes item.active without remounting this body.
-  const [prevItemActive, setPrevItemActive] = useState(item.active);
-  if (item.active !== prevItemActive) {
-    setPrevItemActive(item.active);
-    setActive(item.active);
+  // Saving from the edit form (rather than the pause button, which sets local state
+  // itself) changes the item without remounting this body.
+  const itemPaused = isRecurringPaused(item);
+  const [prevItemPaused, setPrevItemPaused] = useState(itemPaused);
+  if (itemPaused !== prevItemPaused) {
+    setPrevItemPaused(itemPaused);
+    setPaused(itemPaused);
   }
 
   const longDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const fmt = (iso: string) => (isValidISODate(iso) ? longDate.format(new Date(`${iso}T12:00:00`)) : iso);
 
   async function togglePause() {
-    const next = !active;
-    setActive(next);
+    const next = !paused;
+    setPaused(next);
     setBusy(true);
     await fetch("/api/recurring", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id, active: next }),
+      body: JSON.stringify({ id: item.id, paused: next }),
     });
     setBusy(false);
     router.refresh();
@@ -174,8 +179,11 @@ function DetailBody({
   const isIncome = item.type === "income";
   const signed = (v: number) => (isIncome ? Math.abs(v) : -Math.abs(v));
   const isPlan = item.type === "plan" && item.planTotal != null && item.planParts != null;
-  const nextPart = dueDate ? planPartNumber(item, dueDate) : null;
+  const due = skipSettled(item, dueDate ?? null, txs?.reduce<string | null>((latest, x) => (latest == null || x.date > latest ? x.date : latest), null));
+  const nextPart = due ? planPartNumber(item, due) : null;
   const altPatterns = parseAltMatchPatterns(item.altMatchPatterns);
+
+  const variable = isVariableAmount(item);
 
   const details: { label: string; value: React.ReactNode }[] = [
     {
@@ -196,20 +204,24 @@ function DetailBody({
           {
             label: tShared("row"),
             value: tShared("preview", {
-              share: formatEur(Math.max(0, Math.round((item.amount - item.sharedReimbursedAmount) * 100) / 100)),
-              total: formatEur(item.amount),
+              share: approx(formatEur(Math.max(0, Math.round((item.amount - item.sharedReimbursedAmount) * 100) / 100)), variable),
+              total: approx(formatEur(item.amount), variable),
             }),
           },
           ...(item.sharedWithCount != null ? [{ label: tShared("peopleLabel"), value: String(item.sharedWithCount) }] : []),
         ]
       : []),
     ...(item.isReimbursement ? [{ label: tShared("row"), value: tShared("rowPayback") }] : []),
+    ...(isIncome ? [{ label: t("fundingMode"), value: tForm(`fundingModes.${normalizeFundingMode(item.fundingMode)}`) }] : []),
+    ...(variable && item.matchAmountMin != null && item.matchAmountMax != null
+      ? [{ label: t("range"), value: t("rangeValue", { min: formatEur(item.matchAmountMin), max: formatEur(item.matchAmountMax) }) }]
+      : []),
     ...(isPlan ? [{ label: t("planTotal"), value: t("planTotalValue", { total: formatEur(item.planTotal!), parts: item.planParts! }) }] : []),
     // Always shown when set — it's the recurrence's anchor. Flagged when it hasn't
     // arrived yet, since nothing is due before then.
     ...(item.startDate ? [{ label: t("startDate"), value: isFutureStart ? t("startsLater", { date: fmt(item.startDate) }) : fmt(item.startDate) }] : []),
     ...(item.dueDay != null ? [{ label: t("dueDay"), value: t("dueDayValue", { day: item.dueDay }) }] : []),
-    ...(dueDate ? [{ label: t("next"), value: fmt(dueDate) }] : []),
+    ...(due && !paused ? [{ label: t("next"), value: fmt(due) }] : []),
     ...(item.endDate ? [{ label: t("endDate"), value: fmt(item.endDate) }] : []),
     // The extra names (a renamed payee) that also link charges to this item.
     ...(altPatterns.length ? [{ label: t("alsoMatches"), value: altPatterns.join(", ") }] : []),
@@ -231,21 +243,22 @@ function DetailBody({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           {item.amount != null ? (
-            <Amount value={signed(item.amount)} sign={isIncome ? "always" : "auto"} className="text-[36px] sm:text-[42px]" />
+            <Amount value={signed(item.amount)} estimated={variable} sign={isIncome ? "always" : "auto"} className="text-[36px] sm:text-[42px]" />
           ) : (
             <span className="clear-amount text-[36px]">—</span>
           )}
+          {variable && item.amount != null && <span className="text-[13px] font-semibold text-clear-muted">{t("estimateNote")}</span>}
           <span className="text-[15px] text-clear-ink-2">
-            {active && dueDate
+            {!paused && due
               ? nextPart && item.planParts
-                ? t("planNextPart", { part: nextPart, parts: item.planParts, date: fmt(dueDate) })
-                : t("nextOn", { date: fmt(dueDate) })
+                ? t("planNextPart", { part: nextPart, parts: item.planParts, date: fmt(due) })
+                : t("nextOn", { date: fmt(due) })
               : freqLabel}
           </span>
         </div>
-        <ClearChip tone={active ? "mint" : "stone"}>
-          <span aria-hidden className={active ? "size-2 rounded-full bg-clear-positive-fill" : "size-2 rounded-full bg-clear-placeholder"} />
-          {active ? t("active") : t("paused")}
+        <ClearChip tone={!paused && !isFutureStart ? "mint" : "stone"}>
+          <span aria-hidden className={!paused && !isFutureStart ? "size-2 rounded-full bg-clear-positive-fill" : "size-2 rounded-full bg-clear-placeholder"} />
+          {paused ? t("paused") : isFutureStart ? t("scheduled") : t("active")}
         </ClearChip>
       </div>
 
@@ -307,8 +320,8 @@ function DetailBody({
           }
         >
           <button type="button" onClick={togglePause} disabled={busy} className={clearButtonVariants({ variant: "secondary" })}>
-            {active ? <IconPlayerPause aria-hidden /> : <IconPlayerPlay aria-hidden />}
-            {active ? t("pause") : t("resume")}
+            {paused ? <IconPlayerPlay aria-hidden /> : <IconPlayerPause aria-hidden />}
+            {paused ? t("resume") : t("pause")}
           </button>
           <button type="button" onClick={() => setEditOpen(true)} className={clearButtonVariants()}>
             <IconPencil aria-hidden />

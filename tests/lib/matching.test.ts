@@ -224,10 +224,9 @@ describe("own-account transfers", () => {
     expect(isOwnAccountTransfer({ account: "X", name: "Oranje Spaarrekening" }, own)).toBe(true);
   });
 
-  it("CURRENT BEHAVIOUR: an account's own display name in the description also counts", () => {
-    // The name check isn't limited to *other* accounts, so a row on the Betaalrekening
-    // whose description contains "Betaalrekening" is treated as a transfer too.
-    expect(isOwnAccountTransfer({ account: "NL11INGB0001234567", description: "Betaalrekening kosten" }, own)).toBe(true);
+  it("does not count an account's own display name in its own rows", () => {
+    // A fee on the account that names the account is spending, not a transfer to itself.
+    expect(isOwnAccountTransfer({ account: "NL11INGB0001234567", description: "Betaalrekening kosten" }, own)).toBe(false);
   });
 
   it("does not flag an ordinary payment", () => {

@@ -38,6 +38,7 @@ function toRow(d: TransactionDetail): TransactionRow {
     customName: d.customName ?? null,
     receiptUrl: d.receiptUrl ?? null,
     goalId: d.goalId ?? null,
+    debtId: d.debtId ?? null,
   };
 }
 

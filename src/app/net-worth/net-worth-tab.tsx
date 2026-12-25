@@ -10,7 +10,9 @@ import { MoneyText } from "@/components/clear/money";
 import type { ClearTone } from "@/components/clear/tones";
 import { Icon } from "@/components/icon";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
-import { formatEur, formatEurWhole, maskAccountNumber } from "@/lib/format";
+import { BANK_CARD_TYPES } from "@/lib/account-names";
+import { formatEur, formatEurWhole, getCurrentCurrency, accountNumberSuffix } from "@/lib/format";
+import { formatRate, nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { parseNetWorthRange, type ChangeGroup } from "@/lib/net-worth-history";
 import { cn } from "@/lib/utils";
 import { loadManualValues, loadNetWorth, type NetWorthAccount, type NetWorthData } from "./load-net-worth";
@@ -40,13 +42,12 @@ function signed(v: number, plus = true) {
 }
 
 const MANUAL_TYPES = new Set(["spaarrekening", "beleggingen", "betaalrekening", "gezamenlijk", "bezitting"]);
-const CARD_TYPES = new Set(["debitcard", "creditcard", "savings", "cash"]);
+const CARD_TYPES: Set<string> = new Set(BANK_CARD_TYPES);
 
 /** The tile tone and sparkline colour per kind of row. */
 function look(a: NetWorthAccount): { tone: ClearTone; ink: string } {
   if (a.type === "debt") return { tone: "peach", ink: "var(--clr-peach-ink)" };
   if (a.type === "owed") return { tone: "stone", ink: "var(--clr-placeholder)" };
-  if (a.type === "goal") return { tone: "mint", ink: "var(--clr-mint-ink)" };
   if (a.type === "bank") return { tone: "sky", ink: "var(--clr-sky-ink)" };
   return a.kind === "investments" ? { tone: "lilac", ink: "var(--clr-lilac-ink)" } : a.kind === "things" ? { tone: "butter", ink: "var(--clr-butter-ink)" } : { tone: "mint", ink: "var(--clr-mint-ink)" };
 }
@@ -134,9 +135,12 @@ export async function NetWorthTab({ range: rangeParam }: { range?: string }) {
         />
       </ClearCard>
 
-      <AccountsCard data={data} t={t} rangeLabel={rangeLabel} dayMonth={dayMonth} monthYear={monthYear} />
+      <AccountsCard data={data} t={t} locale={locale} rangeLabel={rangeLabel} dayMonth={dayMonth} monthYear={monthYear} />
 
-      <div className="flex flex-col gap-5 self-start lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
+      {/* min-w-0: the cards inside carry truncated rows whose min-content is wider
+          than a phone, and without it the grid track would grow to fit them and
+          push every card on the page past the screen edge. */}
+      <div className="flex min-w-0 flex-col gap-5 self-start lg:col-span-2 lg:grid lg:grid-cols-2 xl:col-span-1 xl:flex">
         <ChangesCard data={data} t={t} Month={Month} dayMonth={dayMonth} />
         <UpdateBalancesCard items={data.manual} today={data.today} lastImport={data.lastImport} />
       </div>
@@ -178,7 +182,9 @@ function Hero({
   return (
     <ClearCard hero aria-labelledby="networth-hero-title" className="gap-0 lg:col-span-2 xl:col-span-1">
       <span id="networth-hero-title" className="text-[13px] font-semibold text-clear-hero-ink-2">{t("hero.title")}</span>
-      <Amount value={data.netWorth} whole className="mt-1.5 text-[34px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      <div className="fit-container">
+        <Amount value={data.netWorth} whole fit className="mt-1.5 text-[34px] leading-[1.05] font-bold! tracking-[-0.02em]" />
+      </div>
       <div className="mt-2 flex">
         <ClearChip icon={<Arrow aria-hidden stroke={2.2} />} className="h-6 bg-clear-hero-ink/15 px-2.5 text-xs font-semibold text-clear-hero-ink">
           {t("hero.change", { amount: signed(rangeChange), range: rangeLabel })}
@@ -223,23 +229,33 @@ function Hero({
 const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1fr)_100px_84px_96px] md:gap-3.5";
 
 /** The account's own line under its name: what it is and where its value comes from. */
-function metaFor(a: NetWorthAccount, t: T, dayMonth: (d: string) => string, monthYear: (d: string) => string): string {
+function metaFor(a: NetWorthAccount, t: T, locale: string, dayMonth: (d: string) => string, monthYear: (d: string) => string): string {
   switch (a.type) {
     case "bank": {
-      const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.bank");
-      return a.accountNumber ? t("accounts.metaBank", { kind, suffix: maskAccountNumber(a.accountNumber) }) : t("accounts.metaBankNoNumber", { kind });
+      // An account without a type reads "Sin tipo", never as a default's label.
+      const kind = a.cardType && CARD_TYPES.has(a.cardType) ? t(`accounts.cardTypes.${a.cardType}`) : t("accounts.cardTypes.untyped");
+      const suffix = accountNumberSuffix(a.accountNumber);
+      const meta = suffix
+        ? t("accounts.metaBank", { kind, suffix: `••${suffix}` })
+        : t("accounts.metaBankNoNumber", { kind });
+      return a.unconfirmed ? `${meta} · ${t("accounts.unconfirmed")}` : meta;
     }
     case "manual": {
       const kind = a.manualType && MANUAL_TYPES.has(a.manualType) ? t(`accounts.types.${a.manualType}`) : t("accounts.types.other");
       return a.lastUpdated ? t("accounts.metaEntered", { kind, date: dayMonth(a.lastUpdated) }) : t("accounts.metaEnteredNoDate", { kind });
     }
-    case "goal":
-      return a.monthlyContribution ? t("accounts.metaGoalMonthly", { amount: formatEurWhole(a.monthlyContribution) }) : t("accounts.metaGoal");
     case "owed":
       return t("accounts.metaOwed");
     case "debt": {
       const parts = [t("accounts.perMonth", { amount: formatEur(a.minimumPayment ?? 0) })];
-      if (a.interestRate) parts.push(t("accounts.rate", { rate: new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(a.interestRate) }));
+      if (a.interestRate) {
+        parts.push(
+          getCurrentCurrency() === "COP"
+            ? t("accounts.rateEa", { rate: formatRate(nominalToEffectiveAnnual(a.interestRate), locale) })
+            : t("accounts.rate", { rate: new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 }).format(a.interestRate) }),
+        );
+      }
+      if (a.bankDate) parts.unshift(t("accounts.bankEstimate", { date: dayMonth(a.bankDate) }));
       if (a.neverPaysOff) parts.push(t("accounts.neverPaysOff"));
       else if (a.payoffDate) parts.push(t("accounts.debtFree", { date: monthYear(a.payoffDate) }));
       return parts.join(" · ");
@@ -267,12 +283,14 @@ function Sparkline({ values, stepped, color, label }: { values: number[]; steppe
 function AccountsCard({
   data,
   t,
+  locale,
   rangeLabel,
   dayMonth,
   monthYear,
 }: {
   data: NetWorthData;
   t: T;
+  locale: string;
   rangeLabel: string;
   dayMonth: (d: string) => string;
   monthYear: (d: string) => string;
@@ -282,7 +300,7 @@ function AccountsCard({
   const counts = {
     synced: data.accounts.filter((a) => a.source === "synced").length,
     entered: data.accounts.filter((a) => a.source === "entered").length,
-    linked: data.accounts.filter((a) => a.source === "plan" || a.source === "debts").length,
+    linked: data.accounts.filter((a) => a.source === "debts").length,
   };
 
   const row = (a: NetWorthAccount) => {
@@ -301,7 +319,7 @@ function AccountsCard({
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-semibold">{a.name}</span>
               <span className="flex min-w-0 items-center gap-2 text-xs text-clear-muted">
-                <span className="truncate"><MoneyText>{metaFor(a, t, dayMonth, monthYear)}</MoneyText></span>
+                <span className="truncate"><MoneyText>{metaFor(a, t, locale, dayMonth, monthYear)}</MoneyText></span>
                 {a.stale && (
                   <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-clear-ember-text">
                     <span aria-hidden className="size-[7px] rounded-full bg-clear-ember" />
@@ -373,7 +391,7 @@ function AccountsCard({
   );
 }
 
-const GROUP_LABEL: Record<ChangeGroup, string> = { contributions: "contributions", debts: "debts", manual: "manual", cash: "cash" };
+const GROUP_LABEL: Record<ChangeGroup, string> = { debts: "debts", revaluation: "revaluation", manual: "manual", cash: "cash" };
 
 function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; Month: string; dayMonth: (d: string) => string }) {
   const byKey = new Map(data.accounts.map((a) => [a.key, a]));
@@ -383,8 +401,6 @@ function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; M
     const a = byKey.get(key);
     if (!a) return "";
     switch (a.type) {
-      case "goal":
-        return a.lastContribution ? t("changes.metaGoalDate", { date: dayMonth(a.lastContribution) }) : t("changes.metaGoal");
       case "debt":
         return delta > 0 ? t("changes.metaPaidDown", { amount: formatEurWhole(delta) }) : t("changes.metaDebtUp");
       case "owed":
@@ -421,7 +437,13 @@ function ChangesCard({ data, t, Month, dayMonth }: { data: NetWorthData; t: T; M
                 <li key={r.key} className="flex items-center gap-2.5 py-[5px]">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-semibold">{byKey.get(r.key)?.name}</span>
-                    <span className="truncate text-xs text-clear-muted"><MoneyText>{meta(r.key, r.delta)}</MoneyText></span>
+                    <span className="truncate text-xs text-clear-muted">
+                    <MoneyText>
+                      {g.group === "revaluation"
+                        ? t("changes.metaBankBasis", { date: dayMonth(byKey.get(r.key)?.bankDate ?? data.today) })
+                        : meta(r.key, r.delta)}
+                    </MoneyText>
+                  </span>
                   </span>
                   <span className={cn("shrink-0 text-[13px] font-bold tabular-nums", tone(r.delta))}><MoneyText>{signed(r.delta)}</MoneyText></span>
                 </li>

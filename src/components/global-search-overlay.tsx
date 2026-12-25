@@ -7,29 +7,36 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import {
   IconArrowDownLeft,
   IconArrowUpRight,
+  IconBell,
   IconCash,
   IconChartBar,
   IconChevronRight,
   IconCompass,
   IconCreditCard,
+  IconFileText,
   IconFileUpload,
+  IconLock,
   IconPlus,
   IconReload,
   IconSearch,
+  IconSettings,
   IconX,
 } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
 import { IconTile } from "@/components/clear/icon-tile";
+import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { ContextualTip } from "@/components/contextual-tip";
 import { BrandIcon } from "@/components/brand-icon";
 import { Icon } from "@/components/icon";
 import { BRAND_MAP } from "@/lib/brand-map";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { cn } from "@/lib/utils";
+import { isVariableAmount } from "@/lib/amount-mode";
+import { PHONE_SHORTCUTS, type PhoneShortcutKey } from "@/components/shell/nav-config";
 
 interface SearchResult {
   transactions: { id: number; description: string; amount: number; date: string; direction: string }[];
-  recurring: { id: number; name: string; amount: number | null; type: string }[];
+  recurring: { id: number; name: string; amount: number | null; amountMode: string; type: string }[];
   debts: { id: number; name: string; startingBalance: number }[];
   categories: { id: number; name: string; group: string; color: string | null }[];
 }
@@ -47,21 +54,21 @@ interface Props {
   originRect?: DOMRect | null;
 }
 
-/** Shortcuts shown with the results — and on their own before anything is typed. */
-const ACTIONS = [
-  { key: "addTransaction", href: "/transactions/add", Glyph: IconPlus, hint: false },
-  { key: "importCsv", href: "/settings?panel=import", Glyph: IconFileUpload, hint: false },
-  { key: "budget", href: "/budget", Glyph: IconCompass, hint: true },
-  { key: "insights", href: "/reports", Glyph: IconChartBar, hint: true },
-] as const;
-
-interface ActionItem {
-  key: string;
-  href: string;
-  Glyph: (typeof ACTIONS)[number]["Glyph"];
-  label: string;
-  hint?: string;
-}
+/** Shortcuts shown with the results — and on their own before anything is typed.
+ *  The hrefs/keys come from nav-config's PHONE_SHORTCUTS — the list the tab bar and
+ *  the sidebar share, so none of the three surfaces can drift apart. On a phone this
+ *  list is how every non-tab destination (Mi nómina, Importación, Ajustes,
+ *  Notificaciones) is reached; this map only adds the icons. */
+const SHORTCUT_GLYPHS: Record<(typeof PHONE_SHORTCUTS)[number]["key"], React.ComponentType<{ className?: string; stroke?: number }>> = {
+  addTransaction: IconPlus,
+  import: IconFileUpload,
+  payroll: IconFileText,
+  monthClose: IconLock,
+  budget: IconCompass,
+  insights: IconChartBar,
+  settings: IconSettings,
+  notifications: IconBell,
+};
 
 /** The props every openable row or tile gets (see itemProps). */
 interface ItemProps {
@@ -138,6 +145,7 @@ interface Item {
  */
 export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
   const t = useTranslations("globalSearch");
+  const labels = useAccountTypeLabels();
   const locale = useLocale();
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -209,12 +217,12 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
   }
 
   const q = query.trim().toLowerCase();
-  const actions: ActionItem[] = ACTIONS.map((a) => ({
+  const actions = PHONE_SHORTCUTS.map((a) => ({
     key: a.key,
     href: a.href,
-    Glyph: a.Glyph,
+    Glyph: SHORTCUT_GLYPHS[a.key],
     label: t(`actions.${a.key}`),
-    hint: a.hint ? t(`actionHints.${a.key as "budget" | "insights"}`) : undefined,
+    hint: a.key === "budget" || a.key === "insights" ? t(`actionHints.${a.key}`) : undefined,
   })).filter((a) => !q || a.label.toLowerCase().includes(q));
   const searching = query.trim().length > 0;
   const found = results ?? { transactions: [], recurring: [], debts: [], categories: [] };
@@ -435,7 +443,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                               </IconTile>
                             }
                             primary={<Highlight text={x.name} query={query} />}
-                            value={x.amount != null ? <Amount value={x.amount} className="text-[15px]" /> : undefined}
+                            value={x.amount != null ? <Amount value={x.amount} estimated={isVariableAmount(x)} className="text-[15px]" /> : undefined}
                           />
                         );
                       })}
@@ -500,6 +508,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                       {overview.accounts.map((a) => {
                         const id = `acc-${a.accountNumber}`;
                         const ago = timeAgo(a.lastAt, locale);
+                        const secondary = [labels.bankType(a.cardType), ago ? t("lastTransaction", { ago }) : null].filter(Boolean).join(" · ");
                         return (
                           <ResultRow
                             key={id}
@@ -508,7 +517,7 @@ export function GlobalSearchOverlay({ open, onClose, originRect }: Props) {
                             showEnter={isDesktop}
                             icon={<AccountGlyph name={a.displayName} />}
                             primary={a.displayName ?? a.accountNumber}
-                            secondary={ago ? t("lastTransaction", { ago }) : undefined}
+                            secondary={secondary}
                             value={<Amount value={a.balance ?? 0} className="text-[15px]" />}
                           />
                         );
@@ -584,6 +593,14 @@ function Group({ label, more, children }: { label: string; more?: { label: strin
       {children}
     </section>
   );
+}
+
+interface ActionItem {
+  key: PhoneShortcutKey;
+  href: string;
+  Glyph: React.ComponentType<{ className?: string; stroke?: number }>;
+  label: string;
+  hint?: string;
 }
 
 function ActionGrid({

@@ -5,9 +5,10 @@ import { useTranslations } from "next-intl";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
 import { MoneyText } from "@/components/clear/money";
-import { billsTotal } from "@/lib/bill-groups";
+import { approx } from "@/lib/amount-mode";
+import { billsTotal, hasEstimate } from "@/lib/bill-groups";
 import { formatEur } from "@/lib/format";
-import { paydayBar } from "@/lib/upcoming-plan";
+import { isOpen, paydayBar } from "@/lib/upcoming-plan";
 import type { UpcomingData } from "./upcoming-view";
 import { cn } from "@/lib/utils";
 import { useDates } from "./use-dates";
@@ -36,12 +37,12 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
         <h2 id="upcoming-hero-title" className="m-0 text-[13px] font-semibold text-clear-hero-ink-2 first-letter:uppercase">
           {t("monthTitle", { month: data.monthName })}
         </h2>
-        <Amount value={billsTotal(out)} sign="none" className="text-[34px] tracking-[-0.02em]" />
+        <Amount value={billsTotal(out)} estimated={hasEstimate(out)} sign="none" className="text-[34px] tracking-[-0.02em]" />
         <span className="text-[13px] text-clear-hero-ink-2">
           <MoneyText>
             {data.period === "past"
               ? t("pastSub", { paid: paid.length, open: out.length - paid.length })
-              : t("futureSub", { count: out.length, amount: formatEur(income.reduce((s, b) => s + (b.amount ?? 0), 0)) })}
+              : t("futureSub", { count: out.length, amount: approx(formatEur(income.reduce((s, b) => s + (b.amount ?? 0), 0)), income.some((b) => b.estimated)) })}
           </MoneyText>
         </span>
       </ClearCard>
@@ -51,6 +52,7 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
   const balance = data.account?.balance ?? null;
   const left = balance != null ? balance - data.payday.amount : null;
   const income = data.nextIncome;
+  const estimated = hasEstimate(data.bills.filter((b) => isOpen(b) && (b.dueDate == null || b.dueDate <= data.payday.until)));
   const accountName = data.account?.name ?? t("accounts", { count: data.account?.count ?? 0 });
   const bar = paydayBar(data.bills, data.payday.amount);
 
@@ -59,7 +61,7 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
       <h2 id="upcoming-hero-title" className="m-0 text-[13px] font-semibold text-clear-hero-ink-2">
         {income && income.date <= data.to ? t("title") : t("titleMonth")}
       </h2>
-      <Amount value={data.payday.amount} sign="none" className="mt-1.5 text-[34px] tracking-[-0.02em]" />
+      <Amount value={data.payday.amount} estimated={estimated} sign="none" className="mt-1.5 text-[34px] tracking-[-0.02em]" />
       <span className="mt-1 text-[13px] text-clear-hero-ink-2">
         {data.payday.count === 0 ? t("none") : t("count", { count: data.payday.count, date: d.day(data.payday.until) })}
       </span>
@@ -75,7 +77,7 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
       {balance != null && left != null ? (
         <div className={cn("flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs text-clear-hero-ink-2", bar ? "mt-1.5" : "mt-3.5")}>
           <span className={left < 0 ? "font-bold text-clear-ember" : undefined}>
-            <MoneyText>{left >= 0 ? t("leftAfter", { amount: formatEur(left) }) : t("shortBy", { amount: formatEur(-left) })}</MoneyText>
+            <MoneyText>{left >= 0 ? t("leftAfter", { amount: approx(formatEur(left), estimated) }) : t("shortBy", { amount: approx(formatEur(-left), estimated) })}</MoneyText>
           </span>
           <span><MoneyText>{t("inAccount", { amount: formatEur(balance), name: accountName })}</MoneyText></span>
         </div>
@@ -100,7 +102,7 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
                   {income.amount != null && (
                     <>
                       {" · "}
-                      <Amount value={income.amount} sign="always" splitCents={false} className="text-clear-hero-ink" />
+                      <Amount value={income.amount} estimated={income.estimated} sign="always" splitCents={false} className="text-clear-hero-ink" />
                     </>
                   )}
                 </span>

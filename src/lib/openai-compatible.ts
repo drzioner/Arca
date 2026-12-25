@@ -79,6 +79,7 @@ export async function chatCompletion(
   messages: { role: "system" | "user"; content: ChatContent }[],
   responseFormat: Record<string, unknown> | null,
   timeoutMs = LOCAL_TIMEOUT_MS,
+  options: { maxTokens?: number } = {},
 ): Promise<ChatResult> {
   const send = async (format: Record<string, unknown> | null): Promise<ChatResult & { status?: number; message?: string }> => {
     let res: Response;
@@ -93,6 +94,7 @@ export async function chatCompletion(
           temperature: 0,
           stream: false,
           ...(format ? { response_format: format } : {}),
+          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });

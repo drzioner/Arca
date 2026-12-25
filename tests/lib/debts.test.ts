@@ -41,9 +41,17 @@ function debt(overrides: Partial<Debt>): Debt {
     startDate: "2026-01-15",
     balanceDate: null,
     endMonth: null,
+    termMonths: null,
+    monthlyCharges: 0,
+    reportedPayment: null,
+    firstPaymentMonth: null,
+    rateType: "fixed",
+    rateHistory: null,
+    instalmentType: "fixed",
     color: null,
     icon: null,
     notes: null,
+    bankId: null,
     ...overrides,
   };
 }

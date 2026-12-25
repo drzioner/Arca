@@ -1,4 +1,4 @@
-import { asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   budgetTargets,
@@ -6,20 +6,19 @@ import {
   categories,
   prognoseOverrides,
   recurringItems,
-  savingsGoals,
-  savingsMonthOverrides,
+  goals as goalsTable,
+  goalMonthOverrides,
   variablePrognoseOverrides,
 } from "@/db/schema";
 import { getBudgetRecurringMode, type BudgetRecurringMode } from "@/lib/app-settings";
+import { isBudgetPart } from "@/lib/budget-parts";
 import { currentFinancialMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { toMonthly } from "@/lib/format";
+import { loadRecurringEstimates, paidInMonth, withEstimates } from "@/lib/recurring-estimate";
 import { recurringCountsToward } from "@/lib/safe-to-spend";
 
 /** The recurring item types that count as fixed costs in a month's plan. */
 export const PLAN_EXPENSE_TYPES = ["bill", "subscription", "debt", "plan"] as const;
-
-/** The variable (budgetable) category types. */
-const BUDGET_TYPES = ["nodig", "willen", "sparen"] as const;
 
 export interface FreeToSpendParts {
   /** Recurring income for the month. */
@@ -78,7 +77,7 @@ export function budgetCategoryInfo(
     cats.map((c) => [
       c.id,
       {
-        variable: (BUDGET_TYPES as readonly string[]).includes(c.budgetType ?? "") && c.group !== "savings" && c.group !== "income",
+        variable: isBudgetPart(c.budgetType) && c.group !== "savings" && c.group !== "income",
         budgeted: hasTarget(c.id) || (c.parentCategoryId != null && hasTarget(c.parentCategoryId)),
       },
     ]),
@@ -118,20 +117,24 @@ export async function getMonthlyFreeToSpend(financialMonth: FinancialMonthConfig
   const month = currentFinancialMonth(financialMonth);
   const [year, monthNumber] = month.split("-").map(Number);
 
-  const [items, itemOverrides, goals, goalOverrides, overallMonthly, allCats, targets, budgetOverrides, mode] = await Promise.all([
+  const [storedItems, itemOverrides, goals, goalOverrides, overallMonthly, allCats, targets, budgetOverrides, mode, estimates] = await Promise.all([
     db
       .select({
         id: recurringItems.id,
         type: recurringItems.type,
         amount: recurringItems.amount,
+        amountMode: recurringItems.amountMode,
         frequency: recurringItems.frequency,
         categoryId: recurringItems.categoryId,
       })
       .from(recurringItems)
       .where(eq(recurringItems.active, true)),
     db.select().from(prognoseOverrides).where(eq(prognoseOverrides.month, month)),
-    db.select({ id: savingsGoals.id, monthlyContribution: savingsGoals.monthlyContribution }).from(savingsGoals).where(eq(savingsGoals.active, true)),
-    db.select().from(savingsMonthOverrides).where(eq(savingsMonthOverrides.month, month)),
+    db
+      .select({ id: goalsTable.id, monthlyContribution: goalsTable.monthlyContribution })
+      .from(goalsTable)
+      .where(and(eq(goalsTable.goalType, "savings"), eq(goalsTable.active, true))),
+    db.select().from(goalMonthOverrides).where(eq(goalMonthOverrides.month, month)),
     getOverallMonthlyBudget(),
     db
       .select({ id: categories.id, budgetType: categories.budgetType, group: categories.group, parentCategoryId: categories.parentCategoryId })
@@ -139,7 +142,9 @@ export async function getMonthlyFreeToSpend(financialMonth: FinancialMonthConfig
     db.select().from(budgetTargets).where(isNotNull(budgetTargets.categoryId)),
     db.select().from(variablePrognoseOverrides).where(eq(variablePrognoseOverrides.month, month)),
     getBudgetRecurringMode(),
+    loadRecurringEstimates(financialMonth),
   ]);
+  const items = withEstimates(storedItems, estimates);
 
   const defaultTarget = new Map<number, number>();
   const monthTarget = new Map<number, number>();
@@ -163,7 +168,7 @@ export async function getMonthlyFreeToSpend(financialMonth: FinancialMonthConfig
   }
 
   const itemOverride = new Map(itemOverrides.map((o) => [o.recurringItemId, o.amount]));
-  const itemAmount = (i: (typeof items)[number]) => itemOverride.get(i.id) ?? toMonthly(i.amount, i.frequency);
+  const itemAmount = (i: (typeof items)[number]) => itemOverride.get(i.id) ?? paidInMonth(i, month, estimates) ?? toMonthly(i.amount, i.frequency);
   const income = items.filter((i) => i.type === "income").reduce((s, i) => s + itemAmount(i), 0);
   let recurring = 0;
   let covered = 0;

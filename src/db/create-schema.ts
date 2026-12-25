@@ -8,7 +8,9 @@
  * existing deployed databases on boot. Any new column MUST be added in BOTH files.
  */
 import type Database from "better-sqlite3";
-import { DEFAULT_CATEGORIES, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
+import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
+import { ensureMonthLock } from "../lib/month-lock-sql.ts";
+import { ensureUserAppLocks } from "../lib/user-app-lock-sql.ts";
 
 /** The change log (Settings › Data health › Recent changes). Also run on boot by
  * src/db/index.ts so existing databases get it. */
@@ -322,7 +324,7 @@ export function createSchema(sqlite: Database.Database): void {
   const seedMany = sqlite.transaction((rows: typeof DEFAULT_CATEGORIES) => {
     for (const row of rows) {
       // An entry without a parentKey is a group.
-      const res = insertCategory.run({ ...row, kind: defaultCategoryKind(row), isGroup: row.parentKey ? 0 : 1 });
+      const res = insertCategory.run({ ...row, budgetType: defaultBudgetPart(row), kind: defaultCategoryKind(row), isGroup: row.parentKey ? 0 : 1 });
       if (res.changes === 0 || !row.matchingPatterns?.length) continue;
       const categoryId = Number(res.lastInsertRowid);
       for (const raw of row.matchingPatterns) {
@@ -335,26 +337,20 @@ export function createSchema(sqlite: Database.Database): void {
   // Only seed when the database is brand new (no categories at all), and record that the
   // first-run seed happened: config-sync never seeds defaults again after this.
   const catCount = (sqlite.prepare(`SELECT COUNT(*) as c FROM categories`).get() as { c: number }).c;
-  if (catCount === 0) seedMany(DEFAULT_CATEGORIES);
+  if (catCount === 0) seedMany(defaultCategoriesFor());
   sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_categories_seeded', '1')`).run();
-
-  // Backfill is_default on pre-existing databases that already had these categories
-  // seeded before is_default existed, so they retroactively become read-only too.
-  const markDefault = sqlite.prepare(`
-    UPDATE categories SET is_default = 1 WHERE name = @name AND is_default = 0
-  `);
-  for (const row of DEFAULT_CATEGORIES) markDefault.run(row);
 
   // Link sub-categories to their parents (parentKey -> parent_category_id). config-sync
   // only sets parents for rows IT freshly creates, so when db:init seeds the categories
   // first (as it does in the Docker entrypoint) the parent links would otherwise never be
   // made and every category would render as a top-level one. Nesting is capped at 2 levels,
   // matching config-sync: a parentKey pointing at an entry that itself has a parent is skipped.
+  // A category that sits in a group already stays there: the user may have moved it.
   const idByKey = new Map<string, number>();
   for (const r of sqlite.prepare(`SELECT id, config_key FROM categories WHERE config_key IS NOT NULL`).all() as { id: number; config_key: string }[]) {
     idByKey.set(r.config_key, r.id);
   }
-  const setParent = sqlite.prepare(`UPDATE categories SET parent_category_id = ? WHERE id = ?`);
+  const setParent = sqlite.prepare(`UPDATE categories SET parent_category_id = ? WHERE id = ? AND parent_category_id IS NULL`);
   for (const def of DEFAULT_CATEGORIES) {
     if (!def.parentKey) continue;
     const parent = DEFAULT_CATEGORIES.find((d) => d.key === def.parentKey);
@@ -518,6 +514,17 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
   try {
+    // The month a salary paid in the last days of the month is available in, and whether
+    // the owner set it by hand (lib/funding-month.ts).
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN funds_month TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN funds_month_manual INTEGER NOT NULL DEFAULT 0`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN funding_mode TEXT`);
+  } catch { /* column already exists */ }
+  try {
     sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN alt_match_patterns TEXT`);
   } catch { /* column already exists */ }
   try {
@@ -609,6 +616,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(RECURRING_SUGGESTIONS_TABLE_SQL);
   sqlite.exec(DEBT_PAYMENTS_TABLE_SQL);
   sqlite.exec(NOTIFICATION_TABLES_SQL);
+  sqlite.exec(IDEMPOTENCY_KEYS_TABLE_SQL);
   try {
     sqlite.exec(`ALTER TABLE banks ADD COLUMN match_names TEXT`);
   } catch { /* column already exists */ }
@@ -624,7 +632,162 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN not_transfer INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
+  // 1.17.0: the debt a movement belongs to, and the bank alert a recorded row answers for.
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN debt_id INTEGER REFERENCES debts(id) ON DELETE SET NULL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN alert_fingerprint TEXT`);
+  } catch { /* column already exists */ }
+  // Foreign-currency alert conversion (lib/fx-trm.ts): original amount/currency and the
+  // TRM that produced `amount`. Nullable; domestic rows keep NULL.
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_amount REAL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_currency TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN fx_rate REAL`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN fx_rate_date TEXT`);
+  } catch { /* column already exists */ }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_debt ON transactions(debt_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_alert ON transactions(alert_fingerprint)`);
+  addDebtTermAndCardColumns(sqlite);
+  addBalanceColumns(sqlite);
+  addBankHolderColumn(sqlite);
+  addDebtLoanColumns(sqlite);
+  // 1.12.0: fixed or variable amount; every existing item stays fixed (lib/amount-mode.ts).
+  try {
+    sqlite.exec(`ALTER TABLE recurring_items ADD COLUMN amount_mode TEXT NOT NULL DEFAULT 'fixed'`);
+  } catch { /* column already exists */ }
+  sqlite.exec(CARD_COSTS_TABLE_SQL);
+  sqlite.exec(DEBT_BANK_VALUES_TABLE_SQL);
+  sqlite.exec(CARD_STATEMENTS_TABLE_SQL);
+  // 1.14.0: payroll statements ("Mi nómina"), see PAYSLIP_TABLES_SQL below.
+  sqlite.exec(PAYSLIP_TABLES_SQL);
+  // 1.33.0: the originals of imported statements (statement_files).
+  sqlite.exec(STATEMENT_FILES_TABLE_SQL);
+  // 1.24.0: month close and the lock triggers. After every table and backfill, so a
+  // fresh database gets the tables and triggers once, idempotently.
+  ensureMonthLock(sqlite);
+  ensureUserAppLocks(sqlite);
 }
+
+/**
+ * 1.11.0: how a debt is repaid (lib/debt-terms.ts) and a credit card's limit and days.
+ * Additive only: the defaults keep every existing debt on the maths it had, and a card's
+ * overdraft limit is copied to its credit limit, the original left in place. Also run on
+ * boot by src/db/index.ts.
+ */
+export function addDebtTermAndCardColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  /** True when the column was just added. A table that doesn't exist yet is skipped. */
+  const add = (table: string, column: string, definition: string): boolean => {
+    const existing = columns(table);
+    if (existing.length === 0 || existing.includes(column)) return false;
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
+  };
+  sqlite.transaction(() => {
+    add("debts", "first_payment_month", "TEXT");
+    add("debts", "rate_type", "TEXT NOT NULL DEFAULT 'fixed'");
+    add("debts", "rate_history", "TEXT");
+    add("debts", "instalment_type", "TEXT NOT NULL DEFAULT 'fixed'");
+    add("banks", "statement_day", "INTEGER");
+    add("banks", "payment_due_day", "INTEGER");
+    if (add("banks", "credit_limit", "REAL")) {
+      sqlite.exec(`UPDATE banks SET credit_limit = overdraft_limit WHERE card_type = 'creditcard' AND overdraft_limit > 0`);
+    }
+  })();
+}
+
+/**
+ * What knowing real balances needs. Additive only: every new column starts at what keeps
+ * the old behaviour. Also run on boot by src/db/index.ts.
+ */
+export function addBalanceColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  const add = (table: string, column: string, definition: string) => {
+    const existing = columns(table);
+    if (existing.length > 0 && !existing.includes(column)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  sqlite.transaction(() => {
+    add("banks", "starting_includes_day", "INTEGER");
+    add("banks", "starting_after_id", "INTEGER");
+    add("banks", "net_worth_excluded", "INTEGER NOT NULL DEFAULT 0");
+    add("debts", "bank_id", "INTEGER REFERENCES banks(id) ON DELETE SET NULL");
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS bank_reported_balances (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      bank_id    INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+      date       TEXT    NOT NULL,
+      balance    REAL    NOT NULL,
+      source     TEXT,
+      occurred_at TEXT,
+      created_at TEXT    DEFAULT (datetime('now')),
+      UNIQUE(bank_id, date)
+    )`);
+    add("bank_reported_balances", "source", "TEXT");
+    add("bank_reported_balances", "occurred_at", "TEXT");
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS goal_month_overrides (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id         INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      month           TEXT    NOT NULL,
+      override_amount REAL    NOT NULL,
+      UNIQUE(goal_id, month)
+    )`);
+  })();
+}
+
+/**
+ * 1.25.0: the optional holder of a bank account (one household member, or NULL for a
+ * joint account). Additive only, idempotent, and leaves the closed-month triggers in
+ * place (ALTER TABLE banks never rebuilds transactions or DROP/CREATEs a trigger).
+ */
+export function addBankHolderColumn(sqlite: Database.Database): void {
+  const existing = (sqlite.prepare("PRAGMA table_info(banks)").all() as { name: string }[]).map((c) => c.name);
+  if (existing.length > 0 && !existing.includes("holder_user_id")) {
+    sqlite.exec(`ALTER TABLE banks ADD COLUMN holder_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  }
+}
+
+/**
+ * Loans with a contracted term, insurance/charges inside the instalment and the bank's
+ * own reported payment, plus the documents attached to a debt. Additive only: existing
+ * debts get term_months NULL, monthly_charges 0 and reported_payment NULL, which keeps
+ * the maths they had. Also run on boot by src/db/index.ts.
+ */
+export function addDebtLoanColumns(sqlite: Database.Database): void {
+  const columns = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  const add = (table: string, column: string, definition: string) => {
+    const existing = columns(table);
+    if (existing.length > 0 && !existing.includes(column)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  sqlite.transaction(() => {
+    add("debts", "term_months", "INTEGER");
+    add("debts", "monthly_charges", "REAL NOT NULL DEFAULT 0");
+    add("debts", "reported_payment", "REAL");
+    sqlite.exec(DEBT_DOCUMENTS_TABLE_SQL);
+  })();
+}
+
+// Documents attached to a debt (contract, insurance policy, statements). Metadata in
+// SQLite; the files live under the data dir next to receipts. Shared with the runtime
+// auto-migrate in src/db/index.ts.
+export const DEBT_DOCUMENTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS debt_documents (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id       INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_debt_documents_debt ON debt_documents(debt_id);
+`;
 
 // Notifications (/notifications) and the devices that get them as a push (Settings ›
 // Notifications), see src/lib/notifications.ts and src/lib/push.ts. Shared with the
@@ -675,6 +838,39 @@ export const DEBT_PAYMENTS_TABLE_SQL = `
     created_at TEXT    DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id);
+`;
+
+// The bank's own payoff figure of a loan on a date (see src/lib/debt-bank-value.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const DEBT_BANK_VALUES_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS debt_bank_values (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id    INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    date       TEXT    NOT NULL,
+    amount     REAL    NOT NULL,
+    created_at TEXT    DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_bank_values_day ON debt_bank_values(debt_id, date);
+`;
+
+// The summary of an imported card statement, one per card and cut date; a re-import
+// replaces it. `instalments` is the JSON list of its deferred purchases (card-obligation.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const CARD_STATEMENTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS card_statements (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    bank_id         INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+    cut_date        TEXT    NOT NULL,
+    period_from     TEXT,
+    pay_by_date     TEXT    NOT NULL,
+    total_payment   REAL    NOT NULL,
+    minimum_payment REAL,
+    credit_limit    REAL,
+    available       REAL,
+    instalments     TEXT    NOT NULL DEFAULT '[]',
+    created_at      TEXT    DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_card_statements_cut ON card_statements(bank_id, cut_date);
 `;
 
 // What the recurring detector found, waiting for Accept / Not a bill (see
@@ -728,10 +924,41 @@ export const INVITES_TABLE_SQL = `
   );
 `;
 
+// Idempotency keys for the offline outbox (POST /api/transactions with an
+// Idempotency-Key header, see src/db/schema.ts idempotencyKeys and
+// src/lib/offline-outbox.ts). Shared with the runtime auto-migrate in src/db/index.ts.
+export const IDEMPOTENCY_KEYS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key           TEXT    NOT NULL,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status        INTEGER NOT NULL,
+    response_body TEXT    NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
+`;
+
+// 1.13.0: a credit card's rates and fees (src/lib/card-costs-store.ts). A new table, so
+// nothing that exists is touched. Shared with the runtime auto-migrate in src/db/index.ts.
+export const CARD_COSTS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS card_costs (
+    bank_id       INTEGER PRIMARY KEY REFERENCES banks(id) ON DELETE CASCADE,
+    rate_single   REAL,
+    rate_deferred REAL,
+    rate_advance  REAL,
+    rate_transfer REAL,
+    rate_late     REAL,
+    advance_fees  TEXT,
+    monthly_fee   REAL,
+    method        TEXT NOT NULL DEFAULT 'constant_capital',
+    updated_on    TEXT NOT NULL
+  );
+`;
+
 // Bank connection (Enable Banking): one row per bank consent, one per account it gave
 // access to. Shared with the runtime auto-migrate in src/db/index.ts.
-export const BANK_CONNECTION_TABLES_SQL = `
-  CREATE TABLE IF NOT EXISTS bank_connections (
+export const BANK_CONNECTION_TABLES_SQL = `  CREATE TABLE IF NOT EXISTS bank_connections (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     aspsp_name     TEXT    NOT NULL,
     aspsp_country  TEXT    NOT NULL,
@@ -756,4 +983,86 @@ export const BANK_CONNECTION_TABLES_SQL = `
     last_synced_date TEXT,
     UNIQUE(connection_id, account_uid)
   );
+`;
+
+// 1.14.0: payroll statements ("Mi nómina"): a desprendible de nómina uploaded as a PDF
+// (src/lib/payslip-parser.ts) or typed by hand, shown on the /payslips page
+// (src/lib/payslip-store.ts). One payslip per user per printed period per document type
+// (the unique index; a second save for the same period and type replaces the first,
+// after confirmation — a prima of the same period as the salary coexists with it, 1.22.0),
+// with its concept lines as printed. `shared` is false by default: the household doesn't
+// see a payslip until its owner turns sharing on. No employee ID number and no account
+// number are stored — only the employer's name, the period and the money concepts.
+// 1.22.0 adds the document type, the pay date the income was booked on, the income
+// movement this payslip registered or linked (income_created says whether it CREATED the
+// movement, so deleting the payslip can offer to remove it — a merely linked movement is
+// never touched), and payslip_files: the original PDF (and later attachments) under the
+// data dir, served authenticated like the debt documents. Shared with the runtime
+// auto-migrate in src/db/index.ts.
+export const PAYSLIP_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS payslips (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_from     TEXT,
+    period_to       TEXT,
+    employer        TEXT,
+    total_earned    REAL,
+    total_deducted  REAL,
+    net_paid        REAL,
+    document_type   TEXT    NOT NULL DEFAULT 'salary',
+    pay_date        TEXT,
+    income_transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    income_created  INTEGER NOT NULL DEFAULT 0,
+    source          TEXT    NOT NULL DEFAULT 'pdf',
+    file_name       TEXT,
+    shared          INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS payslips_user_period_type_unique ON payslips(user_id, period_from, period_to, document_type);
+  CREATE INDEX IF NOT EXISTS idx_payslips_user ON payslips(user_id);
+  CREATE TABLE IF NOT EXISTS payslip_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    payslip_id  INTEGER NOT NULL REFERENCES payslips(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL DEFAULT 0,
+    name        TEXT    NOT NULL,
+    quantity    REAL,
+    unit_value  REAL,
+    earned      REAL,
+    deducted    REAL
+  );
+  CREATE INDEX IF NOT EXISTS idx_payslip_lines_payslip ON payslip_lines(payslip_id);
+  CREATE TABLE IF NOT EXISTS payslip_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    payslip_id    INTEGER NOT NULL REFERENCES payslips(id) ON DELETE CASCADE,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_payslip_files_payslip ON payslip_files(payslip_id);
+`;
+
+// 1.33.0: the original of every imported statement (bank CSV/XLSX/PDF, savings and card
+// statements, multi-file import), stored under the data dir like the payslip originals
+// (src/lib/statement-files.ts). Metadata only; deduplicated by content hash. Shared with
+// the runtime auto-migrate in src/db/index.ts.
+export const STATEMENT_FILES_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS statement_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    bank_id       INTEGER REFERENCES banks(id) ON DELETE SET NULL,
+    account       TEXT,
+    filename      TEXT    NOT NULL,
+    original_name TEXT    NOT NULL,
+    mime_type     TEXT    NOT NULL,
+    size          INTEGER NOT NULL,
+    sha256        TEXT    NOT NULL,
+    period_from   TEXT,
+    period_to     TEXT,
+    added_count   INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS statement_files_sha256_unique ON statement_files(sha256);
 `;

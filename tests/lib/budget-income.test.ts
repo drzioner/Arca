@@ -126,8 +126,12 @@ describe("budget-income: getBudgetIncome", () => {
   it("falls back to what came in this month without recurring income", async () => {
     const { getBudgetIncome } = await import("@/lib/budget-income");
     await addItems([{ name: "Ended", amount: 1800, endDate: "2026-01-31" }, { name: "Nothing", amount: 0 }]);
+    const { db } = await import("@/db");
+    const { categories } = await import("@/db/schema");
+    const [salary] = await db.insert(categories).values({ name: "Salary", group: "income" }).returning();
     await addIncome([
-      { amount: 1900, description: "Salary" },
+      { amount: 1900, description: "Salary", categoryId: salary.id },
+      { amount: 700, description: "Nobody said what this was" },
       { amount: 40, description: "Tikkie", isReimbursement: true },
       { amount: 300, description: "Own savings", isManualTransfer: true },
       { amount: 999, date: "2026-02-28", description: "Last month" },

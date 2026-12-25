@@ -1,30 +1,33 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/config";
 import { IconPlus } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
+import { formatEurWhole } from "@/lib/format";
 import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
-import { formatEurWhole } from "@/lib/format";
+import { isOverShare } from "@/lib/budget-parts";
+import { approx } from "@/lib/amount-mode";
 import { cn } from "@/lib/utils";
 import type { ForecastData } from "./load-forecast";
 import { MonthStepper } from "./month-stepper";
 import { MoneyText } from "@/components/clear/money";
 import { AddRecurringButton } from "@/components/settings/recurring/add-recurring-button";
 
-const KIND_FILL = { needs: "bg-clear-primary", wants: "bg-clear-ember", savings: "bg-clear-info-fill" } as const;
+const KIND_FILL = { needs: "bg-clear-primary", commitments: "bg-clear-rose-ink", wants: "bg-clear-ember", savings: "bg-clear-info-fill" } as const;
 
 /**
  * The plan for one budget month, built from the recurring items: the expected income
  * split into recurring bills, savings, category budgets and what is left free, then
- * the same month against the needs / wants / savings strategy. The month stepper in
+ * the same month against the needs / commitments / wants / savings strategy. The month stepper in
  * the header drives this card and Recurring items.
  */
 export async function PlanCard({ data }: { data: ForecastData }) {
   const t = await getTranslations("insights.forecast.plan");
   const ts = await getTranslations("insights.forecast.strategy");
   const locale = await getLocale();
-  const dateLocale = locale === "nl" ? "nl-NL" : "en-GB";
+  const dateLocale = intlLocale(locale);
   const short = (date: string) => new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
   const listFormat = new Intl.ListFormat(dateLocale, { style: "long", type: "conjunction" });
   const names = (list: string[]) =>
@@ -32,26 +35,29 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
   const month = data.months[data.month];
   const p = data.plan;
+  const est = p.estimated;
+  const freeEstimated = est.income || est.recurring || est.parts.includes("sparen");
   const spent = p.recurring + p.debts + p.savings + p.budgets;
   const pct = (v: number) => (p.income > 0 ? `${Math.round((v / p.income) * 100)}%` : null);
 
   const rows = [
-    { key: "recurring", value: p.recurring, fill: "bg-clear-primary", name: t("recurring"), meta: names(p.recurringNames) },
-    { key: "debts", value: p.debts, fill: "bg-clear-rose-ink", name: t("debts"), meta: t("debtsMeta") },
-    { key: "savings", value: p.savings, fill: "bg-clear-info-fill", name: t("savings"), meta: t("savingsMeta", { count: p.savingsNames.length, names: names(p.savingsNames) }) },
+    { key: "recurring", value: p.recurring, estimated: est.recurring, fill: "bg-clear-primary", name: t("recurring"), meta: names(p.recurringNames) },
+    { key: "debts", value: p.debts, estimated: false, fill: "bg-clear-rose-ink", name: t("debts"), meta: t("debtsMeta") },
+    { key: "savings", value: p.savings, estimated: est.parts.includes("sparen"), fill: "bg-clear-info-fill", name: t("savings"), meta: t("savingsMeta", { count: p.savingsNames.length, names: names(p.savingsNames) }) },
     {
       key: "budgets",
       value: p.budgets,
+      estimated: false,
       fill: "bg-clear-lilac-ink",
       name: p.budgetSource === "overall" ? t("budgetOverall") : t("budgets"),
       meta:
         p.budgetSource === "overall"
           ? p.covered > 0
-            ? t("budgetOverallCovers", { amount: formatEurWhole(p.covered) })
+            ? t("budgetOverallCovers", { amount: approx(formatEurWhole(p.covered), est.covered) })
             : t("budgetOverallMeta")
           : t("budgetsMeta", { count: p.budgetNames.length, names: names(p.budgetNames) }),
     },
-    { key: "free", value: Math.max(0, p.free), fill: "bg-clear-ember", name: t("free"), meta: t("freeMeta", { amount: formatEurWhole(p.free / p.days) }) },
+    { key: "free", value: Math.max(0, p.free), estimated: freeEstimated, fill: "bg-clear-ember", name: t("free"), meta: t("freeMeta", { amount: approx(formatEurWhole(p.free / p.days), freeEstimated) }) },
   ].filter((r) => r.value > 0);
 
   const labels = Object.fromEntries(Object.values(data.months).map((m) => [m.key, m.long]));
@@ -82,9 +88,10 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
   const strategy = data.strategy;
   const kinds = [
-    { key: "needs" as const, amount: p.needs, target: strategy.nodig },
-    { key: "wants" as const, amount: p.wants, target: strategy.willen },
-    { key: "savings" as const, amount: p.savingsKind, target: strategy.sparen },
+    { key: "needs" as const, part: "nodig" as const, amount: p.needs, target: strategy.nodig },
+    { key: "commitments" as const, part: "schulden" as const, amount: p.commitments, target: strategy.schulden },
+    { key: "wants" as const, part: "willen" as const, amount: p.wants, target: strategy.willen },
+    { key: "savings" as const, part: "sparen" as const, amount: p.savingsKind, target: strategy.sparen },
   ];
   const savingsPct = p.income > 0 ? Math.round((p.savingsKind / p.income) * 100) : 0;
   const savingsGoal = (p.income * strategy.sparen) / 100;
@@ -96,7 +103,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <Amount value={p.income} whole className="text-[34px] tracking-[-0.035em] lg:text-[40px]" />
+          <Amount value={p.income} estimated={est.income} whole compact={11} className="text-[34px] tracking-[-0.035em] lg:text-[40px]" />
           <span className="text-sm text-clear-ink-2">
             {p.income > 0 ? (p.incomeNames.length > 0 ? t("incomeFrom", { names: names(p.incomeNames) }) : t("income")) : t("noIncome")}
           </span>
@@ -104,8 +111,8 @@ export async function PlanCard({ data }: { data: ForecastData }) {
         <div
           role="img"
           aria-label={t("barLabel", {
-            income: formatEurWhole(p.income),
-            parts: rows.map((r) => t("part", { name: r.name, amount: formatEurWhole(r.value), pct: pct(r.value) ?? "—" })).join(", "),
+            income: approx(formatEurWhole(p.income), est.income),
+            parts: rows.map((r) => t("part", { name: r.name, amount: approx(formatEurWhole(r.value), r.estimated), pct: pct(r.value) ?? "—" })).join(", "),
           })}
           className="flex h-7 gap-[3px] overflow-hidden rounded-full bg-clear-tile"
         >
@@ -124,7 +131,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
               <span className="truncate text-[13px] text-clear-muted"><MoneyText>{r.meta}</MoneyText></span>
             </span>
             {pct(r.value) && <ClearChip className="hidden sm:inline-flex">{pct(r.value)}</ClearChip>}
-            <span className="clear-amount min-w-[84px] text-right text-base"><MoneyText>{formatEurWhole(r.value)}</MoneyText></span>
+            <span className="clear-amount min-w-[84px] text-right text-base"><MoneyText>{approx(formatEurWhole(r.value), r.estimated)}</MoneyText></span>
           </div>
         ))}
         {p.free < 0 && (
@@ -132,9 +139,9 @@ export async function PlanCard({ data }: { data: ForecastData }) {
             <span aria-hidden className="size-3.5 shrink-0 rounded-[4px] bg-clear-negative-fill" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[15px] font-bold">{t("short")}</span>
-              <span className="text-[13px] text-clear-muted"><MoneyText>{t("shortMeta", { amount: formatEurWhole(-p.free) })}</MoneyText></span>
+              <span className="text-[13px] text-clear-muted"><MoneyText>{t("shortMeta", { amount: approx(formatEurWhole(-p.free), freeEstimated) })}</MoneyText></span>
             </span>
-            <span className="clear-amount min-w-[84px] text-right text-base text-clear-negative">−<MoneyText>{formatEurWhole(-p.free)}</MoneyText></span>
+            <span className="clear-amount min-w-[84px] text-right text-base text-clear-negative"><MoneyText>{approx(`−${formatEurWhole(-p.free)}`, freeEstimated)}</MoneyText></span>
           </div>
         )}
       </div>
@@ -147,6 +154,7 @@ export async function PlanCard({ data }: { data: ForecastData }) {
               <span className="text-sm text-clear-ink-2">
                 {ts.rich("setTo", {
                   needs: strategy.nodig,
+                  commitments: strategy.schulden,
                   wants: strategy.willen,
                   savings: strategy.sparen,
                   b: (c) => <b className="text-clear-ink">{c}</b>,
@@ -155,16 +163,16 @@ export async function PlanCard({ data }: { data: ForecastData }) {
             </span>
             <ClearCardLink href="/budget">{ts("change")}</ClearCardLink>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {kinds.map((k) => {
               const share = (k.amount / p.income) * 100;
               return (
                 <div key={k.key} className="flex min-w-0 flex-col gap-2 rounded-clear-icon bg-clear-card p-3">
                   <span className="flex justify-between gap-1 text-[13px] font-bold text-clear-ink-2">
-                    <span className="truncate">{ts(k.key)}</span>
-                    <span className={cn("shrink-0 tabular-nums", share > k.target && k.key !== "savings" && "text-clear-negative")}>{Math.round(share)}%</span>
+                    <span className="min-w-0 break-words whitespace-normal leading-snug">{ts(k.key)}</span>
+                    <span className={cn("shrink-0 tabular-nums", isOverShare(k.part, share, k.target) && "text-clear-negative")}>{Math.round(share)}%</span>
                   </span>
-                  <span className="clear-amount truncate text-lg"><MoneyText>{formatEurWhole(k.amount)}</MoneyText></span>
+                  <span className="clear-amount truncate text-lg"><MoneyText>{approx(formatEurWhole(k.amount), est.parts.includes(k.part))}</MoneyText></span>
                   <ClearProgress size="sm" value={share / 100} marker={k.target / 100} fillClassName={KIND_FILL[k.key]} className="bg-clear-tile" />
                   <span className="truncate text-xs text-clear-muted">{ts("ofTarget", { target: k.target })}</span>
                 </div>
