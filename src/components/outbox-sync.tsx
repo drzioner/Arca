@@ -5,9 +5,11 @@ import { useTranslations } from "next-intl";
 import { flushOutbox, outboxSummary } from "@/lib/offline-outbox";
 
 // Empties the offline outbox (bodies queued while offline, see lib/offline-outbox.ts):
-// on mount, when the connection comes back (the "online" event) and every minute. The
-// pill only renders while entries are waiting or were rejected — never otherwise — so
-// a healthy session shows nothing at all.
+// on app open (mount), when the connection comes back (the "online" event), when the
+// window regains focus or the tab becomes visible again (iOS has no Background Sync,
+// so returning to the app is the only cue), and every minute. The pill only renders
+// while entries are waiting or were rejected — never otherwise — so a healthy session
+// shows nothing at all.
 
 const FLUSH_INTERVAL_MS = 60_000;
 
@@ -27,12 +29,19 @@ export function OutboxSync() {
         // never something that can break the app.
       }
     };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void sync();
+    };
     void sync();
     window.addEventListener("online", sync);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", onVisibility);
     const timer = window.setInterval(() => void sync(), FLUSH_INTERVAL_MS);
     return () => {
       alive = false;
       window.removeEventListener("online", sync);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(timer);
     };
   }, []);
