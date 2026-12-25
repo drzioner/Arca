@@ -124,6 +124,27 @@ describe("the shared rule", () => {
     expect(debtMonthPaid(debt, [], tx("2026-12-18"), "2027-01-01", "2027-01-31")).toMatchObject({ source: "match" });
     expect(debtMonthPaid(debt, [], tx("2026-12-18"), "2026-12-01", "2026-12-31")).toBeNull();
     expect(debtMonthPaid(debt, [], tx("2026-12-17"), "2027-01-01", "2027-01-31")).toBeNull();
-    expect(debtMonthPaid(debt, [], tx("2027-01-19"), "2027-02-01", "2027-02-28")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], tx("2027-01-19"), "2027-01-01", "2027-01-31")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], tx("2027-01-19"), "2027-02-01", "2027-02-28")).toBeNull();
+    // With January already paid, the same movement settles February.
+    const janPaid = [...tx("2026-12-18"), ...tx("2027-01-19")];
+    expect(debtMonthPaid(debt, [], janPaid, "2027-02-01", "2027-02-28")).toMatchObject({ source: "match" });
+  });
+
+  it("pays the oldest overdue instalment before the next one", async () => {
+    const { debtMonthPaid } = await import("@/lib/debt-month-paid");
+    const moved = [{ debtId: 1, direction: "expense", date: "2026-12-18", amount: 1_000_000 }];
+    // January is paid early in December; the February payment is early for March, but
+    // February is still unpaid, so it settles February.
+    const txs = [...moved, { debtId: 1, direction: "expense", date: "2027-02-18", amount: 1_000_000 }];
+    expect(debtMonthPaid(debt, [], txs, "2027-01-01", "2027-01-31")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], txs, "2027-02-01", "2027-02-28")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], txs, "2027-03-01", "2027-03-31")).toBeNull();
+    // Each following payment settles the next instalment in order.
+    const chain = [...txs, { debtId: 1, direction: "expense", date: "2027-03-18", amount: 1_000_000 }, { debtId: 1, direction: "expense", date: "2027-04-18", amount: 1_000_000 }];
+    expect(debtMonthPaid(debt, [], chain, "2027-02-01", "2027-02-28")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], chain, "2027-03-01", "2027-03-31")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], chain, "2027-04-01", "2027-04-30")).toMatchObject({ source: "match" });
+    expect(debtMonthPaid(debt, [], chain, "2027-05-01", "2027-05-31")).toBeNull();
   });
 });

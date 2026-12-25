@@ -6,7 +6,8 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, categories, debtPayments, debtRecurring, debts, transactions, type Debt } from "@/db/schema";
 import { computeDebt, computeDebtPayoffSchedule } from "@/app/debts/debt-shared";
-import { settlingDate, upcomingDueDate } from "@/lib/debt-month-paid";
+import { debtSettlements, firstInstalmentMonth, upcomingDueDate } from "@/lib/debt-month-paid";
+import { addMonths } from "@/lib/debt-rate";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { dateInRanges, listClosedRanges } from "@/lib/month-lock";
 
@@ -30,11 +31,12 @@ export function namesLender(description: string, debtName: string): boolean {
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 async function loadOweDebts() {
-  const [rows, links, extras] = await Promise.all([
+  const [rows, links, payments] = await Promise.all([
     db.select().from(debts),
     db.select().from(debtRecurring),
-    db.select().from(debtPayments).where(eq(debtPayments.kind, "extra")),
+    db.select().from(debtPayments),
   ]);
+  const extras = payments.filter((p) => p.kind === "extra");
   return rows
     .filter((d: Debt) => (d.direction ?? "owe") === "owe" && d.minimumPayment > 0)
     .map((debt) => {
@@ -47,6 +49,7 @@ async function loadOweDebts() {
         linked: links.some((l) => l.debtId === debt.id),
         balance: computed.currentBalance,
         lastMonth: computed.lastPaymentDate ? monthOf(computed.lastPaymentDate) : null,
+        marks: payments.filter((p) => p.debtId === debt.id && p.kind === "minimum"),
         instalmentIn: (month: string) => schedule.get(month) ?? computed.instalment,
       };
     })
@@ -98,12 +101,21 @@ export async function autoTagDebtPayments(ids: readonly number[]): Promise<numbe
     });
     // A linked bill settles its own debt; it still counts towards ambiguity.
     if (fits.length !== 1 || fits[0].linked) continue;
-    const [{ debt, due, lastMonth }] = fits;
+    const [{ debt, due, lastMonth, marks }] = fits;
     const already = await db
-      .select({ date: transactions.date })
+      .select({ debtId: transactions.debtId, direction: transactions.direction, date: transactions.date, amount: transactions.amount })
       .from(transactions)
       .where(and(eq(transactions.debtId, debt.id), eq(transactions.direction, "expense")));
-    if (already.some((t) => settlingDate(debt, t.date, lastMonth) === due)) continue;
+    // Only when it settles an instalment not yet paid (the oldest overdue one first).
+    const settled = debtSettlements(debt, marks, already, lastMonth);
+    let unpaid = false;
+    for (let m = firstInstalmentMonth(debt); m <= due.slice(0, 7); m = addMonths(m, 1)) {
+      if (!settled.has(m)) {
+        unpaid = true;
+        break;
+      }
+    }
+    if (!unpaid) continue;
     // The same shape as a repayment picked in Needs review (resolve-movement.ts); a
     // category the owner chose stays.
     await db

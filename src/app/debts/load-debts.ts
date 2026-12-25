@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { billPayments, categories, cardStatements, debtPayments, debts, recurringItems, transactions } from "@/db/schema";
-import { desc, and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { desc, and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import type { RecurringItem } from "@/db/schema";
 import { cardSpentSince, instalmentsStillDue, unpaidOfStatement } from "@/lib/card-statement-left";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
@@ -16,9 +16,9 @@ import { billControl } from "@/lib/bill-groups";
 import { isVariableAmount } from "@/lib/amount-mode";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import { transactionMatchesRecurringItem } from "@/lib/recurring-match";
-import { currentFinancialMonth, financialMonthRangeByMonth, todayStr, shiftDate } from "@/lib/date-range";
+import { currentFinancialMonth, financialMonthRangeByMonth, todayStr } from "@/lib/date-range";
 import { firstPaymentDate } from "@/lib/debt-terms";
-import { debtMonthPaid, EARLY_PAYMENT_DAYS } from "@/lib/debt-month-paid";
+import { debtMonthPaid } from "@/lib/debt-month-paid";
 import { getDebtTrails } from "@/lib/debt-trail";
 import { getBankEstimator } from "@/lib/debt-bank-value-data";
 import { computeDebt } from "./debt-shared";
@@ -181,10 +181,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     billIds.length
       ? db.select().from(billPayments).where(and(eq(billPayments.month, month), inArray(billPayments.recurringItemId, billIds)))
       : [],
-    db
-      .select()
-      .from(debtPayments)
-      .where(and(eq(debtPayments.kind, "minimum"), gte(debtPayments.date, from), lte(debtPayments.date, to))),
+    db.select().from(debtPayments).where(eq(debtPayments.kind, "minimum")),
     db
       .select({ debtId: debtPayments.debtId, date: debtPayments.date, amount: debtPayments.amount })
       .from(debtPayments)
@@ -197,10 +194,11 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
           .where(and(eq(transactions.direction, "expense"), gte(transactions.date, from), lte(transactions.date, to)))
           .orderBy(asc(transactions.date))
       : [],
+    // Whole history: an early payment pays the oldest overdue instalment first.
     db
       .select({ debtId: transactions.debtId, direction: transactions.direction, date: transactions.date, amount: transactions.amount })
       .from(transactions)
-      .where(and(eq(transactions.direction, "expense"), gte(transactions.date, shiftDate(from, -EARLY_PAYMENT_DAYS)), lte(transactions.date, to))),
+      .where(and(eq(transactions.direction, "expense"), isNotNull(transactions.debtId), lte(transactions.date, to))),
   ]);
 
   const payments = open.map((c): DebtMonthPayment => {

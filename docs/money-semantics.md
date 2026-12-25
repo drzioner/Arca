@@ -120,8 +120,8 @@ Upcoming, recorded bills and the emergency fund.
 `src/lib/debt-auto-tag.ts` sets `debt_id` on an expense (ingest, import, bank sync, manual
 entry) only when there is no doubt: the amount is that debt's instalment (±1), the date is
 up to 20 days before its due date, the description carries a distinctive word of the debt's
-name, no other debt qualifies, the debt has no linked bill and that instalment has no
-linked movement yet. It is then a Debt repayment as below (a category the owner chose is
+name, no other debt qualifies, the debt has no linked bill and an instalment up to that one
+has no payment yet. It is then a Debt repayment as below (a category the owner chose is
 kept). The same rule ran once over the movements stored before it, never in a closed month;
 a link the owner removes (movement detail, "Debt") is not put back.
 
@@ -226,6 +226,25 @@ movement, even without an account, and never count the salary twice. A prima, ce
 or another payment type stays a record only. The details (window, tolerance, pay date,
 deletion rule, upgrade order) live in `docs/payslips.md`; the money rule is this
 paragraph.
+
+## Which instalment a payment settles
+
+One pure rule (`src/lib/debt-month-paid.ts`, `debtSettlements`) decides it for every
+screen (Debts, Upcoming, Forecast, Home, Libre hasta el próximo pago): Upcoming, Forecast,
+Home and free-money read `getBillStatuses`, and Plan › Debts reads `debtMonthPaid` with the
+same function.
+
+- A movement tagged with the debt settles the **oldest unpaid instalment** up to the one
+  its date points to: the next due date when it falls within 20 days before it, else the
+  month of its own date. Instalments start at `firstPaymentMonth` (when tracking began);
+  an overdue one is always paid before the next one, and only the payments left after that
+  settle the next instalment one by one. A payment once everything up to its month is
+  settled is an extra and pays no new instalment.
+- A "minimum" mark logged on the debt (or anything logged on an irregular debt) settles
+  its own month. A movement in a manually marked month is its evidence, not a new
+  instalment.
+- Callers load the whole history of the debt's tagged expenses and marks (not just the
+  visible period), or an overdue instalment would look unpaid to the allocator.
 
 ## Debts: principal, term, charges and today's estimate
 

@@ -20,6 +20,7 @@ export type DebtMonthPaid = {
 
 const sum = (rows: readonly { amount: number }[]) => Math.round(rows.reduce((s, r) => s + Math.abs(r.amount), 0) * 100) / 100;
 const latest = (rows: readonly { date: string }[]) => rows.reduce((d, r) => (r.date > d ? r.date : d), "");
+const monthOf = (date: string) => date.slice(0, 7);
 
 /** A movement this many days before a due date already pays that instalment. */
 export const EARLY_PAYMENT_DAYS = 20;
@@ -46,11 +47,89 @@ export function settlingDate(debt: ScheduledDebt, date: string, lastMonth: strin
   return upcomingDueDate(debt, date, lastMonth) ?? date;
 }
 
+/** The month the debt's instalments start (when tracking began). */
+export function firstInstalmentMonth(debt: ScheduledDebt): string {
+  return debt.firstPaymentMonth ?? firstScheduledMonth(debt);
+}
+
+/**
+ * Every settled instalment of a debt, by its calendar month (YYYY-MM).
+ * A "minimum" mark (or anything logged, on an irregular debt) settles its own month.
+ * A movement tagged with the debt settles, in date order, the oldest unpaid instalment
+ * up to the one its date points to (the next due date within EARLY_PAYMENT_DAYS, else
+ * its own month); an earlier overdue instalment is always paid before the next one.
+ * Extra payments once everything up to that month is settled pay nothing new.
+ * `txs` and `payments` must hold the whole history of the debt since tracking began.
+ */
+export function debtSettlements(
+  debt: ScheduledDebt,
+  payments: readonly DebtPaymentRow[],
+  txs: readonly DebtTxRow[],
+  lastMonth: string | null = null,
+): Map<string, DebtMonthPaid> {
+  const result = new Map<string, DebtMonthPaid>();
+  const own = payments.filter((p) => p.debtId === debt.id);
+  const ownTx = txs.filter((t) => t.debtId === debt.id && t.direction === "expense");
+  if (debt.instalmentType === "irregular") {
+    const months = new Set([...own.map((p) => monthOf(p.date)), ...ownTx.map((t) => monthOf(t.date))]);
+    for (const m of months) {
+      const logged = own.filter((p) => monthOf(p.date) === m);
+      const moved = ownTx.filter((t) => monthOf(t.date) === m);
+      if (logged.length > 0) result.set(m, { source: "manual", date: latest(logged), amount: sum(logged), unrecorded: moved.length === 0 });
+      else if (moved.length > 0) result.set(m, { source: "match", date: latest(moved), amount: sum(moved), unrecorded: false });
+    }
+    return result;
+  }
+
+  const firstMonth = firstInstalmentMonth(debt);
+  const inRange = (m: string) => m >= firstMonth && (lastMonth == null || m <= lastMonth);
+  const manualByMonth = new Map<string, DebtPaymentRow[]>();
+  for (const p of own) {
+    if (p.kind !== "minimum") continue;
+    const m = monthOf(p.date);
+    if (!inRange(m)) continue;
+    const list = manualByMonth.get(m) ?? [];
+    list.push(p);
+    manualByMonth.set(m, list);
+  }
+  const settled = new Set(manualByMonth.keys());
+  const movedByMonth = new Map<string, DebtTxRow[]>();
+  const ordered = [...ownTx].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const t of ordered) {
+    const candidate = monthOf(settlingDate(debt, t.date, lastMonth));
+    if (!inRange(candidate)) continue;
+    let target: string | null = null;
+    for (let m = firstMonth; m <= candidate; m = addMonths(m, 1)) {
+      if (!settled.has(m)) {
+        target = m;
+        break;
+      }
+    }
+    // A movement in a manually marked month is its evidence; anything else is an extra.
+    if (target == null && !manualByMonth.has(candidate)) continue;
+    const month = target ?? candidate;
+    settled.add(month);
+    const list = movedByMonth.get(month) ?? [];
+    list.push(t);
+    movedByMonth.set(month, list);
+  }
+  for (const m of new Set([...manualByMonth.keys(), ...movedByMonth.keys()])) {
+    const manual = manualByMonth.get(m) ?? [];
+    const moved = movedByMonth.get(m) ?? [];
+    if (manual.length > 0) {
+      result.set(m, { source: "manual", date: latest(manual), amount: sum(manual), unrecorded: moved.length === 0 });
+    } else if (moved.length > 0) {
+      result.set(m, { source: "match", date: latest(moved), amount: sum(moved), unrecorded: false });
+    }
+  }
+  return result;
+}
+
 /**
  * Paid by a "minimum" mark in [from, to] or by an expense tagged with the debt whose
- * settling date falls there (`txs` must reach EARLY_PAYMENT_DAYS before `from`). An extra
- * payment on top doesn't pay the instalment, except on an irregular debt, where whatever
- * was logged that month is its payment.
+ * instalment month falls there (`txs` and `payments` must reach back to when tracking
+ * began; see `debtSettlements`). An extra payment on top doesn't pay the instalment,
+ * except on an irregular debt, where whatever was logged that month is its payment.
  */
 export function debtMonthPaid(
   debt: ScheduledDebt,
@@ -60,14 +139,19 @@ export function debtMonthPaid(
   to: string,
   lastMonth: string | null = null,
 ): DebtMonthPaid | null {
-  const inMonth = (r: { date: string }) => r.date >= from && r.date <= to;
-  const logged = payments.filter(
-    (p) => p.debtId === debt.id && inMonth(p) && (p.kind === "minimum" || debt.instalmentType === "irregular"),
-  );
-  const moved = txs.filter(
-    (t) => t.debtId === debt.id && t.direction === "expense" && inMonth({ date: settlingDate(debt, t.date, lastMonth) }),
-  );
-  if (logged.length > 0) return { source: "manual", date: latest(logged), amount: sum(logged), unrecorded: moved.length === 0 };
-  if (moved.length > 0) return { source: "match", date: latest(moved), amount: sum(moved), unrecorded: false };
+  if (debt.instalmentType === "irregular") {
+    const inMonth = (r: { date: string }) => r.date >= from && r.date <= to;
+    const logged = payments.filter((p) => p.debtId === debt.id && inMonth(p));
+    const moved = txs.filter(
+      (t) => t.debtId === debt.id && t.direction === "expense" && inMonth({ date: settlingDate(debt, t.date, lastMonth) }),
+    );
+    if (logged.length > 0) return { source: "manual", date: latest(logged), amount: sum(logged), unrecorded: moved.length === 0 };
+    if (moved.length > 0) return { source: "match", date: latest(moved), amount: sum(moved), unrecorded: false };
+    return null;
+  }
+  for (const [month, settlement] of debtSettlements(debt, payments, txs, lastMonth)) {
+    const due = paymentDateIn(debt, month);
+    if (due >= from && due <= to) return settlement;
+  }
   return null;
 }

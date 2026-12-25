@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, billPayments, billSkips, cardStatements, categories, debtPayments, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
 import type { RecurringItem } from "@/db/schema";
@@ -161,7 +161,7 @@ export async function getBillStatuses(
   const todayStrValue = todayStr();
   const shiftToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
-  const [items, periodTx, payments, cats, skips, estimates, debtRows, debtLinks, allDebtPayments, cardRows] = await Promise.all([
+  const [items, periodTx, payments, cats, skips, estimates, debtRows, debtLinks, allDebtPayments, debtHistoryTx, cardRows] = await Promise.all([
     // Items that start later are switched off until then (syncRecurringLifecycle), but a
     // later month must still list them — a payment plan whose first part is next month.
     // They only stay in when they're actually due in this month (filtered below).
@@ -197,6 +197,11 @@ export async function getBillStatuses(
     db.select().from(debts),
     db.select().from(debtRecurring),
     db.select().from(debtPayments),
+    // Whole history of debt-tagged expenses: an early payment pays an overdue instalment first.
+    db
+      .select({ debtId: transactions.debtId, direction: transactions.direction, date: transactions.date, amount: transactions.amount })
+      .from(transactions)
+      .where(and(eq(transactions.direction, "expense"), isNotNull(transactions.debtId))),
     db.select().from(banks),
   ]);
   const skipped = new Set(skips.map((s) => s.recurringItemId));
@@ -332,7 +337,7 @@ export async function getBillStatuses(
         dueDates.push(date);
       }
       for (const dueDate of dueDates) {
-        const payment = debtMonthPaid(debt, allDebtPayments, periodTx, from, to, lastMonth);
+        const payment = debtMonthPaid(debt, allDebtPayments, debtHistoryTx, from, to, lastMonth);
         const paidSource = payment?.source ?? null;
         const paid = payment != null;
         const m = dueDate.slice(0, 7);
