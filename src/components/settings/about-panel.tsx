@@ -15,6 +15,7 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { checkForUpdateNowAction, setUpdateCheckAction } from "@/app/actions/update-check";
 import { DOCS_URL, ISSUES_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from "@/lib/links";
+import type { AiProvider } from "@/lib/ai-shared";
 import type { ChangelogEntry } from "@/lib/changelog";
 import type { UpdateCheckState } from "@/lib/update-check";
 import type { BuildInfo } from "@/lib/build-info";
@@ -26,7 +27,7 @@ export interface AboutStatus {
   /** Active bank connections (Enable Banking). */
   bankConnections: number;
   /** Which AI service answers (Settings › AI), on or not. */
-  aiProvider: "gemini" | "local";
+  aiProvider: AiProvider;
   /** AI turned on and the chosen provider set up. */
   aiOn: boolean;
   /** The local AI server's address, shown in the AI and receipt tiles. */
@@ -82,8 +83,15 @@ export function AboutPanel({
     { key: "push", state: status.pushDevices > 0 ? "on" : "off" },
   ];
 
-  // The AI tile tells what the chosen provider means: Google's servers or one on your network.
-  const itemKey = (key: Connection["key"]) => (key === "ai" && status.aiProvider === "local" ? "aiLocal" : key === "ocr" && status.receiptScan ? "ocrLocal" : key);
+  // The AI tile tells what the chosen provider means: Google, OpenCode Go or your local server.
+  const itemKey = (key: Connection["key"]) =>
+    key === "ai" && status.aiProvider === "local"
+      ? "aiLocal"
+      : key === "ai" && status.aiProvider === "opencode"
+        ? "aiOpencode"
+        : key === "ocr" && status.receiptScan
+          ? "ocrLocal"
+          : key;
 
   const newest = status.newestBackup
     ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(status.newestBackup))

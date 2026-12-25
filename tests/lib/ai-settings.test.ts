@@ -1,14 +1,18 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 import {
+  effectiveFeatures,
   getAiSettings,
+  getOrCreateOpenCodeSessionId,
   getReceiptScanConfig,
+  isAiFeatureOn,
   isAiReady,
   isReceiptScanReady,
+  isRemoteAiSettings,
   saveAiSettings,
   toAiSettingsView,
 } from "@/lib/ai-provider";
-import type { SaveAiSettingsInput } from "@/lib/ai-shared";
+import { OPENCODE_GO_DEFAULT_MODEL, isRemoteHostUrl, type SaveAiSettingsInput } from "@/lib/ai-shared";
 
 beforeAll(migrateTestDb);
 afterAll(removeTestDb);
@@ -95,5 +99,91 @@ describe("AI settings", () => {
     await saveAiSettings(blank);
     expect((await getAiSettings()).local).toMatchObject({ baseUrl: null, visionModel: null });
     expect(await isReceiptScanReady()).toBe(false);
+  });
+
+  it("saves OpenCode Go settings with ZDR default model and never leaks the key or session id", async () => {
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      opencode: { apiKey: "sk-oc-secret-4321" },
+    });
+    const settings = await getAiSettings();
+    expect(settings.provider).toBe("opencode");
+    expect(settings.enabled).toBe(true);
+    expect(settings.opencode.model).toBe(OPENCODE_GO_DEFAULT_MODEL);
+    expect(isRemoteAiSettings(settings)).toBe(true);
+    expect(await isAiReady()).toBe(true);
+
+    const session1 = await getOrCreateOpenCodeSessionId();
+    const session2 = await getOrCreateOpenCodeSessionId();
+    expect(session1).toMatch(/^ses_arca_[0-9a-f]{24}$/);
+    expect(session2).toBe(session1);
+
+    const view = toAiSettingsView(await getAiSettings());
+    expect(view.opencode).toEqual({ hasKey: true, keyHint: "4321", model: OPENCODE_GO_DEFAULT_MODEL });
+    expect(view.isRemote).toBe(true);
+    expect(JSON.stringify(view)).not.toContain("sk-oc-secret");
+    expect(JSON.stringify(view)).not.toContain(session1);
+  });
+
+  it("turns merchant-sending features OFF by default on remote providers and ON on local", async () => {
+    // Local server: all three features default ON when AI is enabled.
+    await saveAiSettings({
+      ...blank,
+      provider: "local",
+      enabled: true,
+      local: { baseUrl: "http://192.168.1.20:11434", model: "llama3.1:8b", visionModel: null },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(true);
+    expect(await isAiFeatureOn("summary")).toBe(true);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+
+    // OpenCode Go (remote): merchant-sending features default OFF; aggregate review stays ON.
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      opencode: { apiKey: "sk-oc-9999", model: "hy4-flash" },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(false);
+    expect(await isAiFeatureOn("summary")).toBe(false);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+
+    // Gemini (remote): same safe defaults.
+    await saveAiSettings({
+      ...blank,
+      provider: "gemini",
+      enabled: true,
+      gemini: { apiKey: "AIza-test", model: null },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(false);
+    expect(await isAiFeatureOn("summary")).toBe(false);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+
+    // Explicit per-feature overrides are honored.
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      opencode: { apiKey: "sk-oc-9999", model: "hy4-flash" },
+      features: { categories: true, monthlyReview: false },
+    });
+    expect(await isAiFeatureOn("categories")).toBe(true);
+    expect(await isAiFeatureOn("summary")).toBe(false);
+    expect(await isAiFeatureOn("monthlyReview")).toBe(false);
+
+    // Local URL pointing at a public host counts as remote too.
+    expect(isRemoteHostUrl("http://localhost:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://192.168.1.10:11434")).toBe(false);
+    expect(isRemoteHostUrl("http://100.64.0.1:11434")).toBe(false);
+    expect(isRemoteHostUrl("https://opencode.ai/zen/go/v1")).toBe(true);
+    expect(
+      effectiveFeatures({
+        provider: "local",
+        local: { baseUrl: "https://opencode.ai/zen/go/v1", model: "hy4-flash", visionModel: null, apiKey: null },
+        featureOverrides: { categories: null, summary: null, monthlyReview: null },
+      }),
+    ).toEqual({ categories: false, summary: false, monthlyReview: true });
   });
 });

@@ -2,7 +2,15 @@
 
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { IconExternalLink, IconList, IconPlugConnected, IconSparkles } from "@tabler/icons-react";
+import {
+  IconCalendarStats,
+  IconExternalLink,
+  IconList,
+  IconPlugConnected,
+  IconReportAnalytics,
+  IconSparkles,
+  IconTag,
+} from "@tabler/icons-react";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { Segmented } from "@/components/clear/segmented";
@@ -15,16 +23,36 @@ import {
   saveAiSettingsAction,
   testAiConnectionAction,
 } from "@/app/actions/ai";
-import type { AiProvider, AiSettingsView } from "@/lib/ai-shared";
+import {
+  AI_FEATURE_KEYS,
+  AI_FEATURE_META,
+  OPENCODE_GO_BASE_URL,
+  OPENCODE_GO_DEFAULT_MODEL,
+  OPENCODE_GO_ZDR_MODEL_IDS,
+  OPENCODE_GO_ZDR_MODELS,
+  isRemoteHostUrl,
+  isRemoteProvider,
+  resolveAiFeatureEnabled,
+  type AiFeatureKey,
+  type AiProvider,
+  type AiSettingsView,
+} from "@/lib/ai-shared";
 
 type Status = { tone: "success" | "error"; text: string } | null;
 
+const FEATURE_ICON: Record<AiFeatureKey, React.ComponentType<{ stroke?: number }>> = {
+  categories: IconTag,
+  summary: IconReportAnalytics,
+  monthlyReview: IconCalendarStats,
+};
+
 /**
  * Settings › AI: pick ONE provider for the whole app — Google Gemini (a free API key from
- * Google AI Studio) or a local server that speaks the OpenAI API (Ollama, LM Studio, …) —
- * switch the AI features on, and test the connection. Saved keys never come back to the
- * browser, only their last four characters. Receipt scanning always uses the local
- * server's vision model, so that field is saved whichever provider is chosen.
+ * Google AI Studio), OpenCode Go (remote cloud preset using only zero-data-retention
+ * models), or a local server that speaks the OpenAI API (Ollama, LM Studio, …) — switch
+ * the AI features on individually, and test the connection. Saved keys never come back
+ * to the browser, only their last four characters. Receipt scanning always uses the local
+ * server's vision model, so photos never leave the server.
  * Admin-only to change (app-wide, and it makes the server call out): everyone else sees
  * the current provider and state with the controls disabled.
  */
@@ -38,22 +66,30 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
   const [keyInput, setKeyInput] = useState("");
   const [model, setModel] = useState<string>("");
   const [models, setModels] = useState<string[]>([]);
+  // OpenCode Go
+  const [opencodeKeyInput, setOpencodeKeyInput] = useState("");
+  const [opencodeModel, setOpencodeModel] = useState<string>(OPENCODE_GO_DEFAULT_MODEL);
   // Local server
   const [baseUrl, setBaseUrl] = useState("");
   const [localModel, setLocalModel] = useState("");
   const [visionModel, setVisionModel] = useState("");
   const [localKeyInput, setLocalKeyInput] = useState("");
   const [localModels, setLocalModels] = useState<string[] | null>(null);
+  // Per-feature switches: null follows the current provider's default (merchant-sending
+  // features are OFF by default on remote providers).
+  const [featureOverrides, setFeatureOverrides] = useState<Record<AiFeatureKey, boolean | null>>({
+    categories: null,
+    summary: null,
+    monthlyReview: null,
+  });
   const [busy, setBusy] = useState<"save" | "test" | "models" | null>(null);
   const [status, setStatus] = useState<Status>(null);
 
-  // The local server has its own wording for the errors it shares with Gemini.
-  const errorText = (error: string, on: AiProvider = provider) =>
-    on === "local" && t.has(`local.errors.${error}`)
-      ? t(`local.errors.${error}`)
-      : t.has(`errors.${error}`)
-        ? t(`errors.${error}`)
-        : t("errors.unavailable");
+  const errorText = (error: string, on: AiProvider = provider) => {
+    if (on === "opencode" && t.has(`opencode.errors.${error}`)) return t(`opencode.errors.${error}`);
+    if (on === "local" && t.has(`local.errors.${error}`)) return t(`local.errors.${error}`);
+    return t.has(`errors.${error}`) ? t(`errors.${error}`) : t("errors.unavailable");
+  };
 
   async function loadModels(apiKey?: string) {
     setBusy("models");
@@ -89,6 +125,8 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
       setBaseUrl(view.local.baseUrl ?? "");
       setLocalModel(view.local.model ?? "");
       setVisionModel(view.local.visionModel ?? "");
+      setOpencodeModel(view.opencode.model || OPENCODE_GO_DEFAULT_MODEL);
+      setFeatureOverrides(view.featureOverrides);
       // Listing models calls out, which only an admin may make the server do.
       if (!canManage) return;
       if (view.provider === "gemini" && view.gemini.hasKey) void loadModels();
@@ -100,11 +138,20 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
 
   const typedKey = keyInput.trim();
   const typedLocalKey = localKeyInput.trim();
+  const typedOpencodeKey = opencodeKeyInput.trim();
   const hasKey = !!typedKey || !!saved?.gemini.hasKey;
+  const hasOpencodeKey = !!typedOpencodeKey || !!saved?.opencode.hasKey;
   const localReady = !!baseUrl.trim() && !!localModel.trim();
-  const ready = provider === "local" ? localReady : hasKey;
+  const ready = provider === "local" ? localReady : provider === "opencode" ? hasOpencodeKey && !!opencodeModel.trim() : hasKey;
+  const isRemote = isRemoteProvider(provider) || (provider === "local" && isRemoteHostUrl(baseUrl.trim()));
   // The current form, for "Load models" and "Test connection" before it is saved.
   const localInput = { baseUrl: baseUrl.trim(), apiKey: typedLocalKey };
+
+  const effectiveFeature = (key: AiFeatureKey) => {
+    const override = featureOverrides[key];
+    const stored = override === true ? "1" : override === false ? "0" : null;
+    return resolveAiFeatureEnabled(key, stored, isRemote);
+  };
 
   function switchProvider(next: AiProvider) {
     setProvider(next);
@@ -118,9 +165,10 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     setStatus(null);
     const removeGemini = next?.removeKey === "gemini";
     const removeLocal = next?.removeKey === "local";
+    const removeOpencode = next?.removeKey === "opencode";
     const result = await saveAiSettingsAction({
       provider,
-      enabled: enabled && !(removeGemini && provider === "gemini") && ready,
+      enabled: enabled && !(removeGemini && provider === "gemini") && !(removeOpencode && provider === "opencode") && ready,
       gemini: { apiKey: removeGemini ? null : typedKey || undefined, model: model || null },
       local: {
         baseUrl: baseUrl.trim() || null,
@@ -128,6 +176,11 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
         visionModel: visionModel.trim() || null,
         apiKey: removeLocal ? null : typedLocalKey || undefined,
       },
+      opencode: {
+        apiKey: removeOpencode ? null : typedOpencodeKey || undefined,
+        model: opencodeModel || OPENCODE_GO_DEFAULT_MODEL,
+      },
+      features: featureOverrides,
     }).catch(() => ({ error: "unavailable" as const }));
     setBusy(null);
     if ("error" in result) {
@@ -137,12 +190,15 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     setSaved(result);
     setEnabled(result.enabled);
     setBaseUrl(result.local.baseUrl ?? "");
+    setOpencodeModel(result.opencode.model || OPENCODE_GO_DEFAULT_MODEL);
+    setFeatureOverrides(result.featureOverrides);
     setKeyInput("");
     setLocalKeyInput("");
+    setOpencodeKeyInput("");
     if (removeGemini) setModels([]);
     setStatus({
       tone: "success",
-      text: removeGemini ? t("keyRemoved") : removeLocal ? t("local.keyRemoved") : t("saved"),
+      text: removeGemini ? t("keyRemoved") : removeLocal ? t("local.keyRemoved") : removeOpencode ? t("opencode.keyRemoved") : t("saved"),
     });
   }
 
@@ -152,15 +208,15 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     const result = await testAiConnectionAction(
       provider === "local"
         ? { provider: "local", ...localInput, model: localModel.trim() || null }
-        : { provider: "gemini", apiKey: typedKey || undefined, model: model || null },
+        : provider === "opencode"
+          ? { provider: "opencode", apiKey: typedOpencodeKey || undefined, model: opencodeModel || OPENCODE_GO_DEFAULT_MODEL }
+          : { provider: "gemini", apiKey: typedKey || undefined, model: model || null },
     ).catch(() => ({ error: "unavailable" as const }));
     setBusy(null);
     if (!("ok" in result)) {
       setStatus({ tone: "error", text: errorText(result.error) });
       return;
     }
-    // Gemini's automatic mode may have skipped models without free quota: say which one
-    // answered. A local server without a chosen model was only asked for its list.
     const text = result.model
       ? t("testOkModel", { model: result.model })
       : result.modelCount != null
@@ -184,7 +240,6 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
             ariaLabelledBy={field.id}
             options={[
               { value: "", label: field.empty },
-              // A saved model the server no longer lists stays selectable.
               ...(field.value && !localModels.includes(field.value) ? [{ value: field.value, label: field.value }] : []),
               ...localModels.map((m) => ({ value: m, label: m })),
             ]}
@@ -208,6 +263,14 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     </div>
   );
 
+  const canTest = provider === "local" ? !!baseUrl.trim() : provider === "opencode" ? hasOpencodeKey : hasKey;
+  const opencodeOptions = [
+    ...(opencodeModel && !OPENCODE_GO_ZDR_MODEL_IDS.includes(opencodeModel)
+      ? [{ value: opencodeModel, label: t("opencode.customSavedModel", { model: opencodeModel }) }]
+      : []),
+    ...OPENCODE_GO_ZDR_MODELS.map((m) => ({ value: m.id, label: t(`opencode.models.${m.noteKey}`) })),
+  ];
+
   return (
     // A disabled fieldset turns off every input and button inside for non-admins.
     <fieldset disabled={!canManage} className="m-0 flex min-w-0 flex-col gap-5 border-0 px-4 pt-2 pb-2 font-clear text-clear-ink">
@@ -220,6 +283,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
           onChange={switchProvider}
           items={[
             { value: "gemini", label: t("providers.gemini") },
+            { value: "opencode", label: t("providers.opencode") },
             { value: "local", label: t("providers.local") },
           ]}
         />
@@ -229,13 +293,21 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
       <SettingsSwitchRow
         icon={<IconSparkles stroke={2} />}
         label={t("enable")}
-        hint={ready ? t("enableHint") : provider === "local" ? t("local.enableNeedsServer") : t("enableNeedsKey")}
+        hint={
+          ready
+            ? t("enableHint")
+            : provider === "local"
+              ? t("local.enableNeedsServer")
+              : provider === "opencode"
+                ? t("opencode.enableNeedsKey")
+                : t("enableNeedsKey")
+        }
         checked={enabled && ready}
         onCheckedChange={setEnabled}
         disabled={!ready}
       />
 
-      {provider === "gemini" ? (
+      {provider === "gemini" && (
         <>
           <ClearField
             label={t("key")}
@@ -275,7 +347,6 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
               ariaLabelledBy={`${ids}-model`}
               options={[
                 { value: "", label: t("modelAuto") },
-                // A saved model the list no longer offers stays selectable.
                 ...(model && !models.includes(model) ? [{ value: model, label: model }] : []),
                 ...models.map((m) => ({ value: m, label: m })),
               ]}
@@ -283,10 +354,59 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
             <span className="text-[13px] text-clear-muted">{busy === "models" ? t("modelsLoading") : t("modelHint")}</span>
           </div>
 
-          <SettingsNotice tone="info">{t("privacy")}</SettingsNotice>
+          <SettingsNotice tone="warning">{t("privacy")}</SettingsNotice>
           <p className="m-0 text-[13px] text-clear-muted">{t("receiptsOnLocal")}</p>
         </>
-      ) : (
+      )}
+
+      {provider === "opencode" && (
+        <>
+          <ClearField label={t("opencode.endpoint")} htmlFor={`${ids}-opencode-url`} hint={t("opencode.endpointHint")}>
+            <ClearInput
+              id={`${ids}-opencode-url`}
+              readOnly
+              value={OPENCODE_GO_BASE_URL}
+              className="font-mono text-[13px] font-semibold text-clear-ink-2"
+            />
+          </ClearField>
+
+          <ClearField label={t("opencode.key")} htmlFor={`${ids}-opencode-key`} hint={t("opencode.keyHint")}>
+            <div className="flex gap-2">
+              <ClearInput
+                id={`${ids}-opencode-key`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={opencodeKeyInput}
+                onChange={(e) => setOpencodeKeyInput(e.target.value)}
+                placeholder={saved.opencode.hasKey ? t("keySaved", { last: saved.opencode.keyHint ?? "" }) : t("opencode.keyPlaceholder")}
+                className="min-w-0 flex-1 font-semibold"
+              />
+              {saved.opencode.hasKey && !typedOpencodeKey && (
+                <button type="button" onClick={() => void save({ removeKey: "opencode" })} disabled={busy != null} className={clearButtonVariants({ variant: "secondary", size: "lg" })}>
+                  {t("removeKey")}
+                </button>
+              )}
+            </div>
+          </ClearField>
+
+          <div className="flex flex-col gap-1.5">
+            <span id={`${ids}-opencode-model`} className="text-[13px] font-bold text-clear-ink-2">{t("model")}</span>
+            <ClearSelect
+              value={opencodeModel}
+              onChange={setOpencodeModel}
+              ariaLabelledBy={`${ids}-opencode-model`}
+              options={opencodeOptions}
+            />
+            <span className="text-[13px] text-clear-muted">{t("opencode.zdrHint")}</span>
+          </div>
+
+          <SettingsNotice tone="warning">{t("opencode.privacy")}</SettingsNotice>
+          <p className="m-0 text-[13px] text-clear-muted">{t("receiptsOnLocal")}</p>
+        </>
+      )}
+
+      {provider === "local" && (
         <>
           <ClearField label={t("local.address")} htmlFor={`${ids}-address`} hint={t("local.addressHint")}>
             <div className="flex gap-2">
@@ -350,9 +470,39 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
             </div>
           </ClearField>
 
-          <SettingsNotice tone="info">{t("local.privacy")}</SettingsNotice>
+          <SettingsNotice tone={isRemote ? "warning" : "info"}>
+            {isRemote ? t("local.privacyRemote") : t("local.privacy")}
+          </SettingsNotice>
         </>
       )}
+
+      <div className="flex flex-col gap-2.5 border-t border-clear-line pt-4">
+        <div className="flex flex-col gap-0.5">
+          <h3 className="m-0 text-[15px] font-bold">{t("features.title")}</h3>
+          <p className="m-0 text-[13px] text-clear-muted">
+            {isRemote ? t("features.subtitleRemote") : t("features.subtitleLocal")}
+          </p>
+        </div>
+        {AI_FEATURE_KEYS.map((key) => {
+          const Icon = FEATURE_ICON[key];
+          const sendsMerchants = AI_FEATURE_META[key].sendsMerchantNames;
+          return (
+            <SettingsSwitchRow
+              key={key}
+              icon={<Icon stroke={2} />}
+              label={t(`features.${key}.label`)}
+              hint={
+                isRemote && sendsMerchants
+                  ? `${t(`features.${key}.sends`)} ${t("features.remoteDefaultOff")}`
+                  : t(`features.${key}.sends`)
+              }
+              checked={effectiveFeature(key)}
+              onCheckedChange={(checked) => setFeatureOverrides((prev) => ({ ...prev, [key]: checked }))}
+              disabled={!enabled || !ready}
+            />
+          );
+        })}
+      </div>
 
       {status && <SettingsNotice tone={status.tone}>{status.text}</SettingsNotice>}
 
@@ -360,7 +510,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
         <button
           type="button"
           onClick={test}
-          disabled={(provider === "local" ? !baseUrl.trim() : !hasKey) || busy != null}
+          disabled={!canTest || busy != null}
           className={clearButtonVariants({ variant: "secondary" })}
         >
           <IconPlugConnected aria-hidden />

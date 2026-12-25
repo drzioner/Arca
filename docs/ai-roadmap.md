@@ -4,24 +4,40 @@ Planned AI features for Centje, in build order. One feature per session/commit.
 
 ## What already exists (October 2026)
 
-- **Provider seam** — `src/lib/ai-provider.ts`: settings (`ai_enabled`, `ai_provider` gemini|local,
-  `ai_gemini_key`, `ai_model`, `ai_local_base_url`, `ai_local_model`, `ai_local_vision_model`,
-  `ai_local_api_key` in `app_settings`) and `generateJson(prompt, schema)`, which sends the request
-  to the one provider chosen in Settings › AI. Keys never leave the server.
+- **Provider seam** — `src/lib/ai-provider.ts`: settings (`ai_enabled`, `ai_provider`
+  gemini|opencode|local, `ai_gemini_key`, `ai_model`, `ai_local_base_url`, `ai_local_model`,
+  `ai_local_vision_model`, `ai_local_api_key`, `ai_opencode_api_key`, `ai_opencode_model`,
+  `ai_opencode_session_id`, and per-feature switches `ai_feature_<key>` in `app_settings`) and
+  `generateJson(prompt, schema)`, which sends the request to the one provider chosen in
+  Settings › AI. Keys and session ids never leave the server. Features that send merchant names
+  (`categories`, `summary`) default to OFF on remote cloud providers (`gemini`, `opencode`, or
+  a `local` URL pointing to a public host); `isAiFeatureOn(key)` gates every surface.
 - **Gemini** — `src/lib/gemini.ts`: `listModels`, JSON output, automatic model fallback past
   paid-only models, quota-error reading (`readQuotaError`).
-- **Local server** — `src/lib/openai-compatible.ts`: any OpenAI-compatible server (Ollama, LM
-  Studio, …); answers are parsed, validated against the schema (`src/lib/ai-schema.ts`) and retried
-  once with the problem. Receipt scanning uses its vision model, whichever provider writes text.
-- **Shared** — `src/lib/ai-schema.ts`: `AiError`/`AiResult`, `redactForAi()` to strip IBANs, card
-  numbers and long references, the schema converter and validator. A new feature writes its schema
-  once (Gemini's OpenAPI subset, type "OBJECT" …) and works on both providers.
+- **OpenAI-compatible & OpenCode Go** — `src/lib/openai-compatible.ts`: any OpenAI-compatible
+  server (Ollama, LM Studio, …) plus the OpenCode Go remote preset
+  (`https://opencode.ai/zen/go/v1`, Bearer key, `x-opencode-session` and generic
+  `User-Agent: arca/<version>` sent exclusively to `opencode.ai`, suggesting only models marked
+  zero-data-retention with chat completions and structured output: `hy4-flash` default,
+  `glm-5.3-flash`, `deepseek-v4.1-flash`); answers are parsed, validated against the schema
+  (`src/lib/ai-schema.ts`) and retried once with the problem. Receipt scanning always uses the
+  local server's vision model, whichever provider writes text.
+- **Shared** — `src/lib/ai-schema.ts`: `AiError`/`AiResult` (including `timeout` and
+  `featureDisabled`), `redactForAi()` to strip IBANs, card numbers and long references, the
+  schema converter and validator. A new feature writes its schema once (Gemini's OpenAPI
+  subset, type "OBJECT" …) and works on all providers.
 - **Features** — `src/lib/ai-features.ts` (`suggestCategories`, `summarizePeriod` — a structured
   headline, three facts and a tip from the facts built in `src/lib/period-facts.ts` — + cache in
-  `app_settings.ai_summaries`), server actions in `src/app/actions/ai.ts`.
+  `app_settings.ai_summaries`), `src/lib/monthly-review.ts` + `src/lib/monthly-review-data.ts`
+  (opt-in monthly AI review built strictly from aggregates, default category names or neutral
+  placeholders `"Own category N"` restored locally, debts as `"Debt N (loan|credit card)"`,
+  exact JSON payload preview before sending, cache in `app_settings.ai_monthly_reviews`), server
+  actions in `src/app/actions/ai.ts`.
 - **UI** — Settings › AI (`src/components/settings/ai-settings-panel.tsx`), Ask AI in Needs a
   category (`src/app/transactions/needs-review/needs-review-view.tsx`), Summary card on Insights ›
-  Overview (`src/app/reports/summary-card.tsx`; with AI off it shows the computed facts instead).
+  Overview (`src/app/reports/summary-card.tsx`; with AI off it shows the computed facts instead),
+  Monthly AI review card on Insights › Overview (`src/app/reports/monthly-review-card.tsx`,
+  linked from Month close with `#monthly-review`).
 - **Diagnostics** — `pnpm ai:check` (`scripts/ai-check.ts`, Gemini only).
 
 ## Ground rules for every AI feature

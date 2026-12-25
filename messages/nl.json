@@ -4222,7 +4222,54 @@
         "invalidKey": "De AI-dienst accepteerde de API-sleutel niet. Controleer hem bij Instellingen › AI.",
         "rateLimited": "Te veel verzoeken in korte tijd. Probeer het over een minuut opnieuw.",
         "unavailable": "De AI-dienst is niet bereikbaar. Probeer het later opnieuw.",
+        "timeout": "De AI-dienst deed er te lang over om te antwoorden. Probeer het opnieuw.",
+        "featureDisabled": "Deze AI-functie staat uit bij Instellingen › AI.",
         "badResponse": "De AI gaf een antwoord dat Arca niet kon lezen. Probeer het opnieuw.",
+        "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
+        "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
+        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
+      }
+    },
+    "monthlyReview": {
+      "title": "Maandelijkse AI-evaluatie",
+      "aggregatesChip": "Alleen totalen",
+      "seePayload": "Bekijk wat er wordt verzonden",
+      "payloadNote": "Precies deze JSON wordt pas verzonden als je op Evaluatie genereren drukt. Namen van winkels, omschrijvingen, notities, rekeningnummers, banken, personen, schulden, doelen en eigen categorienamen verlaten deze server nooit.",
+      "generate": "Evaluatie genereren",
+      "regenerate": "Opnieuw genereren",
+      "generating": "Genereren…",
+      "enableInSettings": "Aanzetten bij Instellingen › AI",
+      "debtLegend": "Lokale schuldreferentie (namen blijven op deze server)",
+      "emptyReady": "Bekijk hierboven wat er wordt verzonden en druk op Evaluatie genereren voor een duidelijke uitleg bij deze cijfers.",
+      "emptyOff": "Zet AI en de schakelaar voor de maandelijkse evaluatie aan bij Instellingen › AI om uitleg bij deze totalen te genereren.",
+      "disclaimer": "Alleen ter oriëntatie, geen professioneel financieel advies.",
+      "written": "Geschreven {time}",
+      "writtenWithModel": "Geschreven {time} · {model}",
+      "metrics": {
+        "income": "Inkomen",
+        "spending": "Uitgaven",
+        "savings": "Gespaard",
+        "fixed": "Vaste lasten",
+        "freeMoney": "Vrij besteedbaar",
+        "cushion": "Sparen voor noodgevallen",
+        "anomalies": "Openstaande afwijkingen",
+        "months": "{count, plural, one {# maand} other {# maanden}}"
+      },
+      "sections": {
+        "overview": "Hoe de maand ging",
+        "observations": "Observaties",
+        "actions": "Concrete acties",
+        "concept": "Begrip om te leren"
+      },
+      "errors": {
+        "signedOut": "Je bent uitgelogd. Log in en probeer het opnieuw.",
+        "notConfigured": "AI staat uit of een sleutel ontbreekt. Stel het in bij Instellingen › AI.",
+        "featureDisabled": "De maandelijkse AI-evaluatie staat uit bij Instellingen › AI.",
+        "invalidKey": "De AI-dienst accepteerde de API-sleutel niet. Controleer hem bij Instellingen › AI.",
+        "rateLimited": "Limiet bereikt of te veel verzoeken (429). Probeer het later opnieuw.",
+        "timeout": "De AI-dienst deed er te lang over om te antwoorden. Probeer het opnieuw.",
+        "unavailable": "De AI-dienst is niet bereikbaar. Probeer het later opnieuw.",
+        "badResponse": "De AI antwoordde in een formaat dat Arca niet kon lezen of valideren. Probeer het opnieuw.",
         "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
         "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
@@ -5822,6 +5869,8 @@
         "invalidKey": "De AI-dienst accepteerde de API-sleutel niet. Controleer hem bij Instellingen › AI.",
         "rateLimited": "Te veel verzoeken in korte tijd. Probeer het over een minuut opnieuw.",
         "unavailable": "De AI-dienst is niet bereikbaar. Probeer het later opnieuw.",
+        "timeout": "De AI-dienst deed er te lang over om te antwoorden. Probeer het opnieuw.",
+        "featureDisabled": "Deze AI-functie staat uit bij Instellingen › AI.",
         "badResponse": "De AI gaf een antwoord dat Arca niet kon lezen. Probeer het opnieuw.",
         "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
@@ -5875,7 +5924,7 @@
     "modelAuto": "Automatisch (een Flash-model)",
     "modelHint": "Flash-modellen hebben de ruimste gratis limiet.",
     "modelsLoading": "Modellen voor je sleutel laden…",
-    "privacy": "Bij de gratis versie mag Google wat je verstuurt gebruiken om zijn producten te verbeteren. Arca stuurt alleen wat een functie nodig heeft: namen van winkels, bedragen, datums en je categorienamen. Rekeningnummers verlaten de app nooit.",
+    "privacy": "Gegevens verlaten deze server en gaan naar Google. Bij de gratis versie mag Google wat je verstuurt gebruiken om zijn producten te verbeteren. Functies die winkelnamen sturen staan standaard uit bij een externe dienst; rekeningnummers verlaten de app nooit.",
     "test": "Verbinding testen",
     "testing": "Testen…",
     "testOk": "Verbonden. Gemini gaf antwoord.",
@@ -5886,8 +5935,10 @@
     "errors": {
       "signedOut": "Je bent uitgelogd. Log in en probeer het opnieuw.",
       "notConfigured": "Voeg eerst een API-sleutel toe.",
+      "featureDisabled": "Deze AI-functie staat uit.",
       "invalidKey": "Google accepteerde deze sleutel of dit model niet. Controleer de sleutel in Google AI Studio.",
-      "rateLimited": "Te veel verzoeken in korte tijd. Probeer het over een minuut opnieuw.",
+      "rateLimited": "Limiet bereikt of te veel verzoeken (429). Probeer het later opnieuw.",
+      "timeout": "Het verzoek duurde te lang. Probeer het opnieuw.",
       "unavailable": "Gemini is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
       "badResponse": "Gemini gaf een antwoord dat Arca niet kon lezen. Probeer het opnieuw.",
       "dailyLimit": "De gratis daglimiet voor dit model is op. Morgen kan het weer, of kies een ander model.",
@@ -5900,9 +5951,54 @@
     "provider": "AI-dienst",
     "providers": {
       "gemini": "Google Gemini",
+      "opencode": "OpenCode Go",
       "local": "Eigen server"
     },
-    "receiptsOnLocal": "Bonnen scannen loopt altijd via een eigen server: vul het adres en een beeldmodel in bij Eigen server, ook als Gemini de teksten schrijft.",
+    "receiptsOnLocal": "Bonnen scannen loopt altijd via een eigen server: vul het adres en een beeldmodel in bij Eigen server, ook als een clouddienst de teksten schrijft.",
+    "opencode": {
+      "endpoint": "Endpoint",
+      "endpointHint": "De OpenAI-compatibele basis-URL van OpenCode Go voor chat completions. Arca stuurt x-opencode-session en een algemene User-Agent (arca/versie) alleen naar opencode.ai.",
+      "key": "OpenCode Go API-sleutel",
+      "keyHint": "Wordt alleen als Bearer-token naar opencode.ai gestuurd en blijft op deze server.",
+      "keyPlaceholder": "Plak je OpenCode Go-sleutel",
+      "keyRemoved": "OpenCode Go-sleutel verwijderd en AI uitgezet.",
+      "enableNeedsKey": "Voeg eerst je OpenCode Go API-sleutel toe.",
+      "customSavedModel": "{model} (opgeslagen eigen model)",
+      "models": {
+        "hy4": "hy4-flash (aanbevolen · geen gegevensbewaring)",
+        "glm": "glm-5.3-flash (alternatief · geen gegevensbewaring)",
+        "deepseek": "deepseek-v4.1-flash (duurder · geen gegevensbewaring)"
+      },
+      "zdrHint": "Alleen modellen zonder gegevensbewaring (zdr) met chat completions en gestructureerde uitvoer worden voorgesteld, zodat persoonlijke financiële gegevens niet worden bewaard.",
+      "privacy": "Gegevens verlaten deze server en worden naar OpenCode Go (opencode.ai) gestuurd, een externe clouddienst. Alleen modellen zonder gegevensbewaring worden voorgesteld. Functies die winkelnamen sturen staan hier standaard uit; rekeningnummers verlaten de app nooit.",
+      "errors": {
+        "notConfigured": "Voeg eerst je OpenCode Go API-sleutel toe.",
+        "invalidKey": "OpenCode Go accepteerde deze API-sleutel niet.",
+        "rateLimited": "OpenCode Go-limiet bereikt (HTTP 429). Wacht tot de limiet reset of kies een andere dienst.",
+        "timeout": "OpenCode Go deed er te lang over om te antwoorden. Probeer het opnieuw.",
+        "unavailable": "OpenCode Go is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+        "modelUnavailable": "OpenCode Go accepteerde dit model niet. Kies een van de voorgestelde modellen.",
+        "badResponse": "OpenCode Go gaf een antwoord dat Arca niet kon valideren. Probeer het opnieuw."
+      }
+    },
+    "features": {
+      "title": "AI-functies",
+      "subtitleRemote": "Elke functie heeft een eigen schakelaar. Bij een externe clouddienst staan functies die winkelnamen sturen standaard uit.",
+      "subtitleLocal": "Elke functie heeft een eigen schakelaar. Verzoeken blijven op je eigen server.",
+      "remoteDefaultOff": "Standaard uit bij een externe dienst.",
+      "categories": {
+        "label": "Categoriesuggesties",
+        "sends": "Stuurt winkelnamen, opgeschoonde omschrijvingen, bedragen en categorienamen."
+      },
+      "summary": {
+        "label": "Periodesamenvatting",
+        "sends": "Stuurt uitgaventotalen, categorienamen en grootste winkelnamen."
+      },
+      "monthlyReview": {
+        "label": "Maandelijkse AI-evaluatie",
+        "sends": "Stuurt alleen totalen: standaard of neutrale categorielabels en schuldlabels (geen winkel-, rekening-, bank-, schuld-, doel- of persoonsnamen)."
+      }
+    },
     "local": {
       "address": "Adres",
       "addressPlaceholder": "http://192.168.1.10:11434",
@@ -5923,10 +6019,12 @@
       "keyRemoved": "Sleutel verwijderd.",
       "enableNeedsServer": "Vul eerst het adres van de server in en kies een model.",
       "privacy": "Wat een functie nodig heeft (namen van winkels, bedragen, datums en je categorienamen) gaat naar dit adres en nergens anders heen. Rekeningnummers verlaten de app nooit.",
+      "privacyRemote": "Dit adres ligt buiten je lokale netwerk, dus gegevens verlaten deze server. Functies die winkelnamen sturen staan standaard uit; rekeningnummers verlaten de app nooit.",
       "testOkList": "Verbonden. De server heeft {count, plural, one {# model} other {# modellen}}. Kies er een en test opnieuw om een antwoord te proberen.",
       "errors": {
         "notConfigured": "Vul eerst het adres van de server in.",
         "unavailable": "De server op dit adres is niet bereikbaar. Controleer of hij draait en of de Arca-server erbij kan.",
+        "timeout": "De server deed er te lang over om te antwoorden. Probeer het opnieuw.",
         "invalidKey": "De server accepteerde de API-sleutel niet.",
         "modelUnavailable": "De server heeft dit model niet. Laad de lijst en kies er een.",
         "badResponse": "Het model antwoordde niet in het formaat dat Arca nodig heeft, ook niet bij een tweede poging. Een groter model (7B of meer) lukt dat meestal wel.",
@@ -6106,6 +6204,10 @@
         "aiLocal": {
           "title": "AI (eigen server)",
           "body": "Opgeschoonde omschrijvingen, bedragen, datums en categorienamen gaan naar je eigen server op {address}, in je eigen netwerk, en verlaten dat nooit."
+        },
+        "aiOpencode": {
+          "title": "AI (OpenCode Go)",
+          "body": "Gegevens verlaten deze server naar OpenCode Go (opencode.ai) via modellen zonder gegevensbewaring. Functies met winkelnamen staan standaard uit; de maandelijkse evaluatie stuurt alleen totalen."
         },
         "ocrLocal": {
           "title": "Bonnen scannen",
@@ -6588,6 +6690,7 @@
   },
   "monthClose": {
     "title": "Maandafsluiting",
+    "reviewLink": "Maandelijkse AI-evaluatie",
     "subtitle": "Controleer {period} en sluit de maand als alles klopt.",
     "month": "Maand",
     "previousMonth": "Vorige maand",

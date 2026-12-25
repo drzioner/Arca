@@ -2,19 +2,33 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
 import { generateGeminiJson } from "@/lib/gemini";
-import { generateLocalJson, normalizeBaseUrl, type LocalAiConfig } from "@/lib/openai-compatible";
-import type { AiProvider, AiSettingsView, SaveAiSettingsInput } from "@/lib/ai-shared";
+import { generateOpenCodeSessionId, generateLocalJson, isOpenCodeUrl, normalizeBaseUrl, type LocalAiConfig } from "@/lib/openai-compatible";
+import {
+  AI_FEATURE_KEYS,
+  OPENCODE_GO_BASE_URL,
+  OPENCODE_GO_DEFAULT_MODEL,
+  aiFeatureSettingKey,
+  isRemoteHostUrl,
+  isRemoteProvider,
+  resolveAiFeatureEnabled,
+  type AiFeatureKey,
+  type AiProvider,
+  type AiSettingsView,
+  type SaveAiSettingsInput,
+} from "@/lib/ai-shared";
 import type { AiResult, AiSchema } from "@/lib/ai-schema";
 
 export type { AiError, AiResult, AiSchema } from "@/lib/ai-schema";
 
 // The one seam every AI feature goes through. Settings › AI picks ONE provider for the
-// whole app: Google Gemini (lib/gemini.ts) or a local server that speaks the OpenAI API
-// (lib/openai-compatible.ts). Server only: the keys live in app_settings and never reach
-// the browser — Settings › AI only learns whether one is saved (toAiSettingsView).
+// whole app: Google Gemini (lib/gemini.ts), a local server that speaks the OpenAI API
+// (lib/openai-compatible.ts), or OpenCode Go (a remote cloud preset over the same
+// OpenAI-compatible client). Server only: keys and the OpenCode session id live in
+// app_settings and never reach the browser — Settings › AI only learns whether a key is
+// saved (toAiSettingsView).
 //
 // Receipt scanning always uses the local server's vision model, whichever provider writes
-// the text: photos never go to Gemini.
+// the text: photos never go to Gemini or OpenCode Go.
 
 const KEYS = {
   enabled: "ai_enabled",
@@ -25,7 +39,12 @@ const KEYS = {
   localModel: "ai_local_model",
   localVisionModel: "ai_local_vision_model",
   localKey: "ai_local_api_key",
+  opencodeKey: "ai_opencode_api_key",
+  opencodeModel: "ai_opencode_model",
+  opencodeSessionId: "ai_opencode_session_id",
 } as const;
+
+const ALL_KEYS = [...Object.values(KEYS), ...AI_FEATURE_KEYS.map(aiFeatureSettingKey)];
 
 export interface LocalAiSettings {
   baseUrl: string | null;
@@ -34,11 +53,20 @@ export interface LocalAiSettings {
   apiKey: string | null;
 }
 
+export interface OpenCodeAiSettings {
+  apiKey: string | null;
+  model: string;
+  sessionId: string | null;
+}
+
 export interface AiSettings {
   provider: AiProvider;
   enabled: boolean;
   gemini: { apiKey: string | null; model: string | null };
   local: LocalAiSettings;
+  opencode: OpenCodeAiSettings;
+  /** Stored per-feature switch values (`true` = "1", `false` = "0", `null` = unset/default). */
+  featureOverrides: Record<AiFeatureKey, boolean | null>;
 }
 
 /**
@@ -53,15 +81,49 @@ function envDefaults(): { baseUrl: string | null; visionModel: string | null } {
   return { baseUrl, visionModel };
 }
 
+function parseProvider(raw: string | null): AiProvider {
+  if (raw === "local") return "local";
+  if (raw === "opencode") return "opencode";
+  return "gemini";
+}
+
+function parseBoolOverride(raw: string | undefined): boolean | null {
+  if (raw === "1") return true;
+  if (raw === "0") return false;
+  return null;
+}
+
+/** True when the chosen provider sends data off this server. */
+export function isRemoteAiSettings(settings: Pick<AiSettings, "provider" | "local">): boolean {
+  if (isRemoteProvider(settings.provider)) return true;
+  return isRemoteHostUrl(settings.local.baseUrl);
+}
+
+/** Resolves effective on/off flags for every AI feature under `settings`. */
+export function effectiveFeatures(settings: Pick<AiSettings, "provider" | "local" | "featureOverrides">): Record<AiFeatureKey, boolean> {
+  const remote = isRemoteAiSettings(settings);
+  const out = {} as Record<AiFeatureKey, boolean>;
+  for (const key of AI_FEATURE_KEYS) {
+    const override = settings.featureOverrides[key];
+    const stored = override === true ? "1" : override === false ? "0" : null;
+    out[key] = resolveAiFeatureEnabled(key, stored, remote);
+  }
+  return out;
+}
+
 export async function getAiSettings(): Promise<AiSettings> {
-  const rows = await db.select().from(appSettings).where(inArray(appSettings.key, Object.values(KEYS)));
+  const rows = await db.select().from(appSettings).where(inArray(appSettings.key, ALL_KEYS));
   const stored = (key: string) => rows.find((r) => r.key === key)?.value;
   const value = (key: string) => stored(key) || null;
   // Saved (even empty) beats the env default; a missing row falls back to it.
   const orEnv = (key: string, fallback: string | null) => (stored(key) !== undefined ? value(key) : fallback);
   const env = envDefaults();
+  const featureOverrides = {} as Record<AiFeatureKey, boolean | null>;
+  for (const key of AI_FEATURE_KEYS) {
+    featureOverrides[key] = parseBoolOverride(stored(aiFeatureSettingKey(key)) ?? undefined);
+  }
   return {
-    provider: value(KEYS.provider) === "local" ? "local" : "gemini",
+    provider: parseProvider(value(KEYS.provider)),
     enabled: value(KEYS.enabled) === "1",
     gemini: { apiKey: value(KEYS.geminiKey), model: value(KEYS.geminiModel) },
     local: {
@@ -70,12 +132,21 @@ export async function getAiSettings(): Promise<AiSettings> {
       visionModel: orEnv(KEYS.localVisionModel, env.visionModel),
       apiKey: value(KEYS.localKey),
     },
+    opencode: {
+      apiKey: value(KEYS.opencodeKey),
+      model: value(KEYS.opencodeModel) ?? OPENCODE_GO_DEFAULT_MODEL,
+      sessionId: value(KEYS.opencodeSessionId),
+    },
+    featureOverrides,
   };
 }
 
-/** The provider has what it needs to answer: Gemini a key, the local server an address and a model. */
-export function isProviderConfigured(settings: Pick<AiSettings, "provider" | "gemini" | "local">): boolean {
-  return settings.provider === "local" ? !!settings.local.baseUrl && !!settings.local.model : !!settings.gemini.apiKey;
+/** The provider has what it needs to answer: Gemini a key, OpenCode Go a key and model,
+ *  the local server an address and a model. */
+export function isProviderConfigured(settings: Pick<AiSettings, "provider" | "gemini" | "local" | "opencode">): boolean {
+  if (settings.provider === "local") return !!settings.local.baseUrl && !!settings.local.model;
+  if (settings.provider === "opencode") return !!settings.opencode.apiKey && !!settings.opencode.model;
+  return !!settings.gemini.apiKey;
 }
 
 export function toAiSettingsView(settings: AiSettings): AiSettingsView {
@@ -91,6 +162,14 @@ export function toAiSettingsView(settings: AiSettings): AiSettingsView {
       hasKey: !!settings.local.apiKey,
       keyHint: hint(settings.local.apiKey),
     },
+    opencode: {
+      hasKey: !!settings.opencode.apiKey,
+      keyHint: hint(settings.opencode.apiKey),
+      model: settings.opencode.model,
+    },
+    featureOverrides: { ...settings.featureOverrides },
+    features: effectiveFeatures(settings),
+    isRemote: isRemoteAiSettings(settings),
   };
 }
 
@@ -98,6 +177,26 @@ export function toAiSettingsView(settings: AiSettings): AiSettingsView {
 export async function isAiReady(): Promise<boolean> {
   const settings = await getAiSettings();
   return settings.enabled && isProviderConfigured(settings);
+}
+
+/** True only when AI is on, configured, and this specific feature switch is enabled. */
+export async function isAiFeatureOn(key: AiFeatureKey, settings?: AiSettings): Promise<boolean> {
+  const s = settings ?? (await getAiSettings());
+  if (!s.enabled || !isProviderConfigured(s)) return false;
+  return effectiveFeatures(s)[key];
+}
+
+/** Returns the stable per-install `x-opencode-session` id, creating one on first use. */
+export async function getOrCreateOpenCodeSessionId(): Promise<string> {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, KEYS.opencodeSessionId)).limit(1);
+  if (row?.value?.trim()) return row.value.trim();
+  const created = generateOpenCodeSessionId();
+  await db
+    .insert(appSettings)
+    .values({ key: KEYS.opencodeSessionId, value: created })
+    .onConflictDoNothing({ target: appSettings.key });
+  const [saved] = await db.select().from(appSettings).where(eq(appSettings.key, KEYS.opencodeSessionId)).limit(1);
+  return saved?.value?.trim() || created;
 }
 
 /** Where receipt photos go: the local server with its vision model, or null when there is none. */
@@ -129,7 +228,7 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
   const baseUrl = typedUrl ? normalizeBaseUrl(typedUrl) : null;
   if (typedUrl && !baseUrl) return { ok: false, error: "badAddress" };
 
-  const provider: AiProvider = input.provider === "local" ? "local" : "gemini";
+  const provider: AiProvider = parseProvider(input.provider);
   await setSetting(KEYS.provider, provider);
   if (input.gemini.apiKey !== undefined) await setSetting(KEYS.geminiKey, input.gemini.apiKey?.trim() || null);
   await setSetting(KEYS.geminiModel, input.gemini.model?.trim() || null);
@@ -139,6 +238,22 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
   await setSetting(KEYS.localVisionModel, input.local.visionModel?.trim() ?? "");
   if (input.local.apiKey !== undefined) await setSetting(KEYS.localKey, input.local.apiKey?.trim() || null);
 
+  if (input.opencode) {
+    if (input.opencode.apiKey !== undefined) await setSetting(KEYS.opencodeKey, input.opencode.apiKey?.trim() || null);
+    if (input.opencode.model !== undefined) {
+      await setSetting(KEYS.opencodeModel, input.opencode.model?.trim() || OPENCODE_GO_DEFAULT_MODEL);
+    }
+  }
+
+  if (input.features) {
+    for (const key of AI_FEATURE_KEYS) {
+      if (!(key in input.features)) continue;
+      const val = input.features[key];
+      if (val === undefined) continue;
+      await setSetting(aiFeatureSettingKey(key), val === null ? null : val ? "1" : "0");
+    }
+  }
+
   const saved = await getAiSettings();
   await setSetting(KEYS.enabled, input.enabled && isProviderConfigured(saved) ? "1" : "0");
   return { ok: true };
@@ -147,13 +262,14 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
 /** Settings to try before they are saved (Settings › AI's "Test connection"). */
 export type AiOverride =
   | { provider: "gemini"; apiKey: string; model: string | null }
-  | { provider: "local"; baseUrl: string; model: string; apiKey: string | null };
+  | { provider: "local"; baseUrl: string; model: string; apiKey: string | null }
+  | { provider: "opencode"; apiKey: string; model: string };
 
 /**
  * One request that must answer with JSON matching `schema` (written in Gemini's OpenAPI
- * subset; the local provider converts and validates it). Uses the saved provider and
- * settings unless `override` is given. Returns a typed error instead of throwing, so each
- * feature can say what went wrong in its own words.
+ * subset; the OpenAI-compatible client converts and validates it). Uses the saved
+ * provider and settings unless `override` is given. Returns a typed error instead of
+ * throwing, so each feature can say what went wrong in its own words.
  */
 export async function generateJson<T>(
   prompt: { system: string; user: string },
@@ -161,13 +277,38 @@ export async function generateJson<T>(
   override?: AiOverride,
 ): Promise<AiResult<T> & { model?: string }> {
   if (override?.provider === "gemini") return generateGeminiJson<T>(prompt, schema, { apiKey: override.apiKey, model: override.model });
-  if (override?.provider === "local") return generateLocalJson<T>(override, prompt, schema);
+  if (override?.provider === "local") {
+    const sessionId = isOpenCodeUrl(override.baseUrl) ? await getOrCreateOpenCodeSessionId() : null;
+    return generateLocalJson<T>({ ...override, opencodeSessionId: sessionId }, prompt, schema);
+  }
+  if (override?.provider === "opencode") {
+    const sessionId = await getOrCreateOpenCodeSessionId();
+    return generateLocalJson<T>(
+      { baseUrl: OPENCODE_GO_BASE_URL, model: override.model, apiKey: override.apiKey, opencodeSessionId: sessionId },
+      prompt,
+      schema,
+    );
+  }
 
   const settings = await getAiSettings();
   if (!settings.enabled || !isProviderConfigured(settings)) return { ok: false, error: "notConfigured" };
   if (settings.provider === "local") {
     const { baseUrl, model, apiKey } = settings.local;
-    return generateLocalJson<T>({ baseUrl: baseUrl!, model: model!, apiKey }, prompt, schema);
+    const sessionId = isOpenCodeUrl(baseUrl!) ? await getOrCreateOpenCodeSessionId() : null;
+    return generateLocalJson<T>({ baseUrl: baseUrl!, model: model!, apiKey, opencodeSessionId: sessionId }, prompt, schema);
+  }
+  if (settings.provider === "opencode") {
+    const sessionId = await getOrCreateOpenCodeSessionId();
+    return generateLocalJson<T>(
+      {
+        baseUrl: OPENCODE_GO_BASE_URL,
+        model: settings.opencode.model,
+        apiKey: settings.opencode.apiKey,
+        opencodeSessionId: sessionId,
+      },
+      prompt,
+      schema,
+    );
   }
   return generateGeminiJson<T>(prompt, schema, { apiKey: settings.gemini.apiKey!, model: settings.gemini.model });
 }

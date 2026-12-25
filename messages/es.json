@@ -4222,7 +4222,54 @@
         "invalidKey": "El servicio de IA no aceptó la clave API. Revísala en Ajustes › IA.",
         "rateLimited": "Demasiadas solicitudes en poco tiempo. Intenta de nuevo en un minuto.",
         "unavailable": "No se pudo conectar con el servicio de IA. Intenta más tarde.",
+        "timeout": "El servicio de IA tardó demasiado en responder. Intenta de nuevo.",
+        "featureDisabled": "Esta función de IA está desactivada en Ajustes › IA.",
         "badResponse": "La IA respondió de una forma que Arca no pudo leer. Intenta de nuevo.",
+        "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
+        "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
+        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
+      }
+    },
+    "monthlyReview": {
+      "title": "Revisión mensual con IA",
+      "aggregatesChip": "Solo agregados",
+      "seePayload": "Ver qué se enviará",
+      "payloadNote": "Este JSON exacto se envía solo cuando pulsas Generar. No salen del servidor nombres de comercios, descripciones, notas, números de cuenta, bancos, personas, deudas, metas ni categorías propias.",
+      "generate": "Generar revisión",
+      "regenerate": "Regenerar",
+      "generating": "Generando…",
+      "enableInSettings": "Activar en Ajustes › IA",
+      "debtLegend": "Referencia local de deudas (los nombres se quedan en este servidor)",
+      "emptyReady": "Revisa arriba qué se enviará y pulsa Generar revisión para obtener una explicación clara de estos números.",
+      "emptyOff": "Activa la IA y el interruptor de revisión mensual en Ajustes › IA para generar una explicación a partir de estos agregados.",
+      "disclaimer": "Solo orientación, no asesoría financiera profesional.",
+      "written": "Escrito {time}",
+      "writtenWithModel": "Escrito {time} · {model}",
+      "metrics": {
+        "income": "Ingresos",
+        "spending": "Gastos",
+        "savings": "Ahorro",
+        "fixed": "Compromisos fijos",
+        "freeMoney": "Dinero libre",
+        "cushion": "Colchón de ahorro",
+        "anomalies": "Anomalías pendientes",
+        "months": "{count, plural, one {# mes} other {# meses}}"
+      },
+      "sections": {
+        "overview": "Cómo fue el mes",
+        "observations": "Observaciones",
+        "actions": "Acciones concretas",
+        "concept": "Concepto para aprender"
+      },
+      "errors": {
+        "signedOut": "Cerraste sesión. Inicia sesión e intenta de nuevo.",
+        "notConfigured": "La IA está apagada o falta la clave. Configúrala en Ajustes › IA.",
+        "featureDisabled": "La revisión mensual con IA está desactivada en Ajustes › IA.",
+        "invalidKey": "El servicio de IA no aceptó la clave API. Revísala en Ajustes › IA.",
+        "rateLimited": "Cuota alcanzada o demasiadas solicitudes (429). Intenta más tarde.",
+        "timeout": "El servicio de IA tardó demasiado en responder. Intenta de nuevo.",
+        "unavailable": "No se pudo conectar con el servicio de IA. Intenta más tarde.",
+        "badResponse": "La IA respondió en un formato que Arca no pudo leer ni validar. Intenta de nuevo.",
         "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
         "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
@@ -5822,6 +5869,8 @@
         "invalidKey": "El servicio de IA no aceptó la clave API. Revísala en Ajustes › IA.",
         "rateLimited": "Demasiadas solicitudes en poco tiempo. Intenta de nuevo en un minuto.",
         "unavailable": "No se pudo conectar con el servicio de IA. Intenta más tarde.",
+        "timeout": "El servicio de IA tardó demasiado en responder. Intenta de nuevo.",
+        "featureDisabled": "Esta función de IA está desactivada en Ajustes › IA.",
         "badResponse": "La IA respondió de una forma que Arca no pudo leer. Intenta de nuevo.",
         "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
@@ -5875,7 +5924,7 @@
     "modelAuto": "Automático (un modelo Flash)",
     "modelHint": "Los modelos Flash tienen el nivel gratuito más generoso.",
     "modelsLoading": "Cargando los modelos que tu clave puede usar…",
-    "privacy": "En el nivel gratuito, Google puede usar lo que se envía para mejorar sus productos. Arca solo envía lo que una función necesita: nombres de comercios, montos, fechas y los nombres de tus categorías. Los números de cuenta nunca salen de la app.",
+    "privacy": "Los datos salen de este servidor y se envían a Google. En el nivel gratuito, Google puede usar lo enviado para mejorar sus productos. Las funciones que envían nombres de comercios empiezan apagadas con un proveedor remoto; los números de cuenta nunca salen de la app.",
     "test": "Probar conexión",
     "testing": "Probando…",
     "testOk": "Conectado. Gemini respondió.",
@@ -5886,8 +5935,10 @@
     "errors": {
       "signedOut": "Cerraste la sesión. Entra de nuevo e inténtalo.",
       "notConfigured": "Primero agrega una clave de API.",
+      "featureDisabled": "Esta función de IA está desactivada.",
       "invalidKey": "Google no aceptó esta clave o modelo. Revisa la clave en Google AI Studio.",
-      "rateLimited": "Demasiadas peticiones en poco tiempo. Inténtalo de nuevo en un minuto.",
+      "rateLimited": "Cuota alcanzada o demasiadas peticiones (429). Inténtalo más tarde.",
+      "timeout": "La solicitud tardó demasiado y expiró. Inténtalo de nuevo.",
       "unavailable": "No se pudo contactar a Gemini. Revisa tu conexión e inténtalo de nuevo.",
       "badResponse": "Gemini respondió de una forma que Arca no pudo leer. Inténtalo de nuevo.",
       "dailyLimit": "Se agotó el límite diario del nivel gratuito para este modelo. Se reinicia mañana, o elige otro modelo.",
@@ -5900,9 +5951,54 @@
     "provider": "Proveedor de IA",
     "providers": {
       "gemini": "Google Gemini",
+      "opencode": "OpenCode Go",
       "local": "Servidor local"
     },
-    "receiptsOnLocal": "El escaneo de recibos siempre usa un servidor local: define su dirección y un modelo de visión en Servidor local, incluso cuando Gemini escribe el texto.",
+    "receiptsOnLocal": "El escaneo de recibos siempre usa un servidor local: define su dirección y un modelo de visión en Servidor local, incluso cuando un proveedor en la nube escribe el texto.",
+    "opencode": {
+      "endpoint": "Punto de conexión",
+      "endpointHint": "URL base compatible con OpenAI para chat completions en OpenCode Go. Arca envía x-opencode-session y un User-Agent genérico (arca/versión) solo a opencode.ai.",
+      "key": "Clave de API de OpenCode Go",
+      "keyHint": "Se envía como token Bearer solo a opencode.ai. Se queda en este servidor.",
+      "keyPlaceholder": "Pega tu clave de OpenCode Go",
+      "keyRemoved": "Clave de OpenCode Go quitada e IA apagada.",
+      "enableNeedsKey": "Primero agrega tu clave de API de OpenCode Go.",
+      "customSavedModel": "{model} (modelo personalizado guardado)",
+      "models": {
+        "hy4": "hy4-flash (recomendado · sin retención de datos)",
+        "glm": "glm-5.3-flash (alternativa · sin retención de datos)",
+        "deepseek": "deepseek-v4.1-flash (mayor coste · sin retención de datos)"
+      },
+      "zdrHint": "Solo se sugieren modelos marcados sin retención de datos (zdr) con chat completions y salida estructurada, para que tus datos financieros no se conserven para registros ni entrenamiento.",
+      "privacy": "Los datos salen de este servidor y se envían a OpenCode Go (opencode.ai), un servicio remoto en la nube. Solo se sugieren modelos sin retención de datos. Las funciones que envían nombres de comercios empiezan apagadas aquí; los números de cuenta nunca salen de la app.",
+      "errors": {
+        "notConfigured": "Primero agrega tu clave de API de OpenCode Go.",
+        "invalidKey": "OpenCode Go no aceptó esta clave de API.",
+        "rateLimited": "Cuota de OpenCode Go alcanzada (HTTP 429). Espera a que se reinicie la ventana o cambia de proveedor.",
+        "timeout": "OpenCode Go tardó demasiado en responder. Inténtalo de nuevo.",
+        "unavailable": "No se pudo contactar a OpenCode Go. Revisa tu conexión e inténtalo de nuevo.",
+        "modelUnavailable": "OpenCode Go no aceptó este modelo. Elige uno de los sugeridos.",
+        "badResponse": "OpenCode Go respondió en un formato que Arca no pudo validar. Inténtalo de nuevo."
+      }
+    },
+    "features": {
+      "title": "Funciones de IA",
+      "subtitleRemote": "Cada función tiene su propio interruptor. Con un proveedor remoto en la nube, las que envían nombres de comercios empiezan apagadas.",
+      "subtitleLocal": "Cada función tiene su propio interruptor. Las solicitudes se quedan en tu servidor local.",
+      "remoteDefaultOff": "Apagada por defecto con un proveedor remoto.",
+      "categories": {
+        "label": "Sugerencias de categorías",
+        "sends": "Envía nombres de comercios, descripciones redactadas, montos y nombres de categorías."
+      },
+      "summary": {
+        "label": "Resumen del periodo",
+        "sends": "Envía totales de gasto, nombres de categorías y nombres de comercios principales."
+      },
+      "monthlyReview": {
+        "label": "Revisión mensual con IA",
+        "sends": "Envía solo agregados: totales, categorías predeterminadas o neutras y marcadores de deuda (sin comercios, cuentas, bancos, deudas, metas ni nombres de personas)."
+      }
+    },
     "local": {
       "address": "Dirección",
       "addressPlaceholder": "http://192.168.1.10:11434",
@@ -5923,10 +6019,12 @@
       "keyRemoved": "Clave quitada.",
       "enableNeedsServer": "Primero escribe la dirección del servidor y elige un modelo.",
       "privacy": "Todo lo que una función necesita (nombres de comercios, montos, fechas y los nombres de tus categorías) va a esta dirección y a ninguna otra parte. Los números de cuenta nunca salen de la app.",
+      "privacyRemote": "Esta dirección apunta fuera de tu red local, así que los datos salen de este servidor. Las funciones que envían nombres de comercios empiezan apagadas; los números de cuenta nunca salen de la app.",
       "testOkList": "Conectado. El servidor ofrece {count, plural, one {# modelo} other {# modelos}}. Elige uno y prueba de nuevo para intentar una respuesta.",
       "errors": {
         "notConfigured": "Primero escribe la dirección del servidor.",
         "unavailable": "No se pudo contactar al servidor en esta dirección. Verifica que esté corriendo y que el servidor de Arca pueda llegar a él.",
+        "timeout": "El servidor tardó demasiado en responder. Inténtalo de nuevo.",
         "invalidKey": "El servidor no aceptó la clave de API.",
         "modelUnavailable": "El servidor no tiene este modelo. Carga la lista y elige uno.",
         "badResponse": "El modelo no respondió en el formato que Arca necesita, ni a la segunda. Un modelo más grande (7B o más) normalmente sí lo hace.",
@@ -6106,6 +6204,10 @@
         "aiLocal": {
           "title": "IA (servidor local)",
           "body": "Descripciones limpias, montos, fechas y nombres de categorías van a tu propio servidor en {address}, en tu propia red, y nunca salen de ahí."
+        },
+        "aiOpencode": {
+          "title": "IA (OpenCode Go)",
+          "body": "Los datos salen de este servidor hacia OpenCode Go (opencode.ai) usando solo modelos sin retención de datos. Las funciones que envían comercios empiezan apagadas; la revisión mensual solo envía agregados."
         },
         "ocrLocal": {
           "title": "Escaneo de recibos",
@@ -6588,6 +6690,7 @@
   },
   "monthClose": {
     "title": "Cierre de mes",
+    "reviewLink": "Revisión mensual con IA",
     "subtitle": "Revisa el mes {period} y ciérralo cuando todo cuadre.",
     "month": "Mes",
     "previousMonth": "Mes anterior",

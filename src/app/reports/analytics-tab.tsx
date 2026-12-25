@@ -3,11 +3,16 @@ import { transactions, categories, banks } from "@/db/schema";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import { PageTour } from "@/components/page-tour";
-import { isAiReady } from "@/lib/ai-provider";
+import { isAiFeatureOn } from "@/lib/ai-provider";
+import { getDefaultCurrency } from "@/lib/app-settings";
 import { getCachedSummary } from "@/lib/ai-features";
+import { setCurrentCurrency } from "@/lib/format";
+import { loadMonthlyReviewPreview } from "@/lib/monthly-review-data";
+import { currentFinancialMonth } from "@/lib/date-range";
 import { buildSummaryFacts, monthOfPeriod } from "@/lib/period-facts";
 import { getOverviewData, loadBudgetOverview } from "./load-overview";
 import { SummaryCard } from "./summary-card";
+import { MonthlyReviewCard } from "./monthly-review-card";
 import { OverviewHero, type PeriodName } from "./overview-hero";
 import { RunningTotalCard } from "./running-total-card";
 import { CategoryBreakdownCard } from "./category-breakdown-card";
@@ -121,9 +126,14 @@ export async function AnalyticsTab({
   });
 
 
-  // The summary: computed facts, which the AI provider (Settings › AI) writes up when it is on.
-  // "v3": what counts as income and saved changed; summaries from before are never shown.
-  const aiReady = await isAiReady();
+  // The summary: computed facts, which the AI provider (Settings › AI) writes up when
+  // its feature switch is on. "v3": what counts as income and saved changed; summaries
+  // from before are never shown.
+  setCurrentCurrency(await getDefaultCurrency());
+  const [aiSummaryReady, aiMonthlyReviewReady] = await Promise.all([
+    isAiFeatureOn("summary"),
+    isAiFeatureOn("monthlyReview"),
+  ]);
   const signedPct = (c: { pct: number; up: boolean } | null) => (c ? (c.up ? c.pct : -c.pct) : null);
   const summaryKey = ["v3", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(",")].join("|");
   const summaryFacts = buildSummaryFacts({
@@ -146,7 +156,11 @@ export async function AnalyticsTab({
     largest: data.largest ? { name: data.largest.name, amount: data.largest.amount, category: data.largest.categoryName } : null,
     uncategorised: data.uncategorised.count,
   });
-  const cachedSummary = aiReady ? await getCachedSummary(summaryKey) : null;
+  const reviewMonth = monthOfPeriod(from, to) ?? currentFinancialMonth(financialMonth);
+  const [cachedSummary, monthlyReviewPreview] = await Promise.all([
+    aiSummaryReady ? getCachedSummary(summaryKey) : Promise.resolve(null),
+    loadMonthlyReviewPreview(reviewMonth, locale),
+  ]);
   const summarySubtitle =
     data.ongoing && data.hint ? t("rangeDaysLeft", { range: rangeLabel, count: data.hint.daysLeft }) : rangeLabel;
 
@@ -188,11 +202,17 @@ export async function AnalyticsTab({
       />
       <SummaryCard
         facts={summaryFacts}
-        aiReady={aiReady}
+        aiReady={aiSummaryReady}
         cacheKey={summaryKey}
         initial={cachedSummary}
         subtitle={summarySubtitle}
         className="lg:col-span-2 xl:col-span-1"
+      />
+
+      <MonthlyReviewCard
+        preview={monthlyReviewPreview}
+        aiFeatureReady={aiMonthlyReviewReady}
+        className="lg:col-span-2 xl:col-span-3"
       />
 
       <RunningTotalCard

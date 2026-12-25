@@ -4222,7 +4222,54 @@
         "invalidKey": "The AI service didn't accept the API key. Check it in Settings › AI.",
         "rateLimited": "Too many requests in a short time. Try again in a minute.",
         "unavailable": "Couldn't reach the AI service. Try again later.",
+        "timeout": "The AI service took too long to answer. Try again.",
+        "featureDisabled": "This AI feature is turned off in Settings › AI.",
         "badResponse": "The AI answered in a way Arca couldn't read. Try again.",
+        "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
+        "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
+        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
+      }
+    },
+    "monthlyReview": {
+      "title": "AI monthly review",
+      "aggregatesChip": "Aggregates only",
+      "seePayload": "See what will be sent",
+      "payloadNote": "This exact JSON is sent only when you press Generate. No merchant names, descriptions, notes, account numbers, bank names, people's names, debt names, goal names or custom category names leave the server.",
+      "generate": "Generate review",
+      "regenerate": "Regenerate",
+      "generating": "Generating…",
+      "enableInSettings": "Turn on in Settings › AI",
+      "debtLegend": "Local debt reference (names stay on this server)",
+      "emptyReady": "Inspect what will be sent above, then press Generate review to get a plain-language explanation of these numbers.",
+      "emptyOff": "Turn on AI and the monthly review switch in Settings › AI to generate an explanation from these aggregates.",
+      "disclaimer": "Guidance only, not professional financial advice.",
+      "written": "Written {time}",
+      "writtenWithModel": "Written {time} · {model}",
+      "metrics": {
+        "income": "Income",
+        "spending": "Spending",
+        "savings": "Savings",
+        "fixed": "Fixed commitments",
+        "freeMoney": "Free money",
+        "cushion": "Savings cushion",
+        "anomalies": "Pending anomalies",
+        "months": "{count, plural, one {# month} other {# months}}"
+      },
+      "sections": {
+        "overview": "How the month went",
+        "observations": "Observations",
+        "actions": "Concrete actions",
+        "concept": "Concept to learn"
+      },
+      "errors": {
+        "signedOut": "You're signed out. Sign in and try again.",
+        "notConfigured": "AI is off or missing a key. Configure it in Settings › AI.",
+        "featureDisabled": "Monthly AI review is turned off in Settings › AI.",
+        "invalidKey": "The AI service didn't accept the API key. Check it in Settings › AI.",
+        "rateLimited": "Quota reached or too many requests (429). Try again later.",
+        "timeout": "The AI service took too long to answer. Try again.",
+        "unavailable": "Couldn't reach the AI service. Try again later.",
+        "badResponse": "The AI answered in a way Arca couldn't read or validate. Try again.",
         "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
         "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
@@ -5822,6 +5869,8 @@
         "invalidKey": "The AI service didn't accept the API key. Check it in Settings › AI.",
         "rateLimited": "Too many requests in a short time. Try again in a minute.",
         "unavailable": "Couldn't reach the AI service. Try again later.",
+        "timeout": "The AI service took too long to answer. Try again.",
+        "featureDisabled": "This AI feature is turned off in Settings › AI.",
         "badResponse": "The AI answered in a way Arca couldn't read. Try again.",
         "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
@@ -5875,7 +5924,7 @@
     "modelAuto": "Automatic (a Flash model)",
     "modelHint": "Flash models have the most generous free tier.",
     "modelsLoading": "Loading the models your key can use…",
-    "privacy": "On the free tier Google may use what's sent to improve its products. Arca only sends what a feature needs: merchant names, amounts, dates and your category names. Account numbers never leave the app.",
+    "privacy": "Data leaves this server and goes to Google. On the free tier Google may use what's sent to improve its products. Features that send merchant names are off by default with a remote provider; account numbers never leave the app.",
     "test": "Test connection",
     "testing": "Testing…",
     "testOk": "Connected. Gemini answered.",
@@ -5886,8 +5935,10 @@
     "errors": {
       "signedOut": "You're signed out. Sign in and try again.",
       "notConfigured": "Add an API key first.",
+      "featureDisabled": "This AI feature is turned off.",
       "invalidKey": "Google didn't accept this key or model. Check the key in Google AI Studio.",
-      "rateLimited": "Too many requests in a short time. Try again in a minute.",
+      "rateLimited": "Quota reached or too many requests (429). Try again later.",
+      "timeout": "The request timed out. Try again.",
       "unavailable": "Couldn't reach Gemini. Check your connection and try again.",
       "badResponse": "Gemini answered in a way Arca couldn't read. Try again.",
       "dailyLimit": "Today's free-tier limit for this model is used up. It resets tomorrow, or pick another model.",
@@ -5900,9 +5951,54 @@
     "provider": "AI provider",
     "providers": {
       "gemini": "Google Gemini",
+      "opencode": "OpenCode Go",
       "local": "Local server"
     },
-    "receiptsOnLocal": "Receipt scanning always runs on a local server: set its address and a vision model under Local server, even when Gemini writes the text.",
+    "receiptsOnLocal": "Receipt scanning always runs on a local server: set its address and a vision model under Local server, even when a cloud provider writes the text.",
+    "opencode": {
+      "endpoint": "Endpoint",
+      "endpointHint": "OpenCode Go's OpenAI-compatible chat completions base URL. Arca sends x-opencode-session and a generic User-Agent (arca/version) only to opencode.ai.",
+      "key": "OpenCode Go API key",
+      "keyHint": "Sent as a Bearer token only to opencode.ai. It stays on this server.",
+      "keyPlaceholder": "Paste your OpenCode Go key",
+      "keyRemoved": "OpenCode Go key removed and AI switched off.",
+      "enableNeedsKey": "Add your OpenCode Go API key first.",
+      "customSavedModel": "{model} (saved custom model)",
+      "models": {
+        "hy4": "hy4-flash (recommended · zero data retention)",
+        "glm": "glm-5.3-flash (alternative · zero data retention)",
+        "deepseek": "deepseek-v4.1-flash (higher cost · zero data retention)"
+      },
+      "zdrHint": "Only models marked zero data retention (zdr) with chat completions and structured output are suggested, so personal finance data isn't retained for training or logs.",
+      "privacy": "Data leaves this server and is sent to OpenCode Go (opencode.ai), a remote cloud service. Only zero-data-retention models are suggested. Features that send merchant names are off by default here; account numbers never leave the app.",
+      "errors": {
+        "notConfigured": "Add your OpenCode Go API key first.",
+        "invalidKey": "OpenCode Go didn't accept this API key.",
+        "rateLimited": "OpenCode Go quota reached (HTTP 429). Wait for the limit window to reset or switch provider.",
+        "timeout": "OpenCode Go took too long to answer. Try again.",
+        "unavailable": "Couldn't reach OpenCode Go. Check your connection and try again.",
+        "modelUnavailable": "OpenCode Go didn't accept this model. Choose one of the suggested models.",
+        "badResponse": "OpenCode Go answered in a way Arca couldn't validate. Try again."
+      }
+    },
+    "features": {
+      "title": "AI features",
+      "subtitleRemote": "Each feature has its own switch. With a remote cloud provider, features that send merchant names start turned off.",
+      "subtitleLocal": "Each feature has its own switch. Requests stay on your local server.",
+      "remoteDefaultOff": "Off by default with a remote provider.",
+      "categories": {
+        "label": "Category suggestions",
+        "sends": "Sends merchant names, redacted descriptions, amounts and category names."
+      },
+      "summary": {
+        "label": "Period summary",
+        "sends": "Sends spending totals, category names and top merchant names."
+      },
+      "monthlyReview": {
+        "label": "Monthly AI review",
+        "sends": "Sends aggregates only: totals, default or neutral category labels, debt placeholders (no merchant, account, bank, debt, goal or people's names)."
+      }
+    },
     "local": {
       "address": "Address",
       "addressPlaceholder": "http://192.168.1.10:11434",
@@ -5923,10 +6019,12 @@
       "keyRemoved": "Key removed.",
       "enableNeedsServer": "Enter the server address and choose a model first.",
       "privacy": "Everything a feature needs (merchant names, amounts, dates and your category names) goes to this address and nowhere else. Account numbers never leave the app.",
+      "privacyRemote": "This address points outside your local network, so data leaves this server. Features that send merchant names are off by default; account numbers never leave the app.",
       "testOkList": "Connected. The server offers {count, plural, one {# model} other {# models}}. Choose one and test again to try an answer.",
       "errors": {
         "notConfigured": "Enter the server's address first.",
         "unavailable": "Couldn't reach the server at this address. Check that it's running and that Arca's server can reach it.",
+        "timeout": "The server took too long to answer. Try again.",
         "invalidKey": "The server didn't accept the API key.",
         "modelUnavailable": "The server doesn't have this model. Load the list and pick one.",
         "badResponse": "The model didn't answer in the format Arca needs, even after a second try. A bigger model (7B or more) usually does.",
@@ -6106,6 +6204,10 @@
         "aiLocal": {
           "title": "AI (local server)",
           "body": "Cleaned descriptions, amounts, dates and category names go to your own server at {address}, on your own network, and never leave it."
+        },
+        "aiOpencode": {
+          "title": "AI (OpenCode Go)",
+          "body": "Data leaves this server and goes to OpenCode Go (opencode.ai) using only zero-data-retention models. Merchant-sending features start off by default; the monthly review sends aggregates only."
         },
         "ocrLocal": {
           "title": "Receipt scanning",
@@ -6588,6 +6690,7 @@
   },
   "monthClose": {
     "title": "Month close",
+    "reviewLink": "AI monthly review",
     "subtitle": "Review {period} and close it when everything lines up.",
     "month": "Month",
     "previousMonth": "Previous month",

@@ -16,6 +16,7 @@ import {
   IconLockOpen,
   IconReceipt,
   IconRepeat,
+  IconSparkles,
   IconTransfer,
 } from "@tabler/icons-react";
 import { Amount } from "@/components/clear/amount";
@@ -304,6 +305,13 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
                 {t("status.notEnded", { date: dayLabel(closesFrom, locale) })}
               </span>
             )}
+            <Link
+              href={`/reports?tab=rapporten&from=${data.from}&to=${data.to}#monthly-review`}
+              className={clearButtonVariants({ variant: "outline", size: "sm" })}
+            >
+              <IconSparkles aria-hidden />
+              {t("reviewLink")}
+            </Link>
           </div>
         </ClearCard>
 

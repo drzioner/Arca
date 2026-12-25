@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiSchema } from "@/lib/ai-schema";
-import { apiBase, chatCompletion, generateLocalJson, listLocalModels, normalizeBaseUrl } from "@/lib/openai-compatible";
+import {
+  OPENCODE_USER_AGENT,
+  apiBase,
+  buildRequestHeaders,
+  chatCompletion,
+  generateLocalJson,
+  isOpenCodeUrl,
+  listLocalModels,
+  normalizeBaseUrl,
+} from "@/lib/openai-compatible";
 
 type Call = { url: string; init: RequestInit | undefined; body: Record<string, unknown> | null };
 
@@ -134,16 +143,22 @@ describe("generateLocalJson", () => {
     expect(await generateLocalJson(config, prompt, okSchema)).toEqual({ ok: false, error: "modelUnavailable" });
   });
 
-  it("maps a timeout or refused connection to unavailable", async () => {
+  it("maps a timeout to timeout and a refused connection to unavailable", async () => {
     fakeFetch(() => {
       throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     });
-    expect(await generateLocalJson(config, prompt, okSchema)).toEqual({ ok: false, error: "unavailable" });
+    expect(await generateLocalJson(config, prompt, okSchema)).toEqual({ ok: false, error: "timeout" });
 
     fakeFetch(() => {
       throw new TypeError("fetch failed");
     });
     expect(await generateLocalJson(config, prompt, okSchema)).toEqual({ ok: false, error: "unavailable" });
+  });
+
+  it("maps HTTP 429 to rateLimited", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fakeFetch(json({ error: { message: "GoUsageLimitError" } }, 429));
+    expect(await generateLocalJson(config, prompt, okSchema)).toEqual({ ok: false, error: "rateLimited" });
   });
 
   it("passes a timeout signal to every request", async () => {
@@ -189,5 +204,52 @@ describe("listLocalModels", () => {
       throw new TypeError("fetch failed");
     });
     expect(await listLocalModels(config)).toEqual({ ok: false, error: "unavailable" });
+  });
+});
+
+describe("OpenCode Go headers", () => {
+  it("matches only opencode.ai and its subdomains", () => {
+    expect(isOpenCodeUrl("https://opencode.ai/zen/go/v1/chat/completions")).toBe(true);
+    expect(isOpenCodeUrl("https://api.opencode.ai/v1/chat/completions")).toBe(true);
+    expect(isOpenCodeUrl("https://not-opencode.ai/v1/chat/completions")).toBe(false);
+    expect(isOpenCodeUrl("https://opencode.ai.example.com/v1/chat/completions")).toBe(false);
+    expect(isOpenCodeUrl("http://192.168.1.10:11434/v1/chat/completions")).toBe(false);
+  });
+
+  it("sends x-opencode-session and generic User-Agent only to opencode.ai", async () => {
+    const opencodeCalls = fakeFetch(answer('{"ok": true}'));
+    await generateLocalJson(
+      { baseUrl: "https://opencode.ai/zen/go/v1", model: "hy4-flash", apiKey: "sk-oc-test", opencodeSessionId: "ses_arca_fixed123" },
+      prompt,
+      okSchema,
+    );
+    expect(opencodeCalls[0].url).toBe("https://opencode.ai/zen/go/v1/chat/completions");
+    const ocHeaders = opencodeCalls[0].init?.headers as Record<string, string>;
+    expect(ocHeaders.Authorization).toBe("Bearer sk-oc-test");
+    expect(ocHeaders["x-opencode-session"]).toBe("ses_arca_fixed123");
+    expect(ocHeaders["User-Agent"]).toBe(OPENCODE_USER_AGENT);
+    expect(ocHeaders["User-Agent"]).toMatch(/^arca\/\d+\.\d+\.\d+/);
+    expect(ocHeaders["User-Agent"]).not.toContain("@");
+
+    // Without a provided session id, generates a random one per request for opencode.ai.
+    const generated = buildRequestHeaders("https://opencode.ai/zen/go/v1/chat/completions", "sk-oc-test");
+    expect(generated["x-opencode-session"]).toMatch(/^ses_arca_[0-9a-f]{24}$/);
+
+    // Non-opencode hosts must never receive x-opencode-session or the custom User-Agent.
+    const otherCalls = fakeFetch(answer('{"ok": true}'));
+    await generateLocalJson(
+      { baseUrl: "https://api.example.com/v1", model: "gpt-like", apiKey: "sk-other", opencodeSessionId: "ses_arca_fixed123" },
+      prompt,
+      okSchema,
+    );
+    const otherHeaders = otherCalls[0].init?.headers as Record<string, string>;
+    expect(otherHeaders.Authorization).toBe("Bearer sk-other");
+    expect(otherHeaders["x-opencode-session"]).toBeUndefined();
+    expect(otherHeaders["User-Agent"]).toBeUndefined();
+
+    // Lookalike host must not receive OpenCode headers either.
+    const lookalike = buildRequestHeaders("https://not-opencode.ai/zen/go/v1/chat/completions", "sk-other", "ses_arca_fixed123");
+    expect(lookalike["x-opencode-session"]).toBeUndefined();
+    expect(lookalike["User-Agent"]).toBeUndefined();
   });
 });

@@ -1,17 +1,22 @@
+import { randomBytes } from "node:crypto";
+import { APP_VERSION } from "@/lib/app-version";
 import { parseJsonAnswer, toJsonSchema, validateAgainstSchema, type AiError, type AiResult, type AiSchema } from "@/lib/ai-schema";
 
-// The "Local server" AI provider: any server that speaks the OpenAI chat-completions API
-// (Ollama, LM Studio, llama.cpp, vLLM, LocalAI, Open WebUI). Server only, but free of the
-// database so it can be tested against a fake fetch: the caller passes the settings in.
+// The OpenAI-compatible AI client: serves both the "Local server" provider (Ollama, LM
+// Studio, llama.cpp, vLLM, LocalAI, Open WebUI) and the "OpenCode Go" cloud preset
+// (https://opencode.ai/zen/go/v1). Server only, free of the database so it can be tested
+// against a fake fetch: the caller passes the settings in.
 //
-// A local model follows a JSON format less reliably than Gemini, so every answer is
-// checked here: fences and stray prose come off, the JSON is parsed and validated against
-// the feature's schema, and one failure earns one retry with the problem spelled out.
+// A model may follow a JSON format loosely, so every answer is checked here: fences and
+// stray prose come off, the JSON is parsed and validated against the feature's schema,
+// and one failure earns one retry with the problem spelled out.
 
 export interface LocalAiConnection {
   /** As saved: no trailing slash, with or without "/v1". */
   baseUrl: string;
   apiKey: string | null;
+  /** Stable random session id for OpenCode Go installs; never sent to other hosts. */
+  opencodeSessionId?: string | null;
 }
 
 export interface LocalAiConfig extends LocalAiConnection {
@@ -21,6 +26,24 @@ export interface LocalAiConfig extends LocalAiConnection {
 /** Local CPUs are slow: a whole answer can take tens of seconds. */
 export const LOCAL_TIMEOUT_MS = 60_000;
 const LIST_TIMEOUT_MS = 10_000;
+
+/** Descriptive generic User-Agent for OpenCode Go requests — no personal data or emails. */
+export const OPENCODE_USER_AGENT = `arca/${APP_VERSION}`;
+
+/** True only for opencode.ai and its subdomains (never matches lookalike hosts). */
+export function isOpenCodeUrl(urlStr: string): boolean {
+  try {
+    const host = new URL(urlStr).hostname.toLowerCase();
+    return host === "opencode.ai" || host.endsWith(".opencode.ai");
+  } catch {
+    return false;
+  }
+}
+
+/** Generates a random OpenCode session identifier (`ses_arca_<24 hex>`). */
+export function generateOpenCodeSessionId(): string {
+  return `ses_arca_${randomBytes(12).toString("hex")}`;
+}
 
 /**
  * A typed address in the form it is saved: trimmed, http:// added when no scheme was
@@ -51,8 +74,26 @@ function serverRoot(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
 }
 
-function headers(apiKey: string | null): Record<string, string> {
-  return { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
+/**
+ * Outbound headers for a target URL. Adds `x-opencode-session` and the generic
+ * `User-Agent` ONLY when talking to `opencode.ai` (without `x-opencode-session` OpenCode
+ * Go answers HTTP 400 `MissingSessionID`). Other hosts never receive those headers.
+ */
+export function buildRequestHeaders(
+  targetUrl: string,
+  apiKey: string | null,
+  opencodeSessionId?: string | null,
+): Record<string, string> {
+  const out: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+  };
+  if (isOpenCodeUrl(targetUrl)) {
+    const trimmedSession = opencodeSessionId?.trim();
+    out["x-opencode-session"] = trimmedSession || generateOpenCodeSessionId();
+    out["User-Agent"] = OPENCODE_USER_AGENT;
+  }
+  return out;
 }
 
 function errorFor(status: number, message: string): AiError {
@@ -62,6 +103,12 @@ function errorFor(status: number, message: string): AiError {
   if (status === 400 && /model/i.test(message)) return "modelUnavailable";
   if (status === 400 || status === 422) return "badResponse";
   return "unavailable";
+}
+
+function isTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name: unknown }).name) : "";
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 /** A user message: text, or text plus an image (the receipt photo) as OpenAI content parts. */
@@ -81,12 +128,13 @@ export async function chatCompletion(
   timeoutMs = LOCAL_TIMEOUT_MS,
   options: { maxTokens?: number } = {},
 ): Promise<ChatResult> {
+  const endpoint = `${apiBase(config.baseUrl)}/chat/completions`;
   const send = async (format: Record<string, unknown> | null): Promise<ChatResult & { status?: number; message?: string }> => {
     let res: Response;
     try {
-      res = await fetch(`${apiBase(config.baseUrl)}/chat/completions`, {
+      res = await fetch(endpoint, {
         method: "POST",
-        headers: headers(config.apiKey),
+        headers: buildRequestHeaders(endpoint, config.apiKey, config.opencodeSessionId),
         cache: "no-store",
         body: JSON.stringify({
           model: config.model,
@@ -98,9 +146,8 @@ export async function chatCompletion(
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      // Refused, unreachable, or the timeout fired.
-      return { ok: false, error: "unavailable" };
+    } catch (err) {
+      return { ok: false, error: isTimeoutError(err) ? "timeout" : "unavailable" };
     }
     const data = (await res.json().catch(() => null)) as {
       choices?: { message?: { content?: string | null } }[];
@@ -165,9 +212,13 @@ export async function listLocalModels(connection: LocalAiConnection): Promise<Ai
   const tryList = async (url: string, pick: (data: unknown) => string[] | null): Promise<AiResult<string[]>> => {
     let res: Response;
     try {
-      res = await fetch(url, { headers: headers(connection.apiKey), cache: "no-store", signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    } catch {
-      return { ok: false, error: "unavailable" };
+      res = await fetch(url, {
+        headers: buildRequestHeaders(url, connection.apiKey, connection.opencodeSessionId),
+        cache: "no-store",
+        signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      return { ok: false, error: isTimeoutError(err) ? "timeout" : "unavailable" };
     }
     if (!res.ok) return { ok: false, error: res.status === 401 || res.status === 403 ? "invalidKey" : "unavailable" };
     const names = pick(await res.json().catch(() => null));

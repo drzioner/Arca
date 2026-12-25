@@ -3,7 +3,7 @@ import { banks, categories, debts, goals } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { getCategoryTransactionCounts } from "@/lib/category-counts";
-import { isAiReady } from "@/lib/ai-provider";
+import { isAiFeatureOn } from "@/lib/ai-provider";
 import { shiftDate } from "@/lib/date-range";
 import { todayStr } from "../periods";
 import { NeedsReviewView } from "./needs-review-view";
@@ -20,7 +20,7 @@ export default async function NeedsReviewPage() {
     getNeedsReviewTransactions(),
     db.select().from(categories).orderBy(categories.group, categories.name),
     db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))).orderBy(asc(goals.name)),
-    isAiReady(),
+    isAiFeatureOn("categories"),
     getCategoryTransactionCounts({ since: shiftDate(todayStr(), -MOST_USED_DAYS), skipGroups: true }),
     db.select({ id: debts.id, name: debts.name }).from(debts).where(eq(debts.direction, "owe")).orderBy(asc(debts.name)),
     db.select({ accountNumber: banks.accountNumber, displayName: banks.displayName, cardType: banks.cardType }).from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),

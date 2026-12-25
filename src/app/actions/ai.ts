@@ -3,18 +3,37 @@
 import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth";
-import { generateJson, getAiSettings, saveAiSettings, toAiSettingsView, type AiError, type AiSchema } from "@/lib/ai-provider";
+import {
+  generateJson,
+  getAiSettings,
+  isAiFeatureOn,
+  isProviderConfigured,
+  saveAiSettings,
+  toAiSettingsView,
+  type AiError,
+  type AiSchema,
+} from "@/lib/ai-provider";
 import { listModels } from "@/lib/gemini";
 import { listLocalModels, normalizeBaseUrl } from "@/lib/openai-compatible";
-import type { AiSettingsView, SaveAiSettingsInput } from "@/lib/ai-shared";
+import {
+  AI_FEATURE_KEYS,
+  OPENCODE_GO_DEFAULT_MODEL,
+  type AiFeatureKey,
+  type AiProvider,
+  type AiSettingsView,
+  type SaveAiSettingsInput,
+} from "@/lib/ai-shared";
 import { suggestCategories, summarizePeriod, type PeriodSummary, type SummaryFacts } from "@/lib/ai-features";
 import { aiPicksFor } from "@/lib/ai-category-picks";
+import { generateMonthlyReview, loadMonthlyReviewPreview } from "@/lib/monthly-review-data";
+import type { MonthlyReviewPreview, MonthlyReviewView } from "@/lib/monthly-review";
 
-// Server actions behind Settings › AI, Needs review's "Ask AI" and the Insights summary.
-// API keys only ever travel from the browser to here (when typed), never back.
-// Settings › AI is app-wide and makes the server call out (Google, or the address typed),
-// so changing, listing and testing it is admin-only; everyone may read it and use the
-// features it switches on.
+// Server actions behind Settings › AI, Needs review's "Ask AI", the Insights summary,
+// and the opt-in monthly AI review. API keys only ever travel from the browser to here
+// (when typed), never back.
+// Settings › AI is app-wide and makes the server call out (Google, OpenCode Go, or the
+// address typed), so changing, listing and testing it is admin-only; everyone may read
+// it and use the features it switches on.
 
 type Failure = { error: AiError | "signedOut" | "badAddress" | "denied" };
 
@@ -25,6 +44,13 @@ async function adminOnly(): Promise<Failure | null> {
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function parseProvider(value: unknown): AiProvider {
+  if (value === "local") return "local";
+  if (value === "opencode") return "opencode";
+  return "gemini";
+}
 
 export async function getAiSettingsAction(): Promise<AiSettingsView | Failure> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
@@ -34,10 +60,19 @@ export async function getAiSettingsAction(): Promise<AiSettingsView | Failure> {
 export async function saveAiSettingsAction(input: SaveAiSettingsInput): Promise<AiSettingsView | Failure> {
   const denied = await adminOnly();
   if (denied) return denied;
-  // Only the known fields, as strings: a server action takes whatever the browser sends.
+  // Only the known fields, with strict runtime checks: a server action takes whatever the browser sends.
   const key = (value: unknown) => (value === undefined ? undefined : text(value));
+  const features: Partial<Record<AiFeatureKey, boolean | null>> = {};
+  if (input?.features && typeof input.features === "object") {
+    const raw = input.features as Record<string, unknown>;
+    for (const featureKey of AI_FEATURE_KEYS) {
+      if (!(featureKey in raw)) continue;
+      if (raw[featureKey] === null) features[featureKey] = null;
+      else if (typeof raw[featureKey] === "boolean") features[featureKey] = raw[featureKey];
+    }
+  }
   const result = await saveAiSettings({
-    provider: input?.provider === "local" ? "local" : "gemini",
+    provider: parseProvider(input?.provider),
     enabled: input?.enabled === true,
     gemini: { apiKey: key(input?.gemini?.apiKey), model: text(input?.gemini?.model) },
     local: {
@@ -46,6 +81,13 @@ export async function saveAiSettingsAction(input: SaveAiSettingsInput): Promise<
       visionModel: text(input?.local?.visionModel),
       apiKey: key(input?.local?.apiKey),
     },
+    opencode: input?.opencode
+      ? {
+          apiKey: key(input.opencode.apiKey),
+          model: text(input.opencode.model) ?? OPENCODE_GO_DEFAULT_MODEL,
+        }
+      : undefined,
+    features,
   });
   if (!result.ok) return { error: result.error };
   // Needs review, Insights and the receipt-scan buttons follow these settings.
@@ -87,14 +129,15 @@ export async function listAiModelsAction(input: ListModelsInput): Promise<{ mode
 
 export type TestConnectionInput =
   | { provider: "gemini"; apiKey?: string; model: string | null }
-  | { provider: "local"; baseUrl?: string; apiKey?: string; model: string | null };
+  | { provider: "local"; baseUrl?: string; apiKey?: string; model: string | null }
+  | { provider: "opencode"; apiKey?: string; model: string | null };
 
 const TEST_PROMPT = { system: "Answer with the JSON asked for.", user: 'Reply with {"ok": true}.' };
 const TEST_SCHEMA: AiSchema = { type: "OBJECT", properties: { ok: { type: "BOOLEAN" } }, required: ["ok"] };
 
 /**
- * Proves the typed (or saved) settings work. Gemini: one tiny request. Local server: the
- * model list, then — when a model is chosen — one tiny request to it as well.
+ * Proves the typed (or saved) settings work. Gemini and OpenCode Go: one tiny request.
+ * Local server: the model list, then — when a model is chosen — one tiny request to it as well.
  */
 export async function testAiConnectionAction(input: TestConnectionInput): Promise<{ ok: true; model: string | null; modelCount?: number } | Failure> {
   const denied = await adminOnly();
@@ -110,6 +153,15 @@ export async function testAiConnectionAction(input: TestConnectionInput): Promis
     return result.ok ? { ok: true, model } : { error: result.error };
   }
 
+  if (input?.provider === "opencode") {
+    const saved = (await getAiSettings()).opencode;
+    const apiKey = text(input.apiKey)?.trim() || saved.apiKey;
+    if (!apiKey) return { error: "notConfigured" };
+    const model = text(input.model)?.trim() || saved.model || OPENCODE_GO_DEFAULT_MODEL;
+    const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "opencode", apiKey, model });
+    return result.ok ? { ok: true, model: result.model ?? model } : { error: result.error };
+  }
+
   const apiKey = text(input?.apiKey)?.trim() || (await getAiSettings()).gemini.apiKey;
   if (!apiKey) return { error: "notConfigured" };
   const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "gemini", apiKey, model: text(input?.model) });
@@ -118,6 +170,7 @@ export async function testAiConnectionAction(input: TestConnectionInput): Promis
 
 export async function suggestCategoriesAction(ids: number[]): Promise<{ suggestions: Record<number, number> } | Failure> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
+  if (!(await isAiFeatureOn("categories"))) return { error: "featureDisabled" };
   // Stored picks come back as they are; only the rest is asked, and its answers stored.
   const result = await aiPicksFor(ids.filter((id) => Number.isInteger(id)), suggestCategories);
   return result.ok ? { suggestions: result.value } : { error: result.error };
@@ -125,6 +178,26 @@ export async function suggestCategoriesAction(ids: number[]): Promise<{ suggesti
 
 export async function summarizePeriodAction(key: string, facts: SummaryFacts): Promise<{ summary: PeriodSummary } | Failure> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
+  if (!(await isAiFeatureOn("summary"))) return { error: "featureDisabled" };
   const result = await summarizePeriod(key, facts, await getLocale());
   return result.ok ? { summary: result.value } : { error: result.error };
+}
+
+/** Returns the exact anonymized JSON payload preview + local metadata without sending anything to AI. */
+export async function getMonthlyReviewPreviewAction(month: string): Promise<{ preview: MonthlyReviewPreview } | Failure> {
+  if (!(await getCurrentUser())) return { error: "signedOut" };
+  if (!MONTH_RE.test(month)) return { error: "badResponse" };
+  const preview = await loadMonthlyReviewPreview(month, await getLocale());
+  return { preview };
+}
+
+/** Sends the anonymized aggregate payload for `month` to the configured AI provider and caches the answer. */
+export async function generateMonthlyReviewAction(month: string): Promise<{ review: MonthlyReviewView } | Failure> {
+  if (!(await getCurrentUser())) return { error: "signedOut" };
+  if (!MONTH_RE.test(month)) return { error: "badResponse" };
+  const settings = await getAiSettings();
+  if (!settings.enabled || !isProviderConfigured(settings)) return { error: "notConfigured" };
+  if (!(await isAiFeatureOn("monthlyReview", settings))) return { error: "featureDisabled" };
+  const result = await generateMonthlyReview(month, await getLocale());
+  return result.ok ? { review: result.value } : { error: result.error };
 }

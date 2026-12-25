@@ -6,11 +6,13 @@
 
 export type AiError =
   | "notConfigured"
+  | "featureDisabled"
   | "invalidKey"
   | "rateLimited"
   | "dailyLimit"
   | "noFreeTier"
   | "modelUnavailable"
+  | "timeout"
   | "unavailable"
   | "badResponse";
 export type AiResult<T> = { ok: true; value: T } | { ok: false; error: AiError };
