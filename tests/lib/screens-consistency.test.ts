@@ -8,7 +8,10 @@ import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 import type { ParsedRow } from "@/lib/bank-parsers";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("@/lib/auth", () => ({ requireAuth: async () => null }));
+vi.mock("@/lib/auth", () => ({
+  requireAuth: async () => null,
+  getCurrentUser: async () => ({ id: testUserId, name: "Persona Ejemplo", firstName: "Persona" }),
+}));
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date(2027, 0, 15, 12));
 
@@ -16,6 +19,7 @@ const TOKEN = "screens-consistency-token-0123456789abcdef";
 const FM = { defaultStartDay: 1, overrides: {}, weekendRollback: false };
 const SAVINGS = "00000000001";
 const CARD = "TC0000004242";
+let testUserId = 1;
 
 let serial = 0;
 async function arrive(date: string, account: string, direction: "income" | "expense", amount: number, text: string) {
@@ -30,6 +34,8 @@ beforeAll(async () => {
   await clearFixtures();
   const { db } = await import("@/db");
   const s = await import("@/db/schema");
+  const [owner] = await db.insert(s.users).values({ email: "persona@example.test", name: "Persona Ejemplo", passwordHash: "x" }).returning();
+  testUserId = owner.id;
   for (const [key, value] of [
     ["default_currency", "COP"],
     ["budget_recurring_mode", "always"],
@@ -74,6 +80,16 @@ beforeAll(async () => {
     { name: "Luz", type: "bill", amount: 100_000, frequency: "monthly", dueDay: 8, startDate: "2026-01-08", categoryId: bills.id, budgetType: "nodig" },
     { name: "Agua", type: "bill", amount: 80_000, frequency: "monthly", dueDay: 20, startDate: "2026-01-20", categoryId: bills.id, budgetType: "nodig" },
   ]).returning();
+  // The salary recurrence gives the next payday (30 Jan); the category budgets give
+  // "Libre hasta el próximo pago" its per-category limits.
+  await db.insert(s.recurringItems).values({
+    name: "Nómina", type: "income", amount: 2_800_000, frequency: "monthly", dueDay: 30,
+    startDate: "2026-01-30", categoryId: salary.id, matchPattern: "NOMINA",
+  });
+  await db.insert(s.budgetTargets).values([
+    { year: 0, month: 0, categoryId: groceries.id, targetAmount: 500_000 },
+    { year: 0, month: 0, categoryId: bills.id, targetAmount: 150_000 },
+  ]);
   const { eq } = await import("drizzle-orm");
   const [luzTx] = await db.select().from(s.transactions).where(eq(s.transactions.description, "PAGO LUZ"));
   // Internet: marked paid with no movement (unrecorded, still reserved). Luz: paid by hand with a movement.
@@ -156,5 +172,78 @@ describe("every screen agrees on one household", () => {
     expect(total).toBe(3_600_000);
     expect((await getAccountBalanceHistory()).at(-1)!.balance).toBe(total);
     expect((await getCashFlowForecast(FM)).current).toBe(total);
+  });
+
+  it("libre hasta el próximo pago: one figure for Home, its breakdown and the budget editor", async () => {
+    const { getFreeMoneyState } = await import("@/lib/free-money");
+    const { computeFreeBreakdown } = await import("@/lib/free-money-calc");
+    const state = (await getFreeMoneyState(FM))!;
+    expect(state).not.toBeNull();
+    // Cycle: the salary arrived 30 Dec (funds January), the next one is due 30 Jan.
+    expect(state.since).toBe("2026-12-30");
+    expect(state.until).toBe("2027-01-30");
+    expect(state.accounts).toBe(3_600_000);
+    // The forecast's own list before payday: Agua (80.000 on 20 Jan).
+    expect(state.bills).toBe(80_000);
+    // Mercado: 500.000 limit − 300.000 spent (200.000 supermarket + 100.000 card purchase) = 200.000 left.
+    // Servicios: 150.000 − 100.000 (Luz) = 50.000 left, with Agua's 80.000 pending → reserves 80.000, not 130.000.
+    const mercado = state.breakdown.categories.find((c) => c.categoryName === "Mercado")!;
+    const servicios = state.breakdown.categories.find((c) => c.categoryName === "Servicios")!;
+    expect(mercado).toMatchObject({ limit: 500_000, spent: 300_000, left: 200_000, pendingBills: 0, reserve: 200_000 });
+    expect(servicios).toMatchObject({ limit: 150_000, spent: 100_000, left: 50_000, pendingBills: 80_000, reserve: 80_000 });
+    // 3.600.000 − 80.000 bills − (200.000 + max(0, 50.000 − 80.000)) = 3.320.000.
+    expect(state.breakdown.amount).toBe(3_320_000);
+    expect(state.breakdown.shortfall).toBe(0);
+
+    // The dialog's live preview uses the same calculation with the draft limits.
+    const preview = computeFreeBreakdown({
+      categories: state.categories,
+      limits: { [mercado.categoryId]: 400_000, [servicios.categoryId]: 250_000 },
+      accounts: state.accounts,
+      bills: state.bills,
+      hasOverall: state.hasOverall,
+      recurringMode: state.recurringMode,
+    });
+    // 3.600.000 − 80.000 − (100.000 left + (150.000 left − 80.000 pending)) = 3.350.000.
+    expect(preview.amount).toBe(3_350_000);
+  });
+
+  it("edit all budgets: one save stores every target and records the change", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { and, eq } = await import("drizzle-orm");
+    const { saveAllCategoryBudgetsAction } = await import("@/app/actions/budget-settings");
+    const cats = await db.select().from(s.categories);
+    const groceries = cats.find((c) => c.name === "Mercado")!;
+    const bills = cats.find((c) => c.name === "Servicios")!;
+    const result = await saveAllCategoryBudgetsAction([
+      { categoryId: groceries.id, amount: 450_000 },
+      { categoryId: bills.id, amount: 0 },
+    ]);
+    expect(result).toEqual({});
+    const targets = await db
+      .select()
+      .from(s.budgetTargets)
+      .where(and(eq(s.budgetTargets.year, 0), eq(s.budgetTargets.month, 0)));
+    expect(targets.map((t) => [t.categoryId, t.targetAmount])).toEqual([[groceries.id, 450_000]]);
+    const log = await db.select().from(s.activityLog).orderBy(s.activityLog.id);
+    expect(log.at(-1)?.kind).toBe("budgetsEdited");
+    // Put the fixture's budgets back for any later test.
+    await db.insert(s.budgetTargets).values({ year: 0, month: 0, categoryId: bills.id, targetAmount: 150_000 });
+    await db.update(s.budgetTargets).set({ targetAmount: 500_000 }).where(eq(s.budgetTargets.id, targets[0].id));
+  });
+
+  it("no known next payday: Home keeps its current hero (no Libre figure)", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [salary] = await db.select().from(s.recurringItems).where(eq(s.recurringItems.name, "Nómina"));
+    await db.update(s.recurringItems).set({ active: false, paused: true }).where(eq(s.recurringItems.id, salary.id));
+    try {
+      const { getFreeMoneyState } = await import("@/lib/free-money");
+      expect(await getFreeMoneyState(FM)).toBeNull();
+    } finally {
+      await db.update(s.recurringItems).set({ active: true, paused: false }).where(eq(s.recurringItems.id, salary.id));
+    }
   });
 });

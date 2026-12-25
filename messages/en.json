@@ -752,7 +752,24 @@
     "confirmDelete": "Delete this budget?",
     "confirmDeleteBody": "Your category budgets are cleared too. Your transactions stay in Activity.",
     "confirmRemoveCategory": "Remove the budget for {name}?",
-    "confirmRemoveCategoryBody": "The category itself stays, it just won't have a budget any more."
+    "confirmRemoveCategoryBody": "The category itself stays, it just won't have a budget any more.",
+    "all": {
+      "title": "Edit all category budgets",
+      "subtitle": "One limit per category. Save once and see the total and how much stays free.",
+      "close": "Close",
+      "total": "Total: {amount}",
+      "resultFree": "Free until next payday: {amount}",
+      "resultShort": "You are short {amount} before next payday",
+      "search": "Search categories",
+      "noMatches": "No categories with that name.",
+      "average": "Average of the last 3 months: {amount}",
+      "useAverage": "Use {amount}",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "error": "Could not save the budgets. Try again.",
+      "monthClosed": "That month is closed. Reopen it in Month close."
+    }
   },
   "financialHealth": {
     "title": "Financial Health",
@@ -2403,7 +2420,8 @@
         "ownMoneyReclassified": "{count, plural, one {# stored movement} other {# stored movements}} read again: money between your own accounts, card payments and advances no longer count",
         "fundsMonthChanged": "Moved the money of {count, plural, one {# transaction} other {# transactions}} to another month",
         "monthClosed": "Closed the month {month}",
-        "monthReopened": "Reopened the month {month}"
+        "monthReopened": "Reopened the month {month}",
+        "budgetsEdited": "Changed {count, plural, one {# category budget} other {# category budgets}}"
       },
       "someBank": "a bank",
       "monthClosed": "That month is closed. Reopen it in Month close."
@@ -4228,7 +4246,19 @@
       "paceTitle": "Spending pace",
       "underPace": "{amount} under an even pace",
       "overPace": "{amount} over an even pace",
-      "paceDescription": "Line chart of spending so far, {spent}, against an even pace through the budget period, {even} by today."
+      "paceDescription": "Line chart of spending so far, {spent}, against an even pace through the budget period, {even} by today.",
+      "free": {
+        "title": "Free until {date}",
+        "missing": "You are short {amount}",
+        "budgetLeft": "Left of your budget: {amount}",
+        "showBreakdown": "See breakdown",
+        "breakdownTitle": "Free until next payday",
+        "accounts": "In your accounts",
+        "bills": "Bills before next payday",
+        "categories": "Category budgets",
+        "categoryLine": "Limit {limit} · Spent {spent} · Left {left}",
+        "total": "Free"
+      }
     },
     "month": {
       "title": "This month",
@@ -4803,7 +4833,8 @@
           "title": "Unbudgeted spending",
           "bodyFree": "Categories without a budget · comes out of the free {amount}",
           "body": "Categories without a budget · outside this budget"
-        }
+        },
+        "editAll": "Edit all"
       },
       "suggestion": {
         "label": "Suggestion",
@@ -4874,7 +4905,8 @@
         "more": "{count} more",
         "sort": "Sort them"
       },
-      "periodCurrent": "Currently"
+      "periodCurrent": "Currently",
+      "editAll": "Edit all category budgets"
     },
     "debts": {
       "add": "Add a debt",

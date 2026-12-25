@@ -752,7 +752,24 @@
     "confirmDelete": "¿Eliminar este presupuesto?",
     "confirmDeleteBody": "Tus presupuestos por categoría se borran también. Tus movimientos quedan en Actividad.",
     "confirmRemoveCategory": "¿Quitar el presupuesto de {name}?",
-    "confirmRemoveCategoryBody": "La categoría sigue ahí, solo deja de tener presupuesto."
+    "confirmRemoveCategoryBody": "La categoría sigue ahí, solo deja de tener presupuesto.",
+    "all": {
+      "title": "Editar todos los presupuestos",
+      "subtitle": "Un límite por categoría. Guarda una vez y mira el total y lo que te queda libre.",
+      "close": "Cerrar",
+      "total": "Total: {amount}",
+      "resultFree": "Libre hasta el próximo pago: {amount}",
+      "resultShort": "Te faltan {amount} hasta el próximo pago",
+      "search": "Buscar categoría",
+      "noMatches": "No hay categorías con ese nombre.",
+      "average": "Promedio de los últimos 3 meses: {amount}",
+      "useAverage": "Usar {amount}",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "error": "No se pudieron guardar los presupuestos. Intenta de nuevo.",
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
+    }
   },
   "financialHealth": {
     "title": "Salud financiera",
@@ -2403,7 +2420,8 @@
         "ownMoneyReclassified": "{count, plural, one {Se releyó # movimiento guardado} other {Se releyeron # movimientos guardados}}: el dinero entre tus cuentas, los pagos de tarjeta y los avances ya no cuentan",
         "fundsMonthChanged": "El dinero de {count, plural, one {# movimiento} other {# movimientos}} pasó a otro mes",
         "monthClosed": "Cerró el mes {month}",
-        "monthReopened": "Reabrió el mes {month}"
+        "monthReopened": "Reabrió el mes {month}",
+        "budgetsEdited": "Cambió {count, plural, one {# presupuesto de categoría} other {# presupuestos de categoría}}"
       },
       "someBank": "un banco",
       "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
@@ -4228,7 +4246,19 @@
       "paceTitle": "Ritmo de gasto",
       "underPace": "{amount} por debajo de un ritmo parejo",
       "overPace": "{amount} por encima de un ritmo parejo",
-      "paceDescription": "Gráfico de líneas del gasto hasta ahora, {spent}, frente a un ritmo parejo a lo largo del período del presupuesto, {even} hasta hoy."
+      "paceDescription": "Gráfico de líneas del gasto hasta ahora, {spent}, frente a un ritmo parejo a lo largo del período del presupuesto, {even} hasta hoy.",
+      "free": {
+        "title": "Libre hasta el {date}",
+        "missing": "Te faltan {amount}",
+        "budgetLeft": "Te queda del presupuesto: {amount}",
+        "showBreakdown": "Ver desglose",
+        "breakdownTitle": "Libre hasta el próximo pago",
+        "accounts": "En tus cuentas",
+        "bills": "Facturas antes del próximo pago",
+        "categories": "Presupuestos por categoría",
+        "categoryLine": "Límite {limit} · Gastado {spent} · Resta {left}",
+        "total": "Libre"
+      }
     },
     "month": {
       "title": "Este mes",
@@ -4803,7 +4833,8 @@
           "title": "Gastos sin presupuesto",
           "bodyFree": "Categorías sin presupuesto · salen del libre {amount}",
           "body": "Categorías sin presupuesto · por fuera de este presupuesto"
-        }
+        },
+        "editAll": "Editar todos"
       },
       "suggestion": {
         "label": "Sugerencia",
@@ -4874,7 +4905,8 @@
         "more": "{count} más",
         "sort": "Clasifícalos"
       },
-      "periodCurrent": "Actualmente"
+      "periodCurrent": "Actualmente",
+      "editAll": "Editar todos los presupuestos"
     },
     "debts": {
       "add": "Agregar una deuda",

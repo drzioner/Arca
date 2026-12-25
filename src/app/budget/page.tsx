@@ -10,6 +10,7 @@ import { getNeedsReviewTransactions } from "@/lib/needs-review";
 import { summarizeNeedsReview } from "@/lib/needs-review-summary";
 import { byDueDate } from "@/lib/bill-groups";
 import { BudgetEditorProvider } from "./budget-editor";
+import { getCategoryAverages, getFreeMoneyState } from "@/lib/free-money";
 import { BudgetView, type BudgetBill, type BudgetSuggestion, type BudgetViewData } from "./budget-view";
 import { isVariableAmount } from "@/lib/amount-mode";
 
@@ -29,13 +30,15 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) && sp.month < current && sp.month >= oldest ? sp.month : current;
   const isCurrent = month === current;
 
-  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview] = await Promise.all([
+  const [overview, budgetData, billStatuses, recurringMode, locale, needsReview, freeState, averages] = await Promise.all([
     getBudgetOverview(financialMonth, { month }),
     getBudgetData(month, financialMonth),
     getBillStatuses(month, financialMonth, UPCOMING_TYPES),
     getBudgetRecurringMode(),
     getLocale(),
     getNeedsReviewTransactions(),
+    getFreeMoneyState(financialMonth),
+    getCategoryAverages(financialMonth),
   ]);
 
   const today = todayStr();
@@ -203,7 +206,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   return (
     // The provider wraps the whole page: the header carries the Edit budget button.
-    <BudgetEditorProvider data={overview}>
+    <BudgetEditorProvider data={overview} freeState={freeState} averages={averages}>
       <BudgetView data={data} />
     </BudgetEditorProvider>
   );

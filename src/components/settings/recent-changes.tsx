@@ -18,6 +18,7 @@ import {
   IconLockOpen,
   IconRepeat,
   IconTransfer,
+  IconWallet,
   IconWand,
 } from "@tabler/icons-react";
 import { ListRow } from "@/components/clear/list-row";
@@ -48,6 +49,7 @@ const KIND_LOOK: Record<ActivityKind, { icon: React.ComponentType<{ stroke?: num
   fundsMonthChanged: { icon: IconCalendarMonth, tone: "butter" },
   monthClosed: { icon: IconLock, tone: "sky" },
   monthReopened: { icon: IconLockOpen, tone: "butter" },
+  budgetsEdited: { icon: IconWallet, tone: "lilac" },
 };
 
 /** Entries shown before "Show all". */

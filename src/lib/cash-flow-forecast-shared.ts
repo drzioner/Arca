@@ -43,6 +43,8 @@ export interface ForecastEvent {
   source?: "recurring" | "debt" | "card";
   debtId?: number | null;
   cardId?: number | null;
+  /** The category the bill or booked expense belongs to (for per-category reservations). */
+  categoryId?: number | null;
   /** False for a payment between own accounts (a credit card payment): it is a real
    *  obligation of the cash account, but it moves no money in the all-accounts total. */
   affectsBalance?: boolean;

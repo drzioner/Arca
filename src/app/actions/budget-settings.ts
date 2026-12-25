@@ -1,9 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings } from "@/db/schema";
+import { appSettings, budgetTargets, categories } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { recordActivity } from "@/lib/activity-log";
+import { budgetTargetsEditedEntry, type DbRow } from "@/lib/activity-log-entries";
+import { BUDGET_PARTS } from "@/lib/budget-parts";
 import type { BudgetRecurringMode, OverdraftMode, SharedCostMode } from "@/lib/app-settings";
 
 // Saves the "how recurring bills count toward budgets" setting. Uses a server action
@@ -55,6 +59,72 @@ export async function setOverdraftModeAction(
     .values({ key: "overdraft_mode", value: mode })
     .onConflictDoUpdate({ target: appSettings.key, set: { value: mode } });
 
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/**
+ * Save every default category budget at once (Plan › Budget's edit-all dialog). Uses the
+ * same budget_targets storage (year 0, month 0) as the single-category editor, requires a
+ * signed-in user, and records the change in the activity log so Settings can undo it.
+ * Closed months lock movements, not budget defaults; a month lock error is still returned
+ * as month_closed in case a trigger ever covers the table.
+ */
+export async function saveAllCategoryBudgetsAction(
+  targets: { categoryId: number; amount: number }[],
+): Promise<{ error?: "signedOut" | "invalid" | "month_closed" }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "signedOut" };
+  if (!Array.isArray(targets)) return { error: "invalid" };
+  const clean = new Map<number, number>();
+  for (const target of targets) {
+    if (!Number.isInteger(target.categoryId) || !Number.isFinite(target.amount) || target.amount < 0) return { error: "invalid" };
+    clean.set(target.categoryId, Math.round(target.amount * 100) / 100);
+  }
+  if (clean.size === 0) return {};
+  const ids = [...clean.keys()];
+  const allowed = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(inArray(categories.id, ids), inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"])));
+  if (allowed.length !== ids.length) return { error: "invalid" };
+
+  try {
+    const { before, after } = db.transaction((tx) => {
+      const beforeRows = tx
+        .select()
+        .from(budgetTargets)
+        .where(and(eq(budgetTargets.year, 0), eq(budgetTargets.month, 0), inArray(budgetTargets.categoryId, ids)))
+        .all();
+      const byCategory = new Map(beforeRows.map((r) => [r.categoryId, r]));
+      for (const [categoryId, amount] of clean) {
+        const existing = byCategory.get(categoryId);
+        if (amount > 0) {
+          if (existing) {
+            if (existing.targetAmount !== amount) {
+              tx.update(budgetTargets).set({ targetAmount: amount }).where(eq(budgetTargets.id, existing.id)).run();
+            }
+          } else {
+            tx.insert(budgetTargets).values({ year: 0, month: 0, categoryId, targetAmount: amount }).run();
+          }
+        } else if (existing) {
+          tx.delete(budgetTargets).where(eq(budgetTargets.id, existing.id)).run();
+        }
+      }
+      const afterRows = tx
+        .select()
+        .from(budgetTargets)
+        .where(and(eq(budgetTargets.year, 0), eq(budgetTargets.month, 0), inArray(budgetTargets.categoryId, ids)))
+        .all();
+      return { before: beforeRows, after: afterRows };
+    });
+    const entry = budgetTargetsEditedEntry(before as unknown as DbRow[], after as unknown as DbRow[]);
+    await recordActivity(entry, user.id);
+  } catch (error) {
+    const { isMonthClosedError } = await import("@/lib/month-closed");
+    if (isMonthClosedError(error)) return { error: "month_closed" };
+    throw error;
+  }
   revalidatePath("/", "layout");
   return {};
 }

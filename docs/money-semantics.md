@@ -335,6 +335,40 @@ month. The screens say so, and the totals put it there.
   The payday notification finds the linked salary by its funds month and reports the
   day it really arrived.
 
+## Libre hasta el próximo pago (Inicio)
+
+Una sola cifra y una sola regla (`src/lib/free-money.ts` lee, `src/lib/free-money-calc.ts`
+calcula):
+
+- **Ciclo:** `[último pago, próximo pago)`. El próximo pago es la próxima ocurrencia de
+  ingreso sin pagar de la categoría Salary (o de cualquier ingreso si no hay ninguna en
+  Salary), la misma regla que la cuenta atrás de Inicio. El último pago es el último
+  movimiento de ingreso salarial que llegó (con su `funds_month`); sin movimiento, la
+  última ocurrencia salarial anterior al próximo pago.
+- **En cuentas:** el saldo de hoy de todas las cuentas, tarjetas incluidas, tal como lo
+  calcula la proyección (`getCashFlowForecast().current`).
+- **Recibos antes del pago:** la propia lista de eventos de la proyección (`events`) con
+  importe negativo, fecha anterior al próximo pago y que mueven el saldo (`affectsBalance`
+  no es falso). Cada evento lleva su `categoryId`; los pagos de tarjeta no cuentan.
+- **Presupuesto por categoría:** el límite es el del mes financiero al que va el último
+  sueldo (regla de `funds_month`: objetivo de ese mes si existe, si no el predeterminado).
+  El gasto de la categoría es el del ciclo, con las mismas reglas de importe efectivo que
+  la pantalla de Presupuesto (repartos, coste compartido, modo de recibos recurrentes y
+  suma de subcategorías sin presupuesto propio).
+- `left = max(0, límite − gastado en el ciclo)`. Una categoría con presupuesto y recibos
+  pendientes en el ciclo reserva `max(left, recibos pendientes)`, nunca la suma: los
+  recibos ya están restados una vez en la lista de la proyección y la categoría solo añade
+  lo que queda por encima de ellos.
+- `libre = cuentas − recibos antes del pago − Σ max(0, left − recibos pendientes de la
+  categoría)`. Puede ser negativo: Inicio muestra «Te faltan X». Sin próximo pago conocido
+  no hay cifra y Inicio queda como estaba.
+- El editor «Editar todos» de Plan › Presupuesto reutiliza esta misma función
+  (`computeFreeBreakdown`) con los límites en borrador para mostrar el total y el libre en
+  vivo; guarda en `budget_targets` (año 0, mes 0) mediante
+  `saveAllCategoryBudgetsAction`, que exige sesión y registra el cambio en el registro de
+  actividades (deshacible). Los promedios son de los tres meses financieros anteriores,
+  con el gasto de `getBudgetOverview`.
+
 ## Cierre de mes y mes bloqueado
 
 "Cierre de mes" trabaja sobre un **mes financiero** con el rango real de

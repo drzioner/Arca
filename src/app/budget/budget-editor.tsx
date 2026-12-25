@@ -22,6 +22,8 @@ import { ContextualTip } from "@/components/contextual-tip";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { BudgetDialog } from "./budget-dialog";
 import { BudgetStrategyEditor } from "./budget-strategy-editor";
+import { BudgetAllDialog } from "./budget-all-dialog";
+import type { FreeMoneyState } from "@/lib/free-money";
 import { BUDGET_PARTS, strategySpendingShare, strategyTotal, type BudgetStrategy } from "@/lib/budget-parts";
 import { strategyBase } from "@/lib/budget-strategy-base";
 import { MoneyText } from "@/components/clear/money";
@@ -159,6 +161,8 @@ export interface BudgetEditorApi {
   openStrategy: () => void;
   /** One category's budget. */
   openCategory: (categoryId: number) => void;
+  /** Every category budget on one screen (one Save, with the resulting free figure). */
+  openAll: () => void;
   deleteBudget: () => void;
   /** Move part of one category's budget to another (the over-budget suggestion). */
   moveBudget: (fromId: number, toId: number, amount: number) => Promise<void>;
@@ -173,13 +177,25 @@ export function useBudgetEditor() {
   return ctx;
 }
 
-export function BudgetEditorProvider({ data, children }: { data: BudgetOverview; children: ReactNode }) {
+export function BudgetEditorProvider({
+  data,
+  freeState,
+  averages,
+  children,
+}: {
+  data: BudgetOverview;
+  freeState: FreeMoneyState | null;
+  averages: Record<number, number>;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const t = useTranslations("budget");
   const locale = useLocale();
   const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
 
+  // "All category budgets" dialog: every budgetable category, saved at once.
+  const [allOpen, setAllOpen] = useState(false);
   // The editor's draft. Nothing is saved until Save; Cancel, X and Escape discard it.
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorFocus, setEditorFocus] = useState<"amount" | "categories">("amount");
@@ -428,6 +444,7 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
     openManage: () => openEditor("categories"),
     openStrategy,
     openCategory,
+    openAll: () => setAllOpen(true),
     deleteBudget: () => void removeBudget(),
     moveBudget,
     busy: saving,
@@ -496,6 +513,8 @@ export function BudgetEditorProvider({ data, children }: { data: BudgetOverview;
 
       <ContextualTip inDialog id="budgetStrategy" active={strategyOpen} />
       <AnchoredTip id="budgetAddCategory" anchor="budgetAddCategory" active={editorOpen} />
+
+      <BudgetAllDialog open={allOpen} onOpenChange={setAllOpen} data={data} freeState={freeState} averages={averages} />
 
       {/* ── The editor ───────────────────────────────────────────────────────── */}
       <BudgetDialog

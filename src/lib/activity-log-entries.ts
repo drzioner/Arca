@@ -25,7 +25,9 @@ export type ActivityKind =
   | "fundsMonthChanged"
   // Cierre de mes: the month closed and reopened, logged for the household trail.
   | "monthClosed"
-  | "monthReopened";
+  | "monthReopened"
+  // All category budgets saved at once from Plan › Budget.
+  | "budgetsEdited";
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "csvImport",
@@ -42,6 +44,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "fundsMonthChanged",
   "monthClosed",
   "monthReopened",
+  "budgetsEdited",
 ];
 
 export type DbValue = string | number | null;
@@ -452,5 +455,39 @@ export function ownMoneyReclassifiedEntry(
     affectedCount: changes.length,
     refs: { transactions: changes.map((c) => c.id) },
     undoData: { ops: [{ op: "update", table: "transactions", rows: changes }] },
+  };
+}
+
+/**
+ * Default category budgets saved at once (Plan › Budget's edit-all dialog): the rows
+ * before and after, so the change log can put every target back.
+ */
+export function budgetTargetsEditedEntry(before: DbRow[], after: DbRow[]): ActivityEntryInput | null {
+  const beforeById = new Map(before.map((r) => [Number(r.id), r]));
+  const afterById = new Map(after.map((r) => [Number(r.id), r]));
+  const created = after.filter((r) => !beforeById.has(Number(r.id)));
+  const removed = before.filter((r) => !afterById.has(Number(r.id)));
+  const updated = after
+    .filter((r) => {
+      const b = beforeById.get(Number(r.id));
+      return b != null && Number(b.target_amount) !== Number(r.target_amount);
+    })
+    .map((r) => ({
+      id: Number(r.id),
+      before: { target_amount: beforeById.get(Number(r.id))!.target_amount },
+      after: { target_amount: r.target_amount },
+    }));
+  const ops: UndoOp[] = [];
+  if (updated.length > 0) ops.push({ op: "update", table: "budget_targets", rows: updated });
+  if (created.length > 0) ops.push({ op: "delete", table: "budget_targets", ids: created.map((r) => Number(r.id)) });
+  if (removed.length > 0) ops.push({ op: "insert", table: "budget_targets", rows: removed });
+  if (ops.length === 0) return null;
+  const count = updated.length + created.length + removed.length;
+  return {
+    kind: "budgetsEdited",
+    params: { count },
+    affectedCount: count,
+    refs: { budget_targets: [...new Set([...before, ...after].map((r) => Number(r.id)))] },
+    undoData: { ops },
   };
 }

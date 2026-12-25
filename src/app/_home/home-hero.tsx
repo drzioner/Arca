@@ -10,6 +10,8 @@ import { PrivacyToggle } from "@/components/privacy-toggle";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import type { SafeToSpend } from "@/lib/safe-to-spend";
+import type { FreeCategoryRow } from "@/lib/free-money-calc";
+import { FreeBreakdown } from "@/app/_home/free-breakdown";
 import { cn } from "@/lib/utils";
 import { isReceiptScanReady } from "@/lib/ai-provider";
 
@@ -23,18 +25,87 @@ const heroSolid = "bg-clear-hero-ink text-clear-hero hover:opacity-90";
  * toward it). Underneath it shows what is spent against the budget. Without a budget it
  * asks for one instead of showing a different figure under the same label.
  */
+export interface HomeHeroFree {
+  /** Formatted next payday ("31 ene"). */
+  until: string;
+  accounts: number;
+  bills: number;
+  billsEstimated: boolean;
+  amount: number;
+  shortfall: number;
+  categories: FreeCategoryRow[];
+}
+
 export async function HomeHero({
   figures,
   resetsOn,
   spendByDay,
+  free,
 }: {
   figures: SafeToSpend | null;
   /** Formatted reset day ("25 Oct"). */
   resetsOn: string;
   /** Cumulative spend against the budget per day so far (lib/safe-to-spend budgetSpendByDay). */
   spendByDay: number[];
+  /** "Libre hasta el próximo pago"; null while no next payday is known. */
+  free: HomeHeroFree | null;
 }) {
   const [t, receiptScan] = await Promise.all([getTranslations("home.hero"), isReceiptScanReady()]);
+
+  if (free) {
+    return (
+      <ClearCard hero aria-labelledby="home-hero-title" className="gap-4" data-tip-anchor="homeHero">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h2 id="home-hero-title" className="m-0 text-[17px] font-bold">{t("free.title", { date: free.until })}</h2>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <PrivacyToggle />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          {free.amount >= 0 ? (
+            <div className="fit-container">
+              <Amount value={free.amount} fit className="text-[44px] lg:text-[48px]" />
+            </div>
+          ) : (
+            <span className="clear-amount text-[36px] tracking-[-0.03em] lg:text-[42px]">
+              <MoneyText>{t("free.missing", { amount: formatEurWhole(free.shortfall) })}</MoneyText>
+            </span>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-clear-hero-ink-2">
+            {figures && (
+              <span><MoneyText>{t("free.budgetLeft", { amount: formatEur(figures.amount) })}</MoneyText></span>
+            )}
+            <FreeBreakdown
+              accounts={free.accounts}
+              bills={free.bills}
+              billsEstimated={free.billsEstimated}
+              amount={free.amount}
+              categories={free.categories}
+            />
+          </div>
+        </div>
+
+        {/* One row at every width: the main action, and scanning as a round icon button. */}
+        <div className="flex gap-2.5">
+          <Link href="/transactions/add" className={cn(clearButtonVariants({ size: "md" }), heroSolid, "min-w-0 flex-1")}>
+            <IconPlus aria-hidden />
+            {t("add")}
+          </Link>
+          {receiptScan && (
+            <Link
+              href="/transactions/add?scan=1"
+              aria-label={t("scan")}
+              title={t("scan")}
+              className={clearButtonVariants({ variant: "outline", size: "icon" })}
+            >
+              <IconScan aria-hidden />
+            </Link>
+          )}
+        </div>
+      </ClearCard>
+    );
+  }
 
   if (!figures) {
     return (

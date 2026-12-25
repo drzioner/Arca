@@ -752,7 +752,24 @@
     "confirmDelete": "Dit budget verwijderen?",
     "confirmDeleteBody": "Je categoriebudgetten worden ook gewist. Je transacties blijven in Activiteit staan.",
     "confirmRemoveCategory": "Het budget voor {name} verwijderen?",
-    "confirmRemoveCategoryBody": "De categorie zelf blijft bestaan, alleen zonder budget."
+    "confirmRemoveCategoryBody": "De categorie zelf blijft bestaan, alleen zonder budget.",
+    "all": {
+      "title": "Alle categoriebudgetten bewerken",
+      "subtitle": "Eén limiet per categorie. Bewaar in één keer en zie het totaal en hoeveel er vrij blijft.",
+      "close": "Sluiten",
+      "total": "Totaal: {amount}",
+      "resultFree": "Vrij tot volgende loondag: {amount}",
+      "resultShort": "Je komt {amount} tekort tot volgende loondag",
+      "search": "Categorieën zoeken",
+      "noMatches": "Geen categorieën met die naam.",
+      "average": "Gemiddelde van de laatste 3 maanden: {amount}",
+      "useAverage": "Gebruik {amount}",
+      "cancel": "Annuleren",
+      "save": "Bewaren",
+      "saving": "Bewaren…",
+      "error": "De budgetten konden niet worden bewaard. Probeer opnieuw.",
+      "monthClosed": "Die maand is afgesloten. Heropen ze in Maand afsluiten."
+    }
   },
   "financialHealth": {
     "title": "Financiële Gezondheid",
@@ -2403,7 +2420,8 @@
         "ownMoneyReclassified": "{count, plural, one {# opgeslagen transactie} other {# opgeslagen transacties}} opnieuw gelezen: geld tussen je eigen rekeningen, creditcardbetalingen en geldopnames op krediet tellen niet meer mee",
         "fundsMonthChanged": "Het geld van {count, plural, one {# beweging} other {# bewegingen}} verplaatst naar een andere maand",
         "monthClosed": "Sloot de maand {month}",
-        "monthReopened": "Heropende de maand {month}"
+        "monthReopened": "Heropende de maand {month}",
+        "budgetsEdited": "Wijzigde {count, plural, one {# categoriebudget} other {# categoriebudgetten}}"
       },
       "someBank": "een bank",
       "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
@@ -4228,7 +4246,19 @@
       "paceTitle": "Uitgaventempo",
       "underPace": "{amount} onder een gelijk tempo",
       "overPace": "{amount} boven een gelijk tempo",
-      "paceDescription": "Lijndiagram van wat je tot nu toe hebt uitgegeven, {spent}, tegenover een gelijk tempo door de budgetperiode, {even} tot vandaag."
+      "paceDescription": "Lijndiagram van wat je tot nu toe hebt uitgegeven, {spent}, tegenover een gelijk tempo door de budgetperiode, {even} tot vandaag.",
+      "free": {
+        "title": "Vrij tot {date}",
+        "missing": "Je komt {amount} tekort",
+        "budgetLeft": "Over van je budget: {amount}",
+        "showBreakdown": "Bekijk verdeling",
+        "breakdownTitle": "Vrij tot volgende loondag",
+        "accounts": "Op je rekeningen",
+        "bills": "Rekeningen vóór volgende loondag",
+        "categories": "Categoriebudgetten",
+        "categoryLine": "Limiet {limit} · Besteed {spent} · Over {left}",
+        "total": "Vrij"
+      }
     },
     "month": {
       "title": "Deze maand",
@@ -4803,7 +4833,8 @@
           "title": "Uitgaven zonder budget",
           "bodyFree": "Categorieën zonder budget · gaat af van de vrije {amount}",
           "body": "Categorieën zonder budget · buiten dit budget"
-        }
+        },
+        "editAll": "Alles bewerken"
       },
       "suggestion": {
         "label": "Suggestie",
@@ -4874,7 +4905,8 @@
         "more": "{count} meer",
         "sort": "Sorteren"
       },
-      "periodCurrent": "Nu"
+      "periodCurrent": "Nu",
+      "editAll": "Alle categoriebudgetten bewerken"
     },
     "debts": {
       "add": "Schuld toevoegen",

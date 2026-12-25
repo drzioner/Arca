@@ -7,6 +7,7 @@ import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, get
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
+import { getFreeMoneyState } from "@/lib/free-money";
 import { isBankCardType, totalOfAccounts } from "@/lib/account-names";
 import { getBankBalances } from "@/lib/account-balances";
 import { getNeedsReviewTransactions } from "@/lib/needs-review";
@@ -65,7 +66,7 @@ export default async function HomePage({
   const currentMonth = financialMonthRange(financialMonth, 0);
 
   const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id)]);
-  const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth] = await Promise.all([
+  const [data, billStatuses, needsReview, budgetOverview, bankBalances, netWorth, freeState] = await Promise.all([
     getHomeData(from, to, financialMonth),
     getBillStatuses(billMonth, financialMonth, UPCOMING_TYPES),
     getNeedsReviewTransactions(),
@@ -73,6 +74,8 @@ export default async function HomePage({
     getBankBalances(),
     // The same figures Insights › Net worth draws, over the last six months.
     loadNetWorth("6m", financialMonth),
+    // "Libre hasta el próximo pago": null while no next payday is known (Home unchanged).
+    getFreeMoneyState(financialMonth),
   ]);
 
   const locale = await getLocale();
@@ -222,7 +225,20 @@ export default async function HomePage({
           money flow (two columns from xl) beside net worth; then what's coming up and the
           accounts beside recent activity. */}
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <HomeHero figures={hero} resetsOn={hero ? shortDate(hero.resetsOn) : ""} spendByDay={spendByDay} />
+        <HomeHero
+          figures={hero}
+          resetsOn={hero ? shortDate(hero.resetsOn) : ""}
+          spendByDay={spendByDay}
+          free={freeState ? {
+            until: shortDate(freeState.until),
+            accounts: freeState.accounts,
+            bills: freeState.bills,
+            billsEstimated: freeState.billsEstimated,
+            amount: freeState.breakdown.amount,
+            shortfall: freeState.breakdown.shortfall,
+            categories: freeState.breakdown.categories,
+          } : null}
+        />
         {hasTransactions ? (
           <>
             <ThisMonthCard
