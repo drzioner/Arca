@@ -4038,7 +4038,7 @@
         "budgetOverallCovers": "Je totale budget, met {amount} aan vaste lasten erin",
         "debts": "Aflossingen",
         "debtsMeta": "Minimale aflossing van schulden zonder vaste last",
-        "free": "Beschikbaar om uit te geven",
+        "free": "Niet toegewezen",
         "freeMeta": "Ongeveer {amount} per dag voor al het andere",
         "short": "Tekort",
         "shortMeta": "Dit plan geeft {amount} meer uit dan er binnenkomt",
@@ -5039,7 +5039,7 @@
         "saved": "Rente bespaard",
         "months": "{count, plural, one {# maand} other {# maanden}}",
         "free": {
-          "title": "Beschikbaar om uit te geven per maand",
+          "title": "Niet toegewezen per maand",
           "change": "{from} nu, {to} met het extra bedrag",
           "short": "Je komt {amount} per maand tekort",
           "stillLeft": "Elke maand blijft er nog geld over",

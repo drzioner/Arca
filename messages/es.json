@@ -4038,7 +4038,7 @@
         "budgetOverallCovers": "Tu presupuesto general, con {amount} de recibos incluidos",
         "debts": "Pagos de deuda",
         "debtsMeta": "Pagos mínimos de deudas sin un recibo recurrente",
-        "free": "Disponible para gastar",
+        "free": "Sin asignar",
         "freeMeta": "Unos {amount} al día para lo demás",
         "short": "Faltante",
         "shortMeta": "Este plan gasta {amount} más de lo que entra",
@@ -5039,7 +5039,7 @@
         "saved": "Interés ahorrado",
         "months": "{count, plural, one {# mes} other {# meses}}",
         "free": {
-          "title": "Disponible para gastar cada mes",
+          "title": "Sin asignar cada mes",
           "change": "{from} ahora, {to} con el extra",
           "short": "Te faltarían {amount} cada mes",
           "stillLeft": "Aún queda dinero cada mes",

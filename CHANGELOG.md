@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.31.1 — 2026-12-25
+El ingreso sin asignar deja de llamarse «Disponible para gastar»
+
+### 🐛 Correcciones
+- El plan del mes (Proyección) y la simulación de Deudas llaman «Sin asignar» a lo que queda del ingreso después del plan; «Disponible para gastar» queda solo para lo que falta gastar del presupuesto.
+
 ## 1.31.0 — 2026-12-24
 Las cifras coinciden en todas las pantallas
 

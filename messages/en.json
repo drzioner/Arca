@@ -4038,7 +4038,7 @@
         "budgetOverallCovers": "Your overall budget, with {amount} of bills inside it",
         "debts": "Debt payments",
         "debtsMeta": "Minimum payments of debts without a recurring bill",
-        "free": "Available to spend",
+        "free": "Unassigned",
         "freeMeta": "About {amount} a day for everything else",
         "short": "Short",
         "shortMeta": "This plan spends {amount} more than comes in",
@@ -5039,7 +5039,7 @@
         "saved": "Interest saved",
         "months": "{count, plural, one {# month} other {# months}}",
         "free": {
-          "title": "Available to spend each month",
+          "title": "Unassigned each month",
           "change": "{from} now, {to} with the extra",
           "short": "You'd be {amount} short each month",
           "stillLeft": "Still money left each month",
