@@ -183,16 +183,17 @@ describe("every screen agrees on one household", () => {
     expect(state.since).toBe("2026-12-30");
     expect(state.until).toBe("2027-01-30");
     expect(state.accounts).toBe(3_600_000);
-    // The forecast's own list before payday: Agua (80.000 on 20 Jan).
-    expect(state.bills).toBe(80_000);
+    // The forecast's list before payday: Agua (80.000 on 20 Jan); plus Internet
+    // (150.000, marked paid with no movement, due 10 Jan after the card balance Dec 31).
+    expect(state.bills).toBe(230_000);
     // Mercado: 500.000 limit − 300.000 spent (200.000 supermarket + 100.000 card purchase) = 200.000 left.
-    // Servicios: 150.000 − 100.000 (Luz) = 50.000 left, with Agua's 80.000 pending → reserves 80.000, not 130.000.
+    // Servicios: 150.000 − 100.000 (Luz) = 50.000 left, with Agua + Internet 230.000 pending → reserves 230.000.
     const mercado = state.breakdown.categories.find((c) => c.categoryName === "Mercado")!;
     const servicios = state.breakdown.categories.find((c) => c.categoryName === "Servicios")!;
     expect(mercado).toMatchObject({ limit: 500_000, spent: 300_000, left: 200_000, pendingBills: 0, reserve: 200_000 });
-    expect(servicios).toMatchObject({ limit: 150_000, spent: 100_000, left: 50_000, pendingBills: 80_000, reserve: 80_000 });
-    // 3.600.000 − 80.000 bills − (200.000 + max(0, 50.000 − 80.000)) = 3.320.000.
-    expect(state.breakdown.amount).toBe(3_320_000);
+    expect(servicios).toMatchObject({ limit: 150_000, spent: 100_000, left: 50_000, pendingBills: 230_000, reserve: 230_000 });
+    // 3.600.000 − 230.000 bills − (200.000 + max(0, 50.000 − 230.000)) = 3.170.000.
+    expect(state.breakdown.amount).toBe(3_170_000);
     expect(state.breakdown.shortfall).toBe(0);
 
     // The dialog's live preview uses the same calculation with the draft limits.
@@ -204,8 +205,8 @@ describe("every screen agrees on one household", () => {
       hasOverall: state.hasOverall,
       recurringMode: state.recurringMode,
     });
-    // 3.600.000 − 80.000 − (100.000 left + (150.000 left − 80.000 pending)) = 3.350.000.
-    expect(preview.amount).toBe(3_350_000);
+    // 3.600.000 − 230.000 − (100.000 left + max(0, 150.000 left − 230.000 pending)) = 3.270.000.
+    expect(preview.amount).toBe(3_270_000);
   });
 
   it("edit all budgets: one save stores every target and records the change", async () => {
