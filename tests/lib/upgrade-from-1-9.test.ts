@@ -166,6 +166,57 @@ describe("the new default categories", () => {
   });
 });
 
+describe("the everyday categories upgrade", () => {
+  it("renames the untouched gym default and adds the new categories in Spanish", async () => {
+    const h = household();
+    let sqlite = await h.start();
+    expect(byKey(sqlite, "Sport")).toMatchObject({ name: "Gimnasio y deporte", group_key: "Health", budget_type: "willen" });
+    expect(byKey(sqlite, "Ice cream & desserts")).toMatchObject({ name: "Heladerías y postres", group_key: "Food & Dining", budget_type: "willen" });
+    expect(byKey(sqlite, "Fast food")).toMatchObject({ name: "Comida rápida", group_key: "Food & Dining" });
+    expect(byKey(sqlite, "Liquor")).toMatchObject({ name: "Licores", group_key: "Food & Dining" });
+    expect(byKey(sqlite, "Online shopping")).toMatchObject({ name: "Compras en línea", group_key: "Shopping" });
+    expect(byKey(sqlite, "Stationery & books")).toMatchObject({ name: "Papelería y librería", group_key: "Shopping" });
+    expect(byKey(sqlite, "Shipping & errands")).toMatchObject({ name: "Envíos y trámites", group_key: "Finance", budget_type: "nodig" });
+    expect(byKey(sqlite, "Interest & returns")).toMatchObject({ name: "Intereses y rendimientos", group_key: "Income", group: "income" });
+    expect(all(sqlite, "SELECT 1 FROM categories WHERE name LIKE '%Salidas%' OR name LIKE '%planes%'")).toEqual([]);
+    expect(byKey(sqlite, "Sport")).toBeDefined();
+    expect(all(sqlite, "SELECT 1 FROM categories WHERE config_key = 'Gym'")).toEqual([]);
+
+    // The gym rules point at the renamed category, once per start.
+    const sportId = idOf(sqlite, "Sport");
+    const patterns = () => all(sqlite, `SELECT name_pattern AS p FROM category_rules WHERE category_id = ${sportId} ORDER BY id`).map((r) => r.p);
+    expect(patterns()).toEqual(expect.arrayContaining(["Basic-Fit", "Smart Fit", "Bodytech", "Gimnasio", "gym"]));
+    const before = patterns();
+    sqlite = await h.start();
+    expect(byKey(sqlite, "Sport")?.name).toBe("Gimnasio y deporte");
+    expect(patterns()).toEqual(before);
+  });
+
+  it("leaves a gym the household renamed or moved alone", async () => {
+    const sqlite = await household((db) => {
+      db.exec("UPDATE categories SET name = 'Mi gimnasio' WHERE config_key = 'Sport'");
+    }).start();
+    expect(byKey(sqlite, "Sport")).toMatchObject({ name: "Mi gimnasio", group_key: "Health" });
+    expect(all(sqlite, `SELECT 1 FROM category_rules WHERE category_id = ${idOf(sqlite, "Sport")} AND name_pattern = 'gimnasio'`)).toEqual([]);
+  });
+
+  it("never overrides a household rule or a manually filed movement", async () => {
+    let own = 0;
+    let manual = 0;
+    let rule = 0;
+    const sqlite = await household((db) => {
+      own = addCategory(db, "Helados de la familia", idOf(db, "Other"));
+      manual = addTransaction(db, { description: "POPSY USaquen", categoryId: own, manual: true });
+      rule = Number(db.prepare("INSERT INTO category_rules (category_id, name_pattern, name_wildcard, name_whole_word) VALUES (?, 'popsy', 1, 0)").run(own).lastInsertRowid);
+    }).start();
+    expect(all(sqlite, `SELECT category_id FROM transactions WHERE id = ${manual}`)).toEqual([{ category_id: own }]);
+    expect(all(sqlite, `SELECT category_id FROM category_rules WHERE id = ${rule}`)).toEqual([{ category_id: own }]);
+    // The new ice-cream category has no rule for Popsy: the household's own rule owns it.
+    const iceCream = idOf(sqlite, "Ice cream & desserts");
+    expect(all(sqlite, `SELECT 1 FROM category_rules WHERE category_id = ${iceCream} AND lower(name_pattern) = 'popsy'`)).toEqual([]);
+  });
+});
+
 describe("the existing default categories", () => {
   it("take their new part and group when untouched", async () => {
     const sqlite = await household().start();

@@ -205,10 +205,9 @@ export const COLOMBIA_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconIdFilled",
     parentKey: "Subscriptions",
     matchingPatterns: [
+      // Gyms (Smart Fit, Bodytech) belong to the gym category under Health.
       "membresia",
-      "membresía",
-      "smart fit",
-      "bodytech"
+      "membresía"
     ]
   },
 
@@ -459,6 +458,165 @@ export const BUDGET_GROUP_CATEGORIES: DefaultCategory[] = [
 ];
 
 /**
+ * Everyday categories the original set left out. "Salidas y planes" is not here: the
+ * Entertainment group already covers it with Events, Hobbies and Cinema. The gym is the
+ * Health default "Sport", renamed to "Gimnasio y deporte" in the upgrade.
+ */
+export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
+  // Food & Dining
+  {
+    key: "Ice cream & desserts",
+    name: "Ice cream & desserts",
+    nameNl: "IJs en desserts",
+    nameEs: "Heladerías y postres",
+    budgetType: "Wants",
+    color: "#ef5b3f",
+    icon: "IconIceCream",
+    parentKey: "Food & Dining",
+    matchingPatterns: [
+      "Popsy",
+      "Crem Helado",
+      "Heladeria",
+      "Ice cream",
+      "Dairy Queen",
+      "Desserts",
+      "Postres"
+    ]
+  },
+  {
+    key: "Fast food",
+    name: "Fast food",
+    nameNl: "Fastfood",
+    nameEs: "Comida rápida",
+    budgetType: "Wants",
+    color: "#ef5b3f",
+    icon: "IconBurger",
+    parentKey: "Food & Dining",
+    matchingPatterns: [
+      "McDonald",
+      "Burger King",
+      "KFC",
+      "Subway",
+      "Domino",
+      "Papa John",
+      "Little Caesars",
+      "Wendy",
+      "Taco Bell",
+      "El Corral",
+      { pattern: "Presto", match: "word" },
+      "Frisby",
+      "Kokoriko",
+      "Mostaza",
+      "Sarku"
+    ]
+  },
+  {
+    key: "Liquor",
+    name: "Liquor",
+    nameNl: "Sterke drank",
+    nameEs: "Licores",
+    budgetType: "Wants",
+    color: "#ef5b3f",
+    icon: "IconBottleFilled",
+    parentKey: "Food & Dining",
+    matchingPatterns: [
+      "Licorera",
+      "Licores",
+      "Cerveza",
+      "Aguardiente",
+      { pattern: "vino", match: "word" },
+      { pattern: "ron", match: "word" },
+      { pattern: "beer", match: "word" },
+      { pattern: "wine", match: "word" },
+      "Liquor"
+    ]
+  },
+  // Shopping
+  {
+    key: "Online shopping",
+    name: "Online shopping",
+    nameNl: "Online winkelen",
+    nameEs: "Compras en línea",
+    budgetType: "Wants",
+    color: "#9c8bf4",
+    icon: "IconShoppingBag",
+    parentKey: "Shopping",
+    matchingPatterns: [
+      "AliExpress",
+      "Ali Express",
+      "Amazon",
+      "Temu",
+      "Mercado Libre",
+      "MercadoLibre"
+    ]
+  },
+  {
+    key: "Stationery & books",
+    name: "Stationery & books",
+    nameNl: "Papierwaren en boekhandel",
+    nameEs: "Papelería y librería",
+    budgetType: "Wants",
+    color: "#9c8bf4",
+    icon: "IconBookFilled",
+    parentKey: "Shopping",
+    matchingPatterns: [
+      "Papeleria",
+      "Libreria",
+      "Panamericana",
+      "Lerner",
+      "Bookstore",
+      "Stationery"
+    ]
+  },
+  // Finance
+  {
+    key: "Shipping & errands",
+    name: "Shipping & errands",
+    nameNl: "Verzending en administratie",
+    nameEs: "Envíos y trámites",
+    budgetType: "Needs",
+    color: "#15c556",
+    icon: "IconTruckDelivery",
+    parentKey: "Finance",
+    matchingPatterns: [
+      "Servientrega",
+      "Coordinadora",
+      "Interrapidisimo",
+      "Deprisa",
+      "DHL",
+      "FedEx",
+      { pattern: "UPS", match: "word" },
+      { pattern: "TCC", match: "word" },
+      "Mensajeria",
+      "Encomienda",
+      "Notaria",
+      "Camara de Comercio",
+      "Tramite",
+      "Pasaporte"
+    ]
+  },
+  // Income
+  {
+    key: "Interest & returns",
+    name: "Interest & returns",
+    nameNl: "Rente en rendementen",
+    nameEs: "Intereses y rendimientos",
+    budgetType: "Wants",
+    color: "#15cf85",
+    icon: "IconPercentage",
+    parentKey: "Income",
+    matchingPatterns: [
+      { pattern: "ABONO INTERESES AHORROS", direction: "income" },
+      { pattern: "abono intereses", direction: "income" },
+      { pattern: "intereses ahorros", direction: "income" },
+      { pattern: "intereses ganados", direction: "income" },
+      { pattern: "rendimientos", direction: "income" },
+      { pattern: "rendimiento financiero", direction: "income" }
+    ]
+  },
+];
+
+/**
  * What existing databases gain after their first seed, one time per batch: once its `flag`
  * is an app setting, a batch never runs again, so an entry the user deletes stays deleted.
  * A later release adds a new batch with its own flag; never extend one that shipped.
@@ -466,6 +624,7 @@ export const BUDGET_GROUP_CATEGORIES: DefaultCategory[] = [
 export const DEFAULT_CATEGORY_BATCHES: { flag: string; entries: DefaultCategory[] }[] = [
   { flag: "colombia_categories_added", entries: COLOMBIA_DEFAULT_CATEGORIES },
   { flag: "budget_group_categories_added", entries: BUDGET_GROUP_CATEGORIES },
+  { flag: "everyday_categories_added", entries: EVERYDAY_DEFAULT_CATEGORIES },
 ];
 
 export const DEFAULT_CATEGORIES: DefaultCategory[] = [
@@ -761,9 +920,6 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   parentKey: "Shopping",
   matchingPatterns: [
     "Bol.com",
-    "Amazon",
-    "AliExpress",
-    "Temu",
     "Wehkamp",
     "Vinted",
     "Marktplaats"
@@ -950,7 +1106,6 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Takeaway",
     "Uber Eats",
     "Deliveroo",
-    "Domino",
     "New York Pizza",
     // Rappi's dominant use in Colombia, and its brand is unambiguous.
     "rappi"
@@ -971,11 +1126,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "Cafe",
     "Café",
     "Bistro",
-    "Eetcafe",
-    "McDonalds",
-    "Burger King",
-    "KFC",
-    "Subway"
+    "Eetcafe"
   ]
 },
 { 
@@ -1109,9 +1260,9 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 
 { 
   key: "Sport", 
-  name: "Sport",
-  nameNl: "Sport",
-  nameEs: "Deporte",
+  name: "Gym & sports",
+  nameNl: "Gym en sport",
+  nameEs: "Gimnasio y deporte",
   budgetType: "Wants", 
   color: "#90d731", 
   icon: "IconBarbellFilled", 
@@ -1125,7 +1276,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     "ClassPass",
     "CrossFit",
     "Zwembad",
-    "Fitness"
+    "Fitness",
+    "Smart Fit",
+    "Bodytech",
+    "Gimnasio",
+    { pattern: "gym", match: "word" }
   ]
 },
 
@@ -1618,6 +1773,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   // The entries added later (see DEFAULT_CATEGORY_BATCHES).
   ...COLOMBIA_DEFAULT_CATEGORIES,
   ...BUDGET_GROUP_CATEGORIES,
+  ...EVERYDAY_DEFAULT_CATEGORIES,
 ];
 
 /**

@@ -10,6 +10,7 @@ import {
 import type { CategoryRule } from "@/db/schema";
 import { matchRules } from "@/lib/apply-rules";
 import type { BudgetPart } from "@/lib/budget-parts";
+import { findNameConflict } from "@/lib/category-name-conflict";
 import { findByDefaultName, findDefaultGroup, defaultNames, getSetting, insertRules, loadCategoryRows, seedRules, setSetting, type CategoryRow, type SeedRule } from "@/lib/category-store";
 import { defaultCategoryNames, getCategoryNamesLocale } from "@/lib/config-sync";
 
@@ -24,8 +25,16 @@ import { defaultCategoryNames, getCategoryNamesLocale } from "@/lib/config-sync"
 
 const LOANS_REGROUPED_KEY = "loans_moved_to_debts";
 const BUDGET_PARTS_KEY = "default_budget_parts_four";
+const GYM_RENAMED_KEY = "gym_default_renamed";
+
+// The names the gym default went by before this release, in every language.
+const OLD_GYM_NAMES = ["Sport", "Deporte"];
 
 export function upgradeDefaultCategories(sqlite: Database, env: Record<string, string | undefined> = process.env) {
+  once(sqlite, GYM_RENAMED_KEY, () => {
+    renameUntouchedGym(sqlite);
+    addGymRules(sqlite);
+  });
   for (const { flag, entries } of DEFAULT_CATEGORY_BATCHES) {
     once(sqlite, flag, () => addBatch(sqlite, defaultCategoriesFor(entries, env)));
   }
@@ -34,6 +43,40 @@ export function upgradeDefaultCategories(sqlite: Database, env: Record<string, s
     moveDefaultBudgetParts(sqlite);
     moveDebtItemsToCommitments(sqlite);
   });
+}
+
+/**
+ * Renames the untouched Health default "Sport"/"Deporte" to the gym name. A household
+ * that renamed, moved or re-budgeted it keeps its own category as it is.
+ */
+function renameUntouchedGym(sqlite: Database) {
+  const def = DEFAULT_CATEGORIES.find((d) => d.key === "Sport");
+  const rows = loadCategoryRows(sqlite);
+  const row = rows.find((r) => r.configKey === "Sport");
+  const group = def?.parentKey ? findDefaultGroup(rows, def.parentKey) : undefined;
+  if (!def || !row || !group || row.isGroup) return;
+  if (row.parentCategoryId !== group.id || row.budgetType !== defaultBudgetPart(def)) return;
+  if (!OLD_GYM_NAMES.includes(row.name)) return;
+  const locale = getCategoryNamesLocale(sqlite) ?? "en";
+  const target = defaultCategoryNames(def)[locale];
+  if (findNameConflict(rows, { name: target, kind: row.group, excludeId: row.id })) return;
+  sqlite.prepare("UPDATE categories SET name = ? WHERE id = ?").run(target, row.id);
+}
+
+/** Adds the new gym keywords to the default category, where no rule or filed row blocks them. */
+function addGymRules(sqlite: Database) {
+  const def = DEFAULT_CATEGORIES.find((d) => d.key === "Sport");
+  const row = loadCategoryRows(sqlite).find((r) => r.configKey === "Sport");
+  if (!def || !row || !keepsDefaultName(row, def)) return;
+  const harmless = rulesThatRefileNothing(sqlite);
+  // Only the keywords this release introduced; older rules the household deleted stay deleted.
+  const added: SeedRule[] = [
+    { pattern: "Smart Fit", wildcard: 1, wholeWord: 0, direction: null },
+    { pattern: "Bodytech", wildcard: 1, wholeWord: 0, direction: null },
+    { pattern: "Gimnasio", wildcard: 1, wholeWord: 0, direction: null },
+    { pattern: "gym", wildcard: 1, wholeWord: 1, direction: null },
+  ];
+  insertRules(sqlite, row.id, added.filter(harmless));
 }
 
 function once(sqlite: Database, flag: string, step: () => void) {
