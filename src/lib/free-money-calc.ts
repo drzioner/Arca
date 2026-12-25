@@ -84,7 +84,8 @@ export function computeFreeBreakdown({ categories, limits, accounts, bills, hasO
   const budgeted = (c: FreeCategoryInput) => hasOwnBudget(c) || (parent(c) != null && hasOwnBudget(parent(c)!));
   // A category's spend by the same rule as the budget screen: recurring bills count
   // where recurringCountsToward says so (an overall budget, or a budget on it or its group).
-  const resolveSpend = (c: FreeCategoryInput) => c.nonRecurring + (recurringCountsToward(recurringMode, hasOverall, budgeted(c)) ? c.recurring : 0);
+  const countsRecurring = (c: FreeCategoryInput) => recurringCountsToward(recurringMode, hasOverall, budgeted(c));
+  const resolveSpend = (c: FreeCategoryInput) => c.nonRecurring + (countsRecurring(c) ? c.recurring : 0);
 
   const rows: FreeCategoryRow[] = [];
   let categoryExtra = 0;
@@ -96,8 +97,13 @@ export function computeFreeBreakdown({ categories, limits, accounts, bills, hasO
     const spent = resolveSpend(cat) + rolled.reduce((s, c) => s + resolveSpend(c), 0);
     const pending = cat.pendingBills + rolled.reduce((s, c) => s + c.pendingBills, 0);
     const left = Math.max(0, roundToCents(limit - spent));
-    const reserve = Math.max(left, pending);
-    categoryExtra += Math.max(0, roundToCents(left - pending));
+    // When recurring bills do not count toward the category, its pending bills are
+    // already subtracted once through `bills` and the category still reserves its whole
+    // left amount on top (left + pending). When they do count, the category only adds
+    // what remains above its pending bills (max(left, pending)).
+    const recurringCounts = countsRecurring(cat);
+    const reserve = recurringCounts ? Math.max(left, pending) : roundToCents(left + pending);
+    categoryExtra += recurringCounts ? Math.max(0, roundToCents(left - pending)) : left;
     rows.push({
       categoryId: cat.categoryId,
       categoryName: cat.categoryName,
