@@ -13,7 +13,8 @@ import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
 import { bulkCategoryMoveEntry, fundsMonthChangedEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
 import { breakTransferPair } from "@/lib/internal-transfers";
-import { removeCounterpartForOriginal, removeManualCounterparts, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { removeCounterpartForOriginal, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
 import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
@@ -575,40 +576,17 @@ async function handleDelete(req: NextRequest) {
 
   const body = await req.json();
 
-  async function reverseGoalContributions(ids: number[]) {
-    if (ids.length === 0) return;
-    const linked = await db
-      .select({
-        goalId: transactions.goalId,
-        amount: transactions.amount,
-        correctedAmount: transactions.correctedAmount,
-        direction: transactions.direction,
-      })
-      .from(transactions)
-      .where(inArray(transactions.id, ids));
-    for (const t of linked) {
-      if (!t.goalId) continue;
-      await adjustGoalAmount(t.goalId, -goalDeltaForTransaction(t.direction, getTransactionSplitTotal(t.amount, t.correctedAmount)));
-    }
-  }
-
   if (Array.isArray(body.ids)) {
     const ids = parseIds(body.ids);
     if (ids === null) return NextResponse.json({ error: "Invalid ids." }, { status: 400 });
     if (ids.length === 0) return NextResponse.json({ ok: true });
-    if ((await getLockedTransactionIds(ids)).length > 0) return monthClosedResponse();
-    await removeManualCounterparts(ids);
-    await reverseGoalContributions(ids);
-    await db.delete(transactions).where(inArray(transactions.id, ids));
+    deleteTransactionsAtomic(ids);
     revalidatePath("/", "layout");
     return NextResponse.json({ ok: true });
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
-  if ((await getLockedTransactionIds([id])).length > 0) return monthClosedResponse();
-  await removeManualCounterparts([id]);
-  await reverseGoalContributions([id]);
-  await db.delete(transactions).where(eq(transactions.id, id));
+  deleteTransactionsAtomic([id]);
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true });
 }

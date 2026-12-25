@@ -18,7 +18,8 @@ import { recalculateFundsMonths, resolveFundsMonthForWrite, SALARY_CONFIG_KEYS }
 import { adjustGoalAmount, goalDeltaForTransaction } from "@/lib/goal-contributions";
 import { isSalaryLikeText } from "@/lib/income-basis";
 import { notInternalTransferCondition, normalizeAccountNumber } from "@/lib/internal-transfers";
-import { removeManualCounterparts, COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
+import { COUNTERPART_SOURCE } from "@/lib/manual-transfer-counterpart";
+import { deleteTransactionsInTx } from "@/lib/delete-transactions";
 import { roundToCents } from "@/lib/transaction-splits";
 import { payslipIncomeMatchStrength, payslipIncomeWindow, type PayslipIncomeMatchStrength } from "@/lib/payslip-dates";
 import { isTransactionMonthClosed } from "@/lib/month-lock";
@@ -428,25 +429,17 @@ export async function syncPayslipCreatedIncome(payslipId: number, netPaid: numbe
  * that only LINKED a movement never deletes it: the owner's own record stays.
  */
 export async function removePayslipCreatedIncome(payslipId: number): Promise<number | null> {
-  const [payslip] = await db
-    .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
-    .from(payslips)
-    .where(eq(payslips.id, payslipId))
-    .limit(1);
-  if (!payslip?.transactionId || !payslip.created) return null;
-  const id = payslip.transactionId;
-  const [movement] = await db
-    .select({ goalId: transactions.goalId, amount: transactions.amount, correctedAmount: transactions.correctedAmount })
-    .from(transactions)
-    .where(eq(transactions.id, id))
-    .limit(1);
-  if (await isTransactionMonthClosed(id)) throw new Error("month_closed");
-  if (movement?.goalId) {
-    await adjustGoalAmount(movement.goalId, -goalDeltaForTransaction("income", movement.correctedAmount ?? movement.amount));
-  }
-  await removeManualCounterparts([id]);
-  await db.delete(transactions).where(eq(transactions.id, id));
-  return id;
+  return db.transaction((tx) => {
+    const [payslip] = tx
+      .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
+      .from(payslips)
+      .where(eq(payslips.id, payslipId))
+      .limit(1)
+      .all();
+    if (!payslip?.transactionId || !payslip.created) return null;
+    deleteTransactionsInTx(tx, [payslip.transactionId]);
+    return payslip.transactionId;
+  });
 }
 
 /**
@@ -455,9 +448,19 @@ export async function removePayslipCreatedIncome(payslipId: number): Promise<num
  * record and stays; either way the payslip's income link is cleared.
  */
 export async function clearPayslipIncomeForNonSalary(payslipId: number): Promise<void> {
-  await removePayslipCreatedIncome(payslipId);
-  await db
-    .update(payslips)
-    .set({ incomeTransactionId: null, incomeCreated: false })
-    .where(eq(payslips.id, payslipId));
+  db.transaction((tx) => {
+    const [payslip] = tx
+      .select({ transactionId: payslips.incomeTransactionId, created: payslips.incomeCreated })
+      .from(payslips)
+      .where(eq(payslips.id, payslipId))
+      .limit(1)
+      .all();
+    if (payslip?.transactionId && payslip.created) {
+      deleteTransactionsInTx(tx, [payslip.transactionId]);
+    }
+    tx.update(payslips)
+      .set({ incomeTransactionId: null, incomeCreated: false })
+      .where(eq(payslips.id, payslipId))
+      .run();
+  });
 }
