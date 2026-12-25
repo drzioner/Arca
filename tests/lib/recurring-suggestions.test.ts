@@ -153,3 +153,21 @@ describe("detectRecurringSuggestions", () => {
     expect((await listPendingSuggestions()).map((p) => p.name)).not.toContain("Spotify");
   });
 });
+
+describe("accepting a suggestion whose item starts later", () => {
+  it("keeps the price the owner gave it", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { detectRecurringSuggestions, listPendingSuggestions, acceptSuggestion } = await import("@/lib/recurring-suggestions");
+    await clearFixtures();
+    await insert(netflix());
+    await detectRecurringSuggestions();
+    const [pending] = await listPendingSuggestions();
+    const [item] = await db.insert(s.recurringItems).values({ name: pending.name, type: "subscription", amount: 15.99, frequency: "monthly", startDate: "2026-11-08", active: false }).returning();
+
+    expect(await acceptSuggestion(pending.id)).toBe(true);
+
+    const [after] = await db.select().from(s.recurringItems).where(eq(s.recurringItems.id, item.id));
+    expect(after).toMatchObject({ amount: 15.99, active: true });
+  });
+});

@@ -32,6 +32,22 @@ function typicalAmount(amounts: number[]): number {
  *  and still count as fixed at the latest price. */
 const MAX_PRICE_STEPS = 3;
 
+/** A price rise counts from its first charge when it is this small a jump at most. */
+const MAX_FIRST_CHARGE_STEP = 0.4;
+
+/** Exactly the same amount every time, as a subscription charges and a meter doesn't. */
+function identical(amounts: number[]): boolean {
+  return amounts.every((a) => cents(a) === cents(amounts[0]));
+}
+
+/** A new price charged once or twice after at least three identical ones. */
+function justRepriced(steps: number[][]): boolean {
+  const last = steps.at(-1);
+  const before = steps.at(-2);
+  if (!last || !before || before.length < 3 || !identical(before) || !identical(last)) return false;
+  return last[0] > before[0] && (last[0] - before[0]) / before[0] <= MAX_FIRST_CHARGE_STEP;
+}
+
 /** Splits date-ordered amounts into runs that stay fixed. */
 function priceSteps(amounts: number[]): number[][] {
   const steps: number[][] = [];
@@ -50,7 +66,7 @@ export function classifyAmount(rawAmounts: number[]): AmountResult | null {
   if (isFixed(amounts)) return { kind: "fixed", amount: typicalAmount(amounts), priceChanged: false };
 
   const steps = priceSteps(amounts);
-  if (steps.length <= MAX_PRICE_STEPS && steps.at(-1)!.length >= 3) {
+  if (steps.length <= MAX_PRICE_STEPS && (steps.at(-1)!.length >= 3 || justRepriced(steps))) {
     return { kind: "fixed", amount: typicalAmount(steps.at(-1)!), priceChanged: true };
   }
 

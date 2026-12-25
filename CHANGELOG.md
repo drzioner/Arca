@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.34.2 — 2026-12-25
+Una subida de precio ya no se pierde
+
+### 🐛 Correcciones
+- Una suscripción que sube de precio se reconoce con el primer cobro nuevo, después de tres iguales.
+- Aceptar una sugerencia sobre un recurrente que empieza más adelante respeta el valor que le habías puesto.
+
 ## 1.34.1 — 2026-12-25
 Las tasas de los bancos llegan aunque el portal tarde
 

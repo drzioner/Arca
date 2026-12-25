@@ -17,6 +17,7 @@ import { recurringItemPatterns } from "@/lib/recurring-patterns";
 import { matchRecurringItem, type RecurringMatcher } from "@/lib/recurring-match";
 import { notInternalTransferCondition } from "@/lib/internal-transfers";
 import { findRecurringItemByName } from "@/lib/recurring-dedupe";
+import { recurringPeriodStatus } from "@/lib/recurring-status";
 import { applyAllRules } from "@/lib/apply-rules";
 import { todayStr } from "@/lib/date-range";
 import { resolveRecurringIcon } from "@/lib/auto-brand";
@@ -225,7 +226,12 @@ async function createItemFor(s: RecurringSuggestion): Promise<void> {
   if (existing?.active && !existing.dismissed) {
     itemId = existing.id;
   } else if (existing) {
-    await db.update(recurringItems).set({ ...schedule, active: true, dismissed: false }).where(eq(recurringItems.id, existing.id));
+    // An item the owner set up to start later keeps the price they gave it: the payments
+    // found are older than that.
+    const waiting = !existing.dismissed && !existing.paused && recurringPeriodStatus(existing) === "future";
+    const { amount, amountMode, budgetType, ...detected } = schedule;
+    const next = waiting ? detected : { ...detected, amount, amountMode, budgetType };
+    await db.update(recurringItems).set({ ...next, active: true, dismissed: false }).where(eq(recurringItems.id, existing.id));
     itemId = existing.id;
   } else {
     const [row] = await db

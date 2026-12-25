@@ -204,3 +204,11 @@ describe("scoring and the curated list", () => {
     expect(scoreSeries({ ...base, occurrences: 6, amount: fixed, missed: 1 })).toBeLessThan(scoreSeries({ ...base, occurrences: 6, amount: fixed }));
   });
 });
+
+it("takes a subscription's new price from its first charge", () => {
+  expect(classifyAmount([54800, 54800, 54800, 62800])).toEqual({ kind: "fixed", amount: 62800, priceChanged: true });
+});
+
+it("keeps a meter's one high month as variable", () => {
+  expect(classifyAmount([100, 101, 102, 130])?.kind).toBe("variable");
+});
