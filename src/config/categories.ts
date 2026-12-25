@@ -474,13 +474,13 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconIceCream",
     parentKey: "Food & Dining",
     matchingPatterns: [
-      "Popsy",
-      "Crem Helado",
-      "Heladeria",
-      "Ice cream",
-      "Dairy Queen",
-      "Desserts",
-      "Postres"
+      { pattern: "Popsy", direction: "expense" },
+      { pattern: "Crem Helado", direction: "expense" },
+      { pattern: "Heladeria", direction: "expense" },
+      { pattern: "Ice cream", direction: "expense" },
+      { pattern: "Dairy Queen", direction: "expense" },
+      { pattern: "Desserts", direction: "expense" },
+      { pattern: "Postres", direction: "expense" }
     ]
   },
   {
@@ -493,21 +493,20 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconBurger",
     parentKey: "Food & Dining",
     matchingPatterns: [
-      "McDonald",
-      "Burger King",
-      "KFC",
-      "Subway",
-      "Domino",
-      "Papa John",
-      "Little Caesars",
-      "Wendy",
-      "Taco Bell",
-      "El Corral",
-      { pattern: "Presto", match: "word" },
-      "Frisby",
-      "Kokoriko",
-      "Mostaza",
-      "Sarku"
+      { pattern: "McDonald", direction: "expense" },
+      { pattern: "Burger King", direction: "expense" },
+      { pattern: "KFC", direction: "expense" },
+      { pattern: "Subway", direction: "expense" },
+      { pattern: "Domino", direction: "expense" },
+      { pattern: "Papa John", direction: "expense" },
+      { pattern: "Little Caesars", direction: "expense" },
+      { pattern: "Wendys", direction: "expense" },
+      { pattern: "Taco Bell", direction: "expense" },
+      { pattern: "El Corral", direction: "expense" },
+      { pattern: "Frisby", direction: "expense" },
+      { pattern: "Kokoriko", direction: "expense" },
+      { pattern: "Mostaza", direction: "expense" },
+      { pattern: "Sarku", direction: "expense" }
     ]
   },
   {
@@ -520,15 +519,13 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconBottleFilled",
     parentKey: "Food & Dining",
     matchingPatterns: [
-      "Licorera",
-      "Licores",
-      "Cerveza",
-      "Aguardiente",
-      { pattern: "vino", match: "word" },
-      { pattern: "ron", match: "word" },
-      { pattern: "beer", match: "word" },
-      { pattern: "wine", match: "word" },
-      "Liquor"
+      { pattern: "Licorera", direction: "expense" },
+      { pattern: "Licores", direction: "expense" },
+      { pattern: "Cerveza", direction: "expense" },
+      { pattern: "Aguardiente", direction: "expense" },
+      { pattern: "beer", match: "word", direction: "expense" },
+      { pattern: "wine", match: "word", direction: "expense" },
+      { pattern: "Liquor", direction: "expense" }
     ]
   },
   // Shopping
@@ -542,12 +539,12 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconShoppingBag",
     parentKey: "Shopping",
     matchingPatterns: [
-      "AliExpress",
-      "Ali Express",
-      "Amazon",
-      "Temu",
-      "Mercado Libre",
-      "MercadoLibre"
+      { pattern: "AliExpress", direction: "expense" },
+      { pattern: "Ali Express", direction: "expense" },
+      { pattern: "Amazon", direction: "expense" },
+      { pattern: "Temu", direction: "expense" },
+      { pattern: "Mercado Libre", direction: "expense" },
+      { pattern: "MercadoLibre", direction: "expense" }
     ]
   },
   {
@@ -560,12 +557,12 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconBookFilled",
     parentKey: "Shopping",
     matchingPatterns: [
-      "Papeleria",
-      "Libreria",
-      "Panamericana",
-      "Lerner",
-      "Bookstore",
-      "Stationery"
+      { pattern: "Papeleria", direction: "expense" },
+      { pattern: "Libreria", direction: "expense" },
+      { pattern: "Libreria Panamericana", direction: "expense" },
+      { pattern: "Libreria Lerner", direction: "expense" },
+      { pattern: "Bookstore", direction: "expense" },
+      { pattern: "Stationery", direction: "expense" }
     ]
   },
   // Finance
@@ -579,20 +576,20 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
     icon: "IconTruckDelivery",
     parentKey: "Finance",
     matchingPatterns: [
-      "Servientrega",
-      "Coordinadora",
-      "Interrapidisimo",
-      "Deprisa",
-      "DHL",
-      "FedEx",
-      { pattern: "UPS", match: "word" },
-      { pattern: "TCC", match: "word" },
-      "Mensajeria",
-      "Encomienda",
-      "Notaria",
-      "Camara de Comercio",
-      "Tramite",
-      "Pasaporte"
+      { pattern: "Servientrega", direction: "expense" },
+      { pattern: "Coordinadora", direction: "expense" },
+      { pattern: "Interrapidisimo", direction: "expense" },
+      { pattern: "Deprisa", direction: "expense" },
+      { pattern: "DHL", direction: "expense" },
+      { pattern: "FedEx", direction: "expense" },
+      { pattern: "UPS", match: "word", direction: "expense" },
+      { pattern: "TCC", match: "word", direction: "expense" },
+      { pattern: "Mensajeria", direction: "expense" },
+      { pattern: "Encomienda", direction: "expense" },
+      { pattern: "Notaria", direction: "expense" },
+      { pattern: "Camara de Comercio", direction: "expense" },
+      { pattern: "Tramite", direction: "expense" },
+      { pattern: "Pasaporte", direction: "expense" }
     ]
   },
   // Income

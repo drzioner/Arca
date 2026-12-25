@@ -112,4 +112,27 @@ describe("the default categories", () => {
     // A plain transfer must not land in a shopping (or any) category.
     expect(keyFor("TRANSFERENCIA CTA SUC VIRTUAL")).toBeNull();
   });
+
+  it("keeps everyday rules on expenses and never matches person names or transfers", async () => {
+    const { normalizeMatchingPattern } = await import("@/config/categories");
+    for (const def of DEFAULT_CATEGORIES.filter((d) => ["Ice cream & desserts", "Fast food", "Liquor", "Online shopping", "Stationery & books", "Shipping & errands"].includes(d.key))) {
+      for (const raw of def.matchingPatterns ?? []) {
+        expect(normalizeMatchingPattern(raw).direction, `${def.key}: ${JSON.stringify(raw)}`).toBe("expense");
+      }
+    }
+    const sqlite = await handle();
+    const { matchRules } = await import("@/lib/apply-rules");
+    const rules = sqlite
+      .prepare(`SELECT id, category_id AS categoryId, name_pattern AS namePattern, name_wildcard AS nameWildcard, name_whole_word AS nameWholeWord, amount, amount_min AS amountMin, amount_max AS amountMax, direction, bank_id AS bankId FROM category_rules ORDER BY id`)
+      .all() as Parameters<typeof matchRules>[4];
+    const keyFor = (text: string, direction: "income" | "expense" = "expense") => {
+      const id = matchRules(text, 50000, direction, null, rules, new Map());
+      return id == null ? null : (sqlite.prepare("SELECT config_key AS key FROM categories WHERE id = ?").get(id) as { key: string }).key;
+    };
+    for (const text of ["TRANSFERENCIA A WENDY GOMEZ", "TRANSFERENCIA A PRESTON", "PAGO A LERNER", "TRANSFERENCIA PANAMERICANA", "COMPRA VINO TINTO", "PAGO A RONALD"]) {
+      expect(keyFor(text), text).toBeNull();
+    }
+    expect(keyFor("TRANSFERENCIA RECIBIDA WENDYS", "income")).toBeNull();
+    expect(keyFor("WENDYS CALLE 100")).toBe("Fast food");
+  });
 });

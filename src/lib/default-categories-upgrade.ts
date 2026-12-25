@@ -138,11 +138,13 @@ function addBatch(sqlite: Database, entries: DefaultCategory[]) {
 function rulesThatRefileNothing(sqlite: Database): (rule: SeedRule) => boolean {
   const filed = sqlite.prepare("SELECT description, amount, direction, account FROM transactions WHERE category_id IS NOT NULL").all() as
     { description: string; amount: number; direction: string; account: string | null }[];
+  // Matching ignores accents, so a duplicate check must ignore them too.
+  const fold = (value: string) => value.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
   const patterns = new Set(
-    (sqlite.prepare("SELECT name_pattern AS pattern FROM category_rules WHERE name_pattern IS NOT NULL").all() as { pattern: string }[]).map((r) => r.pattern.trim().toLocaleLowerCase()),
+    (sqlite.prepare("SELECT name_pattern AS pattern FROM category_rules WHERE name_pattern IS NOT NULL").all() as { pattern: string }[]).map((r) => fold(r.pattern)),
   );
   return (rule) => {
-    if (patterns.has(rule.pattern.toLocaleLowerCase())) return false;
+    if (patterns.has(fold(rule.pattern))) return false;
     const asRule = { categoryId: 1, namePattern: rule.pattern, nameWildcard: rule.wildcard === 1, nameWholeWord: rule.wholeWord === 1, direction: rule.direction } as CategoryRule;
     return !filed.some((t) => matchRules(t.description, t.amount, t.direction, t.account, [asRule], new Map()) !== null);
   };
