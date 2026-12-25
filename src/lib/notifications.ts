@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activityLog, appSettings, banks, notifications, transactions, users, type NotificationRow } from "@/db/schema";
+import { activityLog, anomalyDismissals, appSettings, banks, notifications, transactions, users, type NotificationRow } from "@/db/schema";
 import { getBudgetRecurringMode, getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
@@ -29,6 +29,8 @@ const disabledKey = (userId: number) => `notify_off_${userId}`;
 
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 const FIRST_CHECK_MS = 2 * 60 * 1000;
+const SCHEDULED_CHECK_DEBOUNCE_MS = 500;
+const ANOMALY_NOTICE_KIND_SET = new Set<string>(["possibleDoubleCharge", "unusualAmount", "recurringPriceRise"]);
 
 /** The "income" recurring types in bill statuses. */
 const EXPENSE_TYPES = ["bill", "subscription", "debt", "plan", "savings"];
@@ -242,6 +244,22 @@ export async function writeNotice(userId: number, draft: NoticeDraft, today: str
       .returning();
     return updated ?? null;
   }
+  if (ANOMALY_NOTICE_KIND_SET.has(draft.kind)) {
+    const inserted = db.run(sql`
+      insert into ${notifications} (user_id, kind, subject, day, title, body, params, href)
+      select ${userId}, ${draft.kind}, ${draft.subject}, ${today}, ${keys.title}, ${keys.body}, ${params}, ${draft.href}
+      where not exists (select 1 from ${anomalyDismissals} where ${anomalyDismissals.key} = ${draft.subject})
+      on conflict do nothing
+    `);
+    if (inserted.changes === 0) return null;
+    const [row] = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.kind, draft.kind), eq(notifications.subject, draft.subject)))
+      .orderBy(desc(notifications.id))
+      .limit(1);
+    return row ?? null;
+  }
   const [row] = await db
     .insert(notifications)
     .values({ userId, kind: draft.kind, subject: draft.subject, day: today, title: keys.title, body: keys.body, params, href: draft.href })
@@ -252,11 +270,23 @@ export async function writeNotice(userId: number, draft: NoticeDraft, today: str
 
 /** Writes every due notice for every user with that kind on; returns what is new. */
 export async function writeDueNotices(drafts: readonly NoticeDraft[], today: string): Promise<NotificationRow[]> {
+  // Re-check current dismissals right before writing so a finding dismissed while a run
+  // was in flight is neither inserted nor pushed.
+  const hasAnomalyDraft = drafts.some((d) => ANOMALY_NOTICE_KIND_SET.has(d.kind));
+  const dismissedAnomalies = hasAnomalyDraft
+    ? new Set((await db.select({ key: anomalyDismissals.key }).from(anomalyDismissals)).map((d) => d.key))
+    : null;
+  const activeDrafts =
+    dismissedAnomalies && dismissedAnomalies.size > 0
+      ? drafts.filter((d) => !ANOMALY_NOTICE_KIND_SET.has(d.kind) || !dismissedAnomalies.has(d.subject))
+      : drafts;
+  if (activeDrafts.length === 0) return [];
+
   const people = await db.select({ id: users.id }).from(users).where(eq(users.onboardingComplete, true));
   const written: NotificationRow[] = [];
   for (const { id } of people) {
     const off = new Set(await getDisabledKinds(id));
-    for (const draft of drafts) {
+    for (const draft of activeDrafts) {
       if (off.has(draft.kind)) continue;
       const row = await writeNotice(id, draft, today);
       if (row) written.push(row);
@@ -330,7 +360,26 @@ export async function withdrawStaleNotices(
   return stale.length;
 }
 
-const jobState = globalThis as typeof globalThis & { __arcaNotifyRunning?: boolean; __arcaNotifyAgain?: boolean; __arcaNotifyScheduler?: boolean };
+const jobState = globalThis as typeof globalThis & {
+  __arcaNotifyRunning?: boolean;
+  __arcaNotifyAgain?: boolean;
+  __arcaNotifyScheduler?: boolean;
+  __arcaNotifyTimer?: ReturnType<typeof setTimeout>;
+};
+
+/**
+ * Schedules a notification check after a short debounce so responses return first and
+ * bursts of edits/imports collapse into one run. The timer is unref'd so it never keeps
+ * a shutting-down process alive.
+ */
+export function scheduleNotificationChecks(delayMs = SCHEDULED_CHECK_DEBOUNCE_MS): void {
+  if (jobState.__arcaNotifyTimer) clearTimeout(jobState.__arcaNotifyTimer);
+  jobState.__arcaNotifyTimer = setTimeout(() => {
+    jobState.__arcaNotifyTimer = undefined;
+    void runNotificationChecks();
+  }, delayMs);
+  jobState.__arcaNotifyTimer.unref?.();
+}
 
 /**
  * One run of the checks. A call while one runs (an import finishing mid-run) makes the

@@ -4245,7 +4245,7 @@
     "anomalies": {
       "title": "Para revisar",
       "subtitle": "{count, plural, one {# detalle para comprobar} other {# detalles para comprobar}}",
-      "moreCount": "Mostrando 5 · {#} más por revisar",
+      "moreCount": "Mostrando 5 · {count} más por revisar",
       "dismiss": "Está bien",
       "dismissFailed": "No se pudo guardar. Inténtalo de nuevo.",
       "viewMovement": "Ver movimiento",
@@ -6232,7 +6232,7 @@
         "title": "Posible cobro duplicado en {name}",
         "body": "{sameDay, select, yes {Dos cobros iguales de {amount} el {date}.} other {Dos cobros iguales de {amount} entre el {previousDate} y el {date}.}} Revísalo en Inicio.",
         "label": "Posible cobro duplicado",
-        "hint": "Cuando aparecen dos gastos iguales del mismo comercio y cuenta en menos de dos días."
+        "hint": "Cuando aparecen dos gastos iguales del mismo comercio y cuenta en un plazo de dos días."
       },
       "unusualAmount": {
         "title": "Gasto inusual en {name}",

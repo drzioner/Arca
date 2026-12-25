@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { anomalyDismissals, banks, categories, merchants, notifications, recurringItems, transactions } from "@/db/schema";
+import { anomalyDismissals, banks, categories, merchants, notifications, recurringItems, transactionSplits, transactions } from "@/db/schema";
+import { loadExpenseReimbursements } from "@/lib/money-flow";
 import {
   ANOMALY_WINDOW_DAYS,
   detectAnomalies,
@@ -13,14 +14,14 @@ import {
 } from "@/lib/anomaly-rules";
 import { shiftDate, todayStr } from "@/lib/date-range";
 import { isInternalTransferExpr, notInternalTransferCondition } from "@/lib/internal-transfers";
-import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
-import { groupTransactionSplits } from "@/lib/transaction-splits";
+import { transactionIdRef } from "@/lib/reimbursed-amount";
 
 // Database layer for the proactive review block on Home and the anomaly notification
 // kinds. The pure rules live in src/lib/anomaly-rules.ts.
 
-/** How far back to load history for merchant/category medians and yearly recurring items. */
-const HISTORY_LOOKBACK_DAYS = 540;
+/** How far back to load history for merchant/category medians and yearly recurring items
+ *  (covers two full yearly cycles plus the recent window and late-renewal slack). */
+const HISTORY_LOOKBACK_DAYS = 760;
 
 const ANOMALY_NOTICE_KINDS = ["possibleDoubleCharge", "unusualAmount", "recurringPriceRise"] as const;
 
@@ -30,7 +31,7 @@ export async function getActiveAnomalies(opts: { today?: string; windowDays?: nu
   const windowDays = opts.windowDays ?? ANOMALY_WINDOW_DAYS;
   const historyFrom = shiftDate(today, -Math.max(HISTORY_LOOKBACK_DAYS, windowDays + 2));
 
-  const [rows, items, dismissedRows] = await Promise.all([
+  const [rows, items, dismissedRows, reimbursements] = await Promise.all([
     db
       .select({
         id: transactions.id,
@@ -64,6 +65,7 @@ export async function getActiveAnomalies(opts: { today?: string; windowDays?: nu
           eq(transactions.excludeFromReports, false),
           eq(transactions.direction, "expense"),
           eq(transactions.isReimbursement, false),
+          sql`not exists (select 1 from ${transactionSplits} where ${sql.identifier("transaction_splits")}.${sql.identifier("transaction_id")} = ${transactionIdRef})`,
           gte(transactions.date, historyFrom),
           lte(transactions.date, today),
         ),
@@ -82,13 +84,14 @@ export async function getActiveAnomalies(opts: { today?: string; windowDays?: nu
       })
       .from(recurringItems),
     db.select({ key: anomalyDismissals.key }).from(anomalyDismissals),
+    loadExpenseReimbursements(historyFrom, today),
   ]);
 
-  const splitMap = groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id)));
   const txInputs: AnomalyTransaction[] = rows.map((r) => ({
     ...r,
+    reimbursedAmount: reimbursements.byTransactionId.get(r.id) ?? 0,
     isInternalTransfer: Boolean(r.isInternalTransfer),
-    isSplit: (splitMap.get(r.id)?.length ?? 0) > 0,
+    isSplit: false,
   }));
   const recurringInputs: AnomalyRecurringItem[] = items;
   const dismissedKeys = new Set(dismissedRows.map((d) => d.key));
@@ -99,6 +102,7 @@ export async function getActiveAnomalies(opts: { today?: string; windowDays?: nu
     recurringItems: recurringInputs,
     dismissedKeys,
     windowDays,
+    netReimbursements: reimbursements.netReimbursements,
   });
 }
 

@@ -169,6 +169,49 @@ describe("detectAnomalies", () => {
       });
       expect(findings).toEqual([]);
     });
+
+    it("does not flag different-day pairs when repeats are habitual, but still flags a same-day pair", () => {
+      const commuter = [
+        tx({ id: 1, date: "2026-11-02", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 2, date: "2026-11-03", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 3, date: "2026-11-04", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 4, date: "2026-11-05", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 5, date: "2026-12-20", amount: 3.5, description: "Metro Fare" }),
+        tx({ id: 6, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: commuter })).toEqual([]);
+
+      // Adding a same-day duplicate still flags that same-day pair because same-day repeats are not habitual.
+      const withSameDay = [
+        ...commuter,
+        tx({ id: 7, date: "2026-12-21", amount: 3.5, description: "Metro Fare" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: withSameDay }).map((f) => f.key)).toEqual([
+        "doubleCharge:6:7",
+      ]);
+    });
+
+    it("does not flag same-day pairs when same-day repeats are also habitual", () => {
+      const twiceDaily = [
+        tx({ id: 1, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 2, date: "2026-11-02", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 3, date: "2026-11-03", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 4, date: "2026-11-03", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 5, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
+        tx({ id: 6, date: "2026-12-20", amount: 3.5, description: "Bus Pass" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, recurringItems: [], transactions: twiceDaily })).toEqual([]);
+    });
+
+    it("still flags consecutive charges when there is no habitual history (single 3-day burst)", () => {
+      const burst = [
+        tx({ id: 1, date: "2026-12-20", amount: 45, description: "New Cafe" }),
+        tx({ id: 2, date: "2026-12-21", amount: 45, description: "New Cafe" }),
+        tx({ id: 3, date: "2026-12-22", amount: 45, description: "New Cafe" }),
+      ];
+      const findings = detectAnomalies({ today: TODAY, recurringItems: [], transactions: burst });
+      expect(findings.length).toBeGreaterThan(0);
+    });
   });
 
   describe("unusual amount", () => {
@@ -279,6 +322,48 @@ describe("detectAnomalies", () => {
       // median=80, MAD=30, 3.5*1.4826*30 = 155.7 -> needs >= 235.7.
       expect(detectAnomalies({ today: TODAY, transactions, recurringItems: [] })).toEqual([]);
     });
+
+    it("uses the user's net share for reimbursed expenses in net shared-cost mode", () => {
+      const transactions = [
+        tx({ id: 1, date: "2026-09-01", amount: 40, merchantId: 1, merchantName: "Corner Bistro" }),
+        tx({ id: 2, date: "2026-09-15", amount: 42, merchantId: 1, merchantName: "Corner Bistro" }),
+        tx({ id: 3, date: "2026-10-01", amount: 38, merchantId: 1, merchantName: "Corner Bistro" }),
+        tx({ id: 4, date: "2026-10-15", amount: 40, merchantId: 1, merchantName: "Corner Bistro" }),
+        // Group dinner of 160 with 120 reimbursed => net share is 40.
+        tx({ id: 5, date: "2026-12-20", amount: 160, reimbursedAmount: 120, merchantId: 1, merchantName: "Corner Bistro" }),
+      ];
+      expect(detectAnomalies({ today: TODAY, transactions, recurringItems: [], netReimbursements: true })).toEqual([]);
+      expect(detectAnomalies({ today: TODAY, transactions, recurringItems: [], netReimbursements: false }).map((f) => f.key)).toEqual([
+        "unusualAmount:5",
+      ]);
+    });
+
+    it("never raises unusualAmount for charges of a fixed recurring item even after the price rise is dismissed", () => {
+      const items = [rec({ id: 5, name: "Cloud Drive", amountMode: "fixed" })];
+      const transactions = [
+        tx({ id: 1, date: "2026-07-10", amount: 20, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+        tx({ id: 2, date: "2026-08-10", amount: 20, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+        tx({ id: 3, date: "2026-09-10", amount: 20, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+        tx({ id: 4, date: "2026-10-10", amount: 20, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+        tx({ id: 5, date: "2026-11-28", amount: 60, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+        tx({ id: 6, date: "2026-12-20", amount: 60, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+      ];
+      // Dismissing the price rise must suppress BOTH charges in the new plateau (and any later month).
+      const afterDismiss = detectAnomalies({
+        today: TODAY,
+        transactions,
+        recurringItems: items,
+        dismissedKeys: new Set(["recurringPriceRise:5:5"]),
+      });
+      expect(afterDismiss).toEqual([]);
+
+      // Even after the rise started outside the 30-day window, later charges at the new price stay quiet.
+      const later = [
+        ...transactions,
+        tx({ id: 7, date: "2027-01-20", amount: 60, recurringItemId: 5, merchantId: 1, merchantName: "Cloud Drive" }),
+      ];
+      expect(detectAnomalies({ today: "2027-01-25", transactions: later, recurringItems: items })).toEqual([]);
+    });
   });
 
   describe("recurring price rise", () => {
@@ -302,7 +387,7 @@ describe("detectAnomalies", () => {
       });
     });
 
-    it("keeps the same key on the second charge at the new price so dismissing sticks", () => {
+    it("keeps the same key on the second charge at the new price, lists all plateau charges, and links to the latest", () => {
       const items = [rec({ id: 7, name: "Music Plus" })];
       const transactions = [
         tx({ id: 1, date: "2026-09-28", amount: 10, recurringItemId: 7 }),
@@ -312,6 +397,9 @@ describe("detectAnomalies", () => {
       ];
       const first = detectAnomalies({ today: TODAY, transactions, recurringItems: items });
       expect(first.map((f) => f.key)).toEqual(["recurringPriceRise:7:3"]);
+      expect(first[0].transactionIds).toEqual([3, 4]);
+      expect(first[0].href).toContain("from=2026-12-20");
+      expect(first[0].href).toContain("to=2026-12-20");
       const afterDismiss = detectAnomalies({
         today: TODAY,
         transactions,
@@ -319,6 +407,24 @@ describe("detectAnomalies", () => {
         dismissedKeys: new Set(["recurringPriceRise:7:3"]),
       });
       expect(afterDismiss).toEqual([]);
+    });
+
+    it("detects a yearly recurring price rise with only 1 previous charge", () => {
+      const items = [rec({ id: 11, name: "Annual Suite", frequency: "yearly", amountMode: "fixed" })];
+      const transactions = [
+        tx({ id: 1, date: "2025-12-10", amount: 100, recurringItemId: 11 }),
+        tx({ id: 2, date: "2026-12-10", amount: 120, recurringItemId: 11 }),
+      ];
+      const findings = detectAnomalies({ today: TODAY, transactions, recurringItems: items });
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toMatchObject({
+        key: "recurringPriceRise:11:2",
+        kind: "recurringPriceRise",
+        referenceAmount: 100,
+        amount: 120,
+        pct: 20,
+        transactionIds: [2],
+      });
     });
 
     it("ignores variable bills, small increases under 5%, and restarts after a long cancellation gap", () => {

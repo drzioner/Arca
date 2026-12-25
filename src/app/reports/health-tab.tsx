@@ -12,7 +12,7 @@ import {
   IconUmbrella,
   IconWallet,
 } from "@tabler/icons-react";
-import { getFinancialMonthConfig } from "@/lib/app-settings";
+import { getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, type FinancialMonthConfig } from "@/lib/date-range";
 import { getFinancialHealth, getMonthTotals, type FinancialHealth, type MonthTotals } from "@/lib/financial-health-data";
 import {
@@ -27,7 +27,7 @@ import {
   type HealthStateKey,
 } from "@/lib/financial-health";
 import { getHealthHistory } from "@/lib/health-snapshots";
-import { formatEurWhole } from "@/lib/format";
+import { formatEurWhole, setCurrentCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
 import { ClearChip, DeltaChip } from "@/components/clear/chip";
@@ -229,13 +229,15 @@ function areaStatus(ratio: number | null): { key: "good" | "fair" | "weak" | "no
 export async function HealthTab() {
   const financialMonth = await getFinancialMonthConfig();
   const currentMonth = currentFinancialMonth(financialMonth);
-  const [health, history, tRaw, tConcepts, locale] = await Promise.all([
+  const [health, history, tRaw, tConcepts, locale, defaultCurrency] = await Promise.all([
     getFinancialHealth(financialMonth),
     getHealthHistory(12),
     getTranslations("insights.health"),
     getTranslations("concepts"),
     getLocale(),
+    getDefaultCurrency(),
   ]);
+  setCurrentCurrency(defaultCurrency);
   const t = tRaw as Translate;
   const dateLocale = intlLocale(locale);
   const monthName = (ym: string, opts: Intl.DateTimeFormatOptions = { month: "long" }) =>

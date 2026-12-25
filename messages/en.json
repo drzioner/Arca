@@ -4245,7 +4245,7 @@
     "anomalies": {
       "title": "To review",
       "subtitle": "{count, plural, one {# item to double-check} other {# items to double-check}}",
-      "moreCount": "Showing 5 · {#} more to review",
+      "moreCount": "Showing 5 · {count} more to review",
       "dismiss": "It's fine",
       "dismissFailed": "Couldn't save that. Try again.",
       "viewMovement": "View movement",

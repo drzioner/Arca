@@ -8,13 +8,17 @@ import { reclassifyOwnMoney } from "@/lib/own-money-reclassify";
 import { resolveMovement, type MovementDecision, type MovementDecisionError } from "@/lib/resolve-movement";
 import { linkManualTransferCounterpart, type CounterpartLinkResult } from "@/lib/manual-transfer-counterpart";
 import { isMonthClosedError } from "@/lib/month-closed";
+import { scheduleNotificationChecks } from "@/lib/notifications";
 
 /** Needs review: what a movement was, when it isn't a category (lib/resolve-movement.ts). */
 export async function resolveMovementAction(input: MovementDecision): Promise<{ error?: MovementDecisionError | "signedOut" | "month_closed" }> {
   if (!(await getCurrentUser())) return { error: "signedOut" };
   try {
     const result = await resolveMovement(input);
-    if (!result.error) revalidatePath("/", "layout");
+    if (!result.error) {
+      revalidatePath("/", "layout");
+      scheduleNotificationChecks();
+    }
     return result;
   } catch (error) {
     if (isMonthClosedError(error)) return { error: "month_closed" };
@@ -27,7 +31,10 @@ export async function setTransferAccountAction(transactionId: number, account: s
   if (!(await getCurrentUser())) return { error: "signedOut" };
   try {
     const result = await linkManualTransferCounterpart({ transactionId, account, transferType });
-    if (!result.error) revalidatePath("/", "layout");
+    if (!result.error) {
+      revalidatePath("/", "layout");
+      scheduleNotificationChecks();
+    }
     return result;
   } catch (error) {
     if (isMonthClosedError(error)) return { error: "month_closed" };

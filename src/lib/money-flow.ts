@@ -1,12 +1,12 @@
 import { and, asc, eq, gte, inArray, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, merchants, recurringItems, transactions } from "@/db/schema";
+import { categories, merchants, recurringItems, transactionSplits, transactions } from "@/db/schema";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
 import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
 import { isSalaryLikeIncome } from "@/lib/income-basis";
-import { reimbursedAmountExpr } from "@/lib/reimbursed-amount";
+import { reimbursedAmountExpr, transactionIdRef } from "@/lib/reimbursed-amount";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { buildSplitAllocations, groupTransactionSplits } from "@/lib/transaction-splits";
 
@@ -223,4 +223,35 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
 /** Income, spent, saved and commitments over the same movements. */
 export async function getMoneyTotals(filter: MovementFilter): Promise<MoneyTotals> {
   return moneyTotals((await loadMovements(filter)).movements);
+}
+
+/**
+ * Reimbursed amounts per unsplit expense in [from, to] when net shared-cost mode is on
+ * (an empty map in gross mode). Kept here so reimbursedAmountExpr stays owned solely by
+ * money-flow.ts without loading split rows for a wide history window.
+ */
+export async function loadExpenseReimbursements(
+  from: string,
+  to: string,
+): Promise<{ netReimbursements: boolean; byTransactionId: Map<number, number> }> {
+  const mode = await getSharedCostMode();
+  if (mode !== "net") return { netReimbursements: false, byTransactionId: new Map() };
+  const rows = await db
+    .select({ id: transactions.id, reimbursedAmount: reimbursedAmountExpr })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.direction, "expense"),
+        eq(transactions.isReimbursement, false),
+        gte(transactions.date, from),
+        lte(transactions.date, to),
+        sql`not exists (select 1 from ${transactionSplits} where ${sql.identifier("transaction_splits")}.${sql.identifier("transaction_id")} = ${transactionIdRef})`,
+      ),
+    );
+  const byTransactionId = new Map<number, number>();
+  for (const r of rows) {
+    const amount = Number(r.reimbursedAmount ?? 0);
+    if (Number.isFinite(amount) && amount > 0) byTransactionId.set(r.id, amount);
+  }
+  return { netReimbursements: true, byTransactionId };
 }

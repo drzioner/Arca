@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { IconFileText, IconLock } from "@tabler/icons-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDateRange, financialMonthRange, currentFinancialMonth, offsetFinancialMonth, daysInclusive, todayStr } from "@/lib/date-range";
-import { getFinancialMonthConfig, getBudgetRecurringMode, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
+import { getFinancialMonthConfig, getBudgetRecurringMode, getDefaultCurrency, getSharedCostMode, getHomeGetStartedDismissed, getOverdraftMode } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { budgetBills, budgetSpendByDay, safeToSpend } from "@/lib/safe-to-spend";
@@ -15,7 +15,7 @@ import { getActiveAnomalies } from "@/lib/anomalies";
 import { billsDueTotal } from "@/lib/bill-amounts";
 import { expectedFlowByDay } from "@/lib/expected-flow";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
-import { accountNumberSuffix, formatEur, isInternalAccountNumber } from "@/lib/format";
+import { accountNumberSuffix, formatEur, isInternalAccountNumber, setCurrentCurrency } from "@/lib/format";
 import { getSettingsPanelContent } from "@/app/settings-panel-content";
 import { DashboardReadySignal } from "@/components/dashboard-ready-signal";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
@@ -70,7 +70,8 @@ export default async function HomePage({
   const billMonth = currentFinancialMonth(financialMonth);
   const currentMonth = financialMonthRange(financialMonth, 0);
 
-  const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id)]);
+  const [sharedCostMode, budgetRecurringMode, getStartedDismissed, overdraftMode, updates, unreadNotifications, defaultCurrency] = await Promise.all([getSharedCostMode(), getBudgetRecurringMode(), getHomeGetStartedDismissed(), getOverdraftMode(), getUpdateCheckState(), countUnreadNotifications(user.id), getDefaultCurrency()]);
+  setCurrentCurrency(defaultCurrency);
   const [data, billStatuses, needsReview, anomalies, budgetOverview, bankBalances, netWorth, freeState] = await Promise.all([
     getHomeData(from, to, financialMonth),
     getBillStatuses(billMonth, financialMonth, UPCOMING_TYPES),

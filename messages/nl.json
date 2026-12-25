@@ -4245,7 +4245,7 @@
     "anomalies": {
       "title": "Om na te kijken",
       "subtitle": "{count, plural, one {# punt om te controleren} other {# punten om te controleren}}",
-      "moreCount": "5 getoond · nog {#} om na te kijken",
+      "moreCount": "5 getoond · nog {count} om na te kijken",
       "dismiss": "Is goed",
       "dismissFailed": "Kon dit niet opslaan. Probeer het opnieuw.",
       "viewMovement": "Bekijk transactie",

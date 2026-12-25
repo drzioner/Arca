@@ -34,6 +34,10 @@ const MAD_TO_SIGMA = 1.4826;
 export const UNUSUAL_SPENDING_FLOOR_FACTOR = 1;
 /** Minimum previous charges in the current run before calling a recurring price hike. */
 export const RECURRING_MIN_PREVIOUS = 2;
+/** Yearly items only repeat once a year, so allow a single prior charge. */
+export const RECURRING_MIN_PREVIOUS_YEARLY = 1;
+/** Minimum distinct short-gap repeats before treating consecutive-day/same-day charges as habitual. */
+export const DOUBLE_CHARGE_HABIT_MIN_REPEATS = 3;
 /** How many previous charges inside the current run establish the prior recurring price. */
 export const RECURRING_PREV_LOOKBACK = 6;
 /** Relative rise required above the previous recurring price (reuses FIXED_SPREAD = 5%). */
@@ -83,6 +87,8 @@ export interface AnomalyTransaction {
   excludeFromReports: boolean;
   isReimbursement: boolean;
   isSplit: boolean;
+  /** Reimbursed part of this expense (from reimbursements / shared cost), in positive units. */
+  reimbursedAmount?: number;
 }
 
 export interface AnomalyRecurringItem {
@@ -132,12 +138,33 @@ export interface AnomalyInputs {
   dismissedKeys?: ReadonlySet<string>;
   /** Override lookback window in days (defaults to ANOMALY_WINDOW_DAYS). */
   windowDays?: number;
+  /** When true, unusualAmount uses each expense's net share (subtracting reimbursedAmount). */
+  netReimbursements?: boolean;
 }
 
 function effectiveAmount(tx: Pick<AnomalyTransaction, "amount" | "correctedAmount">): number {
   const raw = tx.correctedAmount ?? tx.amount;
   if (!Number.isFinite(raw)) return 0;
   return roundToCents(Math.abs(raw));
+}
+
+function netExpenseAmount(
+  tx: Pick<AnomalyTransaction, "amount" | "correctedAmount" | "reimbursedAmount">,
+  netReimbursements: boolean,
+): number {
+  const gross = effectiveAmount(tx);
+  if (!netReimbursements) return gross;
+  const reimbursed = tx.reimbursedAmount ?? 0;
+  if (!Number.isFinite(reimbursed) || reimbursed <= 0) return gross;
+  return roundToCents(Math.max(0, gross - Math.min(reimbursed, gross)));
+}
+
+function isHandledByPriceRiseRule(item: AnomalyRecurringItem): boolean {
+  return item.type !== "income" && item.active && !item.paused && !item.dismissed && item.amountMode !== "variable";
+}
+
+function minPreviousCharges(frequency: string): number {
+  return frequency === "yearly" ? RECURRING_MIN_PREVIOUS_YEARLY : RECURRING_MIN_PREVIOUS;
 }
 
 function rawAbsAmount(tx: Pick<AnomalyTransaction, "amount">): number {
@@ -213,6 +240,28 @@ export function detectDoubleCharges(
   for (const list of groups.values()) {
     if (list.length < 2) continue;
     const sorted = [...list].sort(byDateThenId);
+
+    // Measure whether repeats are already habitual in the loaded history so daily coffee,
+    // fares or parking do not flood the user. Different-day repeats and same-day repeats
+    // are tracked separately so a genuine same-day double tap is still flagged even for a
+    // habitual daily expense (unless same-day repeats are habitual too).
+    const countByDate = new Map<string, number>();
+    for (const tx of sorted) {
+      countByDate.set(tx.date, (countByDate.get(tx.date) ?? 0) + 1);
+    }
+    const uniqueDates = [...countByDate.keys()].sort();
+    let differentDayRepeats = 0;
+    for (let i = 0; i < uniqueDates.length - 1; i++) {
+      const gap = daysBetween(uniqueDates[i], uniqueDates[i + 1]);
+      if (gap > 0 && gap <= DOUBLE_CHARGE_MAX_DAYS) differentDayRepeats++;
+    }
+    let sameDayRepeatDates = 0;
+    for (const count of countByDate.values()) {
+      if (count >= 2) sameDayRepeatDates++;
+    }
+    const differentDayHabitual = differentDayRepeats >= DOUBLE_CHARGE_HABIT_MIN_REPEATS;
+    const sameDayHabitual = sameDayRepeatDates >= DOUBLE_CHARGE_HABIT_MIN_REPEATS;
+
     for (let i = 0; i < sorted.length - 1; i++) {
       const a = sorted[i];
       const b = sorted[i + 1];
@@ -220,6 +269,7 @@ export function detectDoubleCharges(
       if (a.id === b.id) continue;
       const gap = daysBetween(a.date, b.date);
       if (gap < 0 || gap > DOUBLE_CHARGE_MAX_DAYS) continue;
+      if (gap === 0 ? sameDayHabitual : differentDayHabitual) continue;
       // Exclude an expected daily recurring item that legitimately repeats within 2 days.
       if (a.recurringItemId != null && b.recurringItemId != null && a.recurringItemId === b.recurringItemId) {
         const item = recurringById.get(a.recurringItemId);
@@ -260,16 +310,15 @@ export function detectRecurringPriceRises(
 
   const out: AnomalyFinding[] = [];
   for (const item of recurringItems) {
-    if (item.type === "income" || !item.active || item.paused || item.dismissed) continue;
-    // Variable bills fluctuate naturally; large spikes are handled by detectUnusualAmounts.
-    if (item.amountMode === "variable") continue;
+    if (!isHandledByPriceRiseRule(item)) continue;
+    const minPrev = minPreviousCharges(item.frequency);
     const txs = byItem.get(item.id);
-    if (!txs || txs.length < RECURRING_MIN_PREVIOUS + 1) continue;
+    if (!txs || txs.length < minPrev + 1) continue;
     const sorted = [...txs].sort(byDateThenId);
     const runStarts = chargeRunStarts(sorted.map((t) => t.date), item.frequency);
     const runStart = runStarts[runStarts.length - 1];
     const run = sorted.slice(runStart);
-    if (run.length < RECURRING_MIN_PREVIOUS + 1) continue;
+    if (run.length < minPrev + 1) continue;
 
     // Walk back while charges match the latest price (same pattern as recurring-charges.tsx)
     // so dismissing a price rise keeps it dismissed on subsequent charges at that same price.
@@ -279,14 +328,14 @@ export function detectRecurringPriceRises(
     while (since > 0 && toCents(effectiveAmount(run[since - 1])) === latestCents) {
       since--;
     }
-    if (since < RECURRING_MIN_PREVIOUS) continue;
+    if (since < minPrev) continue;
 
     const firstRiseTx = run[since];
     // Only surface price rises that started inside the recent window.
     if (firstRiseTx.date < cutoff) continue;
 
     const prevSlice = run.slice(Math.max(0, since - RECURRING_PREV_LOOKBACK), since);
-    if (prevSlice.length < RECURRING_MIN_PREVIOUS) continue;
+    if (prevSlice.length < minPrev) continue;
     const prevMedian = roundToCents(median(prevSlice.map(effectiveAmount)));
     if (prevMedian <= 0) continue;
 
@@ -294,6 +343,7 @@ export function detectRecurringPriceRises(
     const diff = roundToCents(latestAmount - prevMedian);
     if (diff / prevMedian < RECURRING_RISE_MIN_RATIO) continue;
 
+    const plateauTxs = run.slice(since);
     out.push({
       key: `recurringPriceRise:${item.id}:${firstRiseTx.id}`,
       kind: "recurringPriceRise",
@@ -304,8 +354,8 @@ export function detectRecurringPriceRises(
       referenceAmount: prevMedian,
       diff,
       pct: Math.round((diff / prevMedian) * 100),
-      href: movementHref([firstRiseTx], { recurring: true }),
-      transactionIds: [firstRiseTx.id],
+      href: movementHref([latestTx], { recurring: true }),
+      transactionIds: plateauTxs.map((t) => t.id),
       recurringItemId: item.id,
     });
   }
@@ -317,15 +367,18 @@ export function detectUnusualAmounts(
   cutoff: string,
   suppressTxIds: ReadonlySet<number> = new Set(),
   recurringById: ReadonlyMap<number, AnomalyRecurringItem> = new Map(),
+  netReimbursements = false,
 ): AnomalyFinding[] {
-  if (eligible.length < UNUSUAL_MIN_SAMPLES + 1) return [];
-  const userMedian = median(eligible.map(effectiveAmount));
+  const amountOf = (tx: AnomalyTransaction) => netExpenseAmount(tx, netReimbursements);
+  const nonzero = netReimbursements ? eligible.filter((tx) => amountOf(tx) > 0) : eligible;
+  if (nonzero.length < UNUSUAL_MIN_SAMPLES + 1) return [];
+  const userMedian = median(nonzero.map(amountOf));
   if (userMedian <= 0) return [];
   const spendingFloor = userMedian * UNUSUAL_SPENDING_FLOOR_FACTOR;
 
   const byCounterparty = new Map<string, AnomalyTransaction[]>();
   const byCategory = new Map<number, AnomalyTransaction[]>();
-  for (const tx of eligible) {
+  for (const tx of nonzero) {
     const cp = counterpartyKey(tx);
     if (cp) {
       const list = byCounterparty.get(cp);
@@ -340,18 +393,21 @@ export function detectUnusualAmounts(
   }
 
   const out: AnomalyFinding[] = [];
-  for (const tx of eligible) {
+  for (const tx of nonzero) {
     if (tx.date < cutoff) continue;
     if (suppressTxIds.has(tx.id)) continue;
+
+    // Charges of a fixed recurring item handled by the price-rise rule never raise
+    // unusualAmount, so dismissing a rise stays dismissed on every subsequent charge.
+    const linkedRecurring = tx.recurringItemId != null ? recurringById.get(tx.recurringItemId) : undefined;
+    if (linkedRecurring && isHandledByPriceRiseRule(linkedRecurring)) continue;
 
     const cp = counterpartyKey(tx);
     const merchantHistory = cp
       ? (byCounterparty.get(cp) ?? []).filter((h) => h.id !== tx.id && h.date <= tx.date)
       : [];
-    const linkedRecurring = tx.recurringItemId != null ? recurringById.get(tx.recurringItemId) : undefined;
-    const isFixedRecurring = linkedRecurring != null && linkedRecurring.amountMode !== "variable";
     const categoryHistory =
-      !isFixedRecurring && merchantHistory.length < UNUSUAL_MIN_SAMPLES && tx.categoryId != null
+      merchantHistory.length < UNUSUAL_MIN_SAMPLES && tx.categoryId != null
         ? (byCategory.get(tx.categoryId) ?? []).filter((h) => h.id !== tx.id && h.date <= tx.date)
         : [];
 
@@ -363,11 +419,11 @@ export function detectUnusualAmounts(
           : null;
     if (!basis) continue;
 
-    const samples = (basis === "merchant" ? merchantHistory : categoryHistory).map(effectiveAmount);
+    const samples = (basis === "merchant" ? merchantHistory : categoryHistory).map(amountOf);
     const baseline = roundToCents(median(samples));
     if (baseline <= 0) continue;
 
-    const amount = effectiveAmount(tx);
+    const amount = amountOf(tx);
     const diff = roundToCents(amount - baseline);
     if (diff < spendingFloor) continue;
     if (amount < baseline * UNUSUAL_MIN_RATIO) continue;
@@ -410,7 +466,7 @@ export function detectAnomalies(input: AnomalyInputs): AnomalyFinding[] {
   const priceRises = detectRecurringPriceRises(eligible, input.recurringItems, cutoff);
   const suppressed = new Set(priceRises.flatMap((f) => f.transactionIds));
   const doubleCharges = detectDoubleCharges(eligible, recurringById, cutoff);
-  const unusualAmounts = detectUnusualAmounts(eligible, cutoff, suppressed, recurringById);
+  const unusualAmounts = detectUnusualAmounts(eligible, cutoff, suppressed, recurringById, input.netReimbursements === true);
 
   const dismissed = input.dismissedKeys ?? new Set<string>();
   return [...doubleCharges, ...priceRises, ...unusualAmounts]

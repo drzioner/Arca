@@ -19,7 +19,7 @@ import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } 
 import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
-import { runNotificationChecks } from "@/lib/notifications";
+import { scheduleNotificationChecks } from "@/lib/notifications";
 
 // The columns a client may set. Everything else in a request body is dropped, so a body
 // can never touch `id`, `importHash`, `reportedBalance` or `createdAt`.
@@ -65,6 +65,28 @@ type TransactionPatch = Partial<Pick<typeof transactions.$inferInsert, WritableF
 
 /** Fields whose change recalculates an income row's automatic funds month. */
 const FUNDS_TRIGGERS = ["date", "categoryId", "recurringItemId", "direction", "fundsMonth", "fundsMonthManual"] as const;
+
+/** Fields whose change can create or resolve a budget, bill, payday or anomaly notice. */
+const NOTICE_TRIGGERS = [
+  "amount",
+  "correctedAmount",
+  "date",
+  "direction",
+  "categoryId",
+  "isManualTransfer",
+  "notTransfer",
+  "excludeFromReports",
+  "isReimbursement",
+  "expectedReimbursement",
+  "sharedWithCount",
+  "recurringItemId",
+  "merchantId",
+  "description",
+  "customName",
+  "account",
+  "fundsMonth",
+  "fundsMonthManual",
+] as const;
 
 /** Keeps only the writable columns of a request body; `null` means "unknown body". */
 function pickWritable(body: unknown): TransactionPatch | null {
@@ -266,6 +288,7 @@ async function handlePatch(req: NextRequest) {
       .where(eq(transactions.id, id))
       .returning();
 
+    scheduleNotificationChecks();
     return NextResponse.json(row);
   }
 
@@ -306,7 +329,7 @@ async function handlePatch(req: NextRequest) {
     // A date, category or recurring link change recalculates the automatic funds months.
     if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
     const activityId = await recordActivity(moveEntry);
-    if (data.categoryId !== undefined && result.length > 0) void runNotificationChecks();
+    if (result.length > 0 && NOTICE_TRIGGERS.some((key) => data[key] !== undefined)) scheduleNotificationChecks();
     return NextResponse.json({ updated: result.length, activityId });
   }
 
@@ -337,7 +360,7 @@ async function handlePatch(req: NextRequest) {
     // Filing by description is a category change: the automatic funds months follow.
     if (result.length > 0) {
       await recalculateFundsMonths(result.map((row) => row.id));
-      void runNotificationChecks();
+      scheduleNotificationChecks();
     }
     return NextResponse.json({ updated: result.length });
   }
@@ -422,7 +445,7 @@ async function handlePatch(req: NextRequest) {
   if (row.goalId) {
     await adjustGoalAmount(row.goalId, goalDeltaForTransaction(row.direction, getTransactionSplitTotal(row.amount, row.correctedAmount)));
   }
-  if (data.categoryId !== undefined) void runNotificationChecks();
+  if (NOTICE_TRIGGERS.some((key) => data[key] !== undefined)) scheduleNotificationChecks();
 
   // The stored, recalculated row: a date or category change may have moved the funds
   // month after the update above, and the client shows what the server keeps.
@@ -558,7 +581,7 @@ async function handlePost(req: NextRequest) {
   }
   // The sidebar's account balances (root layout) include this row now.
   revalidatePath("/", "layout");
-  if (row.direction === "expense" && !row.isManualTransfer) void runNotificationChecks();
+  if (row.direction === "expense" && !row.isManualTransfer) scheduleNotificationChecks();
   if (idempotencyKey) {
     // Stored only after everything above succeeded, so a crash in between (documented
     // limitation) may duplicate on resend instead of losing the expense.
@@ -589,11 +612,13 @@ async function handleDelete(req: NextRequest) {
     if (ids.length === 0) return NextResponse.json({ ok: true });
     deleteTransactionsAtomic(ids);
     revalidatePath("/", "layout");
+    scheduleNotificationChecks();
     return NextResponse.json({ ok: true });
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
   deleteTransactionsAtomic([id]);
   revalidatePath("/", "layout");
+  scheduleNotificationChecks();
   return NextResponse.json({ ok: true });
 }

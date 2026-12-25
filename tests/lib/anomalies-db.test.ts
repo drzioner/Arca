@@ -133,4 +133,89 @@ describe("anomalies persistence and notifications", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("loads enough history to detect a yearly recurring price rise beyond 540 days", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { getActiveAnomalies } = await import("@/lib/anomalies");
+    await db.delete(s.anomalyDismissals);
+    await db.delete(s.transactions);
+    await db.delete(s.recurringItems);
+
+    const [item] = await db
+      .insert(s.recurringItems)
+      .values({ name: "Yearly Cloud", type: "subscription", frequency: "yearly", amountMode: "fixed", active: true })
+      .returning();
+    // 570 days apart: within chargeRunStarts yearly non-gap threshold (<= 579 days), past old 540-day lookback.
+    await db.insert(s.transactions).values([
+      { date: "2025-05-25", direction: "expense", type: "vast", amount: 90, description: "Yearly Cloud", account: "ACC-1", recurringItemId: item.id, source: "manual" },
+      { date: "2026-12-16", direction: "expense", type: "vast", amount: 115, description: "Yearly Cloud", account: "ACC-1", recurringItemId: item.id, source: "manual" },
+    ]);
+
+    const active = await getActiveAnomalies({ today: "2026-12-25" });
+    expect(active.map((a) => a.kind)).toEqual(["recurringPriceRise"]);
+  });
+
+  it("uses net shared-cost mode when computing unusualAmount from SQLite", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { getActiveAnomalies } = await import("@/lib/anomalies");
+    await db.delete(s.anomalyDismissals);
+    await db.delete(s.reimbursements);
+    await db.delete(s.transactions);
+    await db.delete(s.recurringItems);
+    await db.delete(s.appSettings);
+
+    await db.insert(s.transactions).values([
+      { date: "2026-09-01", direction: "expense", type: "variabel", amount: 40, description: "River Grill", account: "ACC-1", source: "manual" },
+      { date: "2026-09-15", direction: "expense", type: "variabel", amount: 42, description: "River Grill", account: "ACC-1", source: "manual" },
+      { date: "2026-10-01", direction: "expense", type: "variabel", amount: 38, description: "River Grill", account: "ACC-1", source: "manual" },
+      { date: "2026-10-15", direction: "expense", type: "variabel", amount: 40, description: "River Grill", account: "ACC-1", source: "manual" },
+    ]);
+    await db.insert(s.transactions).values({
+      date: "2026-12-20",
+      direction: "expense",
+      type: "variabel",
+      amount: 160,
+      sharedWithCount: 4,
+      expectedReimbursement: 120,
+      description: "River Grill",
+      account: "ACC-1",
+      source: "manual",
+    });
+
+    await db.insert(s.appSettings).values({ key: "shared_cost_mode", value: "net" });
+    expect(await getActiveAnomalies({ today: "2026-12-25" })).toEqual([]);
+
+    await db.delete(s.appSettings);
+    await db.insert(s.appSettings).values({ key: "shared_cost_mode", value: "gross" });
+    expect((await getActiveAnomalies({ today: "2026-12-25" })).map((a) => a.kind)).toEqual(["unusualAmount"]);
+  });
+
+  it("re-filters anomaly drafts against current dismissals right before writing", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { dismissAnomaly } = await import("@/lib/anomalies");
+    const { listNotifications, writeDueNotices } = await import("@/lib/notifications");
+    await db.delete(s.notifications);
+    await db.delete(s.anomalyDismissals);
+
+    // Simulate a draft already computed before the user dismissed it concurrently.
+    const key = "doubleCharge:10:11";
+    await dismissAnomaly(key, "doubleCharge", userId);
+
+    const written = await writeDueNotices(
+      [
+        {
+          kind: "possibleDoubleCharge",
+          subject: key,
+          params: { name: "Harbor Shop", amount: 55, date: "2026-12-21", previousDate: "2026-12-20", sameDay: "no" },
+          href: "/transactions?direction=expense",
+        },
+      ],
+      "2026-12-25",
+    );
+    expect(written).toEqual([]);
+    expect((await listNotifications(userId, "es")).items).toEqual([]);
+  });
 });

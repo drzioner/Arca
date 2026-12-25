@@ -18,6 +18,9 @@ Aprende conceptos de dinero con tus propios números
   - **Tasa efectiva anual vs. mensual** en Costo de tarjeta/préstamo y Deudas (diferencia por interés compuesto frente a multiplicar la tasa mensual por 12).
   - **Págate primero** en Inicio y Metas alrededor de la fecha de ingreso.
 
+### 🐛 Correcciones
+- Inicio y Salud financiera fijan la moneda del hogar antes de formatear los importes en el servidor, evitando que se muestren en euros cuando la app usa otra moneda.
+
 ## 1.36.0 — 2026-12-25
 Arca te avisa si algo se sale de lo normal
 
@@ -26,6 +29,12 @@ Arca te avisa si algo se sale de lo normal
 - Cada aviso explica en una frase qué se detectó y por qué puede importar, enlaza al movimiento o movimientos y tiene el botón «Está bien» para descartarlo de forma permanente (nueva tabla `anomaly_dismissals`). Los importes respetan el modo privacidad y la moneda configurada.
 - Tres tipos nuevos de notificación (`possibleDoubleCharge`, `unusualAmount`, `recurringPriceRise`) con su interruptor en Ajustes › Notificaciones; se ocultan al descartarlos o cuando dejan de cumplirse, y un fallo en el cálculo nunca retira avisos existentes.
 - Las comprobaciones de notificaciones también se ejecutan en segundo plano (sin frenar la respuesta ni duplicar avisos) al registrar un gasto manual, al asignar una categoría y al recibir una alerta bancaria en `/api/ingest`.
+
+### 🐛 Correcciones
+- Corregido el marcador de `home.anomalies.moreCount` en los tres idiomas (`{count}` en lugar de `{#}`) y la descripción en español de `possibleDoubleCharge` («en un plazo de dos días»).
+- Los gastos de un recurrente fijo ya no generan avisos `unusualAmount` tras una subida de precio; `recurringPriceRise` incluye toda la nueva meseta en `transactionIds`, enlaza al último cobro y admite un solo cobro previo en pagos anuales con mayor historial cargado.
+- `detectDoubleCharges` evita alertar pares en días distintos cuando ese gasto ya se repite habitualmente (p. ej. café o transporte diario), pero sigue alertando duplicados el mismo día salvo que también sean habituales.
+- `unusualAmount` usa el importe neto en modo de gastos compartidos neto, las exclusiones de movimientos divididos se filtran en SQL (`NOT EXISTS`), los descartes se vuelven a comprobar de forma atómica antes de insertar y las comprobaciones inmediatas se agrupan con debounce (`unref`) en `POST`, `PATCH`, `DELETE /api/transactions`, `/api/ingest` y `resolveMovementAction`.
 
 ## 1.35.0 — 2026-12-25
 Arca te guía mientras anotas
