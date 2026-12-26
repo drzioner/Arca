@@ -376,12 +376,13 @@ function AddChoice({ icon, title, hint, onClick }: { icon: React.ReactNode; titl
 
 function RowTrailing({ value, editLabel }: { value: number | null; editLabel: string }) {
   return (
-    <>
-      {value != null && <Amount value={value} className="shrink-0 text-[17px]" />}
-      <span aria-hidden title={editLabel} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink">
+    <span className="flex shrink-0 items-center gap-2 sm:gap-3">
+      {value != null && <Amount value={value} className="shrink-0 text-[15px] sm:text-[17px]" />}
+      {/* On phones the whole row taps to edit; hiding the redundant pencil button gives account names room to breathe. */}
+      <span aria-hidden title={editLabel} className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-clear-tile text-clear-ink sm:inline-flex">
         <IconPencil size={18} stroke={2} />
       </span>
-    </>
+    </span>
   );
 }
 

@@ -92,13 +92,13 @@ export function AppLockStep({
   });
 
   const keyClass =
-    "h-14 cursor-pointer rounded-clear-tile border-0 text-[22px] font-bold tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-clear-ember/50";
+    "h-10 cursor-pointer rounded-clear-tile border-0 text-[19px] font-bold tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-clear-ember/50 sm:h-14 sm:text-[22px]";
 
   return (
     <>
       <StepHeading title={t("title")} subtitle={t("subtitle", { app: tApp("appName") })} />
 
-      <section aria-labelledby="ob-pin-stage" className="flex flex-col items-center gap-4 pt-1">
+      <section aria-labelledby="ob-pin-stage" className="flex flex-col items-center gap-2 sm:gap-4 sm:pt-1">
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           <h2 id="ob-pin-stage" className="m-0 text-lg font-bold">{stage === "choose" ? t("choose") : t("confirm")}</h2>
           {stage === "confirm" && (
@@ -125,7 +125,7 @@ export function AppLockStep({
           stage === "choose" && <span className="text-[13px] text-clear-muted">{t("lengthHint")}</span>
         )}
 
-        <div ref={keypadRef} role="group" aria-label={t("keypad")} className="mt-1 grid grid-cols-[repeat(3,minmax(0,96px))] gap-2">
+        <div ref={keypadRef} role="group" aria-label={t("keypad")} className="mt-0.5 grid w-full max-w-[304px] grid-cols-3 gap-1 sm:mt-1 sm:gap-2">
           {KEYS.map((k) => (
             <button key={k} type="button" onClick={() => value.length < length && setValue(value + k)} className={cn(keyClass, "bg-clear-tile text-clear-ink hover:bg-clear-line")}>
               {k}

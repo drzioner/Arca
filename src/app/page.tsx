@@ -298,16 +298,11 @@ export default async function HomePage({
         </div>
       </div>
 
-      <HomeReviewCard items={reviewItems} />
-
-      {/* One grid for every card, so columns line up from row to row: three columns from
-          xl (two from lg). Safe to spend, this month and income vs spending on top; then
-          money flow (two columns from xl) beside net worth; then what's coming up and the
-          accounts beside recent activity. */}
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <HomeHero
           figures={hero}
           resetsOn={hero ? shortDate(hero.resetsOn) : ""}
+          periodRange={`${shortDate(budgetOverview.from)} – ${shortDate(budgetOverview.to)}`}
           spendByDay={spendByDay}
           free={freeState ? {
             until: shortDate(freeState.until),
@@ -319,6 +314,7 @@ export default async function HomePage({
             categories: freeState.breakdown.categories,
           } : null}
         />
+        <HomeReviewCard items={reviewItems} className="col-span-full lg:order-2" />
         {hasTransactions ? (
           <>
             <ThisMonthCard
@@ -342,15 +338,15 @@ export default async function HomePage({
 
             {/* Money flow and net worth share a row, so they're the same height; both
                 charts stretch to fill it. */}
-            <div className="flex min-w-0 xl:col-span-2 [&>*]:flex-1">
+            <div className="flex min-w-0 lg:order-3 xl:col-span-2 [&>*]:flex-1">
               <MoneyFlowCard days={data.flowDays} expected={expectedFlow} today={today} />
             </div>
-            <div className="flex min-w-0 [&>*]:flex-1">
+            <div className="flex min-w-0 lg:order-3 [&>*]:flex-1">
               <NetWorthCard data={netWorth} />
             </div>
             {/* Coming up and the accounts share the height of recent activity equally; the
                 account tiles grow to fill their card. */}
-            <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5 lg:order-3">
               <div className="flex flex-1 flex-col [&>*]:flex-1">
                 <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} totalEstimated={billsDueEstimated} today={today} />
               </div>
@@ -358,7 +354,7 @@ export default async function HomePage({
                 <AccountsCard accounts={accounts} total={accountsTotal} overdraftMode={overdraftMode} />
               </div>
             </div>
-            <div className="min-w-0 xl:col-span-2">
+            <div className="min-w-0 lg:order-3 xl:col-span-2">
               <HomeRecentActivity recent={data.recent} categories={data.allCategories} savingsGoals={data.savingsGoals} />
             </div>
           </>

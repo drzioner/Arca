@@ -253,7 +253,10 @@ export async function HealthTab() {
   const prev = [...history].reverse().find((h) => h.month < currentMonth) ?? null;
   const prevScore = prev ? Math.round(prev.score) : null;
   const delta = prevScore == null ? null : score - prevScore;
-  const recent = history.slice(-6);
+  const recent = history.slice(-6).map((h) => ({
+    month: h.month,
+    score: h.month === currentMonth ? score : Math.round(h.score),
+  }));
 
   const top = health.opportunities[0] ?? null;
   const measured = health.categories.filter((c) => c.available).length;
@@ -307,7 +310,7 @@ export async function HealthTab() {
             {top ? t("focus", { area: t(`area.${top.key}`) }) : t("allFull")}
             {measured < health.categories.length && <> {t("partial", { count: measured, total: health.categories.length })}</>}
           </p>
-          {recent.length >= 2 && <ScoreTrend recent={recent.map((h) => ({ month: h.month, score: Math.round(h.score) }))} currentMonth={currentMonth} monthName={monthName} t={t} />}
+          {recent.length >= 2 && <ScoreTrend recent={recent} currentMonth={currentMonth} monthName={monthName} t={t} />}
         </div>
       </ClearCard>
 
@@ -336,6 +339,7 @@ export async function HealthTab() {
       {history.length > 0 && (
         <HistoryCard
           history={history}
+          liveScore={score}
           totals={totals}
           currentMonth={currentMonth}
           financialMonth={financialMonth}
@@ -509,16 +513,18 @@ function AreaCard({ cat, value, unit, detail, t }: { cat: HealthCategoryResult; 
   const status = areaStatus(cat.ratio);
   const titleId = `health-area-${cat.key}`;
   return (
-    <ClearCard aria-labelledby={titleId} className="gap-4 p-[22px]">
-      <div className="flex items-center gap-3">
-        <IconTile tone={meta.tone}>
-          <Icon aria-hidden />
-        </IconTile>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h3 id={titleId} className="m-0 text-base leading-snug font-bold whitespace-normal break-words">{t(`area.${cat.key}`)}</h3>
+    <ClearCard aria-labelledby={titleId} className="gap-3.5 p-[22px]">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <IconTile tone={meta.tone}>
+            <Icon aria-hidden />
+          </IconTile>
+          <ClearChip tone={status.tone} className="shrink-0 whitespace-nowrap">{t(`status.${status.key}`)}</ClearChip>
+        </div>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 id={titleId} className="m-0 text-base leading-snug font-bold text-balance">{t(`area.${cat.key}`)}</h3>
           <span className="text-[13px] text-clear-muted">{t("upTo", { count: cat.maxPoints })}</span>
         </div>
-        <ClearChip tone={status.tone} className="shrink-0 whitespace-nowrap">{t(`status.${status.key}`)}</ClearChip>
       </div>
       <div className="flex items-baseline justify-between gap-3">
         <span className="inline-flex min-w-0 flex-wrap items-baseline gap-2">
@@ -541,6 +547,7 @@ const HISTORY_COLS = "grid grid-cols-[minmax(170px,1.3fr)_minmax(220px,1.8fr)_re
 
 function HistoryCard({
   history,
+  liveScore,
   totals,
   currentMonth,
   financialMonth,
@@ -550,6 +557,7 @@ function HistoryCard({
   t,
 }: {
   history: { month: string; score: number; netWorth: number | null }[];
+  liveScore: number;
   totals: Map<string, MonthTotals>;
   currentMonth: string;
   financialMonth: FinancialMonthConfig;
@@ -559,9 +567,10 @@ function HistoryCard({
   t: Translate;
 }) {
   const short = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(dateLocale, { day: "numeric", month: "short" });
+  const scoreOf = (h: { month: string; score: number }) => (h.month === currentMonth ? liveScore : Math.round(h.score));
   const rows = history.map((h, i) => {
-    const score = Math.round(h.score);
-    const change = i > 0 ? score - Math.round(history[i - 1].score) : null;
+    const score = scoreOf(h);
+    const change = i > 0 ? score - scoreOf(history[i - 1]) : null;
     const tot = totals.get(h.month);
     const has = tot != null && (tot.income > 0 || tot.expenses > 0);
     return {

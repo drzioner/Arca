@@ -76,6 +76,7 @@ export function AppShell({
       <ConfirmProvider>
         {/* The global "+" — its menu and the create dialogs it opens (shell/quick-add). */}
         <QuickAddProvider enabled={!chromeless}>
+          {!chromeless && <PhoneUtilityBar pathname={pathname} unreadNotificationCount={unreadNotificationCount} />}
           {children}
           {!chromeless && (
             <>
@@ -381,6 +382,42 @@ function PhoneTabBar({ pathname, hidden }: { pathname: string; hidden: boolean }
         ))}
       </nav>
       <PhoneSearch />
+    </div>
+  );
+}
+
+/** Compact phone-only top utility bar on non-Home main screens so Settings and the
+ *  notifications bell are always one tap away without crowding the floating dock. */
+function PhoneUtilityBar({ pathname, unreadNotificationCount }: { pathname: string; unreadNotificationCount: number }) {
+  const t = useTranslations("nav");
+  if (
+    pathname === "/" ||
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/notifications") ||
+    pathname.startsWith("/transactions/add")
+  ) {
+    return null;
+  }
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-clear-line/60 bg-clear-ground px-4 pt-[calc(var(--sat)+10px)] pb-2.5 font-clear text-clear-ink lg:hidden">
+      <Wordmark className="text-base" />
+      <div className="flex items-center gap-2">
+        <Link
+          href="/notifications"
+          aria-label={unreadNotificationCount > 0 ? t("notificationsBadge", { count: unreadNotificationCount }) : t("notifications")}
+          className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-clear-card text-clear-ink no-underline transition-transform active:scale-95"
+        >
+          <IconBell size={20} stroke={2} aria-hidden />
+          {unreadNotificationCount > 0 && <span aria-hidden className="absolute top-1.5 right-2 size-2 rounded-full bg-clear-ember ring-2 ring-clear-card" />}
+        </Link>
+        <Link
+          href="/settings"
+          aria-label={t("settings")}
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-clear-card text-clear-ink no-underline transition-transform active:scale-95"
+        >
+          <IconSettings size={20} stroke={2} aria-hidden />
+        </Link>
+      </div>
     </div>
   );
 }

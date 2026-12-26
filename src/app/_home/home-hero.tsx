@@ -39,12 +39,15 @@ export interface HomeHeroFree {
 export async function HomeHero({
   figures,
   resetsOn,
+  periodRange,
   spendByDay,
   free,
 }: {
   figures: SafeToSpend | null;
   /** Formatted reset day ("25 Oct"). */
   resetsOn: string;
+  /** Formatted budget period range ("1 oct – 31 oct"). */
+  periodRange: string;
   /** Cumulative spend against the budget per day so far (lib/safe-to-spend budgetSpendByDay). */
   spendByDay: number[];
   /** "Libre hasta el próximo pago"; null while no next payday is known. */
@@ -74,7 +77,7 @@ export async function HomeHero({
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-clear-hero-ink-2">
             {figures && (
-              <span><MoneyText>{t("free.budgetLeft", { amount: formatEur(figures.amount) })}</MoneyText></span>
+              <span><MoneyText>{t("free.budgetLeft", { amount: formatEur(figures.amount), range: periodRange })}</MoneyText></span>
             )}
             <FreeBreakdown
               accounts={free.accounts}
@@ -135,7 +138,10 @@ export async function HomeHero({
   return (
     <ClearCard hero aria-labelledby="home-hero-title" className="gap-4" data-tip-anchor="homeHero">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 id="home-hero-title" className="m-0 text-[17px] font-bold">{t("title")}</h2>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id="home-hero-title" className="m-0 text-[17px] font-bold">{t("title")}</h2>
+          <span className="text-xs font-semibold text-clear-hero-ink-2">{periodRange}</span>
+        </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <ClearChip tone={paceTone} className="max-w-full" icon={pace === "onPace" ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
             {t(`pace.${pace}`)}

@@ -37,17 +37,18 @@ const TONES: Record<AnomalyKind, "peach" | "butter" | "ember"> = {
   recurringPriceRise: "ember",
 };
 
-const MAX_SHOWN = 5;
+const COMPACT_COUNT = 2;
 
 /**
  * Proactive "To review" card on Home: surfaces possible double charges, unusual amounts,
  * and recurring price increases, with a link to the movement(s) and a persistent
- * "It's fine" action. Renders nothing once empty.
+ * "It's fine" action. Starts compact when more than two findings exist.
  */
-export function HomeReviewCard({ items }: { items: HomeReviewItem[] }) {
+export function HomeReviewCard({ items, className }: { items: HomeReviewItem[]; className?: string }) {
   const t = useTranslations("home.anomalies");
   const router = useRouter();
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -55,7 +56,8 @@ export function HomeReviewCard({ items }: { items: HomeReviewItem[] }) {
   const visible = items.filter((item) => !dismissed.has(item.key));
   if (visible.length === 0) return null;
 
-  const shown = visible.slice(0, MAX_SHOWN);
+  const canExpand = visible.length > COMPACT_COUNT;
+  const shown = expanded ? visible : visible.slice(0, COMPACT_COUNT);
   const hiddenCount = Math.max(0, visible.length - shown.length);
 
   function dismiss(item: HomeReviewItem) {
@@ -79,10 +81,17 @@ export function HomeReviewCard({ items }: { items: HomeReviewItem[] }) {
   }
 
   return (
-    <ClearCard aria-labelledby="home-review-title" className="gap-4">
+    <ClearCard aria-labelledby="home-review-title" className={className ? `gap-3 ${className}` : "gap-3"}>
       <ClearCardHeader
         title={<span id="home-review-title">{t("title")}</span>}
-        subtitle={hiddenCount > 0 ? t("moreCount", { count: hiddenCount }) : t("subtitle", { count: visible.length })}
+        subtitle={t("subtitle", { count: visible.length })}
+        action={
+          canExpand ? (
+            <ClearButton variant="ghost" size="sm" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? t("showLess") : t("showAll", { count: hiddenCount })}
+            </ClearButton>
+          ) : undefined
+        }
       />
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
         {shown.map((item) => {

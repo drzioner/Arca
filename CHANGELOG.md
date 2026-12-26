@@ -4,6 +4,28 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.40.0 — 2026-12-26
+Cuentas más claras, sin cobros contados dos veces y mejor vista en celular
+
+### 🐛 Correcciones de cifras
+- **Tarjetas sin duplicar en próximos pagos y notificaciones:** si una tarjeta de crédito también está anotada en Deudas (enlazada o con el mismo nombre), su cuota ya no aparece dos veces.
+- **Pago de tarjeta fuera del gasto semanal:** el gráfico «Semana a semana» de Análisis ya no cuenta el pago de tu propia tarjeta como un gasto nuevo, porque las compras ya contaron.
+- **Tendencias sin sueldo doble:** cuando el sueldo de fin de mes corresponde al mes siguiente, ya no se suma también al mes actual mientras está pendiente.
+- **Subtotales diarios reales en Actividad:** cuando un gasto tiene un «monto corregido» y además un reembolso registrado ese mismo día, el subtotal del día suma los montos reales del banco para no descontar el reembolso dos veces.
+- **Reembolsos fuera de «Necesita revisión»:** un pago compartido marcado como reembolso ya no pide categoría.
+- **Tasa de ahorro en la revisión mensual:** ahora calcula `(ingresos − gastos) / ingresos`, igual que Salud financiera. El dinero movido a cuentas de ahorro pasa a llamarse «apartado» (`setAside`) para no confundir a la IA ni a ti.
+- **Salud financiera respeta el modo «excluir recurrentes»:** el cumplimiento del presupuesto ya descuenta los recibos recurrentes cuando tienes activada esa opción.
+- **Salud financiera no duplica tarjetas en deudas:** ahora aplica la misma regla que Deudas para no sumar dos veces una tarjeta de crédito al porcentaje de deuda.
+
+### ✨ Más claridad para empezar
+- **Tres palabras distintas para tres ideas distintas:** «Apartado» para el dinero movido a cuentas o categorías de ahorro (Inicio, Análisis, Tendencias y Revisión mensual), «Te queda por mes» para lo que sobra en Tendencias y «ahorrar (ingresos menos gastos)» en Salud financiera.
+- **Cada cifra dice qué mide y qué fechas cubre:** el colchón de emergencia aclara si usa gastos totales o esenciales; los distintos totales de recibos indican si son sin pagar, del presupuesto o todos los del mes; «Libre» y «Disponible para gastar» muestran su rango de fechas; Presupuesto distingue ingresos planeados de los recibidos en Inicio; Flujo de caja aclara que usa la fecha real del banco y no el mes que financia.
+- **Salud financiera consistente:** el mes actual en el gráfico y la tabla muestra siempre el mismo puntaje en vivo que la tarjeta principal, y la tarjeta de presupuesto aclara que mide solo meses cerrados.
+- **Inicio más despejado:** la tarjeta «Para revisar» pasa debajo de la cifra principal y empieza compacta cuando hay más de dos avisos.
+- **Ajustes y campana accesibles desde el celular:** en las demás pantallas principales aparecen arriba sin sobrecargar la barra inferior.
+- **Sin desbordes ni botones ocultos:** el botón para mover dinero en Presupuesto se ajusta en pantallas de 1280 px, los títulos de Salud ya no se parten letra por letra, el teclado del PIN cabe en celulares de 390 px y el botón «Empezar» de la bienvenida queda siempre visible con una línea que avisa si hay más contenido arriba.
+- **Portada de inicio de sesión corregida:** «Conoce cuánto puedes gastar. Cada día.» en lugar de «Sabe cuánto puedes gastar».
+
 ## 1.39.0 — 2026-12-26
 Etiquetas «Para» para repartir gastos entre personas y el hogar
 

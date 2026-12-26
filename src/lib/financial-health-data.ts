@@ -5,6 +5,7 @@ import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind } from "@/lib/money-kind";
 import { monthsWithSalaryIncome } from "@/lib/income-basis";
 import { getBankBalances } from "@/lib/account-balances";
+import { cardDebtsOnce } from "@/lib/card-debts";
 import { getDebtSummary } from "@/lib/debt-calculations";
 import { instalmentOn } from "@/lib/debt-terms";
 import { getBudgetRecurringMode, getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
@@ -206,7 +207,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
 }> {
   const months = windowMonths(financialMonth);
 
-  const [{ totals: monthTotals, salaryMonths, essentialByMonth }, liquidSavings, budgetRows, storedRecurring, debtSummary, estimates] = await Promise.all([
+  const [{ totals: monthTotals, salaryMonths, essentialByMonth }, liquidSavings, budgetRows, storedRecurring, debtSummary, bankBalances, estimates] = await Promise.all([
     loadMonthTotals(months, financialMonth),
     getLiquidSavings(),
     // Same "first active row wins" rule as getBudgetOverview, so the Health tab is
@@ -225,6 +226,7 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
         ),
       ),
     getDebtSummary(),
+    getBankBalances(),
     loadRecurringEstimates(financialMonth),
   ]);
   const recurring = withEstimates(storedRecurring, estimates);
@@ -271,9 +273,15 @@ export async function getHealthMetrics(financialMonth: FinancialMonthConfig): Pr
   const recurringRatio = avgIncome > 0 && recurring.length > 0 ? recurringMonthly / avgIncome : null;
 
   // ── Debt payments as a share of income. Only debts you owe that still have a
-  // balance left count; no debts at all is a real, measurable zero, not missing data.
-  const monthlyDebtPayments = (debtSummary?.debts ?? [])
-    .filter((d) => d.debt.direction !== "owed" && d.currentBalance > 0)
+  // balance left count, deduplicated against credit card accounts just like /debts;
+  // no debts at all is a real, measurable zero, not missing data.
+  const debtRows = debtSummary?.debts ?? [];
+  const once = cardDebtsOnce(
+    bankBalances.filter((b) => !b.netWorthExcluded),
+    debtRows.map((d) => ({ ...d.debt, currentBalance: d.owedBalance })),
+  );
+  const monthlyDebtPayments = debtRows
+    .filter((d) => d.debt.direction !== "owed" && d.currentBalance > 0 && !once.skipDebts.has(d.debt.id))
     .reduce((s, d) => s + instalmentOn(d.debt, d.currentBalance), 0);
   const debtRatio = avgIncome > 0 ? monthlyDebtPayments / avgIncome : null;
 

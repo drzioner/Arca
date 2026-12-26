@@ -3533,7 +3533,7 @@
     "overview": {
       "income": "Inkomen",
       "expenses": "Uitgaven",
-      "saved": "Gespaard",
+      "saved": "Opzijgezet",
       "largest": "Grootste uitgave",
       "largestWhere": "{name} · {date}",
       "avgPerDay": "Gemiddeld per dag",
@@ -3677,7 +3677,7 @@
       "noFinished": "Telt de lopende maand mee tot er een is afgerond",
       "split": "Verdeling tegenover je plan",
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
-      "savings": "Sparen",
+      "savings": "Opzijgezet",
       "splitDescription": "Nodig {needs}%, schulden {commitments}%, willen {wants}% en sparen {savings}% van inkomen",
       "splitNone": "Nog geen gegevens: geen afgeronde maand heeft salaris of terugkerend inkomen om mee te vergelijken.",
       "chartTitle": "Uitgaven per maand",
@@ -3985,12 +3985,12 @@
         "monthToMonth": "per maand"
       },
       "detail": {
-        "savingsRate": "Je hield de afgelopen {count, plural, one {maand} other {# maanden}} {amount} van {income} per maand over. Bij {target} krijg je de volle {max} punten.",
+        "savingsRate": "Je hield (inkomen min uitgaven) de afgelopen {count, plural, one {maand} other {# maanden}} {amount} van {income} per maand over. Bij {target} krijg je de volle {max} punten.",
         "savingsRateNegative": "Je gaf de afgelopen {count, plural, one {maand} other {# maanden}} {amount} per maand meer uit dan je verdiende.",
-        "emergencyFund": "Je {amount} aan spaargeld dekt {months, plural, one {# maand} other {# maanden}} aan uitgaven. Het doel is {target} maanden.",
-        "budgetAdherenceFull": "Je bleef elke gemeten maand binnen je budget.",
-        "budgetAdherenceOver": "Je uitgaven liepen in de gemeten maanden ruim over je budget.",
-        "budgetAdherence": "Gemiddeld liepen je uitgaven zo'n {pct} over je budget.",
+        "emergencyFund": "Je {amount} aan spaargeld dekt {months, plural, one {# maand} other {# maanden}} aan totale uitgaven. Het doel is {target} maanden.",
+        "budgetAdherenceFull": "Je bleef in elke afgesloten gemeten maand binnen je budget.",
+        "budgetAdherenceOver": "Je uitgaven liepen in de afgesloten gemeten maanden ruim over je budget.",
+        "budgetAdherence": "Gemiddeld liepen je uitgaven in de afgesloten gemeten maanden zo'n {pct} over je budget.",
         "recurringExpenses": "Vaste lasten kosten {amount} per maand. Op of onder {target} van je inkomen krijg je de volle punten.",
         "debtRatioNone": "Je hebt geen maandelijkse aflossingen, goed voor de volle punten.",
         "debtRatio": "Aflossingen kosten {amount} per maand. Schuldenvrij geeft de volle punten.",
@@ -4006,7 +4006,7 @@
         "incomeStability": "Heeft minstens drie afgesloten maanden met salaris of terugkerend inkomen nodig."
       },
       "history": "Geschiedenis per maand",
-      "historySubtitle": "Elke budgetmaand begint op de {day}e · de score wordt vastgelegd als de maand sluit",
+      "historySubtitle": "Elke budgetmaand begint op de {day}e · de huidige maand toont de live score; eerdere maanden blijven op de sluitingsscore",
       "month": "Maand",
       "score": "Gezondheid",
       "income": "Inkomen",
@@ -4291,7 +4291,7 @@
       "metrics": {
         "income": "Inkomen",
         "spending": "Uitgaven",
-        "savings": "Gespaard",
+        "savings": "Opzijgezet",
         "fixed": "Vaste lasten",
         "freeMoney": "Vrij besteedbaar",
         "cushion": "Sparen voor noodgevallen",
@@ -4374,7 +4374,9 @@
       "recurringPriceRise": {
         "sentence": "{name} steeg van {previous} naar {amount} (+{pct}%).",
         "why": "Een hogere vaste last laat elke maand minder ruimte over."
-      }
+      },
+      "showAll": "Toon nog {count}",
+      "showLess": "Toon minder"
     },
     "hero": {
       "title": "Beschikbaar om uit te geven",
@@ -4400,11 +4402,11 @@
       "free": {
         "title": "Vrij tot {date}",
         "missing": "Je komt {amount} tekort",
-        "budgetLeft": "Over van je budget: {amount}",
+        "budgetLeft": "Beschikbaar om uit te geven ({range}): {amount}",
         "showBreakdown": "Bekijk verdeling",
         "breakdownTitle": "Vrij tot volgende loondag",
         "accounts": "Op je rekeningen",
-        "bills": "Rekeningen vóór volgende loondag",
+        "bills": "Rekeningen vóór loondag (excl. kaarten)",
         "categories": "Categoriebudgetten",
         "categoryLine": "Limiet {limit} · Besteed {spent} · Over {left}",
         "total": "Vrij"
@@ -4412,11 +4414,11 @@
     },
     "month": {
       "title": "Deze maand",
-      "income": "Inkomsten",
+      "income": "Ontvangen inkomen",
       "spent": "Uitgegeven",
-      "saved": "Gespaard",
+      "saved": "Opzijgezet",
       "takenFromSavings": "Uit spaargeld gehaald",
-      "billsDue": "Nog te betalen",
+      "billsDue": "Openstaande rekeningen",
       "vsLastMonth": "t.o.v. vorige maand",
       "fixed": "waarvan {amount} vaste lasten",
       "ofIncome": "van je inkomen",
@@ -4514,8 +4516,8 @@
     "needsReview": "{count, plural, one {# transactie heeft een categorie nodig} other {# transacties hebben een categorie nodig}}",
     "flow": {
       "title": "Geldstroom",
-      "subtitle": "Geld erin en eruit, per dag opgeteld · {from} – {to}",
-      "in": "Erin",
+      "subtitle": "Op echte bankdatum (niet de maand die het dekt) · {from} – {to}",
+      "in": "Geld erin",
       "out": "Eruit",
       "net": "Netto",
       "empty": "Deze periode is er nog geen geld in of uit gegaan.",
@@ -4938,7 +4940,7 @@
         "underPace": "{amount} onder een gelijkmatig tempo voor dag {day}",
         "overPace": "{amount} boven een gelijkmatig tempo voor dag {day}",
         "spent": "{amount} uitgegeven",
-        "bills": "{amount} rekeningen",
+        "bills": "{amount} gebudgetteerde rekeningen",
         "today": "Vandaag",
         "allocated": "Verdeeld",
         "categories": "{count, plural, one {# categorie} other {# categorieën}}",
@@ -4970,7 +4972,7 @@
         "of": "<b>{actual}</b> van {target}",
         "target": "Doel",
         "actual": "Werkelijk",
-        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} recurring {Bij je vaste inkomen van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand binnenkwam: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.}}",
+        "onIncome": "{source, select, budget {Bij je totale budget van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} recurring {Bij je geplande vaste inkomen van {income} per maand: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.} other {Bij de {income} die deze maand is ontvangen: nodig {needs}, schulden {commitments}, willen {wants}, sparen {savings}.}}",
         "noIncome": "Geen vast inkomen ingesteld en nog geen inkomen deze maand, dus er valt nog niets te verdelen. Voeg je salaris toe als vast inkomen, of de percentages gelden zodra er inkomen binnenkomt."
       },
       "categories": {
@@ -5018,7 +5020,7 @@
         }
       },
       "bills": {
-        "title": "Rekeningen {month}",
+        "title": "Alle rekeningen van {month}",
         "view": "Alle rekeningen",
         "empty": "Geen rekeningen of abonnementen deze maand.",
         "stillToPay": "{amount} nog te betalen",
@@ -5380,7 +5382,7 @@
       },
       "thisMonth": {
         "title": "Betalingen deze maand",
-        "subtitle": "{amount} aan minimum · {count, plural, =0 {alles betaald} one {nog # te gaan} other {nog # te gaan}}",
+        "subtitle": "{amount} aan leningminimums · {count, plural, =0 {alles betaald} one {nog # te gaan} other {nog # te gaan}}",
         "paidMatched": "Betaald {date} · gevonden",
         "paidMarked": "Betaald {date} · door jou gemarkeerd",
         "paidUndated": "Betaald",
@@ -6855,11 +6857,11 @@
       "title": "Noodbuffer",
       "body": {
         "essential": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan vaste lasten en basisuitgaven ({monthly}/mnd). Voor {target} maanden mis je nog {gap}.",
-        "all": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan uitgaven ({monthly}/mnd). Voor {target} maanden mis je nog {gap}."
+        "all": "Je direct opneembare spaargeld ({savings}) dekt ongeveer {months} maanden aan totale uitgaven ({monthly}/maand). Tot een doel van {target} maanden mis je nog {gap}."
       },
       "reached": {
         "essential": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan basisuitgaven ({monthly}/mnd). Dat haalt een richtlijn van {target} maanden.",
-        "all": "Je direct beschikbare spaargeld ({savings}) dekt ongeveer {months} maanden aan uitgaven ({monthly}/mnd). Dat haalt een richtlijn van {target} maanden."
+        "all": "Je direct opneembare spaargeld ({savings}) dekt ongeveer {months} maanden aan totale uitgaven ({monthly}/maand). Daarmee haal je de richtlijn van {target} maanden."
       },
       "whyEssential": "Dit gebruikt je basisbehoeften en vaste verplichtingen: geld waar je snel bij kunt bij een tegenvaller.",
       "whyAll": "Zodra je categorieën als behoefte of verplichting markeert, richt deze berekening zich op je basisuitgaven.",

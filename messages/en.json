@@ -3533,7 +3533,7 @@
     "overview": {
       "income": "Income",
       "expenses": "Expenses",
-      "saved": "Saved",
+      "saved": "Set aside",
       "largest": "Largest expense",
       "largestWhere": "{name} · {date}",
       "avgPerDay": "Average per day",
@@ -3677,7 +3677,7 @@
       "noFinished": "Counts the month in progress until one has finished",
       "split": "Split vs your plan",
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
-      "savings": "Savings",
+      "savings": "Set aside",
       "splitDescription": "Needs {needs}%, commitments {commitments}%, wants {wants}% and savings {savings}% of income",
       "splitNone": "Not enough data yet: no completed month has salary or recurring income to compare.",
       "chartTitle": "Spending per month",
@@ -3985,12 +3985,12 @@
         "monthToMonth": "month to month"
       },
       "detail": {
-        "savingsRate": "You kept {amount} of {income} a month over the last {count, plural, one {month} other {# months}}. Reaching {target} earns the full {max} points.",
+        "savingsRate": "You saved (income minus spending) {amount} of {income} a month over the last {count, plural, one {month} other {# months}}. Reaching {target} earns the full {max} points.",
         "savingsRateNegative": "You spent {amount} a month more than you earned over the last {count, plural, one {month} other {# months}}.",
-        "emergencyFund": "Your {amount} in savings covers {months, plural, one {# month} other {# months}} of spending. {target} months is the goal.",
-        "budgetAdherenceFull": "You stayed within your budget in every month measured.",
-        "budgetAdherenceOver": "Spending ran well over your budget in the months measured.",
-        "budgetAdherence": "On average, spending ran about {pct} over your budget.",
+        "emergencyFund": "Your {amount} in savings covers {months, plural, one {# month} other {# months}} of total spending. {target} months is the goal.",
+        "budgetAdherenceFull": "You stayed within your budget in every completed month measured.",
+        "budgetAdherenceOver": "Your spending ran well over your budget in the completed months measured.",
+        "budgetAdherence": "On average your spending ran about {pct} over your budget in the completed months measured.",
         "recurringExpenses": "Fixed costs take {amount} a month. At or below {target} of income earns full points.",
         "debtRatioNone": "You have no monthly debt payments, which earns full points.",
         "debtRatio": "Debt payments take {amount} a month. Debt-free earns full points.",
@@ -4006,7 +4006,7 @@
         "incomeStability": "Needs at least three completed months with a salary or recurring income."
       },
       "history": "Monthly history",
-      "historySubtitle": "Each budget month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} · the score is saved when the month closes",
+      "historySubtitle": "Each budget month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} · the current month shows the live score; past months stay at close",
       "month": "Month",
       "score": "Health",
       "income": "Income",
@@ -4291,7 +4291,7 @@
       "metrics": {
         "income": "Income",
         "spending": "Spending",
-        "savings": "Savings",
+        "savings": "Set aside",
         "fixed": "Fixed commitments",
         "freeMoney": "Free money",
         "cushion": "Savings cushion",
@@ -4374,7 +4374,9 @@
       "recurringPriceRise": {
         "sentence": "{name} went up from {previous} to {amount} (+{pct}%).",
         "why": "A higher recurring charge leaves less available each month."
-      }
+      },
+      "showAll": "Show {count} more",
+      "showLess": "Show less"
     },
     "hero": {
       "title": "Available to spend",
@@ -4400,11 +4402,11 @@
       "free": {
         "title": "Free until {date}",
         "missing": "You are short {amount}",
-        "budgetLeft": "Left of your budget: {amount}",
+        "budgetLeft": "Available to spend ({range}): {amount}",
         "showBreakdown": "See breakdown",
         "breakdownTitle": "Free until next payday",
         "accounts": "In your accounts",
-        "bills": "Bills before next payday",
+        "bills": "Bills before payday (excl. cards)",
         "categories": "Category budgets",
         "categoryLine": "Limit {limit} · Spent {spent} · Left {left}",
         "total": "Free"
@@ -4412,11 +4414,11 @@
     },
     "month": {
       "title": "This month",
-      "income": "Income",
+      "income": "Income received",
       "spent": "Spent",
-      "saved": "Saved",
+      "saved": "Set aside",
       "takenFromSavings": "Taken from savings",
-      "billsDue": "Bills to come",
+      "billsDue": "Unpaid bills",
       "vsLastMonth": "vs last month",
       "fixed": "{amount} of it fixed costs",
       "ofIncome": "of income",
@@ -4514,8 +4516,8 @@
     "needsReview": "{count, plural, one {# transaction needs a category} other {# transactions need a category}}",
     "flow": {
       "title": "Money flow",
-      "subtitle": "Money in and out, added up day by day · {from} – {to}",
-      "in": "In",
+      "subtitle": "By actual bank date (not the month it funds) · {from} – {to}",
+      "in": "Cash in",
       "out": "Out",
       "net": "Net",
       "empty": "No money has moved this period yet.",
@@ -4938,7 +4940,7 @@
         "underPace": "{amount} under an even pace for day {day}",
         "overPace": "{amount} over an even pace for day {day}",
         "spent": "{amount} spent",
-        "bills": "{amount} bills",
+        "bills": "{amount} budgeted bills",
         "today": "Today",
         "allocated": "Allocated",
         "categories": "{count, plural, one {# category} other {# categories}}",
@@ -4970,7 +4972,7 @@
         "of": "<b>{actual}</b> of {target}",
         "target": "Target",
         "actual": "Actual",
-        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} recurring {On your regular income of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} other {On the {income} that came in this month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.}}",
+        "onIncome": "{source, select, budget {On your overall budget of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} recurring {On your planned regular income of {income} a month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.} other {On the {income} received this month: needs {needs}, commitments {commitments}, wants {wants}, savings {savings}.}}",
         "noIncome": "No recurring income set up and no income this month yet, so there is nothing to split. Add your salary as recurring income, or the percentages apply as soon as income comes in."
       },
       "categories": {
@@ -5018,7 +5020,7 @@
         }
       },
       "bills": {
-        "title": "{month} bills",
+        "title": "All {month} bills",
         "view": "Bills view",
         "empty": "No bills or subscriptions this month.",
         "stillToPay": "{amount} still to pay",
@@ -5380,7 +5382,7 @@
       },
       "thisMonth": {
         "title": "This month's payments",
-        "subtitle": "{amount} in minimums · {count, plural, =0 {all paid} one {# still to go} other {# still to go}}",
+        "subtitle": "{amount} in loan minimums · {count, plural, =0 {all paid} one {# still to go} other {# still to go}}",
         "paidMatched": "Paid {date} · matched",
         "paidMarked": "Paid {date} · marked by you",
         "paidUndated": "Paid",
@@ -6855,11 +6857,11 @@
       "title": "Emergency cushion",
       "body": {
         "essential": "Your liquid savings ({savings}) cover about {months} months of essential spending ({monthly}/month). A {target}-month buffer still needs {gap}.",
-        "all": "Your liquid savings ({savings}) cover about {months} months of spending ({monthly}/month). A {target}-month buffer still needs {gap}."
+        "all": "Your liquid savings ({savings}) cover about {months} months of total spending ({monthly}/month). Reaching a {target}-month target leaves {gap} to go."
       },
       "reached": {
         "essential": "Your liquid savings ({savings}) cover about {months} months of essential spending ({monthly}/month). That meets a {target}-month benchmark.",
-        "all": "Your liquid savings ({savings}) cover about {months} months of spending ({monthly}/month). That meets a {target}-month benchmark."
+        "all": "Your liquid savings ({savings}) cover about {months} months of total spending ({monthly}/month). You already reach a {target}-month buffer."
       },
       "whyEssential": "This uses your needs and fixed commitments: easy-to-reach cash that gives you breathing room when something unexpected happens.",
       "whyAll": "Once you tag categories as needs or commitments, this calculation will focus on essential spending.",

@@ -36,10 +36,15 @@ balance, a debt) is listed there with what it is.
 | Excluded from reports | nothing |
 
 - **spent** = needs + commitments + wants. Day-to-day consumption is spent minus commitments.
-- **saved** is what was put aside minus what was taken back. It is not income minus spent.
+- **saved** is what was put aside minus what was taken back ("Apartado" / "Set aside"). It is not income minus spent.
 - In net shared-cost mode a shared expense counts the household's part, on every screen.
 - Financial health takes reimbursements off a month's expenses in gross mode, for the
   savings rate only. That is the one deliberate difference.
+- Financial health's budget adherence honours the `budget_recurring_mode` setting
+  (`exclude` leaves recurring-matched expenses out of `variableSpend`), and its debt
+  ratio deduplicates card-linked debts with `cardDebtsOnce`, matching Plan › Debts.
+- The monthly AI review computes `savingsRatePct` as `(income - spending) / income`
+  (matching Health) and exposes money moved to savings separately as `setAside`.
 
 ## How own money is recognised
 

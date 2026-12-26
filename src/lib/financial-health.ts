@@ -133,7 +133,7 @@ export const HEALTH_CATEGORIES: readonly HealthCategoryDefinition[] = [
         : `Your spending exceeded your income by about ${pct(Math.abs(m.savingsRate!))} over the last ${months(m.monthsCovered)}.`,
     missingHint: "Needs at least one completed month with recorded income.",
     action: "Increase savings rate",
-    recommendation: `Setting aside a little more each month — around ${pct(SAVINGS_RATE_TARGET)} of income earns full marks here — would lift this the fastest.`,
+    recommendation: `Keeping a little more each month — around ${pct(SAVINGS_RATE_TARGET)} of income earns full marks here — would lift this the fastest.`,
   },
   {
     key: "emergencyFund",
@@ -156,10 +156,10 @@ export const HEALTH_CATEGORIES: readonly HealthCategoryDefinition[] = [
     // it slightly once a month has run more than 100% over.
     explain: (m) =>
       m.budgetAdherence! >= 0.99
-        ? "You stayed within your budget in every month measured."
+        ? "You stayed within your budget in every completed month measured."
         : m.budgetAdherence! <= 0
-          ? "Your spending ran well over your budget in the months measured."
-          : `On average your spending ran about ${pct(1 - m.budgetAdherence!)} over your budget.`,
+          ? "Your spending ran well over your budget in the completed months measured."
+          : `On average your spending ran about ${pct(1 - m.budgetAdherence!)} over your budget in the completed months measured.`,
     missingHint: "Needs an overall budget and at least one completed month of spending.",
     action: "Stay closer to your budget",
     recommendation: "Tightening the categories that most often run over would move this the most.",

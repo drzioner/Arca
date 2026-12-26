@@ -3,7 +3,7 @@
     "copyright": "© {year} Arca",
     "brand": {
       "label": "Acerca de Arca",
-      "title": "Sabe cuánto puedes gastar. Cada día.",
+      "title": "Conoce cuánto puedes gastar. Cada día.",
       "body": "Arca convierte las exportaciones de tu banco en un número claro: tu disponible para gastar hoy, después de recibos y ahorros. Hecho para hogares que comparten los gastos.",
       "previewSafeToSpend": "Disponible para gastar",
       "previewOnPace": "A buen ritmo",
@@ -3533,7 +3533,7 @@
     "overview": {
       "income": "Ingreso",
       "expenses": "Gastos",
-      "saved": "Ahorrado",
+      "saved": "Apartado",
       "largest": "Gasto más grande",
       "largestWhere": "{name} · {date}",
       "avgPerDay": "Promedio por día",
@@ -3670,14 +3670,14 @@
       "highest": "Más alto: {month} · {amount}",
       "noIncome": "No hay ingresos en estos meses",
       "noExpenses": "No hay gastos en estos meses",
-      "kept": "Ahorrado por mes",
-      "keptDescription": "Ahorrado por mes terminado: {months}",
+      "kept": "Te queda por mes",
+      "keptDescription": "Lo que te quedó por mes terminado: {months}",
       "positive": "{count} de {total} positivos",
       "finishedOnly": "solo meses terminados",
       "noFinished": "Cuenta el mes en curso hasta que termine uno",
       "split": "Reparto frente a tu plan",
       "splitPlan": "{needs} · {commitments} · {wants} · {savings}",
-      "savings": "Ahorros",
+      "savings": "Apartado",
       "splitDescription": "Necesidades {needs}%, compromisos {commitments}%, gustos {wants}% y ahorros {savings}% del ingreso",
       "splitNone": "Aún sin datos: ningún mes terminado tiene un sueldo o ingreso recurrente para comparar.",
       "chartTitle": "Gastos por mes",
@@ -3985,12 +3985,12 @@
         "monthToMonth": "mes a mes"
       },
       "detail": {
-        "savingsRate": "Ahorraste {amount} de {income} al mes {count, plural, one {en el último mes} other {en los últimos # meses}}. Llegar a {target} gana los {max} puntos completos.",
+        "savingsRate": "Ahorraste (ingresos menos gastos) {amount} de {income} al mes {count, plural, one {en el último mes} other {en los últimos # meses}}. Llegar a {target} gana los {max} puntos completos.",
         "savingsRateNegative": "Gastaste {amount} al mes más de lo que ganaste {count, plural, one {en el último mes} other {en los últimos # meses}}.",
-        "emergencyFund": "Tus {amount} en ahorros cubren {months, plural, one {# mes} other {# meses}} de gastos. La meta es {target} meses.",
-        "budgetAdherenceFull": "Te mantuviste dentro de tu presupuesto en todos los meses medidos.",
-        "budgetAdherenceOver": "Los gastos superaron bastante tu presupuesto en los meses medidos.",
-        "budgetAdherence": "En promedio, los gastos estuvieron unos {pct} por encima de tu presupuesto.",
+        "emergencyFund": "Tus {amount} en ahorros cubren {months, plural, one {# mes} other {# meses}} de gastos totales. La meta es {target} meses.",
+        "budgetAdherenceFull": "Te mantuviste dentro de tu presupuesto en todos los meses cerrados medidos.",
+        "budgetAdherenceOver": "Los gastos superaron bastante tu presupuesto en los meses cerrados medidos.",
+        "budgetAdherence": "En promedio, los gastos estuvieron unos {pct} por encima de tu presupuesto en los meses cerrados medidos.",
         "recurringExpenses": "Los costos fijos se llevan {amount} al mes. Estar en {target} del ingreso o por debajo da todos los puntos.",
         "debtRatioNone": "No tienes pagos mensuales de deuda, lo que gana todos los puntos.",
         "debtRatio": "Los pagos de deuda se llevan {amount} al mes. No tener deudas da todos los puntos.",
@@ -4006,7 +4006,7 @@
         "incomeStability": "Necesita al menos tres meses terminados con un sueldo o ingreso recurrente."
       },
       "history": "Historial mensual",
-      "historySubtitle": "Cada mes de presupuesto empieza el {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}} · el puntaje se guarda cuando cierra el mes",
+      "historySubtitle": "Cada mes de presupuesto empieza el {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}} · el mes actual muestra el puntaje en vivo; los anteriores, al cierre",
       "month": "Mes",
       "score": "Salud",
       "income": "Ingreso",
@@ -4291,7 +4291,7 @@
       "metrics": {
         "income": "Ingresos",
         "spending": "Gastos",
-        "savings": "Ahorro",
+        "savings": "Apartado",
         "fixed": "Compromisos fijos",
         "freeMoney": "Dinero libre",
         "cushion": "Colchón de ahorro",
@@ -4374,7 +4374,9 @@
       "recurringPriceRise": {
         "sentence": "{name} subió de {previous} a {amount} (+{pct} %).",
         "why": "Un pago fijo más caro reduce lo que te queda disponible cada mes."
-      }
+      },
+      "showAll": "Ver {count} más",
+      "showLess": "Ver menos"
     },
     "hero": {
       "title": "Disponible para gastar",
@@ -4400,11 +4402,11 @@
       "free": {
         "title": "Libre hasta el {date}",
         "missing": "Te faltan {amount}",
-        "budgetLeft": "Te queda del presupuesto: {amount}",
+        "budgetLeft": "Disponible para gastar ({range}): {amount}",
         "showBreakdown": "Ver desglose",
         "breakdownTitle": "Libre hasta el próximo pago",
         "accounts": "En tus cuentas",
-        "bills": "Recibos antes del próximo pago",
+        "bills": "Recibos antes del pago (sin tarjetas)",
         "categories": "Presupuestos por categoría",
         "categoryLine": "Límite {limit} · Gastado {spent} · Resta {left}",
         "total": "Libre"
@@ -4412,11 +4414,11 @@
     },
     "month": {
       "title": "Este mes",
-      "income": "Ingresos",
+      "income": "Ingresos recibidos",
       "spent": "Gastado",
-      "saved": "Ahorrado",
+      "saved": "Apartado",
       "takenFromSavings": "Sacado de ahorros",
-      "billsDue": "Recibos por venir",
+      "billsDue": "Recibos sin pagar",
       "vsLastMonth": "frente al mes pasado",
       "fixed": "{amount} de eso son costos fijos",
       "ofIncome": "de ingresos",
@@ -4514,8 +4516,8 @@
     "needsReview": "{count, plural, one {# movimiento necesita una categoría} other {# movimientos necesitan una categoría}}",
     "flow": {
       "title": "Flujo de dinero",
-      "subtitle": "Dinero que entra y sale, sumado día por día · {from} – {to}",
-      "in": "Entra",
+      "subtitle": "Según la fecha real del banco (no el mes que financia) · {from} – {to}",
+      "in": "Entró al banco",
       "out": "Sale",
       "net": "Neto",
       "empty": "Todavía no se ha movido dinero en este período.",
@@ -4938,7 +4940,7 @@
         "underPace": "{amount} por debajo de un ritmo parejo para el día {day}",
         "overPace": "{amount} por encima de un ritmo parejo para el día {day}",
         "spent": "{amount} gastados",
-        "bills": "{amount} en recibos",
+        "bills": "{amount} en recibos del presupuesto",
         "today": "Hoy",
         "allocated": "Asignado",
         "categories": "{count, plural, one {# categoría} other {# categorías}}",
@@ -4970,7 +4972,7 @@
         "of": "<b>{actual}</b> de {target}",
         "target": "Objetivo",
         "actual": "Real",
-        "onIncome": "{source, select, budget {Sobre tu presupuesto general de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} recurring {Sobre tus ingresos recurrentes de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} other {Sobre los {income} que entraron este mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.}}",
+        "onIncome": "{source, select, budget {Sobre tu presupuesto general de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} recurring {Sobre tus ingresos recurrentes planeados de {income} al mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.} other {Sobre los {income} recibidos este mes: necesidades {needs}, compromisos {commitments}, gustos {wants}, ahorros {savings}.}}",
         "noIncome": "No hay ingresos recurrentes configurados y aún no hay ingresos este mes, así que no hay nada que repartir. Agrega tu salario como ingreso recurrente, y los porcentajes se aplicarán en cuanto entren ingresos."
       },
       "categories": {
@@ -5018,7 +5020,7 @@
         }
       },
       "bills": {
-        "title": "Recibos de {month}",
+        "title": "Todos los recibos de {month}",
         "view": "Vista de recibos",
         "empty": "No hay recibos ni suscripciones este mes.",
         "stillToPay": "quedan {amount} por pagar",
@@ -5380,7 +5382,7 @@
       },
       "thisMonth": {
         "title": "Pagos de este mes",
-        "subtitle": "{amount} en mínimos · {count, plural, =0 {todo pagado} one {# por pagar} other {# por pagar}}",
+        "subtitle": "{amount} en mínimos de préstamos · {count, plural, =0 {todo pagado} one {# por pagar} other {# por pagar}}",
         "paidMatched": "Pagado {date} · emparejado",
         "paidMarked": "Pagado {date} · marcado por ti",
         "paidUndated": "Pagado",
@@ -6855,11 +6857,11 @@
       "title": "Colchón de emergencia",
       "body": {
         "essential": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos esenciales ({monthly}/mes). Con una meta de {target} meses te faltan {gap}.",
-        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos ({monthly}/mes). Con una meta de {target} meses te faltan {gap}."
+        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos totales ({monthly}/mes). Con una meta de {target} meses te faltan {gap}."
       },
       "reached": {
         "essential": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos esenciales ({monthly}/mes). Ya alcanzas una referencia de {target} meses.",
-        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos ({monthly}/mes). Ya alcanzas una referencia de {target} meses."
+        "all": "Tus ahorros líquidos ({savings}) cubren unos {months} meses de gastos totales ({monthly}/mes). Ya alcanzas una referencia de {target} meses."
       },
       "whyEssential": "Se calcula sobre tus necesidades y compromisos fijos: es el dinero fácil de retirar que te da margen si aparece un imprevisto.",
       "whyAll": "Cuando marques tus categorías como necesidades o compromisos, este cálculo se centrará en tus gastos esenciales.",

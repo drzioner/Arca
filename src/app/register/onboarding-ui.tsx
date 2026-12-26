@@ -231,8 +231,8 @@ export function CodeBoxes({
 
   return (
     <div
-      className={cn("relative grid gap-2.5", size === "lg" ? "w-fit grid-flow-col gap-3" : "w-full")}
-      style={size === "md" ? { gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` } : undefined}
+      className={cn("relative grid gap-2.5", size === "lg" ? "w-full max-w-[396px] gap-1.5 sm:gap-3" : "w-full")}
+      style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}
       onClick={() => inputRef.current?.focus()}
     >
       {Array.from({ length }, (_, i) => {
@@ -243,8 +243,8 @@ export function CodeBoxes({
             key={i}
             aria-hidden
             className={cn(
-              "relative flex items-center justify-center rounded-clear-row border-2 text-2xl font-extrabold tabular-nums transition-[border-color,box-shadow,background-color]",
-              size === "lg" ? "h-16 w-14" : "h-[58px]",
+              "relative flex items-center justify-center rounded-clear-row border-2 text-xl font-extrabold tabular-nums transition-[border-color,box-shadow,background-color] sm:text-2xl",
+              size === "lg" ? "h-10 sm:h-16" : "h-[58px]",
               isActive
                 ? "border-clear-ember bg-clear-card ring-4 ring-clear-ember/20"
                 : i >= required && !char

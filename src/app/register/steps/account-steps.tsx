@@ -3,10 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { IconCheck, IconChevronRight, IconEye, IconEyeOff, IconLock, IconTarget, IconUpload } from "@tabler/icons-react";
+import { IconCheck, IconEye, IconEyeOff, IconLock, IconTarget, IconUpload } from "@tabler/icons-react";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { Amount } from "@/components/clear/amount";
-import { ClearButton } from "@/components/clear/button";
 import { IconTile } from "@/components/clear/icon-tile";
 import { DatePicker } from "@/components/date-picker";
 import { cn } from "@/lib/utils";
@@ -30,26 +29,26 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
 
       {invited && !signedIn && <StepNotice tone="success">{t("invited")}</StepNotice>}
 
-      <ul aria-label={t("featuresLabel", { app })} className="m-0 grid list-none grid-cols-1 gap-3.5 p-0 md:grid-cols-3">
-        <li className="flex min-h-[160px] flex-col md:min-h-[214px] gap-3.5 rounded-clear-card bg-clear-hero p-[22px] text-clear-hero-ink">
+      <ul aria-label={t("featuresLabel", { app })} className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3 md:gap-3.5">
+        <li className="flex flex-col gap-2.5 rounded-clear-card bg-clear-hero p-4 text-clear-hero-ink md:min-h-[214px] md:gap-3.5 md:p-[22px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[15px] font-bold">{t("safeToSpend")}</span>
             <span className="inline-flex h-[26px] items-center rounded-full bg-clear-hero-ink/14 px-2.5 text-xs font-bold">{t("example")}</span>
           </div>
-          <Amount value={973.25} className="mt-auto text-[38px] leading-none tracking-[-0.035em]" />
+          <Amount value={973.25} className="mt-auto text-[32px] leading-none tracking-[-0.035em] md:text-[38px]" />
           <div role="img" aria-label={t("exampleBar")} className="flex h-2.5 overflow-hidden rounded-full bg-clear-hero-ink/16">
             <span className="w-[58%] rounded-full bg-clear-ember" />
           </div>
           <span className="text-[13px] leading-[1.45] text-clear-hero-ink-2">{t("safeToSpendBody")}</span>
         </li>
-        <li className="flex min-h-[160px] flex-col md:min-h-[214px] gap-3 rounded-clear-card bg-clear-mint p-[22px]">
+        <li className="flex flex-col gap-2.5 rounded-clear-card bg-clear-mint p-4 md:min-h-[214px] md:gap-3 md:p-[22px]">
           <IconTile className="bg-clear-card text-clear-mint-ink">
             <IconUpload stroke={1.9} />
           </IconTile>
           <span className="mt-auto text-lg leading-tight font-extrabold tracking-[-0.02em]">{colombia ? t("importTitleCop") : t("importTitle")}</span>
           <span className="text-[13px] leading-[1.45] text-clear-ink-2">{colombia ? t("importBodyCop") : t("importBody")}</span>
         </li>
-        <li className="flex min-h-[160px] flex-col md:min-h-[214px] gap-3 rounded-clear-card bg-clear-peach p-[22px]">
+        <li className="flex flex-col gap-2.5 rounded-clear-card bg-clear-peach p-4 md:min-h-[214px] md:gap-3 md:p-[22px]">
           <IconTile className="bg-clear-card text-clear-peach-ink">
             <IconTarget stroke={1.9} />
           </IconTile>
@@ -58,11 +57,7 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
         </li>
       </ul>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-[22px]">
-        <ClearButton size="lg" onClick={onStart} className="h-13 px-[30px] text-base">
-          {t("start")}
-          <IconChevronRight stroke={2.2} aria-hidden className="size-4" />
-        </ClearButton>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-[22px]">
         {!signedIn && (
           <Link href="/login" className="text-center text-[15px] font-bold text-clear-ember-text no-underline hover:underline">
             {t("haveAccount")}
@@ -74,6 +69,8 @@ export function WelcomeStep({ onStart, signedIn, invited = false }: { onStart: (
           {t("privacy")}
         </span>
       </div>
+
+      <StepFooter primaryLabel={t("start")} onPrimary={onStart} />
     </>
   );
 }

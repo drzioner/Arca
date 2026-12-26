@@ -585,12 +585,16 @@ function SuggestionCard({ data }: { data: BudgetViewData }) {
             type="button"
             disabled={editor.busy}
             onClick={() => editor.moveBudget(s.move!.fromId, s.categoryId, s.move!.amount)}
-            className={clearButtonVariants()}
+            className={cn(clearButtonVariants(), "h-auto min-h-11 max-w-full py-2 text-center leading-snug whitespace-normal")}
           >
             <MoneyText>{t("move", { amount: formatEurWhole(s.move.amount), name: s.move.fromName })}</MoneyText>
           </button>
         ) : (
-          <button type="button" onClick={() => editor.openCategory(s.categoryId)} className={clearButtonVariants()}>
+          <button
+            type="button"
+            onClick={() => editor.openCategory(s.categoryId)}
+            className={cn(clearButtonVariants(), "h-auto min-h-11 max-w-full py-2 text-center leading-snug whitespace-normal")}
+          >
             {t("editCategory", { name: s.name })}
           </button>
         )}
