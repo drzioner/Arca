@@ -25,8 +25,9 @@ export const ANOMALY_WINDOW_DAYS = 30;
 export const DOUBLE_CHARGE_MAX_DAYS = 2;
 /** Minimum past samples required before judging an expense unusual for its merchant/category. */
 export const UNUSUAL_MIN_SAMPLES = 4;
-/** Expense must be at least this multiple of the median baseline (2x = +100%). */
-export const UNUSUAL_MIN_RATIO = 2;
+/** Expense must be at least this multiple of the median baseline, and also above every
+ *  past sample: a big grocery run is several times the median and still ordinary. */
+export const UNUSUAL_MIN_RATIO = 3;
 /** Textbook Iglewicz-Hoaglin modified z-score threshold (0.6745 * (x - med) / MAD >= 3.5). */
 export const UNUSUAL_MODIFIED_Z = 3.5;
 const MAD_TO_SIGMA = 1.4826;
@@ -460,6 +461,8 @@ export function detectUnusualAmounts(
     const diff = roundToCents(amount - baseline);
     if (diff < spendingFloor) continue;
     if (amount < baseline * UNUSUAL_MIN_RATIO) continue;
+    // Not unusual if it was already paid here (or in this category) before.
+    if (amount <= Math.max(...samples)) continue;
 
     const mad = median(samples.map((v) => Math.abs(v - baseline)));
     if (mad > 0 && diff < UNUSUAL_MODIFIED_Z * MAD_TO_SIGMA * mad) continue;

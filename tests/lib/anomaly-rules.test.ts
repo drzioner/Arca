@@ -257,7 +257,7 @@ describe("detectAnomalies", () => {
         tx({ id: 2, date: "2026-09-15", amount: 45, merchantId: 1, merchantName: "Green Market" }),
         tx({ id: 3, date: "2026-10-01", amount: 42, merchantId: 1, merchantName: "Green Market" }),
         tx({ id: 4, date: "2026-10-15", amount: 38, merchantId: 1, merchantName: "Green Market" }),
-        tx({ id: 5, date: "2026-12-20", amount: 120, merchantId: 1, merchantName: "Green Market" }),
+        tx({ id: 5, date: "2026-12-20", amount: 130, merchantId: 1, merchantName: "Green Market" }),
       ];
       const findings = detectAnomalies({ today: TODAY, transactions, recurringItems: [] });
       expect(findings).toHaveLength(1);
@@ -267,8 +267,24 @@ describe("detectAnomalies", () => {
         basis: "merchant",
         sampleCount: 4,
         referenceAmount: 41,
-        amount: 120,
+        amount: 130,
       });
+    });
+
+    it("ignores an amount already paid there before, however far from the median", () => {
+      const transactions = [40, 45, 42, 38, 150].map((amount, i) =>
+        tx({ id: i + 1, date: `2026-0${i + 4}-01`, amount, merchantId: 1, merchantName: "Green Market" }),
+      );
+      transactions.push(tx({ id: 6, date: "2026-12-20", amount: 150, merchantId: 1, merchantName: "Green Market" }));
+      expect(detectAnomalies({ today: TODAY, transactions, recurringItems: [] })).toEqual([]);
+    });
+
+    it("ignores less than three times the usual amount", () => {
+      const transactions = [40, 45, 42, 38].map((amount, i) =>
+        tx({ id: i + 1, date: `2026-0${i + 4}-01`, amount, merchantId: 1, merchantName: "Green Market" }),
+      );
+      transactions.push(tx({ id: 5, date: "2026-12-20", amount: 120, merchantId: 1, merchantName: "Green Market" }));
+      expect(detectAnomalies({ today: TODAY, transactions, recurringItems: [] })).toEqual([]);
     });
 
     it("falls back to category history when the merchant has fewer than 4 past samples", () => {
@@ -327,7 +343,7 @@ describe("detectAnomalies", () => {
         tx({ id: 8, date: "2026-11-01", amount: 185_000, merchantId: 2, merchantName: "Market", categoryId: 3 }),
         tx({ id: 9, date: "2026-11-15", amount: 175_000, merchantId: 2, merchantName: "Market", categoryId: 3 }),
         tx({ id: 10, date: "2026-11-20", amount: 180_000, merchantId: 2, merchantName: "Market", categoryId: 3 }),
-        tx({ id: 11, date: "2026-12-21", amount: 420_000, merchantId: 2, merchantName: "Market", categoryId: 3 }),
+        tx({ id: 11, date: "2026-12-21", amount: 560_000, merchantId: 2, merchantName: "Market", categoryId: 3 }),
       ];
       const copFindings = detectAnomalies({ today: TODAY, transactions: cop, recurringItems: [] });
       expect(copFindings.map((f) => f.key)).toEqual(["unusualAmount:11"]);

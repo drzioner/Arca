@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.38.1 — 2026-12-26
+Menos avisos de gasto inusual
+
+### 🐛 Correcciones
+- Un gasto se marca como inusual solo si es al menos 3 veces lo habitual **y** mayor que cualquier pago anterior en ese comercio (o categoría). Antes bastaba con el doble, y cualquier mercado grande avisaba.
+
 ## 1.38.0 — 2026-12-25
 Revisión mensual con IA opcional (solo agregados) y OpenCode Go
 
