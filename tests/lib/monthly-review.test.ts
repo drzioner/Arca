@@ -38,7 +38,7 @@ describe("monthly-review pure helpers", () => {
       to: "2026-11-30",
       currency: "EUR",
       locale: "en",
-      totals: { income: 3200, spending: 2100, savings: 450 },
+      totals: { income: 3200, spending: 2100, setAside: 450 },
       categories: [
         { id: 1, name: "Groceries", isDefault: true, configKey: "Groceries", spent: 520, budget: 480, avgPrevMonths: 460, avgMonthsCount: 3 },
         { id: 2, name: "Care for Grandpa Joe", isDefault: false, configKey: null, spent: 300, budget: 250, avgPrevMonths: 200, avgMonthsCount: 3 },
@@ -69,7 +69,8 @@ describe("monthly-review pure helpers", () => {
       "Own category 2": "Care for Grandpa Joe",
     });
     expect(payload.debts.map((d) => d.label)).toEqual(["Debt 1 (loan)", "Debt 2 (credit card)"]);
-    expect(payload.totals.savingsRatePct).toBe(14);
+    expect(payload.totals.setAside).toBe(450);
+    expect(payload.totals.savingsRatePct).toBe(34);
     expect(payload.categories[1]).toMatchObject({ spent: 520, budget: 480, vsBudgetPct: 8, avgPrevMonths: 460, vsAvgPct: 13 });
   });
 
@@ -117,7 +118,7 @@ describe("monthly-review pure helpers", () => {
       to: "2026-11-30",
       currency: "EUR",
       locale: "es",
-      totals: { income: 1000, spending: 700, savings: 300 },
+      totals: { income: 1000, spending: 700, setAside: 300 },
       categories: [],
       fixedCommitments: { monthlyTotal: 400, shareOfIncomePct: 40 },
       freeMoney: { amount: 300, basis: "cashFlow" },

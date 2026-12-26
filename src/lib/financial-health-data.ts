@@ -7,7 +7,8 @@ import { monthsWithSalaryIncome } from "@/lib/income-basis";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDebtSummary } from "@/lib/debt-calculations";
 import { instalmentOn } from "@/lib/debt-terms";
-import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
+import { getBudgetRecurringMode, getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
+import { recurringCountsToward } from "@/lib/safe-to-spend";
 import { toMonthly } from "@/lib/format";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import {
@@ -123,7 +124,11 @@ async function loadMonthTotals(
   const from = ranges[0].from;
   const to = ranges[ranges.length - 1].to;
 
-  const [{ movements }, sharedCostMode] = await Promise.all([loadMovements({ from, to }), getSharedCostMode()]);
+  const [{ movements }, sharedCostMode, recurringMode] = await Promise.all([
+    loadMovements({ from, to }),
+    getSharedCostMode(),
+    getBudgetRecurringMode(),
+  ]);
 
   const totals = new Map<string, MonthTotals>(
     ranges.map((r) => [r.month, { month: r.month, income: 0, expenses: 0, variableSpend: 0 }]),
@@ -147,7 +152,9 @@ async function loadMonthTotals(
       if (m.kind === "needs" || m.kind === "commitments") {
         essentialByMonth.set(range.month, (essentialByMonth.get(range.month) ?? 0) + m.amount);
       }
-      bucket.variableSpend += m.amount;
+      if (!m.recurring || recurringCountsToward(recurringMode, true, false)) {
+        bucket.variableSpend += m.amount;
+      }
     }
   }
 

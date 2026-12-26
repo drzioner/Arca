@@ -121,7 +121,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   if (!accounts?.length) {
     for (const s of unpaid) {
       const due = s.dueDate!;
-      if (s.item.type === "income" || s.item.type === "savings" || due < from || due > to) continue;
+      if (s.source === "card" || s.item.type === "income" || s.item.type === "savings" || due < from || due > to) continue;
       if (categoryIds?.length && (s.item.categoryId == null || !categoryIds.includes(s.item.categoryId))) continue;
       dailyBills.set(due, (dailyBills.get(due) ?? 0) + (s.amount ?? 0));
       if (s.estimated) estimatedDays.add(due);

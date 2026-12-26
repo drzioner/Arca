@@ -66,10 +66,15 @@ export async function getNeedsReviewTransactions() {
     .where(isNull(transactions.categoryId))
     .orderBy(desc(transactions.date), desc(transactions.id));
 
-  // Exclude internal transfers (no category expected) and split transactions
+  // Exclude internal transfers, reimbursements (paid back, never income — no category
+  // expected), debt repayments without the Loans category, and split transactions
   // (categorized per-split, so the parent's null category isn't a gap).
   const splitMap = groupTransactionSplits(await getTransactionSplitRows(rows.map((r) => r.id)));
   return rows.filter(
-    (r) => !r.isInternalTransfer && !(r.manuallyCategorized && r.budgetTypeOverride === "schulden") && (splitMap.get(r.id)?.length ?? 0) === 0,
+    (r) =>
+      !r.isInternalTransfer &&
+      !r.isReimbursement &&
+      !(r.manuallyCategorized && r.budgetTypeOverride === "schulden") &&
+      (splitMap.get(r.id)?.length ?? 0) === 0,
   );
 }

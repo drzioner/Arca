@@ -1,9 +1,10 @@
 import { db } from "@/db";
 import { categories, transactions } from "@/db/schema";
-import { getBudgetStrategy } from "@/lib/app-settings";
+import { getBudgetStrategy, getIncomeFundingConfig } from "@/lib/app-settings";
 import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind, spendingKind, type SpendingKind } from "@/lib/money-kind";
 import { getBillStatuses } from "@/lib/bill-status";
+import { computeFundsMonth, fundsPeriodDate, SALARY_CONFIG_KEYS } from "@/lib/funding-month";
 import { currentFinancialMonth, financialMonthForDate, financialMonthRangeByMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import {
   biggestMovers,
@@ -139,13 +140,33 @@ export async function loadTrends({
   // The running month: income still expected and bills still due (bills carry no
   // account, so an account filter leaves them out).
   const filtered = !!categoryIds?.length || !!accounts?.length;
-  const [incomeStatuses, billStatuses] = running && !filtered
-    ? await Promise.all([getBillStatuses(running, financialMonth, ["income"]), getBillStatuses(running, financialMonth)])
-    : [[], []];
+  const [incomeStatuses, billStatuses, fundingConfig] = running && !filtered
+    ? await Promise.all([
+        getBillStatuses(running, financialMonth, ["income"]),
+        getBillStatuses(running, financialMonth),
+        getIncomeFundingConfig(),
+      ])
+    : [[], [], null];
   // Known unpaid, or not matched yet with its date still to come (the Budget page's rule).
   const stillDue = (s: (typeof incomeStatuses)[number]) => s.dueDate != null && (s.paid === false || (s.paid === null && s.dueDate >= today));
+  // Only pending income that funds the running month belongs in expectedIncome; an
+  // end-of-month salary that funds next month must not be added to this month again.
+  const fundsRunningMonth = (s: (typeof incomeStatuses)[number]) => {
+    if (!running || !fundingConfig || !s.dueDate) return true;
+    const categoryKey = s.item.categoryId != null ? (catById.get(s.item.categoryId)?.configKey ?? null) : null;
+    const salaryLike = categoryKey != null && SALARY_CONFIG_KEYS.includes(categoryKey);
+    const fundsMonth = computeFundsMonth({
+      date: s.dueDate,
+      salaryLike,
+      fundingMode: s.item.fundingMode ?? null,
+      days: fundingConfig.days,
+      weekendRollback: fundingConfig.weekendRollback,
+      since: fundingConfig.since,
+    });
+    return monthOf(fundsPeriodDate(s.dueDate, fundsMonth, financialMonth)) === running;
+  };
   const pendingIncome = incomeStatuses
-    .filter(stillDue)
+    .filter((s) => stillDue(s) && fundsRunningMonth(s))
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
     .map((s) => ({ name: s.item.name, amount: s.amount ?? 0, dueDate: s.dueDate! }));
   const dueByCategory = new Map<number, string>();

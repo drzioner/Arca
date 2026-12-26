@@ -95,7 +95,7 @@ export function MonthlyReviewCard({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2.5">
         <MetricTile label={t("metrics.income")} value={<MoneyText>{formatEurWhole(payload.totals.income)}</MoneyText>} />
         <MetricTile label={t("metrics.spending")} value={<MoneyText>{formatEurWhole(payload.totals.spending)}</MoneyText>} />
-        <MetricTile label={t("metrics.savings")} value={<MoneyText>{formatEurWhole(payload.totals.savings)}</MoneyText>} />
+        <MetricTile label={t("metrics.savings")} value={<MoneyText>{formatEurWhole(payload.totals.setAside)}</MoneyText>} />
         <MetricTile label={t("metrics.fixed")} value={<MoneyText>{formatEurWhole(payload.fixedCommitments.monthlyTotal)}</MoneyText>} />
         {payload.freeMoney.amount != null && (
           <MetricTile label={t("metrics.freeMoney")} value={<MoneyText>{formatEurWhole(payload.freeMoney.amount)}</MoneyText>} />

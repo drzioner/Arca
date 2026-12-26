@@ -42,7 +42,7 @@ export interface MonthlyReviewBuildInput {
   to: string;
   currency: string;
   locale: string;
-  totals: { income: number; spending: number; savings: number };
+  totals: { income: number; spending: number; setAside: number };
   categories: MonthlyReviewCategoryInput[];
   fixedCommitments: { monthlyTotal: number; shareOfIncomePct: number | null };
   freeMoney: { amount: number | null; basis: "monthlyPlan" | "cashFlow" | null };
@@ -76,7 +76,9 @@ export interface MonthlyReviewPayload {
   totals: {
     income: number;
     spending: number;
-    savings: number;
+    /** Net money moved into savings accounts/categories (not income − spending). */
+    setAside: number;
+    /** (income − spending) ÷ income, whole percent — matches Financial Health. */
     savingsRatePct: number | null;
   };
   categories: MonthlyReviewPayloadCategory[];
@@ -214,8 +216,8 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
 } {
   const income = round2(input.totals.income);
   const spending = round2(input.totals.spending);
-  const savings = round2(input.totals.savings);
-  const savingsRatePct = income > 0 ? Math.round((savings / income) * 100) : null;
+  const setAside = round2(input.totals.setAside);
+  const savingsRatePct = income > 0 ? Math.round(((income - spending) / income) * 100) : null;
 
   const sortedCategories = [...input.categories]
     .filter((c) => c.spent > 0 || (c.budget != null && c.budget > 0))
@@ -271,7 +273,7 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
   const payload: MonthlyReviewPayload = {
     month: input.month,
     currency: input.currency,
-    totals: { income, spending, savings, savingsRatePct },
+    totals: { income, spending, setAside, savingsRatePct },
     categories: payloadCategories,
     fixedCommitments: {
       monthlyTotal: round2(input.fixedCommitments.monthlyTotal),
@@ -397,6 +399,7 @@ export function buildMonthlyReviewPrompt(payload: MonthlyReviewPayload, locale: 
     "actions: 1 to 3 concrete, practical actions the reader can take next month.",
     "concept: one relevant personal-finance concept (title + 2-sentence explanation) connected to this month's figures.",
     "Never invent, estimate, or recalculate numbers — quote only figures present in the JSON input.",
+    "totals.setAside is money moved into/out of savings accounts or savings categories; never call it the savings rate. totals.savingsRatePct is (income - spending) / income.",
     'Keep neutral labels such as "Own category 1" and "Debt 1 (loan)" verbatim so the app can render them cleanly.',
     "Keep the tone supportive and educational: this is guidance only, not professional financial advice.",
   ].join(" ");

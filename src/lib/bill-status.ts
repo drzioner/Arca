@@ -309,11 +309,14 @@ export async function getBillStatuses(
     list.push({ date: p.date, amount: p.amount });
     extrasByDebt.set(p.debtId, list);
   }
+  const cardAccounts = cardRows.filter((b) => b.cardType === "creditcard");
+  const once = cardDebtsOnce(cardAccounts, debtRows);
   const debtStatuses: BillStatus[] = [];
   if (types.includes("debt")) {
     for (const debt of debtRows) {
       if ((debt.direction ?? "owe") !== "owe") continue;
       if (linkedDebtIds.has(debt.id)) continue;
+      if (once.skipDebts.has(debt.id)) continue;
       if (!(debt.minimumPayment > 0)) continue;
       const computed = computeDebt(debt, null, extrasByDebt.get(debt.id) ?? []);
       if (computed.currentBalance <= 0) continue;
@@ -386,7 +389,6 @@ export async function getBillStatuses(
   // recorded since; never below zero. Labeled as an estimate.
   const cardStatuses: BillStatus[] = [];
   if (types.includes("debt") && to >= shiftToday) {
-    const cardAccounts = cardRows.filter((b) => b.cardType === "creditcard");
     // A card whose debt already has a linked recurring bill is settled by that bill, not
     // duplicated here.
     const linkedCardIds = new Set<number>();
@@ -395,7 +397,6 @@ export async function getBillStatuses(
       const card = cardOfDebt(debt, cardAccounts);
       if (card) linkedCardIds.add(card.id);
     }
-    const once = cardDebtsOnce(cardAccounts, debtRows);
     const statementRows = await db.select().from(cardStatements).orderBy(desc(cardStatements.cutDate));
     for (const card of cardAccounts) {
       if (once.skipAccounts.has(card.id)) continue;

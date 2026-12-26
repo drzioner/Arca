@@ -20,6 +20,7 @@ import { TransactionBulkBar } from "../transaction-bulk-bar";
 import type { TransactionRow } from "../transaction-types";
 import { MoneyText } from "@/components/clear/money";
 import { useActivitySelection } from "./select-mode";
+import { dailySubtotal, signedRowValue } from "./activity-amounts";
 
 type T = ReturnType<typeof useTranslations>;
 
@@ -35,10 +36,7 @@ export function needsCategory(row: TransactionRow) {
 }
 
 /** The amount a row counts for, signed: money out negative, money in positive. */
-function signedValue(row: Pick<TransactionRow, "direction" | "amount" | "correctedAmount" | "isReimbursement">) {
-  const value = Math.abs(row.isReimbursement ? row.amount : row.correctedAmount ?? row.amount);
-  return row.direction === "expense" && !row.isReimbursement ? -value : value;
-}
+const signedValue = signedRowValue;
 
 /** "−€42,18" / "+€24,50": the sign leads, typographic minus for money going out. */
 export function signedAmount(row: Pick<TransactionRow, "direction" | "amount" | "correctedAmount" | "isReimbursement">) {
@@ -309,7 +307,7 @@ export function ActivityList({
   return (
     <div className="flex flex-col font-clear">
       {groups.map((group) => {
-        const net = group.rows.reduce((sum, r) => sum + signedValue(r), 0);
+        const net = dailySubtotal(group.rows);
         const day = dayLabel(group.date);
         return (
           <section key={group.date} className="flex flex-col">

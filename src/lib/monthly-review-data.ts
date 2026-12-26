@@ -377,7 +377,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     totals: {
       income: totals.income,
       spending: totals.spent,
-      savings: totals.saved,
+      setAside: totals.saved,
     },
     categories: categoryInputs,
     fixedCommitments: {
