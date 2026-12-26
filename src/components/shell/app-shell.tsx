@@ -69,6 +69,7 @@ export function AppShell({
   const isDesktop = useIsDesktop();
 
   const chromeless = isChromeless(pathname) || searchParams.get("embed") === "1" || user == null;
+  const showPhoneUtilityBar = !chromeless && showsPhoneUtilityBar(pathname);
 
   return (
     <SearchProvider enabled={!chromeless}>
@@ -76,8 +77,9 @@ export function AppShell({
       <ConfirmProvider>
         {/* The global "+" — its menu and the create dialogs it opens (shell/quick-add). */}
         <QuickAddProvider enabled={!chromeless}>
-          {!chromeless && <PhoneUtilityBar pathname={pathname} unreadNotificationCount={unreadNotificationCount} />}
-          {children}
+          {showPhoneUtilityBar && <PhoneUtilityBar unreadNotificationCount={unreadNotificationCount} />}
+          {/* Zero --sat below lg while the phone utility bar already consumed the top safe-area inset. */}
+          <div className={cn("min-w-0", showPhoneUtilityBar && "max-lg:[--sat:0px]")}>{children}</div>
           {!chromeless && (
             <>
               <DesktopSidebar pathname={pathname} insightsTab={searchParams.get("tab") ?? "rapporten"} settingsPanel={searchParams.get("panel")} build={build} user={user!} needsReviewCount={needsReviewCount} unreadNotificationCount={unreadNotificationCount} bankSync={bankSync} />
@@ -386,18 +388,20 @@ function PhoneTabBar({ pathname, hidden }: { pathname: string; hidden: boolean }
   );
 }
 
-/** Compact phone-only top utility bar on non-Home main screens so Settings and the
- *  notifications bell are always one tap away without crowding the floating dock. */
-function PhoneUtilityBar({ pathname, unreadNotificationCount }: { pathname: string; unreadNotificationCount: number }) {
-  const t = useTranslations("nav");
-  if (
+/** Whether the compact phone-only top utility bar renders on this route. */
+export function showsPhoneUtilityBar(pathname: string): boolean {
+  return !(
     pathname === "/" ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/notifications") ||
     pathname.startsWith("/transactions/add")
-  ) {
-    return null;
-  }
+  );
+}
+
+/** Compact phone-only top utility bar on non-Home main screens so Settings and the
+ *  notifications bell are always one tap away without crowding the floating dock. */
+function PhoneUtilityBar({ unreadNotificationCount }: { unreadNotificationCount: number }) {
+  const t = useTranslations("nav");
   return (
     <div className="flex items-center justify-between gap-2 border-b border-clear-line/60 bg-clear-ground px-4 pt-[calc(var(--sat)+10px)] pb-2.5 font-clear text-clear-ink lg:hidden">
       <Wordmark className="text-base" />

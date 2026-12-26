@@ -20,22 +20,22 @@ const whichCard = (name: string) => normalize(name).replace(CARD_WORDS, " ").rep
 const LOOKS_LIKE_CARD = /\b(tarjeta|card|creditcard|kaart|visa|mastercard|amex|diners|tc)\b/;
 
 /**
- * The card a debt is the debt of: the one the debt says (debts.bankId), else the only card
- * whose last four digits the debt's name carries, or, for a debt whose name says it is a
- * card's, whose name it is, give or take the words for "card" ("Tarjeta Visa" is the
- * account "Visa"). Null for anything else ("Crédito Bancolombia" is a loan, not the card
- * "Tarjeta Bancolombia"): it could be another debt, and hiding it would be worse.
+ * The card a debt is the debt of: the one the debt says (debts.bankId), else, for a debt
+ * whose name says it is a card's, the only card whose last four digits the debt's name
+ * carries or whose name it is, give or take the words for "card" ("Tarjeta Visa" is the
+ * account "Visa"). Null for anything else ("Crédito Bancolombia" or "Crédito vehículo
+ * 2027" is a loan, not a card): it could be another debt, and hiding it would be worse.
  */
 export function cardOfDebt(debt: TypedDebt, accounts: readonly CardAccount[]): CardAccount | null {
   if (debt.direction === "owed") return null;
   const cards = accounts.filter((a) => a.cardType === "creditcard");
   if (debt.bankId != null) return cards.find((c) => c.id === debt.bankId) ?? null;
   const name = ` ${normalize(debt.name)} `;
-  const namesACard = LOOKS_LIKE_CARD.test(name);
+  if (!LOOKS_LIKE_CARD.test(name)) return null;
   const named = cards.filter((card) => {
     const number = card.accountNumber && !card.accountNumber.startsWith("CUSTOM-") ? card.accountNumber.replace(/\D/g, "") : "";
     const display = whichCard(card.displayName ?? "");
-    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (namesACard && display !== "" && whichCard(debt.name) === display);
+    return (number.length >= 4 && name.includes(` ${number.slice(-4)} `)) || (display !== "" && whichCard(debt.name) === display);
   });
   return named.length === 1 ? named[0] : null;
 }

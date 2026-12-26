@@ -1,15 +1,16 @@
 // Pure helpers for Activity list row amounts and day subtotals.
 //
-// A corrected amount ("Your share") counts in reports and budgets only: what left the
-// account is the bank's own `amount`, and a reimbursement arrives as its own movement.
-// Day subtotals therefore sum raw bank amounts so a corrected expense plus its linked
-// reimbursement on the same day never discounts the reimbursement twice.
+// A corrected amount ("Your share") is shown on the row and counted in the daily
+// subtotal unless the row has a linked reimbursement, in which case the raw bank
+// amount is used so a shared expense plus its linked reimbursement on the same day
+// never discounts the reimbursement twice.
 
 export type ActivityAmountRow = {
   direction: string;
   amount: number;
   correctedAmount: number | null;
   isReimbursement: boolean;
+  hasLinkedReimbursement?: boolean | number;
 };
 
 /** Display value for a single row: shows correctedAmount when set (except on reimbursements). */
@@ -24,7 +25,7 @@ export function signedCashValue(row: Pick<ActivityAmountRow, "direction" | "amou
   return row.direction === "expense" && !row.isReimbursement ? -value : value;
 }
 
-/** Daily subtotal using real bank amounts so reimbursements are never discounted twice. */
-export function dailySubtotal(rows: readonly Pick<ActivityAmountRow, "direction" | "amount" | "isReimbursement">[]): number {
-  return rows.reduce((sum, r) => sum + signedCashValue(r), 0);
+/** Daily subtotal matching row values, using bank amounts only for rows with a linked reimbursement. */
+export function dailySubtotal(rows: readonly ActivityAmountRow[]): number {
+  return rows.reduce((sum, r) => sum + (r.hasLinkedReimbursement ? signedCashValue(r) : signedRowValue(r)), 0);
 }

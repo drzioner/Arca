@@ -106,12 +106,13 @@ describe("which debts are a card's", () => {
     expect(await tied("Préstamo Ejemplobank")).toBe(false);
   });
 
-  it("takes a debt that names a card, or carries its last digits", async () => {
+  it("takes a debt that names a card, including its last digits only when it looks like a card", async () => {
     expect(await tied("Tarjeta Ejemplobank")).toBe(true);
     expect(await tied("TC Ejemplobank")).toBe(true);
     expect(await tied("Tarjeta de crédito Ejemplobank")).toBe(true);
     expect(await tied("Visa", "Visa")).toBe(true);
-    expect(await tied("Crédito 4242")).toBe(true);
+    expect(await tied("Tarjeta 4242")).toBe(true);
+    expect(await tied("Crédito 4242")).toBe(false);
   });
 });
 

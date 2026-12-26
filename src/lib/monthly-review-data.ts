@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, budgetTargets, categories, debtRecurring, recurringItems } from "@/db/schema";
 import { loadDebtsData } from "@/app/debts/load-debts";
-import { getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
+import { getDefaultCurrency, getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { getActiveAnomalies } from "@/lib/anomalies";
 import { generateJson, type AiResult } from "@/lib/ai-provider";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth } from "@/lib/date-range";
@@ -170,6 +170,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
   const [
     currentMovements,
     prevMovementsList,
+    sharedCostMode,
     allCategories,
     targets,
     storedRecurring,
@@ -182,6 +183,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
   ] = await Promise.all([
     loadMovements({ from, to }),
     Promise.all(prevMonths.map((m) => loadMovements(financialMonthRangeByMonth(m, financialMonth)))),
+    getSharedCostMode(),
     db
       .select({
         id: categories.id,
@@ -378,7 +380,9 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
       income: totals.income,
       spending: totals.spent,
       setAside: totals.saved,
+      paidBack: totals.paidBack,
     },
+    sharedCostMode,
     categories: categoryInputs,
     fixedCommitments: {
       monthlyTotal: fixedMonthlyTotal,

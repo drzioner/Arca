@@ -18,8 +18,8 @@ beforeEach(async () => {
   await clearFixtures();
 });
 
-describe("Wave 2 item 11: Health debtRatio dedupes credit-card-linked debts", () => {
-  it("excludes debts already represented by a credit card account with a starting balance", async () => {
+describe("Wave 2 item 11: Health debtRatio keeps credit-card-linked monthly payments", () => {
+  it("keeps instalments of card-linked purchase plans alongside standalone loans", async () => {
     const { db } = await import("@/db");
     const s = await import("@/db/schema");
     const { getHealthMetrics } = await import("@/lib/financial-health-data");
@@ -50,7 +50,7 @@ describe("Wave 2 item 11: Health debtRatio dedupes credit-card-linked debts", ()
       })
       .returning();
 
-    // Linked to the card account -> skipped in /debts and must be skipped in Health.
+    // Linked to the card account -> balance is deduped against the card, monthly payment stays (150,000).
     await db.insert(s.debts).values({
       name: "Plan Visa Sol",
       direction: "owe",
@@ -61,7 +61,7 @@ describe("Wave 2 item 11: Health debtRatio dedupes credit-card-linked debts", ()
       balanceDate: "2026-09-01",
     });
 
-    // Standalone loan -> counted in both /debts and Health (100,000 / 1,000,000 = 0.1).
+    // Standalone loan -> counted in both /debts and Health (100,000).
     await db.insert(s.debts).values({
       name: "Crédito moto",
       direction: "owe",
@@ -73,7 +73,8 @@ describe("Wave 2 item 11: Health debtRatio dedupes credit-card-linked debts", ()
     });
 
     const { metrics } = await getHealthMetrics(FM);
-    expect(metrics.debtRatio).toBeCloseTo(0.1, 4);
+    // (150,000 + 100,000) / 1,000,000 = 0.25
+    expect(metrics.debtRatio).toBeCloseTo(0.25, 4);
   });
 });
 

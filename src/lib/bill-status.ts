@@ -311,82 +311,12 @@ export async function getBillStatuses(
   }
   const cardAccounts = cardRows.filter((b) => b.cardType === "creditcard");
   const once = cardDebtsOnce(cardAccounts, debtRows);
-  const debtStatuses: BillStatus[] = [];
-  if (types.includes("debt")) {
-    for (const debt of debtRows) {
-      if ((debt.direction ?? "owe") !== "owe") continue;
-      if (linkedDebtIds.has(debt.id)) continue;
-      if (once.skipDebts.has(debt.id)) continue;
-      if (!(debt.minimumPayment > 0)) continue;
-      const computed = computeDebt(debt, null, extrasByDebt.get(debt.id) ?? []);
-      if (computed.currentBalance <= 0) continue;
-      const firstDate = debt.firstPaymentMonth ? `${debt.firstPaymentMonth}-01` : null;
-      // Without a first payment month, the month after the balance date: whatever fell due
-      // before that is already in the balance, never an overdue instalment.
-      const firstMonth = debt.firstPaymentMonth ?? firstScheduledMonth(debt);
-      const lastMonth = computed.lastPaymentDate ? isoOf(computed.lastPaymentDate).slice(0, 7) : null;
-      // Amount per month: the current schedule's prorated/constant-capital figure, else
-      // this month's instalment for months outside the forward schedule.
-      const scheduleByMonth = new Map<string, number>();
-      for (const entry of computeDebtPayoffSchedule(debt, computed.currentBalance, computed.lastRecordedMonth)) {
-        scheduleByMonth.set(`${entry.date.getFullYear()}-${String(entry.date.getMonth() + 1).padStart(2, "0")}`, entry.amount);
-      }
-      const dueDates: string[] = [];
-      for (const m of calendarMonthsBetween(from, to)) {
-        if (m < firstMonth) continue;
-        if (lastMonth != null && m > lastMonth) continue;
-        const date = paymentDateIn(debt, m);
-        if (date < from || date > to) continue;
-        if (firstDate && date < firstDate) continue;
-        dueDates.push(date);
-      }
-      for (const dueDate of dueDates) {
-        const payment = debtMonthPaid(debt, allDebtPayments, debtHistoryTx, from, to, lastMonth);
-        const paidSource = payment?.source ?? null;
-        const paid = payment != null;
-        const m = dueDate.slice(0, 7);
-        const amount = scheduleByMonth.get(m) ?? computed.instalment;
-        const item = syntheticItem({
-          id: -debt.id,
-          name: debt.name,
-          type: "debt",
-          amount,
-          frequency: "monthly",
-          dueDay: Number((debt.startDate ?? `${debt.startMonth}-01`).slice(8, 10)) || 1,
-          startDate: firstDate ?? debt.startDate ?? `${debt.startMonth}-01`,
-          // So nothing announces a next date after the loan's last instalment.
-          endDate: lastMonth != null ? paymentDateIn(debt, lastMonth) : null,
-          budgetType: "schulden",
-          categoryId: loansCategoryId,
-          icon: debt.icon,
-          iconColor: debt.color,
-        });
-        debtStatuses.push({
-          source: "debt",
-          key: `debt:${debt.id}:${dueDate}`,
-          recurringItemId: null,
-          debtId: debt.id,
-          cardId: null,
-          item,
-          amount,
-          estimated: computed.estimated,
-          icon: debt.icon ?? null,
-          iconColor: debt.color ?? null,
-          iconBackground: null,
-          dueDate,
-          paid,
-          paidSource,
-          overdue: !paid && dueDate < shiftToday && shiftToday >= from && shiftToday <= to,
-          unrecorded: payment?.unrecorded ?? false,
-          skipped: false,
-        });
-      }
-    }
-  }
 
   // ── Credit-card payment on its due date ───────────────────────────────────
   // Derived from the card account's balance at the last statement, less card payments
-  // recorded since; never below zero. Labeled as an estimate.
+  // recorded since; never below zero. Labeled as an estimate. Computed before unlinked
+  // debt instalments so a card-linked debt is skipped only when the card actually
+  // produces an obligation for this period.
   const cardStatuses: BillStatus[] = [];
   if (types.includes("debt") && to >= shiftToday) {
     // A card whose debt already has a linked recurring bill is settled by that bill, not
@@ -491,6 +421,89 @@ export async function getBillStatuses(
         const owedAtStatement = Math.max(0, -balanceAtStatement);
         const amount = await unpaid(cardPaymentDue(owedAtStatement, await paymentsAfter(statementDate)), statementDate);
         if (amount > 0) push(dueDate, amount);
+      }
+    }
+  }
+
+  const cardsWithObligation = new Set(
+    cardStatuses.map((s) => s.cardId).filter((id): id is number => id != null),
+  );
+
+  // ── Unlinked debt instalments ─────────────────────────────────────────────
+  // A debt the household owes with a monthly payment and no linked recurring bill is an
+  // obligation from its first payment month until paid off. A linked debt is already a
+  // recurring bill and must not appear twice; a card-linked debt is skipped only when
+  // its card emitted an obligation for this period.
+  const debtStatuses: BillStatus[] = [];
+  if (types.includes("debt")) {
+    for (const debt of debtRows) {
+      if ((debt.direction ?? "owe") !== "owe") continue;
+      if (linkedDebtIds.has(debt.id)) continue;
+      const linkedCard = cardOfDebt(debt, cardAccounts);
+      if (once.skipDebts.has(debt.id) && linkedCard != null && cardsWithObligation.has(linkedCard.id)) continue;
+      if (!(debt.minimumPayment > 0)) continue;
+      const computed = computeDebt(debt, null, extrasByDebt.get(debt.id) ?? []);
+      if (computed.currentBalance <= 0) continue;
+      const firstDate = debt.firstPaymentMonth ? `${debt.firstPaymentMonth}-01` : null;
+      // Without a first payment month, the month after the balance date: whatever fell due
+      // before that is already in the balance, never an overdue instalment.
+      const firstMonth = debt.firstPaymentMonth ?? firstScheduledMonth(debt);
+      const lastMonth = computed.lastPaymentDate ? isoOf(computed.lastPaymentDate).slice(0, 7) : null;
+      // Amount per month: the current schedule's prorated/constant-capital figure, else
+      // this month's instalment for months outside the forward schedule.
+      const scheduleByMonth = new Map<string, number>();
+      for (const entry of computeDebtPayoffSchedule(debt, computed.currentBalance, computed.lastRecordedMonth)) {
+        scheduleByMonth.set(`${entry.date.getFullYear()}-${String(entry.date.getMonth() + 1).padStart(2, "0")}`, entry.amount);
+      }
+      const dueDates: string[] = [];
+      for (const m of calendarMonthsBetween(from, to)) {
+        if (m < firstMonth) continue;
+        if (lastMonth != null && m > lastMonth) continue;
+        const date = paymentDateIn(debt, m);
+        if (date < from || date > to) continue;
+        if (firstDate && date < firstDate) continue;
+        dueDates.push(date);
+      }
+      for (const dueDate of dueDates) {
+        const payment = debtMonthPaid(debt, allDebtPayments, debtHistoryTx, from, to, lastMonth);
+        const paidSource = payment?.source ?? null;
+        const paid = payment != null;
+        const m = dueDate.slice(0, 7);
+        const amount = scheduleByMonth.get(m) ?? computed.instalment;
+        const item = syntheticItem({
+          id: -debt.id,
+          name: debt.name,
+          type: "debt",
+          amount,
+          frequency: "monthly",
+          dueDay: Number((debt.startDate ?? `${debt.startMonth}-01`).slice(8, 10)) || 1,
+          startDate: firstDate ?? debt.startDate ?? `${debt.startMonth}-01`,
+          // So nothing announces a next date after the loan's last instalment.
+          endDate: lastMonth != null ? paymentDateIn(debt, lastMonth) : null,
+          budgetType: "schulden",
+          categoryId: loansCategoryId,
+          icon: debt.icon,
+          iconColor: debt.color,
+        });
+        debtStatuses.push({
+          source: "debt",
+          key: `debt:${debt.id}:${dueDate}`,
+          recurringItemId: null,
+          debtId: debt.id,
+          cardId: null,
+          item,
+          amount,
+          estimated: computed.estimated,
+          icon: debt.icon ?? null,
+          iconColor: debt.color ?? null,
+          iconBackground: null,
+          dueDate,
+          paid,
+          paidSource,
+          overdue: !paid && dueDate < shiftToday && shiftToday >= from && shiftToday <= to,
+          unrecorded: payment?.unrecorded ?? false,
+          skipped: false,
+        });
       }
     }
   }

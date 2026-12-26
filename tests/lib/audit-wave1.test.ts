@@ -228,7 +228,7 @@ describe("Wave 1 item 4: activity-list daily subtotal does not double-discount r
   it("uses raw bank amounts so a corrected shared expense plus its linked reimbursement net to the real cash flow", async () => {
     const { dailySubtotal } = await import("@/app/transactions/_activity/activity-amounts");
     const rows = [
-      { direction: "expense", amount: 100, correctedAmount: 50, isReimbursement: false },
+      { direction: "expense", amount: 100, correctedAmount: 50, isReimbursement: false, hasLinkedReimbursement: true },
       { direction: "income", amount: 50, correctedAmount: null, isReimbursement: true },
     ];
     // Real bank net: -100 + 50 = -50 (NOT -50 + 50 = 0).

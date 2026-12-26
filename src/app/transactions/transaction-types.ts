@@ -26,6 +26,7 @@ export type TransactionRow = {
   source: string | null;
   correctedAmount: number | null;
   isReimbursement: boolean;
+  hasLinkedReimbursement?: boolean | number;
   isManualTransfer: boolean;
   isInternalTransfer: boolean;
   transferType?: string | null;

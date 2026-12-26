@@ -3,6 +3,7 @@ import { transactions, categories, banks, goals, merchants, recurringItems, spen
 import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray, or } from "drizzle-orm";
 import { transactionSearchFilter } from "@/lib/activity-search";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
+import { transactionIdRef } from "@/lib/reimbursed-amount";
 import { currentFinancialMonth, financialMonthRange, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
@@ -113,6 +114,7 @@ async function getTransactions(
       source: transactions.source,
       correctedAmount: transactions.correctedAmount,
       isReimbursement: transactions.isReimbursement,
+      hasLinkedReimbursement: sql<number>`EXISTS (SELECT 1 FROM reimbursements r WHERE r.original_transaction_id = ${transactionIdRef})`,
       isManualTransfer: transactions.isManualTransfer,
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,

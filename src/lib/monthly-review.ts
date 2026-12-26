@@ -42,7 +42,15 @@ export interface MonthlyReviewBuildInput {
   to: string;
   currency: string;
   locale: string;
-  totals: { income: number; spending: number; setAside: number };
+  totals: {
+    income: number;
+    spending: number;
+    setAside: number;
+    /** Reimbursements received in the month (already subtracted from spending in net mode). */
+    paidBack?: number;
+  };
+  /** When not "net", paidBack is deducted from spending for savingsRatePct to match Financial Health. */
+  sharedCostMode?: "net" | "gross";
   categories: MonthlyReviewCategoryInput[];
   fixedCommitments: { monthlyTotal: number; shareOfIncomePct: number | null };
   freeMoney: { amount: number | null; basis: "monthlyPlan" | "cashFlow" | null };
@@ -217,7 +225,11 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
   const income = round2(input.totals.income);
   const spending = round2(input.totals.spending);
   const setAside = round2(input.totals.setAside);
-  const savingsRatePct = income > 0 ? Math.round(((income - spending) / income) * 100) : null;
+  const paidBack = round2(input.totals.paidBack ?? 0);
+  // Match Financial Health: in gross mode, reimbursements reduce expenses in the savings rate.
+  const spendingForSavingsRate =
+    input.sharedCostMode !== "net" && paidBack > 0 ? Math.max(0, spending - paidBack) : spending;
+  const savingsRatePct = income > 0 ? Math.round(((income - spendingForSavingsRate) / income) * 100) : null;
 
   const sortedCategories = [...input.categories]
     .filter((c) => c.spent > 0 || (c.budget != null && c.budget > 0))
