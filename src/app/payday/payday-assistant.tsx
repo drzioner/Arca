@@ -762,15 +762,20 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                         {cat.avg3 > 0 && (
                           <>
                             <span><MoneyText>{t("budgets.avg3", { amount: formatEurWhole(cat.avg3) })}</MoneyText></span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCategoryDraft(cat.categoryId, String(roundForCurrency(cat.avg3, currency)))
-                              }
-                              className="inline-flex cursor-pointer items-center rounded-full bg-clear-mint px-2.5 py-0.5 text-xs font-extrabold text-clear-mint-ink hover:opacity-85"
-                            >
-                              {t("budgets.useAverage")}
-                            </button>
+                            {/* A category the bills or a loan already pay must not be reserved again. */}
+                            {cat.pendingBills > 0 || cat.recurring > 0 || data.categoryConfigKeys[cat.categoryId] === "Loans" ? (
+                              <span>{t("budgets.paidByBills")}</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCategoryDraft(cat.categoryId, String(roundForCurrency(cat.avg3, currency)))
+                                }
+                                className="inline-flex cursor-pointer items-center rounded-full bg-clear-mint px-2.5 py-0.5 text-xs font-extrabold text-clear-mint-ink hover:opacity-85"
+                              >
+                                {t("budgets.useAverage")}
+                              </button>
+                            )}
                           </>
                         )}
                       </div>

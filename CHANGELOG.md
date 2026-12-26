@@ -13,6 +13,7 @@ Asistente de día de pago en una sola pantalla
 - **Cuando el dinero no alcanza:** si el ciclo queda en negativo, el asistente te dice cuánto falta en palabras claras, sugiere cero para colchón y extra, y te muestra opciones concretas de tus propios datos (suscripciones que podrías pausar y presupuestos por encima de su promedio de 3 meses).
 - **Ciclos largos y ajuste solo para este ciclo:** avisa cuando un ciclo dura más de 31 días y permite ajustar los límites solo para el mes que financia ese sueldo sin tocar tus presupuestos habituales.
 - **Entradas claras:** tarjeta en Inicio cuando llega un nuevo sueldo sin plan, resumen compacto de progreso (hechos / pendientes) cuando ya confirmaste el plan, enlace permanente desde Plan › Presupuesto y notificación de día de pago apuntando directo al asistente. Confirmar nunca mueve dinero ni crea metas automáticas.
+- En «Día a día», las categorías que ya pagan tus recibos o préstamos no ofrecen «Usar promedio», para no apartar ese dinero dos veces.
 
 ## 1.40.1 — 2026-12-26
 «Para quién» también en tus gastos de antes

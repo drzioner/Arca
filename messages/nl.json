@@ -7038,6 +7038,7 @@
       "spent": "Uitgegeven: {amount}",
       "avg3": "Gem. 3 maanden: {amount}",
       "useAverage": "Gemiddelde gebruiken",
+      "paidByBills": "Staat al in je vaste lasten",
       "showOtherCategories": "Nog {count} categorieën tonen",
       "hideOtherCategories": "Ongebruikte categorieën verbergen"
     },

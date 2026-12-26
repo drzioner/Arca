@@ -7038,6 +7038,7 @@
       "spent": "Spent: {amount}",
       "avg3": "3-month avg: {amount}",
       "useAverage": "Use average",
+      "paidByBills": "Already in your bills",
       "showOtherCategories": "Show {count} more categories",
       "hideOtherCategories": "Hide unused categories"
     },
