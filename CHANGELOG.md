@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.41.1 — 2026-12-26
+Etiquetas mejor repartidas y gráfica sin saltos
+
+### 🐛 Correcciones
+- Un cargo de una suscripción con otro monto toma la misma etiqueta que los demás cargos de ese comercio.
+- Las categorías que nombran a una persona (por ejemplo «Plata libre de …») se etiquetan solas a esa persona.
+- En Análisis › Por persona, cambiar la gráfica (apilado, agrupado, 6 o 12 meses) ya no te lleva arriba.
+
 ## 1.41.0 — 2026-12-26
 Asistente de día de pago en una sola pantalla
 

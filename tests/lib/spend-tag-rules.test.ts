@@ -67,6 +67,33 @@ async function recurringItem(spendTagId: number | null) {
   return item;
 }
 
+describe("inferred tags", () => {
+  it("follows the recurring item of the same merchant when the charge is not linked", async () => {
+    const f = await fixtures();
+    const { autoTagSpendFor } = await import("@/lib/spend-tags");
+    const item = await recurringItem(f.personB.id);
+    await f.expense({ recurringItemId: item.id, merchantId: f.gym.id });
+    const unlinked = await f.expense({ merchantId: f.gym.id, amount: 999 });
+    const elsewhere = await f.expense({ merchantId: f.shop.id });
+    await autoTagSpendFor([unlinked, elsewhere]);
+    expect(await f.tagOf(unlinked)).toBe(f.personB.id);
+    expect(await f.tagOf(elsewhere)).toBe(f.home.id);
+  });
+
+  it("reads the person from a category name, only as a whole word and only one", async () => {
+    const f = await fixtures();
+    const { autoTagSpendFor } = await import("@/lib/spend-tags");
+    const [mine, both, part] = await f.db.insert(f.s.categories).values([
+      { name: "Pocket money: Person A", group: "", budgetType: "nodig" },
+      { name: "Person A and Person B", group: "", budgetType: "nodig" },
+      { name: "Homework", group: "", budgetType: "nodig" },
+    ]).returning();
+    const ids = [await f.expense({ categoryId: mine.id }), await f.expense({ categoryId: both.id }), await f.expense({ categoryId: part.id })];
+    await autoTagSpendFor(ids);
+    expect(await Promise.all(ids.map(f.tagOf))).toEqual([f.personA.id, f.home.id, f.home.id]);
+  });
+});
+
 describe("automatic tag precedence", () => {
   it("takes recurring, then merchant, then category, then the default, and never a choice made by hand", async () => {
     const f = await fixtures();

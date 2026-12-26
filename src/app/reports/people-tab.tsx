@@ -291,6 +291,7 @@ export async function PeopleTab({
               <div className="inline-flex rounded-full bg-clear-tile p-1">
                 <Link
                   href={rangeQs({ view: "stacked" })}
+                  scroll={false}
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-bold no-underline transition-colors",
                     chartLayout === "stacked" ? "bg-clear-primary text-clear-primary-ink" : "text-clear-ink-2 hover:text-clear-ink",
@@ -300,6 +301,7 @@ export async function PeopleTab({
                 </Link>
                 <Link
                   href={rangeQs({ view: "grouped" })}
+                  scroll={false}
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-bold no-underline transition-colors",
                     chartLayout === "grouped" ? "bg-clear-primary text-clear-primary-ink" : "text-clear-ink-2 hover:text-clear-ink",
@@ -313,6 +315,7 @@ export async function PeopleTab({
                   <Link
                     key={count}
                     href={rangeQs({ months: String(count) })}
+                    scroll={false}
                     className={cn(
                       "rounded-full px-3 py-1 text-xs font-bold no-underline transition-colors",
                       monthsCount === count ? "bg-clear-primary text-clear-primary-ink" : "text-clear-ink-2 hover:text-clear-ink",
