@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { FlowDay, MonthBar } from "@/app/_home/home-sections";
 import { db } from "@/db";
-import { banks, categories, goals, merchants, recurringItems, transactions } from "@/db/schema";
+import { banks, categories, goals, merchants, recurringItems, spendTags, transactions } from "@/db/schema";
 import { financialMonthForDate, financialMonthRange, shiftDate, type FinancialMonthConfig } from "@/lib/date-range";
 import { effectiveTransferTypeExpr, isInternalTransferExpr } from "@/lib/internal-transfers";
 import { loadMovements } from "@/lib/money-flow";
@@ -61,6 +61,10 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
         recurringItemId: transactions.recurringItemId,
         recurringName: recurringItems.name,
         recurringFriendlyName: recurringItems.friendlyName,
+        spendTagId: transactions.spendTagId,
+        spendTagManual: transactions.spendTagManual,
+        spendTagName: spendTags.name,
+        spendTagColor: spendTags.color,
         merchantIcon: merchants.icon,
         merchantColor: merchants.color,
       })
@@ -69,6 +73,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
       .leftJoin(banks, eq(transactions.account, banks.accountNumber))
       .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
       .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
+      .leftJoin(spendTags, eq(transactions.spendTagId, spendTags.id))
       .orderBy(desc(transactions.date), desc(transactions.id))
       .limit(7),
 

@@ -34,7 +34,7 @@ function defaultLocaleForSeed(sqlite: Database.Database): string {
   const envLocale = process.env.ARCA_DEFAULT_LOCALE?.trim().toLowerCase();
   if (envLocale && envLocale in DEFAULT_HOUSEHOLD_TAG_NAME) return envLocale;
   const row = sqlite
-    .prepare(`SELECT value FROM app_settings WHERE key = 'default_locale'`)
+    .prepare(`SELECT value FROM app_settings WHERE key = 'category_names_locale'`)
     .get() as { value: string | null } | undefined;
   const stored = row?.value?.trim().toLowerCase();
   if (stored && stored in DEFAULT_HOUSEHOLD_TAG_NAME) return stored;

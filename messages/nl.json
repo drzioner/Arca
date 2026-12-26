@@ -1113,7 +1113,7 @@
     },
     "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
     "bulkFor": "Voor",
-    "bulkForTitle": "Label toewijzen aan {count} transacties",
+    "bulkForTitle": "{count, plural, one {Label toewijzen aan # transactie} other {Label toewijzen aan # transacties}}",
     "bulkForClear": "Label wissen (niet toegewezen)"
   },
   "goals": {
@@ -4330,7 +4330,7 @@
       "topCategories": "Belangrijkste categorieën",
       "uncategorized": "Zonder categorie",
       "noSpending": "Geen uitgaven in deze periode.",
-      "vsPrevPct": "{pct} t.o.v. vorige maand",
+      "vsPrevPct": "{pct} t.o.v. vorige periode",
       "vsPrevAmount": "Vorige: {amount}",
       "historyTitle": "Laatste {months} maanden per label",
       "historyDescription": "Maandelijkse uitgaven per label over de laatste {months} maanden.",

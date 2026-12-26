@@ -44,6 +44,48 @@ describe("undoActivity", () => {
     expect(await undoActivity(entryId)).toEqual({ ok: false, reason: "alreadyUndone" });
   });
 
+  it("keeps imported rows tagged or manually cleared by the user, while undoing untouched legacy entries", async () => {
+    const { db, s, ids } = await setup();
+    const { recordActivity, recordImport, undoActivity, selectRowsByIds } = await import("@/lib/activity-log");
+    const { LEGACY_FINGERPRINT_COLUMNS, toDbValue } = await import("@/lib/activity-log-entries");
+    const { eq } = await import("drizzle-orm");
+    const [tag] = await db.insert(s.spendTags).values({ name: "Person A", color: "#3b82f6", position: 0 }).returning();
+
+    // New import entry: ids[0] gets tagged, ids[1] is manually cleared, ids[2] stays untouched.
+    const entryId = (await recordImport(ids))!;
+    await db.update(s.transactions).set({ spendTagId: tag.id, spendTagManual: true }).where(eq(s.transactions.id, ids[0]));
+    await db.update(s.transactions).set({ spendTagId: null, spendTagManual: true }).where(eq(s.transactions.id, ids[1]));
+
+    const result = await undoActivity(entryId);
+    expect(result).toEqual({ ok: true, restored: 1, kept: 2 });
+    const left = await db.select({ id: s.transactions.id }).from(s.transactions);
+    expect(left.map((r) => r.id).sort()).toEqual([ids[0], ids[1]].sort());
+
+    // Simulate a pre-1.39.0 entry whose fingerprint covered only LEGACY_FINGERPRINT_COLUMNS.
+    const [legacyRow] = await db
+      .insert(s.transactions)
+      .values({ date: "2026-10-08", direction: "expense", type: "variabel", amount: 55, description: "Legacy shop", source: "bank" })
+      .returning({ id: s.transactions.id });
+    const raw = selectRowsByIds("transactions", [legacyRow.id])[0];
+    const text = LEGACY_FINGERPRINT_COLUMNS.map((c) => JSON.stringify(toDbValue(raw[c]))).join("|");
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    const legacyFp = (hash >>> 0).toString(36);
+    const legacyEntryId = (await recordActivity({
+      kind: "bankSync",
+      params: { count: 1 },
+      affectedCount: 1,
+      refs: { transactions: [legacyRow.id] },
+      undoData: { ops: [{ op: "deleteUnchanged", table: "transactions", rows: [{ id: legacyRow.id, fp: legacyFp }] }] },
+    }, null))!;
+
+    expect(await undoActivity(legacyEntryId)).toEqual({ ok: true, restored: 1, kept: 0 });
+    expect(await db.select().from(s.transactions).where(eq(s.transactions.id, legacyRow.id))).toHaveLength(0);
+  });
+
   it("refuses while a later change touched the same rows, then goes through", async () => {
     const { db, s, ids, groceries, fun } = await setup();
     const { recordActivity, recordImport, undoActivity } = await import("@/lib/activity-log");

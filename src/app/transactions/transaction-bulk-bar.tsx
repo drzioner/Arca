@@ -87,7 +87,7 @@ export function TransactionBulkBar({ selectedIds, categories, spendTags = [], al
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new Error(body?.error === "month_closed" ? t("monthClosed") : await res.text().catch(() => ""));
+        throw new Error(body?.error === "month_closed" ? t("monthClosed") : typeof body?.error === "string" ? body.error : "");
       }
       router.refresh();
       onDone();
@@ -117,7 +117,7 @@ export function TransactionBulkBar({ selectedIds, categories, spendTags = [], al
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new Error(body?.error === "month_closed" ? t("monthClosed") : await res.text().catch(() => ""));
+        throw new Error(body?.error === "month_closed" ? t("monthClosed") : typeof body?.error === "string" ? body.error : "");
       }
       await refreshLayoutAction();
       router.refresh();

@@ -7,7 +7,7 @@ import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
 import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Pressable } from "@/components/ui/pressable";
-import type { SpendTagLite } from "@/lib/spend-tag-shared";
+import { isTaggableExpense, type SpendTagLite } from "@/lib/spend-tag-shared";
 import { formatEur } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
@@ -125,6 +125,7 @@ function ActivityRow({
   const { longPressProps, consumeClick } = useLongPress(onStartSelect, !selectMode);
   const value = signedValue(row);
   const tags = rowTags(row, tr, locale);
+  const spendTagName = isTaggableExpense(row) ? row.spendTagName : null;
   const name = resolveDisplayName(row);
   // Under the name: the time of day when the bank gave one, else the account (and the
   // date first in a flat list).
@@ -181,18 +182,18 @@ function ActivityRow({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-bold text-clear-ink">{name}</span>
-          {(sub || row.spendTagName) && (
+          {(sub || spendTagName) && (
             <span className="flex min-w-0 items-center gap-1.5">
               {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
-              {row.spendTagName && (
-                <SpendTagChip name={row.spendTagName} color={row.spendTagColor} className="h-[20px] px-2 text-[11px] sm:hidden" />
+              {spendTagName && (
+                <SpendTagChip name={spendTagName} color={row.spendTagColor} className="h-[20px] px-2 text-[11px] sm:hidden" />
               )}
             </span>
           )}
         </span>
-        {(tags.length > 0 || row.spendTagName) && (
+        {(tags.length > 0 || spendTagName) && (
           <span className="hidden shrink-0 flex-wrap justify-end gap-1.5 sm:flex">
-            {row.spendTagName && <SpendTagChip name={row.spendTagName} color={row.spendTagColor} className="h-[26px]" />}
+            {spendTagName && <SpendTagChip name={spendTagName} color={row.spendTagColor} className="h-[26px]" />}
             {tags.map((tag) => (
               <span key={tag.key} className={cn("inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-bold", tag.tone)}>
                 <span aria-hidden className={cn("size-[7px] rounded-full", tag.dot)} />

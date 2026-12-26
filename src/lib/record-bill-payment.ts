@@ -81,6 +81,7 @@ export async function recordBillPayment(recurringItemId: number, month: string):
       categoryId: status.item.categoryId,
       recurringItemId,
       debtId: debt?.id ?? null,
+      spendTagId: status.item.isReimbursement ? null : (status.item.spendTagId ?? null),
     })
     .returning({ id: transactions.id });
   await db

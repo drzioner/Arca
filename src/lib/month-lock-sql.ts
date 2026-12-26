@@ -36,8 +36,10 @@ export const MONTH_TABLES_SQL = `
  *     refused only when date, amount, direction, account, category really changes, or
  *     when the row moves into or out of a closed range. Notes, merchant, recurring link,
  *     pairing, alerts and derived months stay writable.
- *   - transaction_splits: any INSERT, UPDATE or DELETE of a split whose transaction is
- *     in a closed range is refused.
+ *   - transaction_splits: INSERT and DELETE of a split whose transaction is in a closed
+ *     range are refused; UPDATE is refused only when transaction_id, amount or
+ *     category_id really changes, or when the split moves into or out of a closed range.
+ *     Non-financial annotations (such as spend_tag_id) stay writable.
  * RAISE(ABORT) makes SQLite report the message `month_closed`, which the API maps to 409.
  */
 export const MONTH_TRIGGERS_SQL = `
@@ -105,6 +107,10 @@ export const MONTH_TRIGGERS_SQL = `
     SELECT 1 FROM transactions t
       JOIN month_closures c ON t.date >= c.period_from AND t.date <= c.period_to
      WHERE t.id = OLD.transaction_id OR t.id = NEW.transaction_id
+  ) AND (
+    OLD.transaction_id IS NOT NEW.transaction_id
+    OR OLD.amount IS NOT NEW.amount
+    OR OLD.category_id IS NOT NEW.category_id
   )
   BEGIN
     SELECT RAISE(ABORT, 'month_closed');

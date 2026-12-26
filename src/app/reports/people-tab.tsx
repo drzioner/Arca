@@ -26,7 +26,7 @@ function buildTxHref(opts: { forId: number | null; from: string; to: string; cat
   params.set("from", opts.from);
   params.set("to", opts.to);
   params.set("for", opts.forId == null ? "none" : String(opts.forId));
-  if (opts.catId !== undefined) params.set("cat", opts.catId == null ? "none" : String(opts.catId));
+  if (opts.catId !== undefined) params.set("category", opts.catId == null ? "none" : String(opts.catId));
   return `/transactions?${params.toString()}`;
 }
 
@@ -55,27 +55,27 @@ function TagCard({
 
   return (
     <ClearCard className="gap-4 p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
           {isUntagged ? (
-            <span className="inline-flex h-6 w-fit items-center gap-1.5 rounded-full bg-clear-stone px-2.5 text-xs font-bold text-clear-stone-ink">
-              <span aria-hidden className="size-[7px] rounded-full bg-clear-placeholder" />
-              {label}
+            <span className="inline-flex h-6 w-fit min-w-0 items-center gap-1.5 rounded-full bg-clear-stone px-2.5 text-xs font-bold text-clear-stone-ink">
+              <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-clear-placeholder" />
+              <span className="truncate">{label}</span>
             </span>
           ) : (
-            <SpendTagChip name={label} color={color} className="w-fit" />
+            <SpendTagChip name={label} color={color} className="w-fit max-w-full" />
           )}
-          <Amount value={summary.spent} className="text-[28px] leading-tight tracking-[-0.03em]" />
+          <span className="shrink-0 text-sm font-extrabold tabular-nums text-clear-ink-2">{formatPct(summary.share)}</span>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <span className="text-sm font-extrabold tabular-nums text-clear-ink-2">{formatPct(summary.share)}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Amount value={summary.spent} className="text-[28px] leading-tight tracking-[-0.03em]" />
           {deltaLabel && summary.changePct != null && summary.changePct !== 0 && (
-            <DeltaChip direction={summary.changePct > 0 ? "up" : "down"} good={summary.changePct < 0}>
+            <DeltaChip direction={summary.changePct > 0 ? "up" : "down"} good={summary.changePct < 0} className="h-auto min-h-7 max-w-full shrink py-1 whitespace-normal">
               {deltaLabel}
             </DeltaChip>
           )}
           {deltaLabel && (summary.changePct == null || summary.changePct === 0) && (
-            <span className="inline-flex h-7 items-center rounded-full bg-clear-stone px-3 text-xs font-bold text-clear-stone-ink">
+            <span className="inline-flex min-h-7 max-w-full items-center rounded-full bg-clear-stone px-3 py-1 text-xs font-bold text-clear-stone-ink">
               <MoneyText>{deltaLabel}</MoneyText>
             </span>
           )}

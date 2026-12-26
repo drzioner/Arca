@@ -103,7 +103,9 @@ export function toDbValue(value: unknown): DbValue {
 // over these still matches has not been touched since the import. Derived columns the
 // app fills in by itself later (merchant, brand icon, recurring link) are left out, so
 // opening a transaction — which can link its merchant — doesn't count as an edit.
-export const FINGERPRINT_COLUMNS = [
+// Columns hashed before `spend_tag_id` and `spend_tag_manual` were added, kept so
+// change-log entries recorded before 1.39.0 still recognise untouched rows on undo.
+export const LEGACY_FINGERPRINT_COLUMNS = [
   "date",
   "amount",
   "corrected_amount",
@@ -124,15 +126,40 @@ export const FINGERPRINT_COLUMNS = [
   "transfer_type",
 ] as const;
 
-/** A short FNV-1a hash of a transaction's editable columns. */
-export function transactionFingerprint(row: DbRow): string {
-  const text = FINGERPRINT_COLUMNS.map((c) => JSON.stringify(toDbValue(row[c]))).join("|");
+export const FINGERPRINT_COLUMNS = [
+  ...LEGACY_FINGERPRINT_COLUMNS,
+  "spend_tag_id",
+  "spend_tag_manual",
+] as const;
+
+function hashColumns(row: DbRow, columns: readonly (typeof FINGERPRINT_COLUMNS)[number][]): string {
+  const text = columns.map((c) => JSON.stringify(toDbValue(row[c]))).join("|");
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(36);
+}
+
+/** A short FNV-1a hash of a transaction's editable columns. */
+export function transactionFingerprint(row: DbRow): string {
+  return hashColumns(row, FINGERPRINT_COLUMNS);
+}
+
+/**
+ * True when `row` still matches a stored import fingerprint. Supports entries recorded
+ * before `spend_tag_id` and `spend_tag_manual` joined `FINGERPRINT_COLUMNS`, as long as
+ * the row has not been tagged or manually cleared since.
+ */
+export function transactionFingerprintMatches(row: DbRow, expectedFp: string): boolean {
+  if (hashColumns(row, FINGERPRINT_COLUMNS) === expectedFp) return true;
+  const tagId = toDbValue(row.spend_tag_id);
+  const tagManual = Number(toDbValue(row.spend_tag_manual) ?? 0);
+  if (tagId === null && tagManual === 0) {
+    return hashColumns(row, LEGACY_FINGERPRINT_COLUMNS) === expectedFp;
+  }
+  return false;
 }
 
 // ─── Conflict check ───────────────────────────────────────────────────────────

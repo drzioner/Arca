@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { MoneyText, SvgMoneyText } from "@/components/clear/money";
+import { MoneyText, maskedMoney } from "@/components/clear/money";
+import { usePrivacyMode } from "@/components/privacy-toggle";
 import { compactTick, niceRange, stackSegments } from "@/lib/chart-scale";
 import { formatEurWhole } from "@/lib/format";
+import { computeGroupedBarMetrics } from "@/lib/spend-tag-shared";
 import { cn } from "@/lib/utils";
 import type { PeopleMonthBucket } from "./load-people";
 
@@ -34,6 +36,7 @@ export function PeopleChart({
 }) {
   const t = useTranslations("insights.people");
   const locale = useLocale();
+  const privacy = usePrivacyMode();
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<number | null>(null);
@@ -50,10 +53,20 @@ export function PeopleChart({
 
   const n = months.length;
   const sCount = Math.max(1, series.length);
-  const width = size.w;
+  const containerWidth = size.w;
   const height = size.h;
-  const plotW = Math.max(0, width - PAD.left - PAD.right);
   const plotH = Math.max(0, height - PAD.top - PAD.bottom);
+
+  const groupedMetrics = computeGroupedBarMetrics({
+    containerWidth,
+    padLeft: PAD.left,
+    padRight: PAD.right,
+    monthCount: n,
+    seriesCount: sCount,
+  });
+  const width = layout === "grouped" ? groupedMetrics.svgWidth : containerWidth;
+  const plotW = layout === "grouped" ? groupedMetrics.plotWidth : Math.max(0, containerWidth - PAD.left - PAD.right);
+  const needsScroll = layout === "grouped" && width > containerWidth;
 
   const maxValue =
     layout === "stacked"
@@ -63,19 +76,19 @@ export function PeopleChart({
   const scale = niceRange(0, maxValue, 3);
   const y = (v: number) => PAD.top + (1 - (v - scale.lo) / (scale.hi - scale.lo)) * plotH;
   const base = y(0);
-  const col = n > 0 ? plotW / n : 0;
+  const col = layout === "grouped" ? groupedMetrics.col : (n > 0 ? plotW / n : 0);
   const cx = (i: number) => PAD.left + (i + 0.5) * col;
   const stackedBarW = Math.max(10, Math.min(34, col * 0.56));
-  const groupSpan = Math.min(col * 0.78, sCount * 20);
-  const groupBarW = Math.max(4, Math.min(18, (groupSpan - (sCount - 1) * 2) / sCount));
+  const { barWidth: groupBarW, gap: groupGap, groupWidth: totalGroupW } = groupedMetrics;
 
-  const shortMonth = (ym: string) =>
-    new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(`${ym}-01T12:00:00`));
-  const longMonth = (ym: string) =>
-    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(`${ym}-01T12:00:00`));
+  // Name each budget month after the month it ends in, matching Insights › Trends.
+  const shortMonth = (m: PeopleMonthBucket) =>
+    new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(`${m.to}T12:00:00`));
+  const longMonth = (m: PeopleMonthBucket) =>
+    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(`${m.to}T12:00:00`));
 
   const active = hover != null ? months[hover] : null;
-  const showEvery = n > 8 && width < 520 ? 2 : 1;
+  const showEvery = !needsScroll && n > 8 && width < 520 ? 2 : 1;
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,113 +102,116 @@ export function PeopleChart({
       </div>
 
       <div ref={boxRef} className="relative h-[220px] w-full sm:h-[260px]" onMouseLeave={() => setHover(null)}>
-        {width > 0 && height > 0 && (
-          <svg
-            width={width}
-            height={height}
-            role="img"
-            aria-label={description}
-            className="block overflow-visible"
-          >
-            {scale.ticks.map((tick) => {
-              const ty = y(tick);
-              return (
-                <g key={tick}>
-                  <line
-                    x1={PAD.left}
-                    x2={width - PAD.right}
-                    y1={ty}
-                    y2={ty}
-                    stroke="var(--clr-line)"
-                    strokeWidth={1}
-                    strokeDasharray={tick === 0 ? undefined : "3 4"}
-                  />
-                  <text
-                    x={PAD.left - 8}
-                    y={ty + 4}
-                    textAnchor="end"
-                    className="fill-clear-muted text-[12px] font-medium tabular-nums"
-                  >
-                    <SvgMoneyText>{compactTick(tick, locale)}</SvgMoneyText>
-                  </text>
-                </g>
-              );
-            })}
-
-            {months.map((m, i) => {
-              const isHover = hover === i;
-              const centerX = cx(i);
-              const labelVisible = i % showEvery === 0 || i === n - 1;
-              return (
-                <g
-                  key={m.month}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${longMonth(m.month)}: ${formatEurWhole(m.total)}`}
-                  onMouseEnter={() => setHover(i)}
-                  onFocus={() => setHover(i)}
-                  onBlur={() => setHover(null)}
-                  onClick={() => setHover((cur) => (cur === i ? null : i))}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowRight") setHover(Math.min(n - 1, i + 1));
-                    if (e.key === "ArrowLeft") setHover(Math.max(0, i - 1));
-                    if (e.key === "Escape") setHover(null);
-                  }}
-                  className="cursor-pointer outline-none"
-                >
-                  <rect
-                    x={PAD.left + i * col}
-                    y={PAD.top}
-                    width={col}
-                    height={plotH}
-                    rx={8}
-                    fill={isHover ? "var(--clr-tile)" : "transparent"}
-                  />
-
-                  {layout === "stacked" ? (
-                    stackSegments(series.map((s) => m.byTag[s.key] ?? 0)).map((seg, segIdx, arr) => {
-                      const topY = y(seg.to);
-                      const botY = y(seg.from);
-                      const h = Math.max(2, botY - topY);
-                      const isTop = segIdx === arr.length - 1;
-                      return (
-                        <rect
-                          key={series[seg.index].key}
-                          x={centerX - stackedBarW / 2}
-                          y={topY}
-                          width={stackedBarW}
-                          height={h}
-                          rx={isTop ? 5 : 2}
-                          fill={series[seg.index].color}
-                        />
-                      );
-                    })
-                  ) : (
-                    series.map((s, si) => {
-                      const val = m.byTag[s.key] ?? 0;
-                      if (val <= 0) return null;
-                      const totalGroupW = sCount * groupBarW + (sCount - 1) * 2;
-                      const x = centerX - totalGroupW / 2 + si * (groupBarW + 2);
-                      const topY = y(val);
-                      const h = Math.max(2, base - topY);
-                      return <rect key={s.key} x={x} y={topY} width={groupBarW} height={h} rx={4} fill={s.color} />;
-                    })
-                  )}
-
-                  {labelVisible && (
+        {containerWidth > 0 && height > 0 && (
+          <div className={cn("h-full w-full", needsScroll && "overflow-x-auto overflow-y-hidden")}>
+            <svg
+              width={width}
+              height={height}
+              role="img"
+              aria-label={description}
+              className="block overflow-visible"
+            >
+              {scale.ticks.map((tick) => {
+                const ty = y(tick);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={PAD.left}
+                      x2={width - PAD.right}
+                      y1={ty}
+                      y2={ty}
+                      stroke="var(--clr-line)"
+                      strokeWidth={1}
+                      strokeDasharray={tick === 0 ? undefined : "3 4"}
+                    />
                     <text
-                      x={centerX}
-                      y={height - 10}
-                      textAnchor="middle"
-                      className={cn("text-[12px] font-semibold capitalize", isHover ? "fill-clear-ink" : "fill-clear-muted")}
+                      x={PAD.left - 8}
+                      y={ty + 4}
+                      textAnchor="end"
+                      className="fill-clear-muted text-[12px] font-medium tabular-nums"
                     >
-                      {shortMonth(m.month)}
+                      <tspan className="money-real">{compactTick(tick, locale)}</tspan>
+                      <tspan className="money-mask">{tick === 0 ? "0" : "•••"}</tspan>
                     </text>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
+                  </g>
+                );
+              })}
+
+              {months.map((m, i) => {
+                const isHover = hover === i;
+                const centerX = cx(i);
+                const labelVisible = i % showEvery === 0 || i === n - 1;
+                const formattedTotal = formatEurWhole(m.total);
+                return (
+                  <g
+                    key={m.month}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${longMonth(m)}: ${privacy ? maskedMoney(formattedTotal) : formattedTotal}`}
+                    onMouseEnter={() => setHover(i)}
+                    onFocus={() => setHover(i)}
+                    onBlur={() => setHover(null)}
+                    onClick={() => setHover((cur) => (cur === i ? null : i))}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowRight") setHover(Math.min(n - 1, i + 1));
+                      if (e.key === "ArrowLeft") setHover(Math.max(0, i - 1));
+                      if (e.key === "Escape") setHover(null);
+                    }}
+                    className="cursor-pointer outline-none"
+                  >
+                    <rect
+                      x={PAD.left + i * col}
+                      y={PAD.top}
+                      width={col}
+                      height={plotH}
+                      rx={8}
+                      fill={isHover ? "var(--clr-tile)" : "transparent"}
+                    />
+
+                    {layout === "stacked" ? (
+                      stackSegments(series.map((s) => m.byTag[s.key] ?? 0)).map((seg, segIdx, arr) => {
+                        const topY = y(seg.to);
+                        const botY = y(seg.from);
+                        const h = Math.max(2, botY - topY);
+                        const isTop = segIdx === arr.length - 1;
+                        return (
+                          <rect
+                            key={series[seg.index].key}
+                            x={centerX - stackedBarW / 2}
+                            y={topY}
+                            width={stackedBarW}
+                            height={h}
+                            rx={isTop ? 5 : 2}
+                            fill={series[seg.index].color}
+                          />
+                        );
+                      })
+                    ) : (
+                      series.map((s, si) => {
+                        const val = m.byTag[s.key] ?? 0;
+                        if (val <= 0) return null;
+                        const x = centerX - totalGroupW / 2 + si * (groupBarW + groupGap);
+                        const topY = y(val);
+                        const h = Math.max(2, base - topY);
+                        return <rect key={s.key} x={x} y={topY} width={groupBarW} height={h} rx={4} fill={s.color} />;
+                      })
+                    )}
+
+                    {labelVisible && (
+                      <text
+                        x={centerX}
+                        y={height - 10}
+                        textAnchor="middle"
+                        className={cn("text-[12px] font-semibold capitalize", isHover ? "fill-clear-ink" : "fill-clear-muted")}
+                      >
+                        {shortMonth(m)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         )}
 
         {active && hover != null && (
@@ -204,7 +220,7 @@ export function PeopleChart({
             className="pointer-events-none absolute top-0 left-1/2 z-10 flex min-w-[180px] -translate-x-1/2 flex-col gap-1.5 rounded-clear-tile bg-clear-card p-3 shadow-clear-dialog ring-1 ring-clear-line sm:left-auto sm:right-2 sm:translate-x-0"
           >
             <div className="flex items-baseline justify-between gap-4 border-b border-clear-line pb-1.5">
-              <span className="text-xs font-extrabold capitalize text-clear-ink">{longMonth(active.month)}</span>
+              <span className="text-xs font-extrabold capitalize text-clear-ink">{longMonth(active)}</span>
               <span className="text-xs font-extrabold tabular-nums text-clear-ink">
                 <MoneyText>{formatEurWhole(active.total)}</MoneyText>
               </span>

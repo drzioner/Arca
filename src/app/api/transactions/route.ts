@@ -1,5 +1,6 @@
 import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
 import { autoTagSpendFor, spendTagExists } from "@/lib/spend-tags";
+import { isTaggableExpense } from "@/lib/spend-tag-shared";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -13,7 +14,7 @@ import { resolveMerchantIdFor } from "@/lib/merchants";
 import { recordActivity, selectRowsByIds } from "@/lib/activity-log";
 import { bulkCategoryMoveEntry, fundsMonthChangedEntry, type ActivityEntryInput } from "@/lib/activity-log-entries";
 import { isValidISODate } from "@/lib/date-valid";
-import { breakTransferPair } from "@/lib/internal-transfers";
+import { breakTransferPair, isInternalTransferExpr } from "@/lib/internal-transfers";
 import { removeCounterpartForOriginal, syncManualCounterpart } from "@/lib/manual-transfer-counterpart";
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
@@ -264,6 +265,9 @@ async function handlePatch(req: NextRequest) {
         id: transactions.id,
         amount: transactions.amount,
         correctedAmount: transactions.correctedAmount,
+        direction: transactions.direction,
+        isReimbursement: transactions.isReimbursement,
+        isInternalTransfer: isInternalTransferExpr,
       })
       .from(transactions)
       .where(eq(transactions.id, id))
@@ -283,6 +287,9 @@ async function handlePatch(req: NextRequest) {
 
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    if (parsed.splits.some((split) => split.spendTagId != null) && !isTaggableExpense(transaction)) {
+      return NextResponse.json({ error: "Only expenses can have a spend tag." }, { status: 400 });
     }
     for (const split of parsed.splits) {
       if (split.spendTagId != null && !(await spendTagExists(split.spendTagId))) {
@@ -333,6 +340,37 @@ async function handlePatch(req: NextRequest) {
       if (data.categoryId !== undefined) return monthClosedResponse();
       const protectedChange = await anyProtectedChange(lockedIds, data);
       if (protectedChange) return monthClosedResponse();
+    }
+    if (typeof data.spendTagId === "number") {
+      const targetRows = await db
+        .select({
+          id: transactions.id,
+          direction: transactions.direction,
+          isReimbursement: transactions.isReimbursement,
+          isInternalTransfer: isInternalTransferExpr,
+        })
+        .from(transactions)
+        .where(inArray(transactions.id, ids));
+      const anyIneligible = targetRows.some((r) => {
+        const effectiveDirection = data.direction ?? r.direction;
+        const effectiveReimbursement = data.isReimbursement ?? r.isReimbursement;
+        const effectiveTransfer =
+          data.isManualTransfer === true ? true : data.notTransfer === true ? false : !!r.isInternalTransfer;
+        return !isTaggableExpense({
+          direction: effectiveDirection,
+          isReimbursement: effectiveReimbursement,
+          isInternalTransfer: effectiveTransfer,
+        });
+      });
+      if (anyIneligible) {
+        return NextResponse.json({ error: "Only expenses can have a spend tag." }, { status: 400 });
+      }
+    } else if (
+      data.spendTagId === undefined &&
+      (data.direction === "income" || data.isReimbursement === true || data.isManualTransfer === true)
+    ) {
+      // Becoming a non-expense clears any tag without recording a manual clear decision.
+      data.spendTagId = null;
     }
     // A category move goes in the change log: each row's previous category and manual
     // flag, and the splits the move removes.
@@ -419,6 +457,8 @@ async function handlePatch(req: NextRequest) {
       amount: transactions.amount,
       correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
+      isReimbursement: transactions.isReimbursement,
+      isInternalTransfer: isInternalTransferExpr,
       fundsMonth: transactions.fundsMonth,
       fundsMonthManual: transactions.fundsMonthManual,
     })
@@ -431,6 +471,26 @@ async function handlePatch(req: NextRequest) {
   const effectiveDirection = data.direction ?? existing?.direction;
   if (effectiveDirection !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
     return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  }
+  if (typeof data.spendTagId === "number" && existing) {
+    const effectiveReimbursement = data.isReimbursement ?? existing.isReimbursement;
+    const effectiveTransfer =
+      data.isManualTransfer === true ? true : data.notTransfer === true ? false : !!existing.isInternalTransfer;
+    if (
+      !isTaggableExpense({
+        direction: effectiveDirection ?? existing.direction,
+        isReimbursement: effectiveReimbursement,
+        isInternalTransfer: effectiveTransfer,
+      })
+    ) {
+      return NextResponse.json({ error: "Only expenses can have a spend tag." }, { status: 400 });
+    }
+  } else if (
+    data.spendTagId === undefined &&
+    (data.direction === "income" || data.isReimbursement === true || data.isManualTransfer === true)
+  ) {
+    // Becoming a non-expense clears any tag without recording a manual clear decision.
+    data.spendTagId = null;
   }
   if (data.direction !== undefined && data.direction !== "income") {
     data.fundsMonth = null;
@@ -567,8 +627,13 @@ async function handlePost(req: NextRequest) {
   }
   const badAccount = await accountProblem(data);
   if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
-  if (typeof data.spendTagId === "number" && !(await spendTagExists(data.spendTagId))) {
-    return NextResponse.json({ error: "Unknown spend tag." }, { status: 400 });
+  if (typeof data.spendTagId === "number") {
+    if (data.direction !== "expense" || data.isReimbursement === true || data.isManualTransfer === true) {
+      return NextResponse.json({ error: "Only expenses can have a spend tag." }, { status: 400 });
+    }
+    if (!(await spendTagExists(data.spendTagId))) {
+      return NextResponse.json({ error: "Unknown spend tag." }, { status: 400 });
+    }
   }
   if (data.spendTagId !== undefined) {
     data.spendTagManual = true;

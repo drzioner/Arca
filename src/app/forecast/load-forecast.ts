@@ -9,6 +9,7 @@ import {
   goals as goalsTable,
   prognoseOverrides,
   recurringItems,
+  spendTags,
   goalMonthOverrides,
   transactions,
   variablePrognoseOverrides,
@@ -209,10 +210,15 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         transferType: effectiveTransferTypeExpr,
         goalId: transactions.goalId,
         recurringItemId: transactions.recurringItemId,
+        spendTagId: transactions.spendTagId,
+        spendTagManual: transactions.spendTagManual,
+        spendTagName: spendTags.name,
+        spendTagColor: spendTags.color,
       })
       .from(transactions)
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
       .leftJoin(banks, eq(transactions.account, banks.accountNumber))
+      .leftJoin(spendTags, eq(transactions.spendTagId, spendTags.id))
       .where(and(gt(transactions.date, cashFlow.from), lte(transactions.date, cashFlow.to))),
   ]);
 

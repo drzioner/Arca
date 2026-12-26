@@ -600,7 +600,7 @@ export function NeedsReviewView({
             />
 
             {/* Optional "For" tag (never required to save & next). */}
-            {current.direction === "expense" && spendTags.length > 0 && (
+            {current.direction === "expense" && !current.isReimbursement && !current.isInternalTransfer && spendTags.length > 0 && (
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-bold text-clear-ink-2">{t("forLabel")}</span>
                 <div role="group" aria-label={t("forLabel")} className="flex flex-wrap gap-2">

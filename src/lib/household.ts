@@ -8,7 +8,7 @@ export function loadHousehold(sqlite: Database.Database): Household {
   return JSON.parse(json) as Household;
 }
 
-/** What a row of own money stores: a transfer, with no category and no shop. */
+/** What a row of own money stores: a transfer, with no category, shop or spend tag. */
 export function ownMoneyPatch(kind: OwnMoneyKind) {
-  return { isManualTransfer: true, transferType: OWN_MONEY_TRANSFER_TYPE[kind], categoryId: null, merchantId: null };
+  return { isManualTransfer: true, transferType: OWN_MONEY_TRANSFER_TYPE[kind], categoryId: null, merchantId: null, spendTagId: null };
 }

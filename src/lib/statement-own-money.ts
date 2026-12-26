@@ -18,7 +18,7 @@ export async function explainMatchedRows({ rowsMeta, matchMap, accountNumber }: 
   const sqlite = (db as unknown as { $client: Database.Database }).$client;
   const household = loadHousehold(sqlite);
   const mark = sqlite.prepare(
-    `UPDATE transactions AS t SET is_manual_transfer = 1, transfer_type = ?, merchant_id = NULL
+    `UPDATE transactions AS t SET is_manual_transfer = 1, transfer_type = ?, merchant_id = NULL, spend_tag_id = NULL
       WHERE t.id = ? AND ${UNDECIDED} AND t.recurring_item_id IS NULL AND ${READING_NOT_UNDONE}`,
   );
   const file = sqlite.prepare(`UPDATE transactions SET account = ? WHERE id = ? AND account IS NULL AND NOT EXISTS (SELECT 1 FROM month_closures c WHERE transactions.date >= c.period_from AND transactions.date <= c.period_to)`);

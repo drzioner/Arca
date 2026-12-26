@@ -4,6 +4,8 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { spendTags } from "@/db/schema";
 import { getCurrentUser, requireAuth } from "@/lib/auth";
+import { isMonthClosedError } from "@/lib/month-closed";
+import { monthClosedResponse } from "@/lib/month-closed-response";
 import { onboardingInvitee } from "@/lib/onboarding-access";
 import { listSpendTags, normalizeSpendTagColor, SPEND_TAG_COLOR_PRESETS } from "@/lib/spend-tags";
 
@@ -126,7 +128,13 @@ export async function DELETE(req: NextRequest) {
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
   // ON DELETE SET NULL clears transactions, transaction_splits and recurring_items.
-  const [deleted] = await db.delete(spendTags).where(eq(spendTags.id, id)).returning({ id: spendTags.id });
+  let deleted: { id: number } | undefined;
+  try {
+    [deleted] = await db.delete(spendTags).where(eq(spendTags.id, id)).returning({ id: spendTags.id });
+  } catch (error) {
+    if (isMonthClosedError(error)) return monthClosedResponse();
+    throw error;
+  }
   if (!deleted) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   revalidatePath("/", "layout");

@@ -24,6 +24,7 @@ import {
   getDisplayedTransactionCategory,
   groupTransactionSplits,
 } from "@/lib/transaction-splits";
+import { matchesForAndCategory } from "@/lib/spend-tag-shared";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { hasEstimate } from "@/lib/bill-groups";
 
@@ -253,25 +254,14 @@ export default async function TransactionsPage({
     return row.categoryId != null && catBudgetTypeById.get(row.categoryId) === budgetType;
   }
 
-  function rowMatchesForTag(row: (typeof preparedRows)[number]): boolean {
-    if (forTagTokens.length === 0) return true;
-    if (row.isInternalTransfer || row.direction !== "expense") return false;
-    const effectiveTags = row.splits.length > 0
-      ? row.splits.map((s) => s.spendTagId ?? row.spendTagId ?? null)
-      : [row.spendTagId ?? null];
-    return effectiveTags.some((id) => (id == null ? wantsUntaggedFor : forTagIds.has(id)));
-  }
-
   const filteredRows = preparedRows.filter((row) => {
     if (!rowMatchesBudgetType(row)) return false;
-    if (!rowMatchesForTag(row)) return false;
-    if (categoryIds === "none") return !row.isInternalTransfer && row.splits.length === 0 && row.categoryId == null;
-    if (rollupIds) {
-      return row.splits.length > 0
-        ? row.splits.some((split) => split.categoryId != null && rollupIds.has(split.categoryId))
-        : row.categoryId != null && rollupIds.has(row.categoryId);
-    }
-    return true;
+    return matchesForAndCategory(row, {
+      forTagIds,
+      wantsUntaggedFor,
+      categoryNone: categoryIds === "none",
+      categoryIds: rollupIds,
+    });
   });
 
   const visibleRows = filteredRows.slice(0, limit);

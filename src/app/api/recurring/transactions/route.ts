@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { transactions, banks, categories } from "@/db/schema";
+import { transactions, banks, categories, spendTags } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
@@ -55,10 +55,15 @@ export async function GET(req: NextRequest) {
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,
       recurringItemId: transactions.recurringItemId,
+      spendTagId: transactions.spendTagId,
+      spendTagManual: transactions.spendTagManual,
+      spendTagName: spendTags.name,
+      spendTagColor: spendTags.color,
     })
     .from(transactions)
     .leftJoin(banks, eq(transactions.account, banks.accountNumber))
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .leftJoin(spendTags, eq(transactions.spendTagId, spendTags.id))
     .where(eq(transactions.recurringItemId, itemId))
     .orderBy(desc(transactions.date))
     .limit(30);

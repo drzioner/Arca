@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  FINGERPRINT_COLUMNS,
+  LEGACY_FINGERPRINT_COLUMNS,
   bulkCategoryMoveEntry,
   categoryDeletedEntry,
   findUndoConflict,
@@ -10,7 +12,9 @@ import {
   ruleDeletedEntry,
   rulePassEntry,
   snapshotRefs,
+  toDbValue,
   transactionFingerprint,
+  transactionFingerprintMatches,
   type ConflictCandidate,
   type DeleteSnapshot,
 } from "@/lib/activity-log-entries";
@@ -59,6 +63,26 @@ describe("transaction fingerprint", () => {
   it("changes when an editable column changes", () => {
     expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, category_id: 4 }));
     expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, notes: "hi" }));
+    expect(FINGERPRINT_COLUMNS).toContain("spend_tag_id");
+    expect(FINGERPRINT_COLUMNS).toContain("spend_tag_manual");
+    expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, spend_tag_id: 7 }));
+    expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, spend_tag_manual: 1 }));
+  });
+
+  it("matches pre-tag legacy fingerprints only while spend_tag_id and spend_tag_manual are untouched", () => {
+    const legacyHash = (() => {
+      const text = LEGACY_FINGERPRINT_COLUMNS.map((c) => JSON.stringify(toDbValue((row as Record<string, string | number | null>)[c]))).join("|");
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+      }
+      return (hash >>> 0).toString(36);
+    })();
+    expect(transactionFingerprintMatches({ ...row, spend_tag_id: null, spend_tag_manual: 0 }, legacyHash)).toBe(true);
+    expect(transactionFingerprintMatches({ ...row, spend_tag_id: 2, spend_tag_manual: 0 }, legacyHash)).toBe(false);
+    expect(transactionFingerprintMatches({ ...row, spend_tag_id: null, spend_tag_manual: 1 }, legacyHash)).toBe(false);
+    expect(transactionFingerprintMatches({ ...row, notes: "edited", spend_tag_id: null, spend_tag_manual: 0 }, legacyHash)).toBe(false);
   });
 });
 

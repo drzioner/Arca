@@ -85,6 +85,9 @@ export async function autoTagSpendFor(ids: readonly number[]): Promise<number> {
       .where(
         and(
           eq(transactions.merchantId, merchantId),
+          eq(transactions.direction, "expense"),
+          eq(transactions.isReimbursement, false),
+          sql`NOT (${isInternalTransferExpr})`,
           eq(transactions.spendTagManual, true),
           isNotNull(transactions.spendTagId),
         ),

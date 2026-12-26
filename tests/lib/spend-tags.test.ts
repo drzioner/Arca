@@ -51,7 +51,7 @@ describe("spend tags migration & seeding", () => {
       CREATE TABLE transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL);
       CREATE TABLE transaction_splits (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL);
       CREATE TABLE recurring_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
-      INSERT INTO app_settings (key, value) VALUES ('default_locale', 'es');
+      INSERT INTO app_settings (key, value) VALUES ('category_names_locale', 'es');
     `);
 
     ensureSpendTags(sqlite);
@@ -65,6 +65,39 @@ describe("spend tags migration & seeding", () => {
     ensureSpendTags(sqlite);
     expect(sqlite.prepare(`SELECT COUNT(*) as c FROM spend_tags`).get()).toEqual({ c: 0 });
     sqlite.close();
+  });
+
+  it("prefers ARCA_DEFAULT_LOCALE over category_names_locale and falls back to en", () => {
+    const prev = process.env.ARCA_DEFAULT_LOCALE;
+    const makeDb = (storedLocale?: string) => {
+      const sqlite = new Database(":memory:");
+      sqlite.exec(`
+        CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL);
+        CREATE TABLE transaction_splits (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL);
+        CREATE TABLE recurring_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+      `);
+      if (storedLocale) {
+        sqlite.prepare(`INSERT INTO app_settings (key, value) VALUES ('category_names_locale', ?)`).run(storedLocale);
+      }
+      return sqlite;
+    };
+    try {
+      process.env.ARCA_DEFAULT_LOCALE = "nl";
+      const dbNl = makeDb("es");
+      ensureSpendTags(dbNl);
+      expect(dbNl.prepare(`SELECT name FROM spend_tags`).all()).toEqual([{ name: "Huishouden" }]);
+      dbNl.close();
+
+      delete process.env.ARCA_DEFAULT_LOCALE;
+      const dbEn = makeDb("fr");
+      ensureSpendTags(dbEn);
+      expect(dbEn.prepare(`SELECT name FROM spend_tags`).all()).toEqual([{ name: "Household" }]);
+      dbEn.close();
+    } finally {
+      if (prev === undefined) delete process.env.ARCA_DEFAULT_LOCALE;
+      else process.env.ARCA_DEFAULT_LOCALE = prev;
+    }
   });
 
   it("upgrades an existing DB without spend_tags or FK columns and preserves rows", () => {
@@ -390,5 +423,152 @@ describe("auto-tag precedence and never overwrite", () => {
     expect(await getTag(impRec)).toEqual({ spendTagId: household.id, spendTagManual: false });
     expect(await getTag(impMerch)).toEqual({ spendTagId: personB.id, spendTagManual: false });
     expect(await getTag(impIncome)).toEqual({ spendTagId: null, spendTagManual: false });
+  });
+
+  it("ignores non-expense rows in merchant memory and clears tag on own-money transfer reclassification", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { autoTagSpendFor } = await import("@/lib/spend-tags");
+    const { ownMoneyPatch } = await import("@/lib/household");
+    const { explainMatchedRows } = await import("@/lib/statement-own-money");
+
+    const [personA, personB] = await db.insert(s.spendTags).values([
+      { name: "Person A", color: "#3b82f6", position: 0 },
+      { name: "Person B", color: "#db2777", position: 1 },
+    ]).returning();
+    const [merchant] = await db.insert(s.merchants).values({ name: "Transfer Bank", normalizedKey: "transferbank" }).returning();
+
+    // Real expense sets merchant memory to Person A.
+    await db.insert(s.transactions).values({
+      date: "2026-06-01",
+      direction: "expense",
+      type: "variabel",
+      amount: 20,
+      description: "Transfer Bank",
+      merchantId: merchant.id,
+      spendTagId: personA.id,
+      spendTagManual: true,
+      spendTagSetAt: "2026-06-01T10:00:00.000Z",
+    });
+    // Later manual tags on income, reimbursement and transfer must NOT override merchant memory.
+    await db.insert(s.transactions).values([
+      { date: "2026-06-02", direction: "income", type: "inkomen", amount: 20, description: "Transfer Bank", merchantId: merchant.id, spendTagId: personB.id, spendTagManual: true, spendTagSetAt: "2026-06-02T10:00:00.000Z" },
+      { date: "2026-06-03", direction: "expense", type: "variabel", amount: 20, description: "Transfer Bank", merchantId: merchant.id, isReimbursement: true, spendTagId: personB.id, spendTagManual: true, spendTagSetAt: "2026-06-03T10:00:00.000Z" },
+      { date: "2026-06-04", direction: "expense", type: "variabel", amount: 20, description: "Transfer Bank", merchantId: merchant.id, isManualTransfer: true, spendTagId: personB.id, spendTagManual: true, spendTagSetAt: "2026-06-04T10:00:00.000Z" },
+    ]);
+
+    const [candidate] = await db.insert(s.transactions).values({
+      date: "2026-06-05",
+      direction: "expense",
+      type: "variabel",
+      amount: 25,
+      description: "Transfer Bank",
+      merchantId: merchant.id,
+    }).returning();
+
+    await autoTagSpendFor([candidate.id]);
+    const [tagged] = await db.select({ spendTagId: s.transactions.spendTagId }).from(s.transactions).where(eq(s.transactions.id, candidate.id));
+    expect(tagged.spendTagId).toBe(personA.id);
+
+    // ownMoneyPatch explicitly clears spendTagId.
+    expect(ownMoneyPatch("credit_card_payment")).toMatchObject({ isManualTransfer: true, spendTagId: null });
+
+    // explainMatchedRows clears spend_tag_id when statement turns an alert row into a transfer.
+    await db.insert(s.banks).values({ accountNumber: "TC-1", displayName: "Card Example", cardType: "creditcard" });
+    const [alertRow] = await db.insert(s.transactions).values({
+      date: "2026-06-10",
+      direction: "expense",
+      type: "variabel",
+      amount: 300,
+      description: "Operacion en sucursal",
+      source: "bank",
+      account: "TC-1",
+      spendTagId: personA.id,
+    }).returning();
+    await explainMatchedRows({
+      accountNumber: "TC-1",
+      matchMap: new Map([[0, alertRow.id]]),
+      hashToId: new Map(),
+      rowsMeta: [
+        {
+          kind: "advance",
+          notes: null,
+          parsed: makeRow({ date: "2026-06-10", name: "AVANCE SUCURSAL VIRTUAL", description: "AVANCE SUCURSAL VIRTUAL", amount: 300, account: "TC-1" }),
+        },
+      ],
+    } as never);
+    const [reloaded] = await db
+      .select({ isManualTransfer: s.transactions.isManualTransfer, spendTagId: s.transactions.spendTagId })
+      .from(s.transactions)
+      .where(eq(s.transactions.id, alertRow.id));
+    expect(reloaded.isManualTransfer).toBe(true);
+    expect(reloaded.spendTagId).toBeNull();
+  });
+});
+
+describe("combined for + category filter and grouped bar geometry", () => {
+  it("matches the same split part when filtering by for and category together", async () => {
+    const { matchesForAndCategory } = await import("@/lib/spend-tag-shared");
+
+    const splitRow = {
+      direction: "expense",
+      isReimbursement: false,
+      isInternalTransfer: false,
+      categoryId: null,
+      spendTagId: 1, // parent tag: Household
+      splits: [
+        { categoryId: 10, spendTagId: 2 }, // Food for Person A
+        { categoryId: 20, spendTagId: null }, // Health inheriting Household (1)
+      ],
+    };
+
+    // Person A (2) + Health (20) must NOT match because they live on different split parts.
+    expect(matchesForAndCategory(splitRow, { forTagIds: new Set([2]), wantsUntaggedFor: false, categoryNone: false, categoryIds: new Set([20]) })).toBe(false);
+    // Person A (2) + Food (10) matches part 0.
+    expect(matchesForAndCategory(splitRow, { forTagIds: new Set([2]), wantsUntaggedFor: false, categoryNone: false, categoryIds: new Set([10]) })).toBe(true);
+    // Household (1, inherited) + Health (20) matches part 1.
+    expect(matchesForAndCategory(splitRow, { forTagIds: new Set([1]), wantsUntaggedFor: false, categoryNone: false, categoryIds: new Set([20]) })).toBe(true);
+    // Reimbursements never match a `for` filter.
+    expect(
+      matchesForAndCategory(
+        { direction: "expense", isReimbursement: true, isInternalTransfer: false, categoryId: 10, spendTagId: 2, splits: [] },
+        { forTagIds: new Set([2]), wantsUntaggedFor: false, categoryNone: false, categoryIds: null },
+      ),
+    ).toBe(false);
+    // Uncategorized split part with matching tag matches `category=none`.
+    expect(
+      matchesForAndCategory(
+        { direction: "expense", isReimbursement: false, isInternalTransfer: false, categoryId: null, spendTagId: 1, splits: [{ categoryId: null, spendTagId: 2 }, { categoryId: 10, spendTagId: 1 }] },
+        { forTagIds: new Set([2]), wantsUntaggedFor: false, categoryNone: true, categoryIds: null },
+      ),
+    ).toBe(true);
+  });
+
+  it("sizes grouped 12-month bars on a 360px phone without overlap", async () => {
+    const { computeGroupedBarMetrics } = await import("@/lib/spend-tag-shared");
+
+    // 360px viewport - 32px gutters - 40px card padding = 288px container width.
+    for (let seriesCount = 1; seriesCount <= 6; seriesCount++) {
+      const m = computeGroupedBarMetrics({
+        containerWidth: 288,
+        padLeft: 40,
+        padRight: 8,
+        monthCount: 12,
+        seriesCount,
+      });
+      expect(m.barWidth).toBeGreaterThanOrEqual(5);
+      expect(m.groupWidth).toBeLessThanOrEqual(m.col);
+      // Verify bars within a month and across neighboring months never overlap.
+      const cx = (i: number) => 40 + (i + 0.5) * m.col;
+      for (let s = 0; s < seriesCount - 1; s++) {
+        const right = cx(0) - m.groupWidth / 2 + s * (m.barWidth + m.gap) + m.barWidth;
+        const nextLeft = cx(0) - m.groupWidth / 2 + (s + 1) * (m.barWidth + m.gap);
+        expect(nextLeft - right).toBeGreaterThanOrEqual(m.gap - 1e-9);
+      }
+      const lastBarRight = cx(0) - m.groupWidth / 2 + (seriesCount - 1) * (m.barWidth + m.gap) + m.barWidth;
+      const nextMonthFirstLeft = cx(1) - m.groupWidth / 2;
+      expect(nextMonthFirstLeft - lastBarRight).toBeGreaterThanOrEqual(6 - 1e-9);
+    }
   });
 });

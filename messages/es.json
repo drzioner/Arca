@@ -1113,7 +1113,7 @@
     },
     "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
     "bulkFor": "Para",
-    "bulkForTitle": "Asignar etiqueta a {count} movimientos",
+    "bulkForTitle": "{count, plural, one {Asignar etiqueta a # movimiento} other {Asignar etiqueta a # movimientos}}",
     "bulkForClear": "Quitar etiqueta (dejar sin asignar)"
   },
   "goals": {
@@ -4330,7 +4330,7 @@
       "topCategories": "Categorías principales",
       "uncategorized": "Sin categoría",
       "noSpending": "Sin gastos en este periodo.",
-      "vsPrevPct": "{pct} frente al mes anterior",
+      "vsPrevPct": "{pct} frente al periodo anterior",
       "vsPrevAmount": "Antes: {amount}",
       "historyTitle": "Últimos {months} meses por etiqueta",
       "historyDescription": "Evolución mensual del gasto por etiqueta durante los últimos {months} meses.",

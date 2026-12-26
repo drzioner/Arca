@@ -6,7 +6,7 @@ import {
   findUndoConflict,
   importEntry,
   toDbValue,
-  transactionFingerprint,
+  transactionFingerprintMatches,
   type ActivityEntryInput,
   type ActivityKind,
   type ActivityParams,
@@ -290,7 +290,7 @@ function applyOp(op: UndoOp): { restored: number; kept: number } {
       for (const r of op.rows) {
         const row = current.get(r.id);
         if (!row) continue; // already gone
-        if (linked.has(r.id) || transactionFingerprint(row) !== r.fp) kept++;
+        if (linked.has(r.id) || !transactionFingerprintMatches(row, r.fp)) kept++;
         else doomed.push(r.id);
       }
       for (const part of chunks(doomed)) {

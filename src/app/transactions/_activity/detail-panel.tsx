@@ -1373,8 +1373,8 @@ export function TransactionDetailPanel({
           totalAmount={total}
           categories={categories}
           initialSplits={row.splits}
-          spendTags={spendTags}
-          parentSpendTagId={spendTagId}
+          spendTags={isExpense && !row.isInternalTransfer ? spendTags : []}
+          parentSpendTagId={isExpense && !row.isInternalTransfer ? spendTagId : null}
         />
       )}
 

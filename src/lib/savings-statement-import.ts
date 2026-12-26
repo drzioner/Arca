@@ -110,6 +110,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
       transferType: string;
       categoryId: number | null;
       merchantId: number | null;
+      spendTagId: number | null;
     }> = {};
     if (meta.notes) patch.notes = meta.notes;
 
@@ -128,6 +129,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
         patch.isManualTransfer = true;
         patch.categoryId = null;
         patch.merchantId = null;
+        patch.spendTagId = null;
         // What the text itself said (a card payment, an advance, a loan) stays.
         if (matched && row.transferType == null) {
           const transferType =

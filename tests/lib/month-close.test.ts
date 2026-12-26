@@ -140,13 +140,55 @@ describe("the closed-month lock triggers", () => {
     const [stored] = await db.select().from(s.transactions).where(eq(s.transactions.id, closedRow.id));
     expect(stored).toMatchObject({ notes: "nota nueva", merchantId: merchant.id, recurringItemId: recurring.id });
 
-    // Splits of a locked transaction: insert, update and delete are refused.
+    // Splits of a locked transaction: insert, delete and financial updates are refused,
+    // while non-financial tag updates (and deleting a tag via ON DELETE SET NULL) succeed.
     await expect(db.insert(s.transactionSplits).values({ transactionId: closedRow.id, amount: 10, categoryId: cat1.id, position: 1 })).rejects.toThrow(/month_closed/);
     await expect(db.update(s.transactionSplits).set({ amount: 50 }).where(eq(s.transactionSplits.id, closedSplit.id))).rejects.toThrow(/month_closed/);
+    await expect(db.update(s.transactionSplits).set({ categoryId: cat2.id }).where(eq(s.transactionSplits.id, closedSplit.id))).rejects.toThrow(/month_closed/);
+    await expect(db.update(s.transactionSplits).set({ transactionId: openRow.id }).where(eq(s.transactionSplits.id, closedSplit.id))).rejects.toThrow(/month_closed/);
     await expect(db.delete(s.transactionSplits).where(eq(s.transactionSplits.id, closedSplit.id))).rejects.toThrow(/month_closed/);
+    const [tag] = await db.insert(s.spendTags).values({ name: "Person A", color: "#3b82f6", position: 0 }).returning();
+    await expect(db.update(s.transactionSplits).set({ spendTagId: tag.id }).where(eq(s.transactionSplits.id, closedSplit.id))).resolves.toBeDefined();
+    await expect(db.delete(s.spendTags).where(eq(s.spendTags.id, tag.id))).resolves.toBeDefined();
+    const [reloadedClosedSplit] = await db.select().from(s.transactionSplits).where(eq(s.transactionSplits.id, closedSplit.id));
+    expect(reloadedClosedSplit.spendTagId).toBeNull();
     // Splits of an open transaction still work.
     await expect(db.update(s.transactionSplits).set({ amount: 45 }).where(eq(s.transactionSplits.id, openSplit.id))).resolves.toBeDefined();
     await expect(db.delete(s.transactionSplits).where(eq(s.transactionSplits.id, openSplit.id))).resolves.toBeDefined();
+  });
+
+  it("replaces an old unconditional split update trigger when ensureMonthLock runs", async () => {
+    const user = await addUser();
+    const cat = await addCategory("Casa");
+    const closedRow = await addTransaction({ date: "2026-11-15", categoryId: cat.id });
+    const [split] = await db
+      .insert(s.transactionSplits)
+      .values({ transactionId: closedRow.id, amount: 40, categoryId: cat.id, position: 0 })
+      .returning();
+    const [tag] = await db.insert(s.spendTags).values({ name: "Person B", color: "#db2777", position: 0 }).returning();
+    await monthClose.closeMonth("2026-11", user.id);
+
+    // Simulate an older DB carrying the unconditional split UPDATE trigger.
+    sqlite.exec(`
+      DROP TRIGGER IF EXISTS transaction_splits_month_closed_update;
+      CREATE TRIGGER transaction_splits_month_closed_update
+      BEFORE UPDATE ON transaction_splits
+      WHEN EXISTS (
+        SELECT 1 FROM transactions t
+          JOIN month_closures c ON t.date >= c.period_from AND t.date <= c.period_to
+         WHERE t.id = OLD.transaction_id OR t.id = NEW.transaction_id
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'month_closed');
+      END;
+    `);
+    await expect(db.update(s.transactionSplits).set({ spendTagId: tag.id }).where(eq(s.transactionSplits.id, split.id))).rejects.toThrow(/month_closed/);
+
+    const { ensureMonthLock } = await import("@/lib/month-lock-sql");
+    ensureMonthLock(sqlite);
+
+    await expect(db.update(s.transactionSplits).set({ spendTagId: tag.id }).where(eq(s.transactionSplits.id, split.id))).resolves.toBeDefined();
+    await expect(db.update(s.transactionSplits).set({ amount: 55 }).where(eq(s.transactionSplits.id, split.id))).rejects.toThrow(/month_closed/);
   });
 
   it("uses the financial month's real dates (start day other than 1)", async () => {

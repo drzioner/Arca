@@ -20,6 +20,11 @@ function subscribe(onChange: () => void) {
 
 const isOn = () => document.documentElement.classList.contains("privacy");
 
+/** Live value of privacy mode (`html.privacy`); false during SSR for hydration safety. */
+export function usePrivacyMode(): boolean {
+  return useSyncExternalStore(subscribe, isOn, () => false);
+}
+
 function setPrivacy(next: boolean) {
   document.documentElement.classList.toggle("privacy", next);
   try {

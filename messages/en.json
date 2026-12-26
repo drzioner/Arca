@@ -1113,7 +1113,7 @@
     },
     "monthClosed": "That month is closed. Reopen it in Month close.",
     "bulkFor": "For",
-    "bulkForTitle": "Assign tag to {count} movements",
+    "bulkForTitle": "{count, plural, one {Assign tag to # transaction} other {Assign tag to # transactions}}",
     "bulkForClear": "Clear tag (leave untagged)"
   },
   "goals": {
@@ -4330,7 +4330,7 @@
       "topCategories": "Top categories",
       "uncategorized": "Uncategorised",
       "noSpending": "No spending in this period.",
-      "vsPrevPct": "{pct} vs previous month",
+      "vsPrevPct": "{pct} vs previous period",
       "vsPrevAmount": "Prev: {amount}",
       "historyTitle": "Last {months} months by tag",
       "historyDescription": "Monthly spending by tag over the last {months} months.",
