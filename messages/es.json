@@ -4436,10 +4436,29 @@
         "breakdownTitle": "Libre hasta el próximo pago",
         "accounts": "En tus cuentas",
         "bills": "Recibos antes del pago (sin tarjetas)",
+        "planReserved": "Apartado en tu plan de pago",
         "categories": "Presupuestos por categoría",
         "categoryLine": "Límite {limit} · Gastado {spent} · Resta {left}",
         "total": "Libre"
       }
+    },
+    "payday": {
+      "promptTitle": "Llegó tu sueldo: arma el plan del ciclo",
+      "promptBody": "Reparte tu dinero en una sola pantalla y mira cuánto te queda libre hasta el {date}.",
+      "promptAction": "Planear ciclo",
+      "summaryTitle": "Tu plan del ciclo",
+      "allDone": "Todo hecho",
+      "progress": "{done} de {total} hechos",
+      "viewPlan": "Ver o editar",
+      "cushion": "Colchón de emergencia",
+      "cushionNamed": "{name}",
+      "debt": "Abono extra a deuda",
+      "debtNamed": "Extra: {name}",
+      "done": "Hecho",
+      "partial": "En camino",
+      "pending": "Pendiente",
+      "unrecorded": "Sin movimiento",
+      "noExtraAllocations": "Plan confirmado hasta el {date}, sin apartados extra."
     },
     "month": {
       "title": "Este mes",
@@ -5093,7 +5112,8 @@
         "sort": "Clasifícalos"
       },
       "periodCurrent": "Actualmente",
-      "editAll": "Editar todos los presupuestos"
+      "editAll": "Editar todos los presupuestos",
+      "paydayAssistant": "Día de pago"
     },
     "debts": {
       "add": "Agregar una deuda",
@@ -5407,7 +5427,8 @@
         "close": "Cerrar",
         "invalidAmount": "Escribe un monto mayor que cero",
         "futureDate": "Elige hoy o un día anterior",
-        "error": "Eso no se guardó. Inténtalo de nuevo."
+        "error": "Eso no se guardó. Inténtalo de nuevo.",
+        "movementHint": "Esto actualiza el saldo de la deuda. Registra o importa el movimiento bancario para reflejar la salida en tus cuentas y liberar el apartado del plan del día de pago."
       },
       "thisMonth": {
         "title": "Pagos de este mes",
@@ -6956,6 +6977,138 @@
       "alreadySaved": "En este periodo ya llevas {saved} apartados.",
       "why": "Separar el ahorro al comienzo del mes funciona mejor que esperar a ver cuánto queda.",
       "link": "Ir a metas"
+    }
+  },
+  "payday": {
+    "title": "Asistente de pago",
+    "subtitle": "Del {from} al {to} · {days} días para repartir",
+    "backHome": "Volver a Inicio",
+    "planSavedBadge": "Plan guardado",
+    "savedNotice": "Listo: guardamos tu plan del ciclo. No se movió dinero ni se crearon movimientos.",
+    "suggestedPreset": "Sugerido: {amount}",
+    "status": {
+      "done": "Hecho",
+      "partial": "En camino",
+      "pending": "Pendiente"
+    },
+    "setup": {
+      "title": "Asistente de pago",
+      "subtitle": "Para repartir tu sueldo en una pantalla necesitamos dos datos básicos.",
+      "backHome": "Volver a Inicio",
+      "noBalanceTitle": "Primero anota el saldo actual de tus cuentas",
+      "noBalanceBody": "Sin un saldo inicial real no podemos calcular cuánto te queda libre hasta el próximo pago.",
+      "noSalaryTitle": "Primero agrega tu sueldo como ingreso recurrente",
+      "noSalaryBody": "Así sabemos cuándo llega el próximo pago y cuántos días debe durar tu dinero.",
+      "stepAccountsTitle": "1. Saldo de tus cuentas",
+      "stepAccountsBody": "Anota cuánto hay hoy en tus cuentas y tarjetas en Ajustes › Cuentas.",
+      "openAccounts": "Ir a Cuentas",
+      "stepSalaryTitle": "2. Tu sueldo mensual",
+      "stepSalaryBody": "Crea tu ingreso de nómina (categoría Salario) con su día de pago.",
+      "openRecurring": "Ir a Recurrentes"
+    },
+    "have": {
+      "title": "Lo que tienes hoy",
+      "subtitle": "La misma suma de cuentas y tarjetas que usa Libre.",
+      "accountsCount": "{count, plural, one {Ver # cuenta} other {Ver # cuentas}}",
+      "editAccounts": "Editar cuentas y saldos"
+    },
+    "bills": {
+      "title": "Ya comprometido hasta el próximo pago",
+      "subtitle": "Recibos y cuotas que vencen antes del {date}. Solo lectura.",
+      "empty": "No tienes recibos ni cuotas pendientes antes del próximo pago.",
+      "thisCycle": "En este ciclo",
+      "unrecorded": "Marcado sin movimiento",
+      "editItem": "Editar {name}",
+      "openUpcoming": "Ver Por venir",
+      "editBills": "Editar recibos",
+      "groups": {
+        "home": "Hogar y servicios",
+        "family": "Apoyo a la familia",
+        "subscriptions": "Suscripciones",
+        "debts": "Deudas y cuotas",
+        "other": "Otros"
+      }
+    },
+    "budgets": {
+      "title": "Día a día",
+      "subtitle": "Lo que apartas para tus categorías en este ciclo de {days} días.",
+      "longCycleNote": "Este ciclo dura {days} días (más que un mes normal). Puedes ajustar los límites solo para {month} sin cambiar tus presupuestos habituales.",
+      "scopeCycle": "Solo {month}",
+      "scopeDefault": "Todos los meses",
+      "spent": "Gastado: {amount}",
+      "avg3": "Promedio 3 meses: {amount}",
+      "useAverage": "Usar promedio",
+      "showOtherCategories": "Mostrar otras {count} categorías",
+      "hideOtherCategories": "Ocultar categorías sin uso"
+    },
+    "cushion": {
+      "title": "Colchón de emergencia",
+      "subtitle": "Lo que guardas este ciclo para imprevistos.",
+      "defaultGoalName": "Fondo de emergencia",
+      "monthsCoveredEssential": "Hoy cubres {months} meses de gastos esenciales",
+      "monthsCoveredAll": "Hoy cubres {months} meses de tus gastos habituales",
+      "targetMonths": "Meta recomendada: {target} meses",
+      "afterThisCycle": "Con este aporte llegarías a {months} meses (base mensual: {monthly}).",
+      "monthlyBaseline": "Base mensual usada: {monthly}.",
+      "noGoalYet": "Aún no tienes una meta de ahorro para tu colchón.",
+      "createGoal": "Crear meta de emergencia",
+      "creatingGoal": "Creando…",
+      "amountLabel": "Apartar este ciclo",
+      "alreadyMoved": "Ya moviste {amount} este ciclo."
+    },
+    "debt": {
+      "title": "Extra para la deuda",
+      "subtitle": "Opcional: un abono adicional además de la cuota normal.",
+      "highestRate": "Mayor tasa",
+      "line": "Saldo {balance} · Cuota {payment}",
+      "amountLabel": "Abono extra",
+      "simSaved": "Ahorrarías {months, plural, one {# mes} other {# meses}} y {interest} en intereses si repites este extra.",
+      "simNeverClears": "La cuota actual no alcanza a cubrir los intereses; con este extra revisa el plan en Deudas.",
+      "noDebts": "No tienes préstamos activos con cuota mensual para simular.",
+      "onlyCards": "Solo tienes saldos de tarjeta de crédito. Puedes verlos en Plan › Deudas.",
+      "cardsNote": "Además tienes {count, plural, one {# tarjeta} other {# tarjetas}} con saldo de {total} (no se simulan aquí).",
+      "alreadyPaid": "Ya abonaste {amount} extra este ciclo.",
+      "unrecordedNotice": "Registraste {amount} en Deudas sin movimiento bancario: Libre lo sigue apartando hasta que registres el movimiento."
+    },
+    "result": {
+      "title": "Libre hasta el {date}",
+      "missing": "Te faltan {amount}",
+      "perDay": "{amount} por día durante los {days, plural, one {# día restante} other {# días restantes}}",
+      "missingHint": "No te alcanza para cubrir todo este ciclo. Mira abajo qué puedes ajustar.",
+      "accounts": "En cuentas",
+      "bills": "Recibos pendientes",
+      "budgetsLeft": "Por gastar en categorías",
+      "planReserved": "Apartado en este plan (por mover)",
+      "allExecuted": "Ya cumpliste los apartados de este plan; nada se resta dos veces.",
+      "confirm": "Confirmar plan",
+      "update": "Actualizar plan",
+      "saving": "Guardando…",
+      "remove": "Quitar plan del ciclo",
+      "noMoneyMoved": "Confirmar no mueve dinero ni crea movimientos. Solo reserva lo pendiente en Libre hasta que hagas la transferencia o el pago."
+    },
+    "levers": {
+      "title": "Cómo cerrar el hueco",
+      "subtitle": "De tus propios datos: deja colchón y extra en cero y revisa estas opciones.",
+      "zeroExtras": "Poner colchón y extra en cero",
+      "budgetsTitle": "Presupuestos por encima de tu promedio (3 meses)",
+      "budgetLine": "Límite {limit} · Promedio {avg} · Bajar libera {saving}",
+      "useAvg": "Bajar al promedio",
+      "subsTitle": "Suscripciones que podrías pausar",
+      "none": "No encontramos suscripciones activas ni presupuestos por encima de su promedio."
+    },
+    "confirmRemove": {
+      "title": "¿Quitar este plan del ciclo?",
+      "body": "Libre dejará de reservar lo pendiente de colchón y abono extra. Tus presupuestos y movimientos no cambian.",
+      "confirm": "Quitar plan",
+      "cancel": "Cancelar"
+    },
+    "errors": {
+      "save": "No pudimos guardar el plan. Revisa los valores e inténtalo de nuevo.",
+      "remove": "No pudimos quitar el plan.",
+      "createGoal": "No pudimos crear la meta de emergencia.",
+      "invalidAmount": "Hay un monto que no entendimos. Revisa los campos numéricos.",
+      "monthClosed": "Este mes está cerrado y no se puede cambiar.",
+      "shortfall": "No puedes guardar colchón ni abono extra mientras te falte dinero. Déjalos en cero o ajusta tus presupuestos."
     }
   }
 }

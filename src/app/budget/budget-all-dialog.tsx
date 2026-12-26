@@ -88,6 +88,7 @@ export function BudgetAllDialog({
       limits,
       accounts: freeState.accounts,
       bills: freeState.bills,
+      planReservation: freeState.breakdown.planReservation,
       hasOverall: freeState.hasOverall,
       recurringMode: freeState.recurringMode,
     });

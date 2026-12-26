@@ -211,7 +211,7 @@ export function paydayNotice(today: string, payday: PaydayInput | null): NoticeD
   if (!payday?.landedOn || payday.safeToSpend == null) return null;
   const since = daysBetween(payday.landedOn, today);
   if (since < 0 || since > PAYDAY_GRACE_DAYS) return null;
-  return { kind: "paydayCheckIn", subject: payday.month, params: { amount: payday.safeToSpend }, href: "/" };
+  return { kind: "paydayCheckIn", subject: payday.month, params: { amount: payday.safeToSpend }, href: "/payday" };
 }
 
 /**

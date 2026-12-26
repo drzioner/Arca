@@ -395,11 +395,50 @@ calcula):
   ellos. Cuando no cuentan en esa categoría (modo de recibos en `exclude`), reserva
   `left + recibos pendientes`: su límite entero queda libre además de los recibos.
 - `libre = cuentas − recibos antes del pago − Σ max(0, left − recibos pendientes de la
-  categoría)`. Puede ser negativo: Inicio muestra «Te faltan X». Sin próximo pago conocido
-  no hay cifra y Inicio queda como estaba.
+  categoría) − reserva del plan de pago`. Puede ser negativo: Inicio muestra «Te faltan X».
+  Sin próximo pago conocido no hay cifra y Inicio queda como estaba.
+- **Plan del día de pago (`payday_plans`, `/payday`):** un plan confirmado por ciclo (clave
+  `cycle_since`, la fecha en que llegó el sueldo). El ciclo activo se busca por el plan cuyo
+  `[cycle_since, cycle_until)` contiene hoy, de modo que un segundo sueldo o bono a mitad de
+  ciclo no mueve el inicio ni oculta el plan; la invitación en Inicio exige un sueldo del
+  ciclo actual (no cualquier sueldo del último año). Solo guarda el aporte planeado al colchón
+  de emergencia y el abono extra opcional a una deuda; los límites por categoría viven en
+  `budget_targets` (un presupuesto `0` en «Solo este ciclo» sí se guarda como fila del mes
+  para que no vuelva al valor predeterminado; en «Todos los meses» solo se guardan las
+  categorías editadas).
+  - **Reserva y liberación (sin resta doble):**
+    - **Colchón:** mientras el dinero siga dentro de una cuenta contada por `accounts`, Libre
+      sigue excluyéndolo: suma el aporte pendiente del ciclo (`max(0, colchón planeado − colchón
+      hecho)`) más el saldo de la meta de emergencia construido mediante planes del día de pago
+      (incluidos ciclos anteriores, deduplicando parejas de transferencia). Solo deja de
+      reservarse cuando el dinero sale de las cuentas contadas (por ejemplo a una cuenta
+      externa o salida sin pareja desde una cuenta de ahorro) o el usuario lo retira de la meta.
+      Los recibos de ahorro recurrentes (`recurring_item_id` no nulo) ya están restados en
+      recibos y nunca liberan el colchón planeado.
+    - **Abono extra de deuda:** solo los **movimientos bancarios reales** del ciclo fuera de la
+      cuota regular liberan la reserva (`extraDebtDone`). En deudas con recibo vinculado, los
+      gastos etiquetados sin `recurring_item_id`; en deudas sin recibo, se carga el historial
+      completo de la deuda y se usa la misma regla `debtSettlements` (`classifyDebtSettlements`),
+      de modo que una cuota pagada antes del ciclo o una cuota vencida se clasifican igual que
+      en Deudas y Por venir. Un abono anotado en `debt_payments` (`kind = 'extra'`) sin
+      movimiento bancario no baja `accounts` y por tanto mantiene la reserva, avisando al
+      usuario que registre el movimiento.
+    - **Previsualización y recibos:** `/payday` lista exactamente los mismos `billItems` que
+      `free-money.ts` suma en `bills` (incluidos gastos futuros ya registrados), precarga los
+      montos ya hechos/retenidos aunque aún no exista plan guardado para que la vista previa
+      coincida con lo guardado, y usa el mismo modo de `rollover` en base y escenario al
+      simular intereses ahorrados.
+    - **Faltante y palancas:** si Libre antes de extras es `<= 0`, las sugerencias no editadas
+      de colchón y abono extra pasan a `0`, y guardar no permite mantener extras si Libre queda
+      negativo (sí permite guardar solo ajustes de presupuesto con extras en `0`). Las palancas
+      promedian únicamente los meses con datos, excluyen esenciales (arriendo/vivienda, apoyo
+      familiar, préstamos y categorías con recibos recurrentes) y calculan lo liberado con
+      `computeFreeBreakdown`.
+  - **Sin planes guardados:** `reserva = 0`, todas las cifras quedan idénticas a antes.
+  - Confirmar o quitar un plan nunca mueve dinero ni crea movimientos ni metas automáticas.
 - El editor «Editar todos» de Plan › Presupuesto reutiliza esta misma función
-  (`computeFreeBreakdown`) con los límites en borrador para mostrar el total y el libre en
-  vivo; guarda en `budget_targets` (año 0, mes 0) mediante
+  (`computeFreeBreakdown`) con los límites en borrador y la misma reserva del plan para
+  mostrar el total y el libre en vivo; guarda en `budget_targets` (año 0, mes 0) mediante
   `saveAllCategoryBudgetsAction`, que exige sesión y registra el cambio en el registro de
   actividades (deshacible). Los promedios son de los tres meses financieros anteriores,
   con el gasto de `getBudgetOverview`.

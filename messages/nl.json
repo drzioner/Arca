@@ -4436,10 +4436,29 @@
         "breakdownTitle": "Vrij tot volgende loondag",
         "accounts": "Op je rekeningen",
         "bills": "Rekeningen vóór loondag (excl. kaarten)",
+        "planReserved": "Opzij gezet in je betaaldagplan",
         "categories": "Categoriebudgetten",
         "categoryLine": "Limiet {limit} · Besteed {spent} · Over {left}",
         "total": "Vrij"
       }
+    },
+    "payday": {
+      "promptTitle": "Je salaris is binnen: plan deze cyclus",
+      "promptBody": "Verdeel je geld op één scherm en zie wat er vrij blijft tot {date}.",
+      "promptAction": "Cyclus plannen",
+      "summaryTitle": "Je plan voor deze cyclus",
+      "allDone": "Alles klaar",
+      "progress": "{done} van {total} gedaan",
+      "viewPlan": "Bekijk of bewerk",
+      "cushion": "Noodbuffer",
+      "cushionNamed": "{name}",
+      "debt": "Extra aflossing",
+      "debtNamed": "Extra: {name}",
+      "done": "Gedaan",
+      "partial": "Bezig",
+      "pending": "Openstaand",
+      "unrecorded": "Geen transactie",
+      "noExtraAllocations": "Plan bevestigd tot {date}, geen extra reserveringen."
     },
     "month": {
       "title": "Deze maand",
@@ -5093,7 +5112,8 @@
         "sort": "Sorteren"
       },
       "periodCurrent": "Nu",
-      "editAll": "Alle categoriebudgetten bewerken"
+      "editAll": "Alle categoriebudgetten bewerken",
+      "paydayAssistant": "Betaaldag"
     },
     "debts": {
       "add": "Schuld toevoegen",
@@ -5407,7 +5427,8 @@
         "close": "Sluiten",
         "invalidAmount": "Vul een bedrag boven nul in",
         "futureDate": "Kies vandaag of een eerdere dag",
-        "error": "Dat is niet opgeslagen. Probeer het opnieuw."
+        "error": "Dat is niet opgeslagen. Probeer het opnieuw.",
+        "movementHint": "Dit werkt het schuldsaldo bij. Leg de banktransactie vast of importeer die om het saldo aan te passen en de reservering in het betaaldagplan vrij te geven."
       },
       "thisMonth": {
         "title": "Betalingen deze maand",
@@ -6956,6 +6977,138 @@
       "alreadySaved": "Deze periode heb je al {saved} apart gezet.",
       "why": "Aan het begin van de maand sparen werkt beter dan afwachten wat er overblijft.",
       "link": "Naar doelen"
+    }
+  },
+  "payday": {
+    "title": "Betaaldag-assistent",
+    "subtitle": "Van {from} tot {to} · {days} dagen om te verdelen",
+    "backHome": "Terug naar Home",
+    "planSavedBadge": "Plan opgeslagen",
+    "savedNotice": "Klaar: je plan voor deze cyclus is opgeslagen. Er is geen geld verplaatst.",
+    "suggestedPreset": "Voorstel: {amount}",
+    "status": {
+      "done": "Gedaan",
+      "partial": "Bezig",
+      "pending": "Openstaand"
+    },
+    "setup": {
+      "title": "Betaaldag-assistent",
+      "subtitle": "Om je salaris op één scherm te verdelen hebben we twee basisgegevens nodig.",
+      "backHome": "Terug naar Home",
+      "noBalanceTitle": "Vul eerst het huidige saldo van je rekeningen in",
+      "noBalanceBody": "Zonder beginsaldo kunnen we niet berekenen wat vrij blijft tot je volgende betaaldag.",
+      "noSalaryTitle": "Voeg eerst je salaris toe als terugkerend inkomen",
+      "noSalaryBody": "Zo weten we wanneer de volgende betaaldag is en hoeveel dagen je geld mee moet.",
+      "stepAccountsTitle": "1. Saldo van je rekeningen",
+      "stepAccountsBody": "Vul bij Instellingen › Rekeningen in hoeveel er vandaag op staat.",
+      "openAccounts": "Naar Rekeningen",
+      "stepSalaryTitle": "2. Je maandsalaris",
+      "stepSalaryBody": "Voeg je looninkomen (categorie Salaris) met betaaldag toe.",
+      "openRecurring": "Naar Terugkerend"
+    },
+    "have": {
+      "title": "Wat je vandaag hebt",
+      "subtitle": "Hetzelfde totaal van rekeningen en kaarten als bij Vrij.",
+      "accountsCount": "{count, plural, one {Bekijk # rekening} other {Bekijk # rekeningen}}",
+      "editAccounts": "Rekeningen en saldi bewerken"
+    },
+    "bills": {
+      "title": "Al vastgelegd tot de volgende betaaldag",
+      "subtitle": "Rekeningen en termijnen vóór {date}. Alleen lezen.",
+      "empty": "Je hebt geen openstaande rekeningen vóór de volgende betaaldag.",
+      "thisCycle": "Deze cyclus",
+      "unrecorded": "Als betaald gemarkeerd zonder boeking",
+      "editItem": "{name} bewerken",
+      "openUpcoming": "Bekijk Aankomend",
+      "editBills": "Rekeningen bewerken",
+      "groups": {
+        "home": "Wonen en vaste lasten",
+        "family": "Hulp aan familie",
+        "subscriptions": "Abonnementen",
+        "debts": "Schulden en leningen",
+        "other": "Overig"
+      }
+    },
+    "budgets": {
+      "title": "Dagelijks",
+      "subtitle": "Wat je apart zet voor categorieën in deze cyclus van {days} dagen.",
+      "longCycleNote": "Deze cyclus duurt {days} dagen (langer dan een gewone maand). Je kunt de limieten alleen voor {month} aanpassen zonder je gewone budgetten te wijzigen.",
+      "scopeCycle": "Alleen {month}",
+      "scopeDefault": "Elke maand",
+      "spent": "Uitgegeven: {amount}",
+      "avg3": "Gem. 3 maanden: {amount}",
+      "useAverage": "Gemiddelde gebruiken",
+      "showOtherCategories": "Nog {count} categorieën tonen",
+      "hideOtherCategories": "Ongebruikte categorieën verbergen"
+    },
+    "cushion": {
+      "title": "Noodbuffer",
+      "subtitle": "Wat je deze cyclus apart zet voor onverwachte kosten.",
+      "defaultGoalName": "Noodfonds",
+      "monthsCoveredEssential": "Nu dek je {months} maanden aan essentiële uitgaven",
+      "monthsCoveredAll": "Nu dek je {months} maanden aan gewone uitgaven",
+      "targetMonths": "Doel: {target} maanden",
+      "afterThisCycle": "Met deze storting kom je op {months} maanden (maandbasis: {monthly}).",
+      "monthlyBaseline": "Gebruikte maandbasis: {monthly}.",
+      "noGoalYet": "Je hebt nog geen spaardoel voor je buffer.",
+      "createGoal": "Noodfondsdoel maken",
+      "creatingGoal": "Aanmaken…",
+      "amountLabel": "Deze cyclus apart zetten",
+      "alreadyMoved": "Je hebt deze cyclus al {amount} overgemaakt."
+    },
+    "debt": {
+      "title": "Extra naar de schuld",
+      "subtitle": "Optioneel: een extra betaling bovenop het gewone termijnbedrag.",
+      "highestRate": "Hoogste rente",
+      "line": "Saldo {balance} · Termijn {payment}",
+      "amountLabel": "Extra betaling",
+      "simSaved": "Je bespaart {months, plural, one {# maand} other {# maanden}} en {interest} aan rente als je dit extra herhaalt.",
+      "simNeverClears": "De huidige betaling dekt de rente niet; bekijk het plan bij Schulden.",
+      "noDebts": "Je hebt geen actieve leningen met maandtermijn om te simuleren.",
+      "onlyCards": "Je hebt alleen creditcardsaldi. Bekijk ze bij Plan › Schulden.",
+      "cardsNote": "Je hebt ook {count, plural, one {# kaart} other {# kaarten}} met {total} openstaand (hier niet gesimuleerd).",
+      "alreadyPaid": "Je hebt deze cyclus al {amount} extra betaald.",
+      "unrecordedNotice": "Je legde {amount} vast bij Schulden zonder banktransactie: Vrij blijft dit reserveren tot de transactie is vastgelegd."
+    },
+    "result": {
+      "title": "Vrij tot {date}",
+      "missing": "Je komt {amount} tekort",
+      "perDay": "{amount} per dag voor de {days, plural, one {# dag over} other {# dagen over}}",
+      "missingHint": "Er is niet genoeg voor deze hele cyclus. Bekijk hieronder wat je kunt aanpassen.",
+      "accounts": "Op rekeningen",
+      "bills": "Openstaande rekeningen",
+      "budgetsLeft": "Nog over in categoriebudgetten",
+      "planReserved": "Gereserveerd in dit plan (nog te doen)",
+      "allExecuted": "Alle reserveringen in dit plan zijn al uitgevoerd; niets wordt dubbel afgetrokken.",
+      "confirm": "Plan bevestigen",
+      "update": "Plan bijwerken",
+      "saving": "Opslaan…",
+      "remove": "Cyclusplan verwijderen",
+      "noMoneyMoved": "Bevestigen verplaatst geen geld en maakt geen transacties. Het reserveert alleen openstaande bedragen in Vrij tot je overmaakt of betaalt."
+    },
+    "levers": {
+      "title": "Zo dicht je het gat",
+      "subtitle": "Uit je eigen gegevens: zet buffer en extra op nul en bekijk deze opties.",
+      "zeroExtras": "Zet buffer en extra op nul",
+      "budgetsTitle": "Budgetten boven je 3-maands gemiddelde",
+      "budgetLine": "Limiet {limit} · Gem. {avg} · Verlagen geeft {saving}",
+      "useAvg": "Naar gemiddelde",
+      "subsTitle": "Abonnementen die je kunt pauzeren",
+      "none": "Geen actieve abonnementen of budgetten boven het gemiddelde gevonden."
+    },
+    "confirmRemove": {
+      "title": "Dit cyclusplan verwijderen?",
+      "body": "Vrij stopt met het reserveren van openstaande buffer- en extra schuldbedragen. Je budgetten en transacties blijven gelijk.",
+      "confirm": "Verwijderen",
+      "cancel": "Annuleren"
+    },
+    "errors": {
+      "save": "Het plan kon niet worden opgeslagen. Controleer de bedragen en probeer opnieuw.",
+      "remove": "Het plan kon niet worden verwijderd.",
+      "createGoal": "Het noodfondsdoel kon niet worden aangemaakt.",
+      "invalidAmount": "Een bedrag kon niet worden gelezen. Controleer de velden.",
+      "monthClosed": "Deze maand is gesloten en kan niet worden gewijzigd.",
+      "shortfall": "Je kunt geen buffer of extra aflossing opslaan terwijl je tekortkomt. Zet ze op nul of pas je budgetten aan."
     }
   }
 }

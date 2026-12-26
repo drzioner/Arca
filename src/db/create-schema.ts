@@ -673,6 +673,8 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(STATEMENT_FILES_TABLE_SQL);
   // 1.36.0: dismissed proactive anomaly findings (lib/anomalies.ts).
   sqlite.exec(ANOMALY_DISMISSALS_TABLE_SQL);
+  // 1.41.0: confirmed payday assistant plans per cycle (lib/payday-plan.ts).
+  sqlite.exec(PAYDAY_PLANS_TABLE_SQL);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1080,5 +1082,22 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
     kind         TEXT    NOT NULL,
     dismissed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     dismissed_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+`;
+
+// 1.41.0: confirmed payday assistant plans, one row per cycle (lib/payday-plan.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const PAYDAY_PLANS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS payday_plans (
+    cycle_since       TEXT    PRIMARY KEY,
+    cycle_until       TEXT    NOT NULL,
+    funds_month       TEXT    NOT NULL,
+    cushion_goal_id   INTEGER REFERENCES goals(id) ON DELETE SET NULL,
+    cushion_amount    REAL    NOT NULL DEFAULT 0,
+    extra_debt_id     INTEGER REFERENCES debts(id) ON DELETE SET NULL,
+    extra_debt_amount REAL    NOT NULL DEFAULT 0,
+    confirmed_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    confirmed_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at        TEXT    NOT NULL DEFAULT (datetime('now'))
   );
 `;

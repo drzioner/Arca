@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconDots, IconPencil, IconPlus, IconSparkles, IconTag, IconWallet } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconCoin, IconDots, IconPencil, IconPlus, IconSparkles, IconTag, IconWallet } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { formatEur, formatEurWhole } from "@/lib/format";
 import { Icon } from "@/components/icon";
@@ -201,6 +201,13 @@ function BudgetHeader({ data }: { data: BudgetViewData }) {
           </span>
         </div>
         <div className="flex items-center gap-2.5">
+          <Link
+            href="/payday"
+            className={cn(clearButtonVariants({ variant: "surface", size: "sm" }), "whitespace-nowrap")}
+          >
+            <IconCoin size={16} stroke={2} aria-hidden />
+            {t("paydayAssistant")}
+          </Link>
           {/* With a budget, Edit sits in ⋯; without one, Create budget is the action. */}
           {data.hasBudget ? (
             <MoreMenu />
@@ -285,6 +292,10 @@ function MoreMenu() {
           <IconWallet aria-hidden />
           {t("editAll")}
         </DropdownMenuItem>
+        <DropdownMenuLinkItem render={<Link href="/payday" />}>
+          <IconCoin aria-hidden />
+          {t("paydayAssistant")}
+        </DropdownMenuLinkItem>
         <DropdownMenuLinkItem render={<Link href="/settings?panel=financialMonth" />}>{t("resetDay")}</DropdownMenuLinkItem>
         <DropdownMenuItem variant="destructive" disabled={editor.busy} onClick={editor.deleteBudget}>
           {t("deleteBudget")}

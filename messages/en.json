@@ -4436,10 +4436,29 @@
         "breakdownTitle": "Free until next payday",
         "accounts": "In your accounts",
         "bills": "Bills before payday (excl. cards)",
+        "planReserved": "Set aside in your payday plan",
         "categories": "Category budgets",
         "categoryLine": "Limit {limit} · Spent {spent} · Left {left}",
         "total": "Free"
       }
+    },
+    "payday": {
+      "promptTitle": "Your salary arrived: plan this cycle",
+      "promptBody": "Split your money on one screen and see what stays free until {date}.",
+      "promptAction": "Plan cycle",
+      "summaryTitle": "Your cycle plan",
+      "allDone": "All done",
+      "progress": "{done} of {total} done",
+      "viewPlan": "View or edit",
+      "cushion": "Emergency cushion",
+      "cushionNamed": "{name}",
+      "debt": "Extra debt payment",
+      "debtNamed": "Extra: {name}",
+      "done": "Done",
+      "partial": "In progress",
+      "pending": "Pending",
+      "unrecorded": "No movement",
+      "noExtraAllocations": "Plan confirmed until {date}, no extra set-asides."
     },
     "month": {
       "title": "This month",
@@ -5093,7 +5112,8 @@
         "sort": "Sort them"
       },
       "periodCurrent": "Currently",
-      "editAll": "Edit all category budgets"
+      "editAll": "Edit all category budgets",
+      "paydayAssistant": "Payday"
     },
     "debts": {
       "add": "Add a debt",
@@ -5407,7 +5427,8 @@
         "close": "Close",
         "invalidAmount": "Enter an amount above zero",
         "futureDate": "Pick today or an earlier day",
-        "error": "That didn't save. Try again."
+        "error": "That didn't save. Try again.",
+        "movementHint": "This updates the debt balance. Record or import the bank movement to reflect the outflow in your accounts and release the payday plan reservation."
       },
       "thisMonth": {
         "title": "This month's payments",
@@ -6956,6 +6977,138 @@
       "alreadySaved": "You have already set aside {saved} this period.",
       "why": "Moving savings at the start of the month works better than waiting to see what remains.",
       "link": "Go to goals"
+    }
+  },
+  "payday": {
+    "title": "Payday assistant",
+    "subtitle": "From {from} to {to} · {days} days to plan",
+    "backHome": "Back to Home",
+    "planSavedBadge": "Plan saved",
+    "savedNotice": "Done: your plan for this cycle is saved. No money moved and no transactions were created.",
+    "suggestedPreset": "Suggested: {amount}",
+    "status": {
+      "done": "Done",
+      "partial": "In progress",
+      "pending": "Pending"
+    },
+    "setup": {
+      "title": "Payday assistant",
+      "subtitle": "To split your salary on one screen we need two quick basics.",
+      "backHome": "Back to Home",
+      "noBalanceTitle": "First enter the current balance of your accounts",
+      "noBalanceBody": "Without a starting balance we cannot calculate what stays free until next payday.",
+      "noSalaryTitle": "First add your salary as a recurring income",
+      "noSalaryBody": "That tells us when the next payday arrives and how many days your money needs to last.",
+      "stepAccountsTitle": "1. Account balances",
+      "stepAccountsBody": "Enter what each account and card holds today in Settings › Accounts.",
+      "openAccounts": "Open Accounts",
+      "stepSalaryTitle": "2. Your monthly salary",
+      "stepSalaryBody": "Add your payroll income (Salary category) with its payday.",
+      "openRecurring": "Open Recurring"
+    },
+    "have": {
+      "title": "What you have today",
+      "subtitle": "The same account and card total that Free uses.",
+      "accountsCount": "{count, plural, one {View # account} other {View # accounts}}",
+      "editAccounts": "Edit accounts and balances"
+    },
+    "bills": {
+      "title": "Already committed until next payday",
+      "subtitle": "Bills and instalments due before {date}. Read-only.",
+      "empty": "You have no pending bills or instalments before next payday.",
+      "thisCycle": "This cycle",
+      "unrecorded": "Marked paid without a movement",
+      "editItem": "Edit {name}",
+      "openUpcoming": "View Upcoming",
+      "editBills": "Edit bills",
+      "groups": {
+        "home": "Home and utilities",
+        "family": "Family support",
+        "subscriptions": "Subscriptions",
+        "debts": "Debts and loans",
+        "other": "Other"
+      }
+    },
+    "budgets": {
+      "title": "Day-to-day",
+      "subtitle": "What you set aside for categories in this {days}-day cycle.",
+      "longCycleNote": "This cycle lasts {days} days (longer than a normal month). You can adjust limits for {month} only without changing your usual budgets.",
+      "scopeCycle": "{month} only",
+      "scopeDefault": "Every month",
+      "spent": "Spent: {amount}",
+      "avg3": "3-month avg: {amount}",
+      "useAverage": "Use average",
+      "showOtherCategories": "Show {count} more categories",
+      "hideOtherCategories": "Hide unused categories"
+    },
+    "cushion": {
+      "title": "Emergency cushion",
+      "subtitle": "What you set aside this cycle for the unexpected.",
+      "defaultGoalName": "Emergency fund",
+      "monthsCoveredEssential": "Right now you cover {months} months of essential spending",
+      "monthsCoveredAll": "Right now you cover {months} months of usual spending",
+      "targetMonths": "Target: {target} months",
+      "afterThisCycle": "With this set-aside you would reach {months} months (monthly baseline: {monthly}).",
+      "monthlyBaseline": "Monthly baseline used: {monthly}.",
+      "noGoalYet": "You do not have a savings goal for your cushion yet.",
+      "createGoal": "Create emergency fund goal",
+      "creatingGoal": "Creating…",
+      "amountLabel": "Set aside this cycle",
+      "alreadyMoved": "You already moved {amount} this cycle."
+    },
+    "debt": {
+      "title": "Extra to the debt",
+      "subtitle": "Optional: an extra payment on top of the regular instalment.",
+      "highestRate": "Highest rate",
+      "line": "Balance {balance} · Instalment {payment}",
+      "amountLabel": "Extra payment",
+      "simSaved": "You would save {months, plural, one {# month} other {# months}} and {interest} in interest if you repeat this extra.",
+      "simNeverClears": "The current payment does not cover interest; review the plan in Debts.",
+      "noDebts": "You have no active loans with a monthly instalment to simulate.",
+      "onlyCards": "You only have credit card balances. Review them in Plan › Debts.",
+      "cardsNote": "You also have {count, plural, one {# card} other {# cards}} with {total} owed (not simulated here).",
+      "alreadyPaid": "You already paid {amount} extra this cycle.",
+      "unrecordedNotice": "You logged {amount} in Debts without a bank movement: Free keeps reserving it until the movement is recorded."
+    },
+    "result": {
+      "title": "Free until {date}",
+      "missing": "You are short {amount}",
+      "perDay": "{amount} per day for the {days, plural, one {# day left} other {# days left}}",
+      "missingHint": "There is not enough to cover this whole cycle. Check what you can adjust below.",
+      "accounts": "In accounts",
+      "bills": "Pending bills",
+      "budgetsLeft": "Left in category budgets",
+      "planReserved": "Set aside in this plan (pending)",
+      "allExecuted": "All set-asides in this plan are already done; nothing is subtracted twice.",
+      "confirm": "Confirm plan",
+      "update": "Update plan",
+      "saving": "Saving…",
+      "remove": "Remove cycle plan",
+      "noMoneyMoved": "Confirming does not move money or create transactions. It only reserves pending amounts in Free until you make the transfer or payment."
+    },
+    "levers": {
+      "title": "How to close the gap",
+      "subtitle": "From your own data: set cushion and extra to zero and review these options.",
+      "zeroExtras": "Set cushion and extra to zero",
+      "budgetsTitle": "Budgets above your 3-month average",
+      "budgetLine": "Limit {limit} · Avg {avg} · Lowering frees {saving}",
+      "useAvg": "Use average",
+      "subsTitle": "Subscriptions you could pause",
+      "none": "No active subscriptions or budgets above their average were found."
+    },
+    "confirmRemove": {
+      "title": "Remove this cycle plan?",
+      "body": "Free will stop reserving pending cushion and extra debt amounts. Your budgets and transactions stay unchanged.",
+      "confirm": "Remove plan",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "save": "Could not save the plan. Check the values and try again.",
+      "remove": "Could not remove the plan.",
+      "createGoal": "Could not create the emergency fund goal.",
+      "invalidAmount": "One amount could not be read. Check the number fields.",
+      "monthClosed": "This month is closed and cannot be changed.",
+      "shortfall": "You cannot keep cushion or extra debt set-asides while short. Set them to zero or adjust your budgets."
     }
   }
 }
