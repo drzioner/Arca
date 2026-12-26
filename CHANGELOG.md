@@ -27,7 +27,7 @@ Las etiquetas ya no empiezan vacías: se aplican a los gastos que ya tenías y p
 - **Asignar lo que falta:** en Análisis › Por persona, agrupa por comercio o categoría y asigna el grupo entero con un toque, con opción de deshacer.
 
 ### 🐛 Correcciones
-- El historial de nómina ya no se sale de la pantalla en el celular.
+- El historial de nómina ya no se sale de la pantalla en el celular, tampoco con varios años.
 
 ## 1.40.0 — 2026-12-26
 Cuentas más claras, sin cobros contados dos veces y mejor vista en celular

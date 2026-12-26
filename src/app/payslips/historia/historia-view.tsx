@@ -125,7 +125,8 @@ export function HistoryView({
               value={effectiveYear}
               onChange={setYear}
               items={data.years.map((y) => ({ value: y.year, label: y.year }))}
-              className="self-start"
+              // Years of payslips do not fit a phone: the row scrolls instead of the page.
+              className="max-w-full self-start overflow-x-auto"
             />
             {yearData && (
               <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
