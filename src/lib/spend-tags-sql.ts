@@ -5,6 +5,9 @@ import type Database from "better-sqlite3";
 
 const SPEND_TAGS_SEEDED_KEY = "spend_tags_seeded";
 
+/** app_settings key of the default "For" tag: a tag id, or "" for none. */
+export const DEFAULT_SPEND_TAG_KEY = "spend_tag_default_id";
+
 /** Default single household tag name by UI locale (never real personal names). */
 export const DEFAULT_HOUSEHOLD_TAG_NAME: Record<string, string> = {
   es: "Hogar",
@@ -52,6 +55,8 @@ export function ensureSpendTags(sqlite: Database.Database): void {
   addColumnIfMissing(sqlite, "transactions", "spend_tag_manual", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "transactions", "spend_tag_set_at", "TEXT");
   addColumnIfMissing(sqlite, "transaction_splits", "spend_tag_id", "INTEGER REFERENCES spend_tags(id) ON DELETE SET NULL");
+  addColumnIfMissing(sqlite, "transactions", "spend_tag_source", "TEXT");
+  addColumnIfMissing(sqlite, "categories", "spend_tag_id", "INTEGER REFERENCES spend_tags(id) ON DELETE SET NULL");
   addColumnIfMissing(sqlite, "recurring_items", "spend_tag_id", "INTEGER REFERENCES spend_tags(id) ON DELETE SET NULL");
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_spend_tag ON transactions(spend_tag_id)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transaction_splits_spend_tag ON transaction_splits(spend_tag_id)`);
@@ -60,16 +65,24 @@ export function ensureSpendTags(sqlite: Database.Database): void {
     const seeded = sqlite
       .prepare(`SELECT value FROM app_settings WHERE key = ?`)
       .get(SPEND_TAGS_SEEDED_KEY) as { value: string | null } | undefined;
-    if (seeded) return;
-    const count = (sqlite.prepare(`SELECT COUNT(*) as c FROM spend_tags`).get() as { c: number }).c;
-    if (count === 0) {
-      const name = DEFAULT_HOUSEHOLD_TAG_NAME[defaultLocaleForSeed(sqlite)] ?? DEFAULT_HOUSEHOLD_TAG_NAME.en;
-      sqlite
-        .prepare(`INSERT INTO spend_tags (name, color, position) VALUES (?, ?, 0)`)
-        .run(name, DEFAULT_HOUSEHOLD_TAG_COLOR);
-    }
+    if (!seeded) seedHouseholdTag(sqlite);
+    // Every expense belongs to the household's first tag until someone says otherwise.
+    const first = sqlite.prepare(`SELECT id FROM spend_tags ORDER BY position, id LIMIT 1`).get() as { id: number } | undefined;
     sqlite
-      .prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, '1')`)
-      .run(SPEND_TAGS_SEEDED_KEY);
+      .prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)`)
+      .run(DEFAULT_SPEND_TAG_KEY, first ? String(first.id) : "");
   })();
+}
+
+function seedHouseholdTag(sqlite: Database.Database): void {
+  const count = (sqlite.prepare(`SELECT COUNT(*) as c FROM spend_tags`).get() as { c: number }).c;
+  if (count === 0) {
+    const name = DEFAULT_HOUSEHOLD_TAG_NAME[defaultLocaleForSeed(sqlite)] ?? DEFAULT_HOUSEHOLD_TAG_NAME.en;
+    sqlite
+      .prepare(`INSERT INTO spend_tags (name, color, position) VALUES (?, ?, 0)`)
+      .run(name, DEFAULT_HOUSEHOLD_TAG_COLOR);
+  }
+  sqlite
+    .prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, '1')`)
+    .run(SPEND_TAGS_SEEDED_KEY);
 }

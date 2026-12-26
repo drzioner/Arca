@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { autoTagSpendFor } from "@/lib/spend-tags";
 import { db } from "@/db";
 import { banks, categories, debts, transactionSplits, transactions } from "@/db/schema";
 import { breakTransferPair, normalizeAccountNumber } from "@/lib/internal-transfers";
@@ -73,6 +74,8 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
         budgetTypeOverride: "schulden",
       })
       .where(eq(transactions.id, row.id));
+    // Filed as a repayment: its category may have its own "For" tag.
+    await autoTagSpendFor([row.id]);
     return {};
   }
   const transferType = input.choice === "own_account" ? null : input.choice;

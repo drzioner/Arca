@@ -7,7 +7,7 @@ import { getCurrentUser, requireAuth } from "@/lib/auth";
 import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 import { onboardingInvitee } from "@/lib/onboarding-access";
-import { listSpendTags, normalizeSpendTagColor, SPEND_TAG_COLOR_PRESETS } from "@/lib/spend-tags";
+import { getDefaultSpendTagId, listSpendTags, normalizeSpendTagColor, reapplySpendTags, setDefaultSpendTagId, SPEND_TAG_COLOR_PRESETS } from "@/lib/spend-tags";
 
 const MAX_NAME_LENGTH = 48;
 
@@ -127,7 +127,8 @@ export async function DELETE(req: NextRequest) {
   const id = parseId(body?.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
-  // ON DELETE SET NULL clears transactions, transaction_splits and recurring_items.
+  const wasDefault = (await getDefaultSpendTagId()) === id;
+  // ON DELETE SET NULL clears transactions, transaction_splits, recurring_items and categories.
   let deleted: { id: number } | undefined;
   try {
     [deleted] = await db.delete(spendTags).where(eq(spendTags.id, id)).returning({ id: spendTags.id });
@@ -136,6 +137,9 @@ export async function DELETE(req: NextRequest) {
     throw error;
   }
   if (!deleted) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // Deleting the default leaves no default; the other automatic rows take the next rule.
+  if (wasDefault) await setDefaultSpendTagId(null);
+  else await reapplySpendTags();
 
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true });

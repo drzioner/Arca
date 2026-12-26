@@ -4,6 +4,21 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.40.1 — 2026-12-26
+«Para quién» también en tus gastos de antes
+
+Las etiquetas ya no empiezan vacías: se aplican a los gastos que ya tenías y puedes repartir el resto en pocos toques.
+
+### 🏷️ Etiquetas
+- **Lo anterior queda etiquetado:** al actualizar, los gastos ya registrados toman la etiqueta de su recurrente y, si no hay otra regla, la etiqueta por defecto. Lo que elegiste o quitaste a mano no cambia.
+- **Cambiar la etiqueta de un recurrente** ahora actualiza también sus gastos anteriores.
+- **Etiqueta por defecto:** empieza siendo la del hogar. Puedes cambiarla o quitarla en Ajustes, junto a las etiquetas.
+- **Etiqueta por categoría:** opcional, desde la categoría o desde la vista de asignar.
+- **Asignar lo que falta:** en Análisis › Por persona, agrupa por comercio o categoría y asigna el grupo entero con un toque, con opción de deshacer.
+
+### 🐛 Correcciones
+- El historial de nómina ya no se sale de la pantalla en el celular.
+
 ## 1.40.0 — 2026-12-26
 Cuentas más claras, sin cobros contados dos veces y mejor vista en celular
 

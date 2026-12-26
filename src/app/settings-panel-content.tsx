@@ -6,7 +6,7 @@ import type { CategoryRule } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { CategoriesClient } from "@/components/settings/categories/categories-client";
 import { SpendTagsClient } from "@/components/settings/spend-tags-client";
-import { listSpendTags } from "@/lib/spend-tags";
+import { getDefaultSpendTagId, listSpendTags } from "@/lib/spend-tags";
 import { getCategoryMonthTotals } from "@/lib/category-month-totals";
 import { RecurringMenuClient } from "@/components/settings/recurring/recurring-menu-client";
 import { AccountsOverviewClient } from "@/components/settings/accounts/accounts-overview-client";
@@ -79,7 +79,8 @@ async function CategoriesPanel() {
 }
 
 async function SpendTagsPanel() {
-  return <SpendTagsClient initialTags={await listSpendTags()} />;
+  const [tags, defaultTagId] = await Promise.all([listSpendTags(), getDefaultSpendTagId()]);
+  return <SpendTagsClient initialTags={tags} defaultTagId={defaultTagId} />;
 }
 
 async function RecurringPanel() {

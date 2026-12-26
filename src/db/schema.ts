@@ -35,6 +35,8 @@ export const categories = sqliteTable("categories", {
   // which would otherwise always dominate it) — still shown, and re-includable, from
   // that row's "View all" list.
   excludeFromSpendingRow: integer("exclude_from_spending_row", { mode: "boolean" }).notNull().default(false),
+  // Optional "For" tag new and untagged expenses of this category take.
+  spendTagId: integer("spend_tag_id").references((): AnySQLiteColumn => spendTags.id, { onDelete: "set null" }),
 }, (t) => [
   uniqueIndex("categories_name_group_unique").on(t.name, t.group),
 ]);
@@ -193,6 +195,9 @@ export const transactions = sqliteTable("transactions", {
   spendTagId: integer("spend_tag_id").references(() => spendTags.id, { onDelete: "set null" }),
   spendTagManual: integer("spend_tag_manual", { mode: "boolean" }).notNull().default(false),
   spendTagSetAt: text("spend_tag_set_at"),
+  // Where an automatic tag came from when a stronger rule may still replace it:
+  // "default" or "category". Null for every other tag (lib/spend-tag-rules.ts).
+  spendTagSource: text("spend_tag_source"),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 

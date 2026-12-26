@@ -12,6 +12,7 @@ import { NetWorthRangeControl } from "@/app/net-worth/net-worth-range-control";
 import { parseNetWorthRange } from "@/lib/net-worth-history";
 import { AnalyticsTab, InsightsFilters } from "./analytics-tab";
 import { HealthTab } from "./health-tab";
+import { AssignTab } from "./assign-tab";
 import { PeopleTab } from "./people-tab";
 import { PeriodSelector } from "./period-selector";
 
@@ -20,7 +21,7 @@ import { PeriodSelector } from "./period-selector";
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; tab?: string; range?: string; cmpA?: string; cmpB?: string; cat?: string; acct?: string; months?: string; view?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; tab?: string; range?: string; cmpA?: string; cmpB?: string; cat?: string; acct?: string; months?: string; view?: string; assign?: string }>;
 }) {
   const sp = await searchParams;
   const cookieStore = await cookies();
@@ -122,7 +123,8 @@ export default async function ReportsPage({
       {activeTab === "trends" && (
         <TrendsTab {...trendsSp} cmpA={sp.cmpA} cmpB={sp.cmpB} categoryIds={categoryIds} accounts={accounts} financialMonth={financialMonth} />
       )}
-      {activeTab === "people" && (
+      {activeTab === "people" && (sp.assign === "merchant" || sp.assign === "category") && <AssignTab by={sp.assign} from={from} to={to} />}
+      {activeTab === "people" && sp.assign !== "merchant" && sp.assign !== "category" && (
         <PeopleTab from={from} to={to} financialMonth={financialMonth} monthsCount={peopleMonths} chartLayout={peopleLayout} />
       )}
       {activeTab === "vermogen" && <NetWorthTab range={sp.range} />}

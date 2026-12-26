@@ -22,6 +22,7 @@ import { markJointPaybacks } from "@/lib/joint-accounts";
 import { ACTIVITY_LOG_TABLE_SQL, ANOMALY_DISMISSALS_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYSLIP_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, STATEMENT_FILES_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, createSchema } from "./create-schema";
 import { ensureMonthLock } from "@/lib/month-lock-sql";
 import { ensureSpendTags } from "@/lib/spend-tags-sql";
+import { runSpendTagBackfill } from "@/lib/spend-tag-rules";
 import { ensureUserAppLocks } from "@/lib/user-app-lock-sql";
 
 // NOTE: this runtime auto-migrate block is separate from src/db/create-schema.ts (the
@@ -792,7 +793,10 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // 1.24.1: the app lock moves from the household to each person.
   ensureUserAppLocks(sqlite);
 
-  return drizzle(sqlite, { schema });
+  const database = drizzle(sqlite, { schema });
+  // 1.40.1: tags the expenses recorded before the "For" rules applied to them.
+  runSpendTagBackfill(database);
+  return database;
 }
 
 // own_accounts (on dev for a day, 2026-10-25) became accounts kept by hand: each one

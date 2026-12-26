@@ -30,6 +30,10 @@ function buildTxHref(opts: { forId: number | null; from: string; to: string; cat
   return `/transactions?${params.toString()}`;
 }
 
+export function assignHref(by: "merchant" | "category", from: string, to: string) {
+  return `/reports?${new URLSearchParams({ tab: "people", assign: by, from, to }).toString()}`;
+}
+
 function TagCard({
   summary,
   from,
@@ -119,10 +123,10 @@ function TagCard({
       )}
 
       <Link
-        href={buildTxHref({ forId: summary.id, from, to })}
+        href={isUntagged ? assignHref("merchant", from, to) : buildTxHref({ forId: summary.id, from, to })}
         className={cn(clearButtonVariants({ variant: isUntagged ? "ember" : "secondary", size: "sm" }), "mt-auto w-full justify-between no-underline")}
       >
-        <span>{isUntagged ? t("assignUntagged") : t("viewTransactions")}</span>
+        <span>{isUntagged ? t("assignMissing") : t("viewTransactions")}</span>
         <IconArrowRight size={16} stroke={2} aria-hidden />
       </Link>
     </ClearCard>
@@ -233,24 +237,30 @@ export async function PeopleTab({
         </div>
       </ClearCard>
 
-      {/* Untagged shortcut banner when anything is unassigned */}
-      {data.untagged.spent > 0 && (
+      {/* Nothing tagged yet: say what to do. */}
+      {data.totalSpent > 0 && data.tags.every((s) => s.spent === 0) ? (
+        <ClearCard className="items-center gap-3 p-8 text-center">
+          <IconTags size={32} stroke={1.6} className="text-clear-muted" aria-hidden />
+          <h2 className="m-0 text-lg font-bold">{t("nothingTitle")}</h2>
+          <p className="m-0 text-sm text-clear-ink-2">{t("nothingBody")}</p>
+          <Link href={assignHref("merchant", from, to)} className={cn(clearButtonVariants({ variant: "ember", size: "sm" }), "no-underline")}>
+            {t("assignMissing")}
+          </Link>
+        </ClearCard>
+      ) : data.assignable.count > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-clear-tile bg-clear-peach px-4 py-3.5 text-clear-peach-ink">
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-sm font-extrabold">
-              <MoneyText>{t("untaggedBannerTitle", { amount: formatEur(data.untagged.spent), share: formatPct(data.untagged.share) })}</MoneyText>
+              <MoneyText>{t("assignableTitle", { amount: formatEur(data.assignable.total) })}</MoneyText>
             </span>
-            <span className="text-xs opacity-85">{t("untaggedBannerHint")}</span>
+            <span className="text-xs opacity-85">{t("assignableHint")}</span>
           </div>
-          <Link
-            href={buildTxHref({ forId: null, from, to })}
-            className={cn(clearButtonVariants({ variant: "primary", size: "sm" }), "shrink-0 no-underline")}
-          >
-            {t("assignUntagged")}
+          <Link href={assignHref("merchant", from, to)} className={cn(clearButtonVariants({ variant: "primary", size: "sm" }), "shrink-0 no-underline")}>
+            {t("assignMissing")}
             <IconArrowRight size={15} stroke={2} aria-hidden />
           </Link>
         </div>
-      )}
+      ) : null}
 
       {/* Per-tag cards */}
       {data.totalSpent === 0 && data.tags.length === 0 ? (

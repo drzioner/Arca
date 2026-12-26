@@ -40,6 +40,10 @@ export interface Movement {
   spendTagId: number | null;
   spendTagName: string | null;
   spendTagColor: string | null;
+  /** The split part this is, or null for a whole row. */
+  splitId: number | null;
+  /** Unassigned, or only carrying the default tag: what "assign by person" offers. */
+  assignable: boolean;
   account: string | null;
   /** Matched to a recurring bill or income. */
   recurring: boolean;
@@ -133,6 +137,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryGroup: categories.group,
       categoryConfigKey: categories.configKey,
       spendTagId: transactions.spendTagId,
+      spendTagSource: transactions.spendTagSource,
       budgetTypeOverride: transactions.budgetTypeOverride,
       account: transactions.account,
       description: transactions.description,
@@ -174,8 +179,13 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
   const tagById = new Map(tagRows.map((t) => [t.id, t]));
   const rowById = new Map(rows.map((r) => [r.id, r]));
 
+  // Parts come out in the order of their splits.
+  const partsSeen = new Map<number, number>();
   let movements = buildSplitAllocations(rows, splitMap, { netReimbursements: netReimbursements === "net" }).map((a): Movement => {
     const row = rowById.get(a.transactionId)!;
+    const part = partsSeen.get(a.transactionId) ?? 0;
+    partsSeen.set(a.transactionId, part + 1);
+    const split = splitMap.get(a.transactionId)?.[part];
     // A split's parts take their own categories' budget types; the override is the whole row's.
     const override = splitMap.has(a.transactionId) ? null : row.budgetTypeOverride;
     const kind = moneyKind({
@@ -211,6 +221,8 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       spendTagId: a.spendTagId,
       spendTagName: a.spendTagId != null ? (tagById.get(a.spendTagId)?.name ?? null) : null,
       spendTagColor: a.spendTagId != null ? (tagById.get(a.spendTagId)?.color ?? null) : null,
+      splitId: split?.id ?? null,
+      assignable: split?.spendTagId == null && (row.spendTagId == null || row.spendTagSource === "default"),
       account: row.account,
       recurring: row.recurringItemId != null,
       salaryLike,

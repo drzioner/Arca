@@ -65,11 +65,13 @@ describe("transaction fingerprint", () => {
     expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, notes: "hi" }));
     expect(FINGERPRINT_COLUMNS).toContain("spend_tag_id");
     expect(FINGERPRINT_COLUMNS).toContain("spend_tag_manual");
-    expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, spend_tag_id: 7 }));
+    // A tag counts only when somebody chose it; the app moves automatic ones itself.
+    expect(transactionFingerprint(row)).toBe(transactionFingerprint({ ...row, spend_tag_id: 7 }));
+    expect(transactionFingerprint({ ...row, spend_tag_manual: 1 })).not.toBe(transactionFingerprint({ ...row, spend_tag_manual: 1, spend_tag_id: 7 }));
     expect(transactionFingerprint(row)).not.toBe(transactionFingerprint({ ...row, spend_tag_manual: 1 }));
   });
 
-  it("matches pre-tag legacy fingerprints only while spend_tag_id and spend_tag_manual are untouched", () => {
+  it("matches pre-tag legacy fingerprints until the row is tagged or cleared by hand", () => {
     const legacyHash = (() => {
       const text = LEGACY_FINGERPRINT_COLUMNS.map((c) => JSON.stringify(toDbValue((row as Record<string, string | number | null>)[c]))).join("|");
       let hash = 0x811c9dc5;
@@ -80,7 +82,7 @@ describe("transaction fingerprint", () => {
       return (hash >>> 0).toString(36);
     })();
     expect(transactionFingerprintMatches({ ...row, spend_tag_id: null, spend_tag_manual: 0 }, legacyHash)).toBe(true);
-    expect(transactionFingerprintMatches({ ...row, spend_tag_id: 2, spend_tag_manual: 0 }, legacyHash)).toBe(false);
+    expect(transactionFingerprintMatches({ ...row, spend_tag_id: 2, spend_tag_manual: 0 }, legacyHash)).toBe(true);
     expect(transactionFingerprintMatches({ ...row, spend_tag_id: null, spend_tag_manual: 1 }, legacyHash)).toBe(false);
     expect(transactionFingerprintMatches({ ...row, notes: "edited", spend_tag_id: null, spend_tag_manual: 0 }, legacyHash)).toBe(false);
   });

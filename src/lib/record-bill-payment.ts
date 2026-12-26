@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { autoTagSpendFor } from "@/lib/spend-tags";
 import { db } from "@/db";
 import { banks, billPayments, debtRecurring, debts, transactions } from "@/db/schema";
 import { isSetAside } from "@/lib/account-names";
@@ -81,9 +82,9 @@ export async function recordBillPayment(recurringItemId: number, month: string):
       categoryId: status.item.categoryId,
       recurringItemId,
       debtId: debt?.id ?? null,
-      spendTagId: status.item.isReimbursement ? null : (status.item.spendTagId ?? null),
     })
     .returning({ id: transactions.id });
+  await autoTagSpendFor([row.id]);
   await db
     .update(billPayments)
     .set({ transactionId: row.id })

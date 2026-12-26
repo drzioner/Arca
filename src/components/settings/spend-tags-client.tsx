@@ -12,13 +12,14 @@ import { useConfirm } from "@/components/clear/confirm-dialog";
 import { PanelHeader } from "@/components/settings/settings-panel-chrome";
 import { SettingsEmpty } from "@/components/settings/settings-ui";
 import { SpendTagChip } from "@/components/spend-tag-chip";
+import { SpendTagPicker } from "@/components/spend-tag-picker";
 import { SPEND_TAG_COLOR_PRESETS } from "@/lib/spend-tag-shared";
 import { cn } from "@/lib/utils";
 import type { SpendTag } from "@/db/schema";
 
 type Draft = { id: number | null; name: string; color: string };
 
-export function SpendTagsClient({ initialTags }: { initialTags: SpendTag[] }) {
+export function SpendTagsClient({ initialTags, defaultTagId }: { initialTags: SpendTag[]; defaultTagId: number | null }) {
   const t = useTranslations("settings.spendTags");
   const tPanels = useTranslations("settings.panels");
   const router = useRouter();
@@ -29,6 +30,13 @@ export function SpendTagsClient({ initialTags }: { initialTags: SpendTag[] }) {
   if (initialTags !== prevInitial) {
     setPrevInitial(initialTags);
     setTags(initialTags);
+  }
+
+  const [fallback, setFallback] = useState(defaultTagId);
+  const [prevDefault, setPrevDefault] = useState(defaultTagId);
+  if (defaultTagId !== prevDefault) {
+    setPrevDefault(defaultTagId);
+    setFallback(defaultTagId);
   }
 
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -76,6 +84,22 @@ export function SpendTagsClient({ initialTags }: { initialTags: SpendTag[] }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function chooseDefault(tagId: number | null) {
+    setFallback(tagId);
+    setError(null);
+    const res = await fetch("/api/spend-tags/default", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tagId }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setFallback(fallback);
+      setError(t("saveFailed"));
+      return;
+    }
+    router.refresh();
   }
 
   async function move(index: number, delta: -1 | 1) {
@@ -206,6 +230,14 @@ export function SpendTagsClient({ initialTags }: { initialTags: SpendTag[] }) {
               </li>
             ))}
           </ul>
+        )}
+
+        {tags.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-clear-tile border border-clear-line px-4 py-3">
+            <span className="text-[15px] font-bold">{t("defaultTitle")}</span>
+            <span className="text-[13px] text-clear-muted">{t("defaultHint")}</span>
+            <SpendTagPicker tags={tags} value={fallback} onChange={(id) => void chooseDefault(id)} label={t("defaultTitle")} noneLabel={t("defaultNone")} />
+          </div>
         )}
       </div>
 

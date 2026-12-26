@@ -116,7 +116,7 @@ export function HistoryView({
           <p className="m-0 text-sm leading-relaxed opacity-80">{t("emptyBody")}</p>
         </ClearCard>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {/* Year picker + the picked year's totals. */}
           <ClearCard aria-label={t("yearTitle")}>
             <ClearCardHeader title={t("yearTitle")} />

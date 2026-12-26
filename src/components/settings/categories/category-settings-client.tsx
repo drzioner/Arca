@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { IconTrash } from "@tabler/icons-react";
@@ -8,6 +8,8 @@ import type { Category, CategoryRule, Bank } from "@/db/schema";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { Icon } from "@/components/icon";
+import { SpendTagPicker } from "@/components/spend-tag-picker";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { RuleDialog, emptyRuleDraft, moveRuleMatches, ruleDraftFromRule, type RuleDraft, type RuleFields } from "@/components/rule-dialog";
 import { useDeleteRule, useSaveRule } from "@/components/rule-actions";
 import { IconPickerField } from "@/components/icon-picker";
@@ -65,6 +67,17 @@ export function EditCategoryForm({
   const [budgetType, setBudgetType] = useState<string>(normalizeBudgetType(category.budgetType) || "willen");
   const [icon, setIcon] = useState<string | null>(category.icon ?? null);
   const [groupId, setGroupId] = useState<number | null>(category.parentCategoryId ?? null);
+  // The default "For" tag; sent only when picked here.
+  const [spendTagId, setSpendTagId] = useState<number | null | undefined>(undefined);
+  const [spendTags, setSpendTags] = useState<SpendTagLite[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/spend-tags")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => { if (!cancelled) setSpendTags(Array.isArray(rows) ? rows : []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const group = categories.find((c) => c.id === groupId && c.isGroup);
   const effectiveColor = group?.color ?? category.color;
   const isIncome = (group ? group.group : category.group) === "income";
@@ -87,7 +100,7 @@ export function EditCategoryForm({
     const res = await fetch("/api/categories", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: category.id, name: name.trim(), budgetType, icon, parentCategoryId: groupId }),
+      body: JSON.stringify({ id: category.id, name: name.trim(), budgetType, icon, parentCategoryId: groupId, spendTagId }),
     }).catch(() => null);
     setLoading(false);
     if (!res?.ok) {
@@ -186,6 +199,14 @@ export function EditCategoryForm({
       <GroupField id={`${ids}-group`} categories={categories} value={groupId} onChange={(id) => { setGroupId(id); setServerConflict(null); }} />
 
       {!isIncome && <BudgetTypeField value={budgetType} onChange={setBudgetType} />}
+
+      {!isIncome && spendTags.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="px-1 text-[13px] font-bold text-clear-ink-2">{t("defaultFor")}</span>
+          <SpendTagPicker tags={spendTags} value={spendTagId === undefined ? (category.spendTagId ?? null) : spendTagId} onChange={setSpendTagId} label={t("defaultFor")} noneLabel={t("defaultForNone")} />
+          <span className="px-1 text-[13px] text-clear-muted">{t("defaultForHint")}</span>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2.5">
         <div className="rounded-clear-tile bg-clear-tile px-4 py-3">

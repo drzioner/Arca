@@ -15,7 +15,7 @@ import { firstPaymentDate } from "@/lib/debt-terms";
 import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
 import { FUNDING_MODES, recalculateFundsMonths } from "@/lib/funding-month";
-import { spendTagExists } from "@/lib/spend-tags";
+import { applyRecurringSpendTag, spendTagExists } from "@/lib/spend-tags";
 import { transactions } from "@/db/schema";
 
 // When a bill linked to a debt has its start date changed, mirror it back onto the debt
@@ -189,6 +189,7 @@ export async function POST(req: NextRequest) {
   // Backfill existing transactions so the new item's category/link/friendly name apply.
   await applyAllRules();
   await recalcItemFundsMonths(row.id);
+  if (row.spendTagId != null) await applyRecurringSpendTag(row.id, null);
   return NextResponse.json(row, { status: 201 });
 }
 
@@ -236,6 +237,9 @@ export async function PATCH(req: NextRequest) {
   // Re-apply so pattern/amount/category edits re-flow to matching transactions.
   await applyAllRules();
   await recalcItemFundsMonths(id, previousLinked.map((r) => r.id));
+  if ("spendTagId" in data) {
+    await applyRecurringSpendTag(id, current.spendTagId !== row.spendTagId ? current.spendTagId : null);
+  }
   return NextResponse.json(row);
 }
 

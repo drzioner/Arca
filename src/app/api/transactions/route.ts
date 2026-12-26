@@ -65,8 +65,12 @@ const WRITABLE_FIELDS = [
 
 type WritableField = (typeof WRITABLE_FIELDS)[number];
 type TransactionPatch = Partial<Pick<typeof transactions.$inferInsert, WritableField>>;
+// Changes after which an automatic "For" tag may come out differently.
+const RETAG_TRIGGERS = ["categoryId", "recurringItemId", "merchantId", "isReimbursement", "notTransfer", "isManualTransfer", "direction"] as const;
+const retags = (data: object) => RETAG_TRIGGERS.some((key) => (data as Record<string, unknown>)[key] !== undefined);
+
 // Server-only fields derived when the caller sets or clears `spendTagId`.
-type TransactionWrite = TransactionPatch & { spendTagManual?: boolean; spendTagSetAt?: string | null };
+type TransactionWrite = TransactionPatch & { spendTagManual?: boolean; spendTagSetAt?: string | null; spendTagSource?: null };
 
 /** Fields whose change recalculates an income row's automatic funds month. */
 const FUNDS_TRIGGERS = ["date", "categoryId", "recurringItemId", "direction", "fundsMonth", "fundsMonthManual"] as const;
@@ -255,6 +259,7 @@ async function handlePatch(req: NextRequest) {
   if (data.spendTagId !== undefined) {
     data.spendTagManual = true;
     data.spendTagSetAt = new Date().toISOString();
+    data.spendTagSource = null;
   }
 
   if (body.id !== undefined && body.splits !== undefined) {
@@ -371,6 +376,7 @@ async function handlePatch(req: NextRequest) {
     ) {
       // Becoming a non-expense clears any tag without recording a manual clear decision.
       data.spendTagId = null;
+      data.spendTagSource = null;
     }
     // A category move goes in the change log: each row's previous category and manual
     // flag, and the splits the move removes.
@@ -392,6 +398,7 @@ async function handlePatch(req: NextRequest) {
       .returning({ id: transactions.id });
     // A date, category or recurring link change recalculates the automatic funds months.
     if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
+    if (retags(data)) await autoTagSpendFor(ids);
     const activityId = await recordActivity(moveEntry);
     if (result.length > 0 && NOTICE_TRIGGERS.some((key) => data[key] !== undefined)) scheduleNotificationChecks();
     return NextResponse.json({ updated: result.length, activityId });
@@ -424,6 +431,7 @@ async function handlePatch(req: NextRequest) {
     // Filing by description is a category change: the automatic funds months follow.
     if (result.length > 0) {
       await recalculateFundsMonths(result.map((row) => row.id));
+      await autoTagSpendFor(result.map((row) => row.id));
       scheduleNotificationChecks();
     }
     return NextResponse.json({ updated: result.length });
@@ -491,6 +499,7 @@ async function handlePatch(req: NextRequest) {
   ) {
     // Becoming a non-expense clears any tag without recording a manual clear decision.
     data.spendTagId = null;
+    data.spendTagSource = null;
   }
   if (data.direction !== undefined && data.direction !== "income") {
     data.fundsMonth = null;
@@ -512,6 +521,7 @@ async function handlePatch(req: NextRequest) {
 
   const [row] = await db.update(transactions).set({ ...data, ...clearAiPick(data.categoryId) }).where(eq(transactions.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
+  if (retags(data)) await autoTagSpendFor([id]);
   // A date, category or recurring link change recalculates the automatic funds month;
   // a manual "Disponible en" pick is stored as-is and never touched again.
   if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);
@@ -638,6 +648,7 @@ async function handlePost(req: NextRequest) {
   if (data.spendTagId !== undefined) {
     data.spendTagManual = true;
     data.spendTagSetAt = new Date().toISOString();
+    data.spendTagSource = null;
   }
   if (await isDateMonthClosed(data.date)) return monthClosedResponse();
   if (data.direction !== "expense" && data.direction !== "income") {

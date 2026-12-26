@@ -604,3 +604,19 @@ obligaciones por su cuenta.
    payment estimate in combined and cash-only figures, early salary settlement, withdrawn
    notices and the future-start note. Change the rules here and in `bill-status.ts` /
    `card-obligation.ts` together.
+
+## "For" tags
+
+A tag says who an expense is for. It never changes a total, a budget or a balance, and only
+real expenses take one (no income, refunds or internal transfers). Closed months can be
+tagged. The automatic tag follows one precedence (`src/lib/spend-tag-rules.ts`):
+
+1. a choice made by hand, including "unassigned";
+2. the linked recurring item's tag;
+3. the last tag chosen by hand for the same merchant;
+4. the category's default tag (not for split movements);
+5. the household's default tag (the first tag until someone changes it, or none).
+
+A later, stronger rule replaces a tag that came from the category or the default. In "assign
+what is missing", a choice by shop counts as made by hand (and is remembered); a choice by
+category does not teach any shop.

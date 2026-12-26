@@ -74,7 +74,8 @@ const householdData = (sqlite: Database) => ({
   transactions: all(sqlite, "SELECT id, category_id, manually_categorized, recurring_item_id, budget_type_override, is_reimbursement FROM transactions ORDER BY id"),
   splits: all(sqlite, "SELECT id, transaction_id, amount, category_id, position, created_at FROM transaction_splits ORDER BY id"),
   targets: all(sqlite, "SELECT * FROM budget_targets ORDER BY id"),
-  ownCategories: all(sqlite, "SELECT * FROM categories WHERE is_default = 0 ORDER BY id"),
+  // Without the columns a newer version adds, which start empty.
+  ownCategories: all(sqlite, "SELECT * FROM categories WHERE is_default = 0 ORDER BY id").map(({ spend_tag_id: _added, ...category }) => category),
   // The rules that existed, the user's and the seeded ones alike.
   rules: all(sqlite, "SELECT * FROM category_rules WHERE id <= (SELECT value FROM app_settings WHERE key = 'test_last_rule') ORDER BY id"),
 });

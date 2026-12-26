@@ -5,6 +5,7 @@ import type { CategoryRule, Bank } from "@/db/schema";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
 import { dateInRanges, listClosedRanges } from "@/lib/month-lock";
+import { autoTagSpendFor } from "@/lib/spend-tags";
 
 /** |amount| in whole cents. */
 function cents(amount: number): number {
@@ -264,6 +265,8 @@ export async function applyRulePass(changes: RulePassChange[]): Promise<number> 
     const { recalculateAllIncomeFundsMonths } = await import("@/lib/funding-month");
     await recalculateAllIncomeFundsMonths();
   }
+  // A new recurring link or category can change the automatic "For" tag.
+  await autoTagSpendFor(changes.map((c) => c.id));
   return updated;
 }
 

@@ -10,6 +10,8 @@ import { categoryDeletedEntry } from "@/lib/activity-log-entries";
 import { recalculateAllIncomeFundsMonths } from "@/lib/funding-month";
 import { isMonthClosedError } from "@/lib/month-closed";
 import { monthClosedResponse } from "@/lib/month-closed-response";
+import { setCategorySpendTag } from "@/lib/spend-tag-assign";
+import { reapplySpendTags, spendTagExists } from "@/lib/spend-tags";
 
 // What DELETE removes or clears by hand (older databases may lack the cascading keys),
 // so the change log's snapshot matches it whatever the database's foreign keys say.
@@ -126,6 +128,15 @@ export async function PATCH(req: NextRequest) {
   if (!current) return NextResponse.json({ error: "Category not found" }, { status: 404 });
   const data = editable(body);
 
+  // The category's default "For" tag (groups have none).
+  if ("spendTagId" in body && !current.isGroup) {
+    const tagId = body.spendTagId;
+    if (tagId !== null && !(Number.isInteger(tagId) && (await spendTagExists(tagId)))) {
+      return NextResponse.json({ error: "Unknown spend tag" }, { status: 400 });
+    }
+    data.spendTagId = tagId;
+  }
+
   if (data.name === "") return NextResponse.json({ error: "A name is required" }, { status: 400 });
 
   if (current.isGroup) {
@@ -170,6 +181,7 @@ export async function PATCH(req: NextRequest) {
     .set({ ...data, parentCategoryId: group.id, color: group.color, ...(moved && !("group" in data) ? { group: group.group } : {}) })
     .where(eq(categories.id, current.id))
     .returning();
+  if (data.spendTagId !== undefined) await setCategorySpendTag(current.id, data.spendTagId);
   return NextResponse.json(row);
 }
 
@@ -213,6 +225,8 @@ async function handleDelete(req: NextRequest) {
   // Income rows that lost the category count by their real date again
   // (lib/funding-month.ts): the one recalculation runs after the delete.
   await recalculateAllIncomeFundsMonths();
+  // Expenses that had this category's default tag fall back to the next rule.
+  await reapplySpendTags();
 
   return NextResponse.json({ ok: true });
 }

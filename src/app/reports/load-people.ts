@@ -53,6 +53,8 @@ export interface PeopleData {
   tags: PeopleTagSummary[];
   /** Untagged spending ("Sin asignar"). */
   untagged: PeopleTagSummary;
+  /** Spending of the period still to give a person: unassigned or on the default tag. */
+  assignable: { count: number; total: number };
   /** Month-by-month breakdown (oldest → newest). */
   months: PeopleMonthBucket[];
 }
@@ -158,6 +160,11 @@ export function summarizeSpendByTag(
   };
 }
 
+function assignableSpend(movements: readonly Movement[]): { count: number; total: number } {
+  const open = movements.filter((m) => isSpendingKind(m.kind) && m.assignable);
+  return { count: open.length, total: roundToCents(open.reduce((sum, m) => sum + m.amount, 0)) };
+}
+
 export async function getPeopleData(
   from: string,
   to: string,
@@ -221,6 +228,7 @@ export async function getPeopleData(
     prevTo,
     monthsCount,
     ...summary,
+    assignable: assignableSpend(current.movements),
     definedTags,
     months,
   };

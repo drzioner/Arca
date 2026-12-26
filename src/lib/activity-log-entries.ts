@@ -144,19 +144,22 @@ function hashColumns(row: DbRow, columns: readonly (typeof FINGERPRINT_COLUMNS)[
 
 /** A short FNV-1a hash of a transaction's editable columns. */
 export function transactionFingerprint(row: DbRow): string {
-  return hashColumns(row, FINGERPRINT_COLUMNS);
+  // Only a tag somebody chose counts as an edit: the app fills in and moves automatic
+  // tags by itself (lib/spend-tag-rules.ts).
+  const automatic = Number(toDbValue(row.spend_tag_manual) ?? 0) === 0;
+  return hashColumns(automatic ? { ...row, spend_tag_id: null } : row, FINGERPRINT_COLUMNS);
 }
 
 /**
  * True when `row` still matches a stored import fingerprint. Supports entries recorded
  * before `spend_tag_id` and `spend_tag_manual` joined `FINGERPRINT_COLUMNS`, as long as
- * the row has not been tagged or manually cleared since.
+ * nobody has tagged or cleared the row by hand since.
  */
 export function transactionFingerprintMatches(row: DbRow, expectedFp: string): boolean {
+  if (transactionFingerprint(row) === expectedFp) return true;
+  // 1.39.0 and 1.40.0 hashed automatic tags too.
   if (hashColumns(row, FINGERPRINT_COLUMNS) === expectedFp) return true;
-  const tagId = toDbValue(row.spend_tag_id);
-  const tagManual = Number(toDbValue(row.spend_tag_manual) ?? 0);
-  if (tagId === null && tagManual === 0) {
+  if (Number(toDbValue(row.spend_tag_manual) ?? 0) === 0) {
     return hashColumns(row, LEGACY_FINGERPRINT_COLUMNS) === expectedFp;
   }
   return false;

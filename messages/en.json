@@ -362,7 +362,10 @@
       },
       "ruleDecides": "{count, plural, =0 {Files nothing yet} one {Files # transaction} other {Files # transactions}}",
       "ruleConflictWins": "{pattern} ({category}) matches the same recent transactions; this rule comes first{count, plural, =0 {} other { · # more}}",
-      "ruleConflictLoses": "{pattern} ({category}) comes first and files the same recent transactions there{count, plural, =0 {} other { · # more}}"
+      "ruleConflictLoses": "{pattern} ({category}) comes first and files the same recent transactions there{count, plural, =0 {} other { · # more}}",
+      "defaultFor": "Who its expenses are for",
+      "defaultForNone": "No preference",
+      "defaultForHint": "Applies to expenses you have not assigned by hand."
     },
     "merchants": {
       "count": "{count, plural, one {# merchant} other {# merchants}}",
@@ -725,10 +728,13 @@
       "edit": "Edit {name}",
       "delete": "Delete {name}",
       "deleteTitle": "Delete “{name}”?",
-      "deleteBody": "Movements, splits and recurring items using it will be left untagged. No movement is deleted.",
+      "deleteBody": "Expenses you tagged by hand become unassigned; automatic ones take the next rule. No transaction is deleted.",
       "deleteConfirm": "Delete",
       "nameRequired": "Enter a name.",
-      "saveFailed": "Could not save the tag."
+      "saveFailed": "Could not save the tag.",
+      "defaultTitle": "Default tag",
+      "defaultHint": "Expenses no other rule covers take this tag. What you pick or clear by hand stays.",
+      "defaultNone": "None"
     }
   },
   "budget": {
@@ -4323,8 +4329,6 @@
       "sameTotalNote": "Same total as Overview (excludes own transfers, income and excluded rows).",
       "manageTags": "Edit tags",
       "untagged": "Untagged",
-      "untaggedBannerTitle": "{amount} untagged ({share})",
-      "untaggedBannerHint": "Assign these expenses to see the full breakdown for the period.",
       "assignUntagged": "Assign expenses",
       "viewTransactions": "View movements",
       "topCategories": "Top categories",
@@ -4337,7 +4341,32 @@
       "monthsOption": "{count}m",
       "stacked": "Stacked",
       "grouped": "Grouped",
-      "empty": "Add tags in Settings to break down your spending."
+      "empty": "Add tags in Settings to break down your spending.",
+      "nothingTitle": "No tagged expenses yet",
+      "nothingBody": "Say who each expense is for: assign a whole shop or category in one tap.",
+      "assignMissing": "Assign what is missing",
+      "assignableTitle": "{amount} left to split between people",
+      "assignableHint": "Expenses with no tag or only the default one.",
+      "assign": {
+        "back": "Back to By person",
+        "title": "Assign what is missing",
+        "hint": "Tap a tag to assign the whole group, across all months. Choices by shop are remembered for future expenses.",
+        "groupBy": "Group by",
+        "byMerchant": "Shop",
+        "byCategory": "Category",
+        "count": "{count, plural, one {# transaction} other {# transactions}}",
+        "byDefault": "{count} on the default tag",
+        "assignTo": "Assign {name}",
+        "assignGroupTo": "Assign {name} to {tag}",
+        "remember": "Use for this category's future expenses",
+        "currentDefault": "Now: {tag}",
+        "uncategorized": "Uncategorized",
+        "done": "Nothing left to assign.",
+        "more": "Show more",
+        "assigned": "{count, plural, one {# transaction} other {# transactions}} assigned to {tag}",
+        "undo": "Undo",
+        "failed": "Could not save. Try again."
+      }
     }
   },
   "home": {

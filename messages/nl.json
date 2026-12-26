@@ -362,7 +362,10 @@
       },
       "ruleDecides": "{count, plural, =0 {Deelt nog niets in} one {Deelt # transactie in} other {Deelt # transacties in}}",
       "ruleConflictWins": "{pattern} ({category}) past op dezelfde recente transacties; deze regel gaat voor{count, plural, =0 {} other { · nog #}}",
-      "ruleConflictLoses": "{pattern} ({category}) gaat voor en deelt dezelfde recente transacties daar in{count, plural, =0 {} other { · nog #}}"
+      "ruleConflictLoses": "{pattern} ({category}) gaat voor en deelt dezelfde recente transacties daar in{count, plural, =0 {} other { · nog #}}",
+      "defaultFor": "Voor wie de uitgaven zijn",
+      "defaultForNone": "Geen voorkeur",
+      "defaultForHint": "Geldt voor uitgaven die je niet zelf hebt toegewezen."
     },
     "merchants": {
       "count": "{count, plural, one {# winkel} other {# winkels}}",
@@ -725,10 +728,13 @@
       "edit": "{name} bewerken",
       "delete": "{name} verwijderen",
       "deleteTitle": "“{name}” verwijderen?",
-      "deleteBody": "Transacties, splitsingen en terugkerende posten met dit label blijven zonder label. Er worden geen transacties verwijderd.",
+      "deleteBody": "Handmatig gelabelde uitgaven worden niet-toegewezen; automatische volgen de volgende regel. Er wordt niets verwijderd.",
       "deleteConfirm": "Verwijderen",
       "nameRequired": "Vul een naam in.",
-      "saveFailed": "Kan het label niet opslaan."
+      "saveFailed": "Kan het label niet opslaan.",
+      "defaultTitle": "Standaardlabel",
+      "defaultHint": "Uitgaven zonder andere regel krijgen dit label. Wat je zelf kiest of wist, blijft.",
+      "defaultNone": "Geen"
     }
   },
   "budget": {
@@ -4323,8 +4329,6 @@
       "sameTotalNote": "Zelfde totaal als Overzicht (zonder eigen overboekingen, inkomsten en uitgesloten rijen).",
       "manageTags": "Labels bewerken",
       "untagged": "Niet toegewezen",
-      "untaggedBannerTitle": "{amount} niet toegewezen ({share})",
-      "untaggedBannerHint": "Wijs deze uitgaven toe voor het volledige overzicht van de periode.",
       "assignUntagged": "Uitgaven toewijzen",
       "viewTransactions": "Bekijk transacties",
       "topCategories": "Belangrijkste categorieën",
@@ -4337,7 +4341,32 @@
       "monthsOption": "{count} mnd",
       "stacked": "Gestapeld",
       "grouped": "Gegroepeerd",
-      "empty": "Voeg labels toe in Instellingen om je uitgaven op te splitsen."
+      "empty": "Voeg labels toe in Instellingen om je uitgaven op te splitsen.",
+      "nothingTitle": "Nog geen gelabelde uitgaven",
+      "nothingBody": "Geef aan voor wie elke uitgave is: wijs in één tik een hele winkel of categorie toe.",
+      "assignMissing": "Ontbrekende toewijzen",
+      "assignableTitle": "{amount} nog te verdelen over personen",
+      "assignableHint": "Uitgaven zonder label of alleen met het standaardlabel.",
+      "assign": {
+        "back": "Terug naar Per persoon",
+        "title": "Ontbrekende toewijzen",
+        "hint": "Tik op een label om de hele groep toe te wijzen, over alle maanden. Keuzes per winkel worden onthouden voor nieuwe uitgaven.",
+        "groupBy": "Groeperen op",
+        "byMerchant": "Winkel",
+        "byCategory": "Categorie",
+        "count": "{count, plural, one {# transactie} other {# transacties}}",
+        "byDefault": "{count} met het standaardlabel",
+        "assignTo": "{name} toewijzen",
+        "assignGroupTo": "{name} toewijzen aan {tag}",
+        "remember": "Gebruiken voor nieuwe uitgaven in deze categorie",
+        "currentDefault": "Nu: {tag}",
+        "uncategorized": "Zonder categorie",
+        "done": "Niets meer toe te wijzen.",
+        "more": "Meer tonen",
+        "assigned": "{count, plural, one {# transactie} other {# transacties}} toegewezen aan {tag}",
+        "undo": "Ongedaan maken",
+        "failed": "Opslaan mislukt. Probeer het opnieuw."
+      }
     }
   },
   "home": {
