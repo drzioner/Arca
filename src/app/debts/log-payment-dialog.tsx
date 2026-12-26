@@ -148,6 +148,10 @@ export function LogPaymentDialog({
           <ClearInput id="log-payment-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("notePlaceholder")} maxLength={200} />
         </ClearField>
 
+        <p className="m-0 rounded-clear-tile bg-clear-tile px-3.5 py-2.5 text-[13px] text-clear-ink-2">
+          {t("movementHint")}
+        </p>
+
         {failed && (
           <span role="alert" className="text-[13px] font-semibold text-clear-negative">
             {t("error")}

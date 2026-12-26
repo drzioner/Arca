@@ -58,7 +58,7 @@ export async function PaydayCard({
     extraDebtStatus: plan.extraDebtStatus,
   });
 
-  const rows: { key: string; label: string; amount: number; done: number; status: "none" | "pending" | "partial" | "done" }[] = [];
+  const rows: { key: string; label: string; amount: number; done: number; status: "none" | "pending" | "partial" | "done"; unrecorded?: boolean }[] = [];
   if (plan.cushionAmount > 0) {
     rows.push({
       key: "cushion",
@@ -75,6 +75,7 @@ export async function PaydayCard({
       amount: plan.extraDebtAmount,
       done: plan.extraDebtDone,
       status: plan.extraDebtStatus,
+      unrecorded: plan.extraDebtUnrecorded,
     });
   }
 
@@ -128,7 +129,13 @@ export async function PaydayCard({
                     <MoneyText>{formatEurWhole(r.amount)}</MoneyText>
                   </span>
                   <span className={cn("text-xs font-semibold", done ? "text-clear-positive" : "text-clear-ink-2")}>
-                    {done ? t("done") : r.status === "partial" ? t("partial") : t("pending")}
+                    {done
+                      ? t("done")
+                      : r.unrecorded
+                        ? t("unrecorded")
+                        : r.status === "partial"
+                          ? t("partial")
+                          : t("pending")}
                   </span>
                 </div>
               </div>

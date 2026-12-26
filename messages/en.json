@@ -4428,6 +4428,7 @@
       "done": "Done",
       "partial": "In progress",
       "pending": "Pending",
+      "unrecorded": "No movement",
       "noExtraAllocations": "Plan confirmed until {date}, no extra set-asides."
     },
     "month": {
@@ -5397,7 +5398,8 @@
         "close": "Close",
         "invalidAmount": "Enter an amount above zero",
         "futureDate": "Pick today or an earlier day",
-        "error": "That didn't save. Try again."
+        "error": "That didn't save. Try again.",
+        "movementHint": "This updates the debt balance. Record or import the bank movement to reflect the outflow in your accounts and release the payday plan reservation."
       },
       "thisMonth": {
         "title": "This month's payments",
@@ -7036,7 +7038,8 @@
       "noDebts": "You have no active loans with a monthly instalment to simulate.",
       "onlyCards": "You only have credit card balances. Review them in Plan › Debts.",
       "cardsNote": "You also have {count, plural, one {# card} other {# cards}} with {total} owed (not simulated here).",
-      "alreadyPaid": "You already paid {amount} extra this cycle."
+      "alreadyPaid": "You already paid {amount} extra this cycle.",
+      "unrecordedNotice": "You logged {amount} in Debts without a bank movement: Free keeps reserving it until the movement is recorded."
     },
     "result": {
       "title": "Free until {date}",
@@ -7075,7 +7078,8 @@
       "remove": "Could not remove the plan.",
       "createGoal": "Could not create the emergency fund goal.",
       "invalidAmount": "One amount could not be read. Check the number fields.",
-      "monthClosed": "This month is closed and cannot be changed."
+      "monthClosed": "This month is closed and cannot be changed.",
+      "shortfall": "You cannot keep cushion or extra debt set-asides while short. Set them to zero or adjust your budgets."
     }
   }
 }

@@ -4428,6 +4428,7 @@
       "done": "Hecho",
       "partial": "En camino",
       "pending": "Pendiente",
+      "unrecorded": "Sin movimiento",
       "noExtraAllocations": "Plan confirmado hasta el {date}, sin apartados extra."
     },
     "month": {
@@ -5397,7 +5398,8 @@
         "close": "Cerrar",
         "invalidAmount": "Escribe un monto mayor que cero",
         "futureDate": "Elige hoy o un día anterior",
-        "error": "Eso no se guardó. Inténtalo de nuevo."
+        "error": "Eso no se guardó. Inténtalo de nuevo.",
+        "movementHint": "Esto actualiza el saldo de la deuda. Registra o importa el movimiento bancario para reflejar la salida en tus cuentas y liberar el apartado del plan del día de pago."
       },
       "thisMonth": {
         "title": "Pagos de este mes",
@@ -7036,7 +7038,8 @@
       "noDebts": "No tienes préstamos activos con cuota mensual para simular.",
       "onlyCards": "Solo tienes saldos de tarjeta de crédito. Puedes verlos en Plan › Deudas.",
       "cardsNote": "Además tienes {count, plural, one {# tarjeta} other {# tarjetas}} con saldo de {total} (no se simulan aquí).",
-      "alreadyPaid": "Ya abonaste {amount} extra este ciclo."
+      "alreadyPaid": "Ya abonaste {amount} extra este ciclo.",
+      "unrecordedNotice": "Registraste {amount} en Deudas sin movimiento bancario: Libre lo sigue apartando hasta que registres el movimiento."
     },
     "result": {
       "title": "Libre hasta el {date}",
@@ -7075,7 +7078,8 @@
       "remove": "No pudimos quitar el plan.",
       "createGoal": "No pudimos crear la meta de emergencia.",
       "invalidAmount": "Hay un monto que no entendimos. Revisa los campos numéricos.",
-      "monthClosed": "Este mes está cerrado y no se puede cambiar."
+      "monthClosed": "Este mes está cerrado y no se puede cambiar.",
+      "shortfall": "No puedes guardar colchón ni abono extra mientras te falte dinero. Déjalos en cero o ajusta tus presupuestos."
     }
   }
 }

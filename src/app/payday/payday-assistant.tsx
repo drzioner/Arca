@@ -27,15 +27,18 @@ import { MoneyTextInput } from "@/components/clear/money-input";
 import { ClearProgress } from "@/components/clear/progress";
 import { Icon } from "@/components/icon";
 import { approx } from "@/lib/amount-mode";
-import { debtExtraStep, payoffOrder, simulatePayoff } from "@/lib/debt-simulate";
+import { debtExtraStep } from "@/lib/debt-simulate";
 import { currencySymbol, formatEur, formatEurWhole } from "@/lib/format";
 import { computeFreeBreakdown } from "@/lib/free-money-calc";
 import { parseMoneyInput } from "@/lib/money-input";
 import {
   buildShortfallLevers,
+  collectChangedBudgetTargets,
   computePlannedReservation,
   perDayAmount,
+  resolvePaydayExtras,
   roundForCurrency,
+  simulatePaydayExtraDebt,
   type PaydayBillGroupKey,
   type PaydayItemStatus,
 } from "@/lib/payday-plan-calc";
@@ -109,12 +112,24 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
     return map;
   }, [freeState.categories, currency]);
   const [budgetDraft, setBudgetDraft] = useState<Record<number, string>>(initialDraft);
+  const [editedCategoryIds, setEditedCategoryIds] = useState<Set<number>>(() => new Set());
+
+  function updateCategoryDraft(categoryId: number, value: string) {
+    setBudgetDraft((d) => ({ ...d, [categoryId]: value }));
+    setEditedCategoryIds((prev) => {
+      if (prev.has(categoryId)) return prev;
+      const next = new Set(prev);
+      next.add(categoryId);
+      return next;
+    });
+  }
 
   // Step 4: cushion goal + amount.
   const [goalsList, setGoalsList] = useState<PaydayCushionGoal[]>(data.savingsGoals);
   const [cushionGoalId, setCushionGoalId] = useState<number | null>(
     existingPlan?.cushionGoalId ?? data.defaultGoalId,
   );
+  const [cushionEdited, setCushionEdited] = useState<boolean>(existingPlan != null);
   const [cushionText, setCushionText] = useState<string>(
     existingPlan
       ? formatInput(existingPlan.cushionAmount, currency)
@@ -126,6 +141,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
   const [extraDebtId, setExtraDebtId] = useState<number | null>(
     existingPlan?.extraDebtId ?? data.suggestedDebtId,
   );
+  const [extraDebtEdited, setExtraDebtEdited] = useState<boolean>(existingPlan != null);
   const [extraDebtText, setExtraDebtText] = useState<string>(
     existingPlan
       ? formatInput(existingPlan.extraDebtAmount, currency)
@@ -137,8 +153,8 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
   const [savedToast, setSavedToast] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const cushionAmount = roundForCurrency(parseAmount(cushionText), currency);
-  const extraDebtAmount = roundForCurrency(parseAmount(extraDebtText), currency);
+  const typedCushionAmount = roundForCurrency(parseAmount(cushionText), currency);
+  const typedExtraDebtAmount = roundForCurrency(parseAmount(extraDebtText), currency);
 
   // Live preview of Libre using the exact shared computeFreeBreakdown function.
   const draftLimits = useMemo(() => {
@@ -158,7 +174,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
     return map;
   }, [budgetScope, freeState.categories, draftLimits]);
 
-  // If the user switches to "default", still respect existing monthBudget unless overridden.
+  // Base Libre before this cycle's new allocations (still excludes carried earlier-cycle goal balances).
   const baseBreakdown = useMemo(
     () =>
       computeFreeBreakdown({
@@ -167,28 +183,76 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
         monthLimits: draftMonthLimits,
         accounts: freeState.accounts,
         bills: freeState.bills,
-        planReservation: 0,
+        planReservation: freeState.carriedCushionReserved,
         hasOverall: freeState.hasOverall,
         recurringMode: freeState.recurringMode,
       }),
-    [freeState.categories, draftLimits, draftMonthLimits, freeState.accounts, freeState.bills, freeState.hasOverall, freeState.recurringMode],
+    [
+      freeState.categories,
+      draftLimits,
+      draftMonthLimits,
+      freeState.accounts,
+      freeState.bills,
+      freeState.carriedCushionReserved,
+      freeState.hasOverall,
+      freeState.recurringMode,
+    ],
   );
 
-  // Match progress against the saved plan when it targets the same goal/debt; if the user
-  // edits the goal or debt in-place, preview the reservation cleanly.
-  const matchedCushionDone = existingPlan ? existingPlan.cushionDone : 0;
-  const matchedExtraDone =
-    existingPlan && existingPlan.extraDebtId === extraDebtId ? existingPlan.extraDebtDone : 0;
+  // Unedited suggestions automatically drop to 0 whenever Libre would be <= 0.
+  const { cushionAmount, extraDebtAmount } = useMemo(
+    () =>
+      resolvePaydayExtras({
+        baseFree: baseBreakdown.amount,
+        suggestedCushion: data.suggestedCushion,
+        suggestedExtraDebt: data.suggestedExtraDebt,
+        cushionEdited,
+        extraDebtEdited,
+        typedCushion: typedCushionAmount,
+        typedExtraDebt: typedExtraDebtAmount,
+      }),
+    [
+      baseBreakdown.amount,
+      data.suggestedCushion,
+      data.suggestedExtraDebt,
+      cushionEdited,
+      extraDebtEdited,
+      typedCushionAmount,
+      typedExtraDebtAmount,
+    ],
+  );
+
+  const displayedCushionText = cushionEdited ? cushionText : formatInput(cushionAmount, currency);
+  const displayedExtraDebtText = extraDebtEdited ? extraDebtText : formatInput(extraDebtAmount, currency);
+
+  // Match progress for the selected goal/debt even BEFORE a plan exists so preview equals saved.
+  const cushionMatch =
+    cushionGoalId != null
+      ? (data.previewMatches.cushionByGoal[cushionGoalId] ?? data.previewMatches.cushionNoGoal)
+      : data.previewMatches.cushionNoGoal;
+  const matchedCushionDone = cushionMatch.done;
+  const unlinkedHeldCapped =
+    cushionAmount > 0
+      ? Math.min(
+          Math.max(0, data.previewMatches.unlinkedHeldInCycle),
+          Math.max(0, cushionAmount - Math.max(0, cushionMatch.goalDoneInCycle)),
+        )
+      : 0;
+  const matchedCushionHeld = roundForCurrency(cushionMatch.held + unlinkedHeldCapped, currency);
+  const matchedExtraDone = extraDebtId != null ? (data.previewMatches.extraDebtById[extraDebtId] ?? 0) : 0;
+  const matchedExtraLogged = extraDebtId != null ? (data.previewMatches.extraDebtLoggedById[extraDebtId] ?? 0) : 0;
+  const extraDebtUnrecorded = matchedExtraLogged > matchedExtraDone + 0.005;
 
   const reservation = useMemo(
     () =>
       computePlannedReservation({
         cushionAmount,
-        cushionDone: matchedCushionDone,
+        cushionDone: cushionAmount > 0 ? matchedCushionDone : 0,
+        cushionHeldInAccounts: matchedCushionHeld,
         extraDebtAmount,
-        extraDebtDone: matchedExtraDone,
+        extraDebtDone: extraDebtAmount > 0 ? matchedExtraDone : 0,
       }),
-    [cushionAmount, matchedCushionDone, extraDebtAmount, matchedExtraDone],
+    [cushionAmount, matchedCushionDone, matchedCushionHeld, extraDebtAmount, matchedExtraDone],
   );
 
   const liveBreakdown = useMemo(
@@ -226,38 +290,48 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
         categories: freeState.categories.map((c) => ({
           categoryId: c.categoryId,
           categoryName: c.categoryName,
-          limit: draftLimits[c.categoryId] ?? 0,
+          limit: draftMonthLimits ? (draftMonthLimits[c.categoryId] ?? 0) : (c.monthBudget ?? draftLimits[c.categoryId] ?? 0),
           avg3: c.avg3,
+          configKey: data.categoryConfigKeys[c.categoryId] ?? null,
+          hasRecurringBills: c.pendingBills > 0 || c.recurring > 0,
         })),
+        freeContext: {
+          categories: freeState.categories,
+          limits: draftLimits,
+          monthLimits: draftMonthLimits,
+          accounts: freeState.accounts,
+          bills: freeState.bills,
+          planReservation: reservation.totalReserved,
+          hasOverall: freeState.hasOverall,
+          recurringMode: freeState.recurringMode,
+        },
       }),
-    [data.allBills, freeState.categories, draftLimits],
+    [
+      data.allBills,
+      data.categoryConfigKeys,
+      freeState.categories,
+      freeState.accounts,
+      freeState.bills,
+      freeState.hasOverall,
+      freeState.recurringMode,
+      draftLimits,
+      draftMonthLimits,
+      reservation.totalReserved,
+    ],
   );
 
-  // Extra-debt simulation using the existing payoff simulator (src/lib/debt-simulate.ts).
+  // Extra-debt simulation using the same rollover mode for base and scenario.
   const selectedDebt = data.debts.find((d) => d.id === extraDebtId) ?? null;
-  const simResult = useMemo(() => {
-    if (!selectedDebt || data.simDebts.length === 0) return null;
-    const defaultOrder = payoffOrder(data.simDebts);
-    const preferred = [selectedDebt.id, ...defaultOrder.filter((id) => id !== selectedDebt.id)];
-    const base = simulatePayoff(data.simDebts, 0, 600, preferred);
-    const withExtra =
-      extraDebtAmount > 0
-        ? simulatePayoff(data.simDebts, extraDebtAmount, 600, preferred, { rollover: true })
-        : base;
-    if (base.months == null) {
-      return { neverClears: true, monthsSaved: 0, interestSaved: 0, baseMonths: null, newMonths: withExtra.months };
-    }
-    if (withExtra.months == null) {
-      return { neverClears: true, monthsSaved: 0, interestSaved: 0, baseMonths: base.months, newMonths: null };
-    }
-    return {
-      neverClears: false,
-      monthsSaved: Math.max(0, base.months - withExtra.months),
-      interestSaved: Math.max(0, roundForCurrency(base.interest - withExtra.interest, currency)),
-      baseMonths: base.months,
-      newMonths: withExtra.months,
-    };
-  }, [selectedDebt, data.simDebts, extraDebtAmount, currency]);
+  const simResult = useMemo(
+    () =>
+      simulatePaydayExtraDebt({
+        simDebts: data.simDebts,
+        selectedDebtId: selectedDebt?.id ?? null,
+        extraDebtAmount,
+        currency,
+      }),
+    [selectedDebt, data.simDebts, extraDebtAmount, currency],
+  );
 
   // Emergency cushion months covered before and after the planned addition.
   const cushionPreview = useMemo(() => {
@@ -289,8 +363,8 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
     ? [...primaryCategories, ...extraCategories]
     : primaryCategories;
 
-  const totalBills = data.allBills.reduce((s, b) => s + b.amount, 0);
-  const billsEstimated = data.allBills.some((b) => b.estimated);
+  const totalBills = freeState.bills;
+  const billsEstimated = freeState.billsEstimated;
   const totalBudgetDraft = freeState.categories.reduce((s, c) => s + (draftLimits[c.categoryId] ?? 0), 0);
   const step = debtExtraStep(currency);
 
@@ -330,18 +404,28 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
     setSavedToast(false);
     setError(null);
 
-    const changedTargets: { categoryId: number; amount: number }[] = [];
+    if (isShort && (cushionAmount > 0 || extraDebtAmount > 0)) {
+      setSaving(false);
+      setError(t("errors.shortfall"));
+      return;
+    }
+
     for (const c of freeState.categories) {
-      const next = draftLimits[c.categoryId] ?? 0;
+      if (!editedCategoryIds.has(c.categoryId)) continue;
       const raw = budgetDraft[c.categoryId] ?? "";
       if (raw.trim() !== "" && parseMoneyInput(raw, { allowExpressions: false, allowNegative: false }) == null) {
         setSaving(false);
         setError(t("errors.invalidAmount"));
         return;
       }
-      const prev = budgetScope === "cycle" ? (c.monthBudget ?? c.defaultBudget) : c.defaultBudget;
-      if (next !== prev) changedTargets.push({ categoryId: c.categoryId, amount: next });
     }
+
+    const changedTargets = collectChangedBudgetTargets({
+      categories: freeState.categories,
+      draftLimits,
+      budgetScope,
+      editedCategoryIds,
+    });
 
     const res = await savePaydayPlanAction({
       cycleSince: freeState.since,
@@ -357,9 +441,16 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
 
     setSaving(false);
     if (res.error) {
-      setError(res.error === "month_closed" ? t("errors.monthClosed") : t("errors.save"));
+      setError(
+        res.error === "month_closed"
+          ? t("errors.monthClosed")
+          : res.error === "shortfall"
+            ? t("errors.shortfall")
+            : t("errors.save"),
+      );
       return;
     }
+    setEditedCategoryIds(new Set());
     setSavedToast(true);
     router.refresh();
   }
@@ -382,7 +473,9 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
       setError(t("errors.remove"));
       return;
     }
+    setCushionEdited(true);
     setCushionText("");
+    setExtraDebtEdited(true);
     setExtraDebtText("");
     setSavedToast(false);
     router.refresh();
@@ -654,7 +747,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                           id={id}
                           placeholder="0"
                           value={budgetDraft[cat.categoryId] ?? ""}
-                          onChange={(next) => setBudgetDraft((d) => ({ ...d, [cat.categoryId]: next }))}
+                          onChange={(next) => updateCategoryDraft(cat.categoryId, next)}
                           allowExpressions={false}
                           allowNegative={false}
                           className="w-full min-w-0 border-none bg-transparent p-0 text-right text-[15px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
@@ -672,10 +765,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                             <button
                               type="button"
                               onClick={() =>
-                                setBudgetDraft((d) => ({
-                                  ...d,
-                                  [cat.categoryId]: String(roundForCurrency(cat.avg3, currency)),
-                                }))
+                                updateCategoryDraft(cat.categoryId, String(roundForCurrency(cat.avg3, currency)))
                               }
                               className="inline-flex cursor-pointer items-center rounded-full bg-clear-mint px-2.5 py-0.5 text-xs font-extrabold text-clear-mint-ink hover:opacity-85"
                             >
@@ -798,8 +888,11 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                 <MoneyTextInput
                   id="payday-cushion"
                   placeholder="0"
-                  value={cushionText}
-                  onChange={setCushionText}
+                  value={displayedCushionText}
+                  onChange={(next) => {
+                    setCushionEdited(true);
+                    setCushionText(next);
+                  }}
                   allowExpressions={false}
                   allowNegative={false}
                   className="w-full min-w-0 border-none bg-transparent p-0 text-right text-[16px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
@@ -808,7 +901,10 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setCushionText("")}
+                  onClick={() => {
+                    setCushionEdited(true);
+                    setCushionText("");
+                  }}
                   className="cursor-pointer rounded-full bg-clear-tile px-3 py-1.5 text-xs font-bold text-clear-ink-2 hover:text-clear-ink"
                 >
                   {formatEurWhole(0)}
@@ -816,7 +912,10 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                 {data.suggestedCushion > 0 && baseBreakdown.amount > 0 && (
                   <button
                     type="button"
-                    onClick={() => setCushionText(String(data.suggestedCushion))}
+                    onClick={() => {
+                      setCushionEdited(true);
+                      setCushionText(String(data.suggestedCushion));
+                    }}
                     className="cursor-pointer rounded-full bg-clear-mint px-3 py-1.5 text-xs font-bold text-clear-mint-ink"
                   >
                     <MoneyText>{t("suggestedPreset", { amount: formatEurWhole(data.suggestedCushion) })}</MoneyText>
@@ -825,9 +924,9 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
               </div>
             </div>
 
-            {existingPlan && existingPlan.cushionAmount > 0 && existingPlan.cushionDone > 0 && (
+            {cushionAmount > 0 && matchedCushionDone > 0 && (
               <p className="m-0 text-xs font-semibold text-clear-positive">
-                <MoneyText>{t("cushion.alreadyMoved", { amount: formatEurWhole(existingPlan.cushionDone) })}</MoneyText>
+                <MoneyText>{t("cushion.alreadyMoved", { amount: formatEurWhole(matchedCushionDone) })}</MoneyText>
               </p>
             )}
           </ClearCard>
@@ -905,8 +1004,11 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                     <MoneyTextInput
                       id="payday-extra-debt"
                       placeholder="0"
-                      value={extraDebtText}
-                      onChange={setExtraDebtText}
+                      value={displayedExtraDebtText}
+                      onChange={(next) => {
+                        setExtraDebtEdited(true);
+                        setExtraDebtText(next);
+                      }}
                       allowExpressions={false}
                       allowNegative={false}
                       className="w-full min-w-0 border-none bg-transparent p-0 text-right text-[16px] font-extrabold tabular-nums text-clear-ink outline-none placeholder:text-clear-placeholder"
@@ -915,7 +1017,10 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setExtraDebtText("")}
+                      onClick={() => {
+                        setExtraDebtEdited(true);
+                        setExtraDebtText("");
+                      }}
                       className="cursor-pointer rounded-full bg-clear-tile px-3 py-1.5 text-xs font-bold text-clear-ink-2 hover:text-clear-ink"
                     >
                       {formatEurWhole(0)}
@@ -923,7 +1028,10 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                     {data.suggestedExtraDebt > 0 && baseBreakdown.amount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setExtraDebtText(String(data.suggestedExtraDebt))}
+                        onClick={() => {
+                          setExtraDebtEdited(true);
+                          setExtraDebtText(String(data.suggestedExtraDebt));
+                        }}
                         className="cursor-pointer rounded-full bg-clear-mint px-3 py-1.5 text-xs font-bold text-clear-mint-ink"
                       >
                         <MoneyText>{t("suggestedPreset", { amount: formatEurWhole(data.suggestedExtraDebt) })}</MoneyText>
@@ -949,9 +1057,15 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                   </div>
                 )}
 
-                {existingPlan && existingPlan.extraDebtAmount > 0 && existingPlan.extraDebtDone > 0 && (
+                {extraDebtAmount > 0 && extraDebtUnrecorded && (
+                  <p className="m-0 rounded-clear-tile bg-clear-butter px-3.5 py-2.5 text-xs font-semibold text-clear-butter-ink">
+                    <MoneyText>{t("debt.unrecordedNotice", { amount: formatEurWhole(matchedExtraLogged) })}</MoneyText>
+                  </p>
+                )}
+
+                {extraDebtAmount > 0 && matchedExtraDone > 0 && (
                   <p className="m-0 text-xs font-semibold text-clear-positive">
-                    <MoneyText>{t("debt.alreadyPaid", { amount: formatEurWhole(existingPlan.extraDebtDone) })}</MoneyText>
+                    <MoneyText>{t("debt.alreadyPaid", { amount: formatEurWhole(matchedExtraDone) })}</MoneyText>
                   </p>
                 )}
               </>
@@ -1018,17 +1132,23 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                   <span className="shrink-0 whitespace-nowrap font-bold text-clear-hero-ink tabular-nums"><MoneyText>{`−${formatEurWhole(reservation.totalReserved)}`}</MoneyText></span>
                 </div>
               )}
-              {existingPlan && existingPlan.totalReserved === 0 && (cushionAmount > 0 || extraDebtAmount > 0) && (
+              {existingPlan && reservation.totalReserved === 0 && (cushionAmount > 0 || extraDebtAmount > 0) && (
                 <span className="pt-1 text-xs text-clear-hero-positive">
                   {t("result.allExecuted")}
                 </span>
               )}
             </div>
 
+            {isShort && (cushionAmount > 0 || extraDebtAmount > 0) && (
+              <p role="alert" className="m-0 rounded-clear-tile bg-clear-peach px-3 py-2 text-xs font-semibold text-clear-peach-ink">
+                {t("errors.shortfall")}
+              </p>
+            )}
+
             <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || (isShort && (cushionAmount > 0 || extraDebtAmount > 0))}
                 onClick={() => void handleSave()}
                 className={cn(
                   clearButtonVariants({ size: "lg" }),
@@ -1077,7 +1197,9 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                 <button
                   type="button"
                   onClick={() => {
+                    setCushionEdited(true);
                     setCushionText("");
+                    setExtraDebtEdited(true);
                     setExtraDebtText("");
                   }}
                   className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "w-fit")}
@@ -1109,10 +1231,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                       <button
                         type="button"
                         onClick={() =>
-                          setBudgetDraft((d) => ({
-                            ...d,
-                            [b.categoryId]: String(roundForCurrency(b.avg3, currency)),
-                          }))
+                          updateCategoryDraft(b.categoryId, String(roundForCurrency(b.avg3, currency)))
                         }
                         className="cursor-pointer rounded-full bg-clear-mint px-3 py-1 text-xs font-extrabold text-clear-mint-ink"
                       >

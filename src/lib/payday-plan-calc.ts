@@ -1,5 +1,6 @@
 import { daysInclusive } from "@/lib/date-range";
-import { debtExtraStep } from "@/lib/debt-simulate";
+import { debtExtraStep, payoffOrder, simulatePayoff, type SimDebt } from "@/lib/debt-simulate";
+import { computeFreeBreakdown, type FreeBreakdownInput } from "@/lib/free-money-calc";
 import { roundToCents } from "@/lib/transaction-splits";
 
 // Pure calculations for the Payday assistant (/payday). Zero database, zero React,
@@ -106,22 +107,28 @@ function itemStatus(planned: number, done: number): PaydayItemStatus {
 }
 
 /**
- * Unreleased part of a confirmed payday plan. Once matching movements cover a planned
- * item (savings transfer / goal contribution for cushion, extra payment for debt), that
- * item stops being reserved so Libre never subtracts the same money twice.
+ * Unreleased part of a confirmed payday plan.
+ * - For the extra debt payment, `extraDebtDone` (actual movements only) releases the reservation.
+ * - For the cushion, `cushionDone` tracks progress toward the cycle target, while
+ *   `cushionHeldInAccounts` keeps excluding money that still sits inside a counted account
+ *   (including goal balances built in earlier cycles). Only money that leaves counted
+ *   accounts or is removed from the goal stops being reserved.
  */
 export function computePlannedReservation(input: {
   cushionAmount: number;
   cushionDone: number;
+  cushionHeldInAccounts?: number;
   extraDebtAmount: number;
   extraDebtDone: number;
 }): PaydayReservation {
   const cushionPlanned = Math.max(0, roundToCents(input.cushionAmount));
   const cushionDone = Math.max(0, roundToCents(input.cushionDone));
+  const cushionHeld = Math.max(0, roundToCents(input.cushionHeldInAccounts ?? 0));
   const extraPlanned = Math.max(0, roundToCents(input.extraDebtAmount));
   const extraDone = Math.max(0, roundToCents(input.extraDebtDone));
 
-  const cushionReserved = Math.max(0, roundToCents(cushionPlanned - cushionDone));
+  const cushionPending = Math.max(0, roundToCents(cushionPlanned - cushionDone));
+  const cushionReserved = roundToCents(cushionPending + cushionHeld);
   const extraDebtReserved = Math.max(0, roundToCents(extraPlanned - extraDone));
   const totalReserved = roundToCents(cushionReserved + extraDebtReserved);
 
@@ -182,19 +189,46 @@ export function groupPaydayBills(bills: readonly PaydayBillEntry[]): PaydayBillG
   return out;
 }
 
+/** True when a category is essential (housing/rent, family support, loans, or carries recurring bills). */
+export function isEssentialPaydayCategory(cat: {
+  categoryName: string;
+  configKey?: string | null;
+  isEssential?: boolean;
+  hasRecurringBills?: boolean;
+}): boolean {
+  if (cat.isEssential || cat.hasRecurringBills) return true;
+  if (cat.configKey === "Loans") return true;
+  if (cat.configKey && HOME_CONFIG_KEYS.has(cat.configKey)) return true;
+  const text = normalizeText(cat.categoryName);
+  return HOME_KEYWORDS.test(text) || FAMILY_KEYWORDS.test(text);
+}
+
 /**
  * Concrete levers from the household's own data when the cycle result is negative:
- * active subscriptions that could be paused and category budgets set above their
- * 3-month average spend.
+ * discretionary subscriptions that could be paused and non-essential category budgets
+ * set above their average spend (with the exact Libre freed computed via computeFreeBreakdown).
  */
 export function buildShortfallLevers(input: {
   bills: readonly PaydayBillEntry[];
-  categories: readonly { categoryId: number; categoryName: string; limit: number; avg3: number }[];
+  categories: readonly {
+    categoryId: number;
+    categoryName: string;
+    limit: number;
+    avg3: number;
+    configKey?: string | null;
+    isEssential?: boolean;
+    hasRecurringBills?: boolean;
+  }[];
+  freeContext?: FreeBreakdownInput;
   maxPerList?: number;
 }): PaydayShortfallLevers {
   const limit = input.maxPerList ?? 5;
   const subscriptions: PaydaySubscriptionLever[] = input.bills
-    .filter((b) => b.source === "recurring" && b.itemType === "subscription" && b.recurringItemId != null && b.amount > 0)
+    .filter((b) => {
+      if (b.source !== "recurring" || b.itemType !== "subscription" || b.recurringItemId == null || !(b.amount > 0)) return false;
+      const group = classifyPaydayBillGroup(b);
+      return group !== "home" && group !== "family" && group !== "debts";
+    })
     .sort((a, b) => b.amount - a.amount)
     .slice(0, limit)
     .map((b) => ({
@@ -205,19 +239,139 @@ export function buildShortfallLevers(input: {
       dueDate: b.dueDate,
     }));
 
+  // Any category that owns a non-subscription recurring bill is essential.
+  const recurringCatIds = new Set<number>();
+  for (const b of input.bills) {
+    if (b.categoryId == null) continue;
+    if (b.source === "debt" || b.source === "card" || (b.source === "recurring" && b.itemType !== "subscription")) {
+      recurringCatIds.add(b.categoryId);
+    }
+  }
+
+  const baseFree = input.freeContext ? computeFreeBreakdown(input.freeContext).amount : null;
+
   const budgetsAboveAverage: PaydayBudgetLever[] = input.categories
-    .filter((c) => c.limit > 0 && c.avg3 > 0 && c.limit - c.avg3 > 0.5)
-    .map((c) => ({
-      categoryId: c.categoryId,
-      categoryName: c.categoryName,
-      limit: roundToCents(c.limit),
-      avg3: roundToCents(c.avg3),
-      saving: roundToCents(c.limit - c.avg3),
-    }))
+    .filter((c) => {
+      if (!(c.limit > 0) || !(c.avg3 > 0) || !(c.limit - c.avg3 > 0.5)) return false;
+      if (recurringCatIds.has(c.categoryId)) return false;
+      return !isEssentialPaydayCategory(c);
+    })
+    .map((c) => {
+      let saving = roundToCents(c.limit - c.avg3);
+      if (input.freeContext && baseFree != null) {
+        const nextContext: FreeBreakdownInput = input.freeContext.monthLimits
+          ? {
+              ...input.freeContext,
+              monthLimits: { ...input.freeContext.monthLimits, [c.categoryId]: c.avg3 },
+            }
+          : {
+              ...input.freeContext,
+              limits: { ...(input.freeContext.limits ?? {}), [c.categoryId]: c.avg3 },
+            };
+        const nextFree = computeFreeBreakdown(nextContext).amount;
+        saving = Math.max(0, roundToCents(nextFree - baseFree));
+      }
+      return {
+        categoryId: c.categoryId,
+        categoryName: c.categoryName,
+        limit: roundToCents(c.limit),
+        avg3: roundToCents(c.avg3),
+        saving,
+      };
+    })
+    .filter((c) => c.saving > 0.5)
     .sort((a, b) => b.saving - a.saving)
     .slice(0, limit);
 
   return { subscriptions, budgetsAboveAverage };
+}
+
+/**
+ * Selects only the category budgets that the user actually edited and changed for the
+ * chosen scope, so one-month overrides never silently overwrite permanent defaults.
+ */
+export function collectChangedBudgetTargets(input: {
+  categories: readonly { categoryId: number; defaultBudget: number; monthBudget: number | null }[];
+  draftLimits: Record<number, number>;
+  budgetScope: "cycle" | "default";
+  editedCategoryIds: ReadonlySet<number>;
+}): { categoryId: number; amount: number }[] {
+  const out: { categoryId: number; amount: number }[] = [];
+  for (const c of input.categories) {
+    if (!input.editedCategoryIds.has(c.categoryId)) continue;
+    const next = input.draftLimits[c.categoryId] ?? 0;
+    const prev = input.budgetScope === "cycle" ? (c.monthBudget ?? c.defaultBudget) : c.defaultBudget;
+    if (next !== prev) out.push({ categoryId: c.categoryId, amount: next });
+  }
+  return out;
+}
+
+/**
+ * Resolves effective cushion and extra-debt amounts: suggestions not edited by the user
+ * automatically drop to 0 whenever Libre would be <= 0.
+ */
+export function resolvePaydayExtras(input: {
+  baseFree: number;
+  suggestedCushion: number;
+  suggestedExtraDebt: number;
+  cushionEdited: boolean;
+  extraDebtEdited: boolean;
+  typedCushion: number;
+  typedExtraDebt: number;
+}): { cushionAmount: number; extraDebtAmount: number } {
+  const cushionAmount = input.cushionEdited
+    ? Math.max(0, input.typedCushion)
+    : input.baseFree > 0
+      ? Math.max(0, input.suggestedCushion)
+      : 0;
+  const remaining = input.baseFree - cushionAmount;
+  const extraDebtAmount = input.extraDebtEdited
+    ? Math.max(0, input.typedExtraDebt)
+    : remaining > 0
+      ? Math.max(0, input.suggestedExtraDebt)
+      : 0;
+  return { cushionAmount, extraDebtAmount };
+}
+
+/**
+ * Simulates the effect of adding a monthly extra payment on the selected debt.
+ * Uses the same rollover mode (`rollover: true`) for both base and scenario so freed-up
+ * minimums never masquerade as interest saved by a tiny extra payment.
+ */
+export function simulatePaydayExtraDebt(input: {
+  simDebts: readonly SimDebt[];
+  selectedDebtId: number | null;
+  extraDebtAmount: number;
+  currency: string;
+}): {
+  neverClears: boolean;
+  monthsSaved: number;
+  interestSaved: number;
+  baseMonths: number | null;
+  newMonths: number | null;
+} | null {
+  if (input.selectedDebtId == null || input.simDebts.length === 0) return null;
+  if (!input.simDebts.some((d) => d.id === input.selectedDebtId)) return null;
+  const defaultOrder = payoffOrder(input.simDebts);
+  const preferred = [input.selectedDebtId, ...defaultOrder.filter((id) => id !== input.selectedDebtId)];
+  const base = simulatePayoff(input.simDebts, 0, 600, preferred, { rollover: true });
+  const withExtra =
+    input.extraDebtAmount > 0
+      ? simulatePayoff(input.simDebts, input.extraDebtAmount, 600, preferred, { rollover: true })
+      : base;
+  if (base.months == null) {
+    return { neverClears: true, monthsSaved: 0, interestSaved: 0, baseMonths: null, newMonths: withExtra.months };
+  }
+  if (withExtra.months == null) {
+    return { neverClears: true, monthsSaved: 0, interestSaved: 0, baseMonths: base.months, newMonths: null };
+  }
+  return {
+    neverClears: false,
+    monthsSaved: Math.max(0, base.months - withExtra.months),
+    interestSaved: Math.max(0, roundForCurrency(base.interest - withExtra.interest, input.currency)),
+    baseMonths: base.months,
+    newMonths: withExtra.months,
+  };
 }
 
 function roundDownToStep(amount: number, step: number, currency: string): number {

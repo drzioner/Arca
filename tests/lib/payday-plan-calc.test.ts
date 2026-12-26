@@ -3,12 +3,15 @@ import { computeFreeBreakdown, type FreeCategoryInput } from "@/lib/free-money-c
 import {
   buildShortfallLevers,
   classifyPlanProgress,
+  collectChangedBudgetTargets,
   computePlannedReservation,
   cycleDaysCount,
   groupPaydayBills,
   isLongCycle,
   perDayAmount,
+  resolvePaydayExtras,
   roundForCurrency,
+  simulatePaydayExtraDebt,
   suggestPaydayAllocations,
   type PaydayBillEntry,
 } from "@/lib/payday-plan-calc";
@@ -209,5 +212,129 @@ describe("payday-plan-calc", () => {
     // 2.000.000 - 300.000 - 500.000 left - 200.000 plan = 1.000.000
     expect(withPlan.planReservation).toBe(200_000);
     expect(withPlan.amount).toBe(1_000_000);
+  });
+
+  it("includes cushionHeldInAccounts in reservation without double-subtracting pending", () => {
+    expect(
+      computePlannedReservation({
+        cushionAmount: 300_000,
+        cushionDone: 300_000,
+        cushionHeldInAccounts: 300_000,
+        extraDebtAmount: 0,
+        extraDebtDone: 0,
+      }),
+    ).toEqual({
+      cushionReserved: 300_000,
+      extraDebtReserved: 0,
+      totalReserved: 300_000,
+      cushionStatus: "done",
+      extraDebtStatus: "none",
+    });
+  });
+
+  it("excludes essentials and recurring-bill categories from shortfall levers and computes freed amount via computeFreeBreakdown", () => {
+    const cats: FreeCategoryInput[] = [
+      { categoryId: 1, categoryName: "Salidas", parentCategoryId: null, icon: null, color: null, nonRecurring: 300_000, recurring: 0, pendingBills: 0, defaultBudget: 400_000, monthBudget: null, avg3: 250_000 },
+      { categoryId: 2, categoryName: "Arriendo", parentCategoryId: null, icon: null, color: null, nonRecurring: 0, recurring: 0, pendingBills: 1_200_000, defaultBudget: 1_500_000, monthBudget: null, avg3: 1_200_000 },
+      { categoryId: 3, categoryName: "Apoyo padres", parentCategoryId: null, icon: null, color: null, nonRecurring: 0, recurring: 0, pendingBills: 0, defaultBudget: 600_000, monthBudget: null, avg3: 400_000 },
+      { categoryId: 4, categoryName: "Servicios", parentCategoryId: null, icon: null, color: null, nonRecurring: 0, recurring: 150_000, pendingBills: 0, defaultBudget: 300_000, monthBudget: null, avg3: 150_000 },
+      { categoryId: 5, categoryName: "Transporte", parentCategoryId: null, icon: null, color: null, nonRecurring: 0, recurring: 0, pendingBills: 0, defaultBudget: 300_000, monthBudget: null, avg3: 200_000 },
+    ];
+    const levers = buildShortfallLevers({
+      bills: [
+        bill({ key: "s1", recurringItemId: 10, itemType: "subscription", name: "Gym", amount: 120_000 }),
+        bill({ key: "b1", recurringItemId: 12, itemType: "bill", name: "Arriendo", amount: 1_200_000, categoryId: 2 }),
+      ],
+      categories: [
+        { categoryId: 1, categoryName: "Salidas", limit: 400_000, avg3: 250_000, configKey: null, hasRecurringBills: false },
+        { categoryId: 2, categoryName: "Arriendo", limit: 1_500_000, avg3: 1_200_000, configKey: "Housing", hasRecurringBills: true },
+        { categoryId: 3, categoryName: "Apoyo padres", limit: 600_000, avg3: 400_000, configKey: null, hasRecurringBills: false },
+        { categoryId: 4, categoryName: "Servicios", limit: 300_000, avg3: 150_000, configKey: null, hasRecurringBills: true },
+        { categoryId: 5, categoryName: "Transporte", limit: 300_000, avg3: 200_000, configKey: null, hasRecurringBills: false },
+      ],
+      freeContext: {
+        categories: cats,
+        accounts: 1_000_000,
+        bills: 1_200_000,
+        planReservation: 0,
+        hasOverall: false,
+        recurringMode: "always",
+      },
+    });
+    // Salidas has spent 300k, so lowering 400k -> 250k only frees 100k in Libre (not 150k)!
+    expect(levers.budgetsAboveAverage).toEqual([
+      { categoryId: 1, categoryName: "Salidas", limit: 400_000, avg3: 250_000, saving: 100_000 },
+      { categoryId: 5, categoryName: "Transporte", limit: 300_000, avg3: 200_000, saving: 100_000 },
+    ]);
+  });
+
+  it("collects only edited categories in default scope so one-month overrides never become permanent", () => {
+    const categories = [
+      { categoryId: 1, defaultBudget: 800_000, monthBudget: 500_000 },
+      { categoryId: 2, defaultBudget: 300_000, monthBudget: null },
+    ];
+    const draftLimits = { 1: 500_000, 2: 250_000 };
+    expect(
+      collectChangedBudgetTargets({
+        categories,
+        draftLimits,
+        budgetScope: "default",
+        editedCategoryIds: new Set([2]),
+      }),
+    ).toEqual([{ categoryId: 2, amount: 250_000 }]);
+
+    expect(
+      collectChangedBudgetTargets({
+        categories,
+        draftLimits: { 1: 0, 2: 300_000 },
+        budgetScope: "cycle",
+        editedCategoryIds: new Set([1]),
+      }),
+    ).toEqual([{ categoryId: 1, amount: 0 }]);
+  });
+
+  it("forces unedited cushion and extra suggestions to zero when Libre is short", () => {
+    expect(
+      resolvePaydayExtras({
+        baseFree: -100_000,
+        suggestedCushion: 150_000,
+        suggestedExtraDebt: 100_000,
+        cushionEdited: false,
+        extraDebtEdited: false,
+        typedCushion: 150_000,
+        typedExtraDebt: 100_000,
+      }),
+    ).toEqual({ cushionAmount: 0, extraDebtAmount: 0 });
+
+    // User edited cushion so it eats all of baseFree -> unedited extra becomes 0 while edited cushion stays.
+    expect(
+      resolvePaydayExtras({
+        baseFree: 200_000,
+        suggestedCushion: 50_000,
+        suggestedExtraDebt: 50_000,
+        cushionEdited: true,
+        extraDebtEdited: false,
+        typedCushion: 250_000,
+        typedExtraDebt: 50_000,
+      }),
+    ).toEqual({ cushionAmount: 250_000, extraDebtAmount: 0 });
+  });
+
+  it("compares extra-debt payoff simulation using the same rollover mode in base and scenario", () => {
+    const debts = [
+      { id: 1, balance: 500_000, payment: 150_000, annualRate: 24, principal: null, charges: 0, monthsLeft: null, startsIn: 0 },
+      { id: 2, balance: 5_000_000, payment: 200_000, annualRate: 18, principal: null, charges: 0, monthsLeft: null, startsIn: 0 },
+    ];
+    // With a tiny extra ($100 COP) on a 2-debt portfolio, comparing no-rollover base vs rollover
+    // scenario falsely claimed huge savings. Same rollover mode in both must show minimal savings.
+    const tiny = simulatePaydayExtraDebt({ simDebts: debts, selectedDebtId: 1, extraDebtAmount: 100, currency: "COP" });
+    expect(tiny).not.toBeNull();
+    expect(tiny?.neverClears).toBe(false);
+    expect(tiny?.monthsSaved).toBe(0);
+    expect(tiny?.interestSaved).toBeLessThan(10_000);
+
+    const zero = simulatePaydayExtraDebt({ simDebts: debts, selectedDebtId: 1, extraDebtAmount: 0, currency: "COP" });
+    expect(zero?.monthsSaved).toBe(0);
+    expect(zero?.interestSaved).toBe(0);
   });
 });

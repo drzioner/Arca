@@ -4428,6 +4428,7 @@
       "done": "Gedaan",
       "partial": "Bezig",
       "pending": "Openstaand",
+      "unrecorded": "Geen transactie",
       "noExtraAllocations": "Plan bevestigd tot {date}, geen extra reserveringen."
     },
     "month": {
@@ -5397,7 +5398,8 @@
         "close": "Sluiten",
         "invalidAmount": "Vul een bedrag boven nul in",
         "futureDate": "Kies vandaag of een eerdere dag",
-        "error": "Dat is niet opgeslagen. Probeer het opnieuw."
+        "error": "Dat is niet opgeslagen. Probeer het opnieuw.",
+        "movementHint": "Dit werkt het schuldsaldo bij. Leg de banktransactie vast of importeer die om het saldo aan te passen en de reservering in het betaaldagplan vrij te geven."
       },
       "thisMonth": {
         "title": "Betalingen deze maand",
@@ -7036,7 +7038,8 @@
       "noDebts": "Je hebt geen actieve leningen met maandtermijn om te simuleren.",
       "onlyCards": "Je hebt alleen creditcardsaldi. Bekijk ze bij Plan › Schulden.",
       "cardsNote": "Je hebt ook {count, plural, one {# kaart} other {# kaarten}} met {total} openstaand (hier niet gesimuleerd).",
-      "alreadyPaid": "Je hebt deze cyclus al {amount} extra betaald."
+      "alreadyPaid": "Je hebt deze cyclus al {amount} extra betaald.",
+      "unrecordedNotice": "Je legde {amount} vast bij Schulden zonder banktransactie: Vrij blijft dit reserveren tot de transactie is vastgelegd."
     },
     "result": {
       "title": "Vrij tot {date}",
@@ -7075,7 +7078,8 @@
       "remove": "Het plan kon niet worden verwijderd.",
       "createGoal": "Het noodfondsdoel kon niet worden aangemaakt.",
       "invalidAmount": "Een bedrag kon niet worden gelezen. Controleer de velden.",
-      "monthClosed": "Deze maand is gesloten en kan niet worden gewijzigd."
+      "monthClosed": "Deze maand is gesloten en kan niet worden gewijzigd.",
+      "shortfall": "Je kunt geen buffer of extra aflossing opslaan terwijl je tekortkomt. Zet ze op nul of pas je budgetten aan."
     }
   }
 }

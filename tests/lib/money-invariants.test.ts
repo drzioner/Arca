@@ -210,7 +210,6 @@ describe("one source", () => {
       "src/lib/debt-recurring-paid.ts": "what was paid on a debt",
       "src/lib/payment-plan-progress.ts": "what was paid on a plan",
       "src/app/goals/load-goals.ts": "what was put towards a goal",
-      "src/lib/payday-plan-store.ts": "what was moved toward a payday plan's cushion goal or extra debt",
       "src/app/forecast/load-forecast.ts": "what is planned",
       "src/lib/cash-flow-forecast.ts": "what is still to come",
       "src/lib/bill-status.ts": "card payments recorded since the last statement",

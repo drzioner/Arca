@@ -310,7 +310,7 @@ export default async function HomePage({
             accounts: freeState.accounts,
             bills: freeState.bills,
             billsEstimated: freeState.billsEstimated,
-            planReserved: freeState.plan?.totalReserved ?? 0,
+            planReserved: freeState.breakdown.planReservation,
             amount: freeState.breakdown.amount,
             shortfall: freeState.breakdown.shortfall,
             categories: freeState.breakdown.categories,

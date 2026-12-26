@@ -6,6 +6,12 @@ import { db } from "@/db";
 import { budgetTargets, categories, debts, goals, paydayPlans } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { BUDGET_PARTS } from "@/lib/budget-parts";
+import { todayStr } from "@/lib/date-range";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { computeFreeBreakdown } from "@/lib/free-money-calc";
+import { loadMovements } from "@/lib/money-flow";
+import { computePlannedReservation } from "@/lib/payday-plan-calc";
+import { loadPaydayPreviewMatches } from "@/lib/payday-plan-store";
 import { saveAllCategoryBudgetsAction } from "@/app/actions/budget-settings";
 
 // Server actions for the Payday assistant (/payday). Nothing moves money, nothing
@@ -28,7 +34,7 @@ export interface SavePaydayPlanInput {
 
 export async function savePaydayPlanAction(
   input: SavePaydayPlanInput,
-): Promise<{ error?: "signedOut" | "invalid" | "month_closed" }> {
+): Promise<{ error?: "signedOut" | "invalid" | "month_closed" | "shortfall" }> {
   const user = await getCurrentUser();
   if (!user) return { error: "signedOut" };
   if (!input || typeof input !== "object") return { error: "invalid" };
@@ -60,6 +66,65 @@ export async function savePaydayPlanAction(
     cleanTargets.set(target.categoryId, target.amount);
   }
 
+  // Validate category IDs before checking shortfall or writing anything.
+  if (cleanTargets.size > 0) {
+    const ids = [...cleanTargets.keys()];
+    const allowed = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(inArray(categories.id, ids), inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"])));
+    if (allowed.length !== ids.length) return { error: "invalid" };
+  }
+
+  // Never keep a cushion or extra-debt allocation when the resulting Libre is negative.
+  if (input.cushionAmount > 0 || input.extraDebtAmount > 0) {
+    const freeState = await getFreeMoneyState();
+    if (freeState) {
+      const today = todayStr();
+      const cycleTo = today <= freeState.until ? today : freeState.until;
+      const cycle = await loadMovements({ from: input.cycleSince, to: cycleTo, includeFundingElsewhere: true });
+      const pm = await loadPaydayPreviewMatches({
+        since: input.cycleSince,
+        cycleTo,
+        today,
+        cycleMovements: cycle.movements,
+        goalIds: input.cushionGoalId != null ? [input.cushionGoalId] : [],
+        debtIds: input.extraDebtId != null ? [input.extraDebtId] : [],
+      });
+      const cushionMatch =
+        input.cushionGoalId != null ? (pm.cushionByGoal[input.cushionGoalId] ?? pm.cushionNoGoal) : pm.cushionNoGoal;
+      const unlinkedHeldCapped =
+        input.cushionAmount > 0
+          ? Math.min(Math.max(0, pm.unlinkedHeldInCycle), Math.max(0, input.cushionAmount - Math.max(0, cushionMatch.goalDoneInCycle)))
+          : 0;
+      const extraDone = input.extraDebtId != null ? (pm.extraDebtById[input.extraDebtId] ?? 0) : 0;
+      const reservation = computePlannedReservation({
+        cushionAmount: input.cushionAmount,
+        cushionDone: input.cushionAmount > 0 ? cushionMatch.done : 0,
+        cushionHeldInAccounts: cushionMatch.held + unlinkedHeldCapped,
+        extraDebtAmount: input.extraDebtAmount,
+        extraDebtDone: input.extraDebtAmount > 0 ? extraDone : 0,
+      });
+
+      const limits = input.budgetScope === "default" ? Object.fromEntries(cleanTargets) : undefined;
+      const monthLimits =
+        input.budgetScope === "cycle"
+          ? Object.fromEntries([...cleanTargets].map(([id, amount]) => [id, amount]))
+          : undefined;
+      const result = computeFreeBreakdown({
+        categories: freeState.categories,
+        limits,
+        monthLimits,
+        accounts: freeState.accounts,
+        bills: freeState.bills,
+        planReservation: reservation.totalReserved,
+        hasOverall: freeState.hasOverall,
+        recurringMode: freeState.recurringMode,
+      });
+      if (result.amount < 0) return { error: "shortfall" };
+    }
+  }
+
   if (cleanTargets.size > 0) {
     if (input.budgetScope === "default") {
       const res = await saveAllCategoryBudgetsAction(
@@ -67,23 +132,17 @@ export async function savePaydayPlanAction(
       );
       if (res.error) return res;
     } else {
-      const ids = [...cleanTargets.keys()];
-      const allowed = await db
-        .select({ id: categories.id })
-        .from(categories)
-        .where(and(inArray(categories.id, ids), inArray(categories.budgetType, BUDGET_PARTS), notInArray(categories.group, ["savings", "income"])));
-      if (allowed.length !== ids.length) return { error: "invalid" };
       const [year, month] = input.fundsMonth.split("-").map(Number);
       db.transaction((tx) => {
         for (const [categoryId, amount] of cleanTargets) {
           tx.delete(budgetTargets)
             .where(and(eq(budgetTargets.year, year), eq(budgetTargets.month, month), eq(budgetTargets.categoryId, categoryId)))
             .run();
-          if (amount > 0) {
-            tx.insert(budgetTargets)
-              .values({ year, month, categoryId, targetAmount: amount })
-              .run();
-          }
+          // Always persist the cycle row, including 0, so a cycle-only zero override
+          // does not fall back to the default budget.
+          tx.insert(budgetTargets)
+            .values({ year, month, categoryId, targetAmount: amount })
+            .run();
         }
       });
     }

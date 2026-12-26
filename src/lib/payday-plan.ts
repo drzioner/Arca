@@ -1,17 +1,18 @@
 import { db } from "@/db";
-import { accountReconciliations, banks, categories, goals } from "@/db/schema";
+import { categories, goals, recurringItems } from "@/db/schema";
 import { getBankBalances } from "@/lib/account-balances";
 import { getDefaultCurrency, getFinancialMonthConfig } from "@/lib/app-settings";
-import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
 import { getCashFlowForecast } from "@/lib/cash-flow-forecast";
-import { currentFinancialMonth, daysInclusive, offsetFinancialMonth, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
+import { daysInclusive, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { getFinancialHealth } from "@/lib/financial-health-data";
 import { getFreeMoneyState, type FreeMoneyState } from "@/lib/free-money";
 import { buildEmergencyCushionConcept, type EmergencyCushionConcept } from "@/lib/money-concepts";
 import { accountNumberSuffix, isInternalAccountNumber } from "@/lib/format";
+import { loadMovements } from "@/lib/money-flow";
 import { loadDebtsData } from "@/app/debts/load-debts";
 import { computeFreeBreakdown } from "@/lib/free-money-calc";
 import type { SimDebt } from "@/lib/debt-simulate";
+import { loadPaydayPreviewMatches, type PaydayPreviewMatches } from "@/lib/payday-plan-store";
 import {
   buildShortfallLevers,
   cycleDaysCount,
@@ -24,9 +25,10 @@ import {
 } from "@/lib/payday-plan-calc";
 
 // Full server-side payload for /payday. Reuses every canonical source in Arca:
-// getFreeMoneyState / computeFreeBreakdown (cycle & Libre), getBillStatuses (obligations),
+// getFreeMoneyState / computeFreeBreakdown (cycle, bills & Libre),
 // getBankBalances (accounts), loadDebtsData + SimDebt (extra debt simulator),
-// getFinancialHealth + buildEmergencyCushionConcept (emergency cushion maths).
+// getFinancialHealth + buildEmergencyCushionConcept (emergency cushion maths),
+// loadPaydayPreviewMatches (preview == saved even before a plan exists).
 
 export interface PaydayAccountRow {
   id: number;
@@ -77,6 +79,7 @@ export interface PaydayAssistantData {
   accounts: PaydayAccountRow[];
   billGroups: PaydayBillGroup[];
   allBills: PaydayBillEntry[];
+  categoryConfigKeys: Record<number, string | null>;
   savingsGoals: PaydayCushionGoal[];
   defaultGoalId: number | null;
   emergencyCushion: EmergencyCushionConcept | null;
@@ -86,8 +89,10 @@ export interface PaydayAssistantData {
   suggestedDebtId: number | null;
   suggestedCushion: number;
   suggestedExtraDebt: number;
-  /** Libre before the confirmed plan's cushion/extra reservations. */
+  /** Libre before the current cycle's new cushion/extra allocations (already excludes carried goal balances). */
   baseFreeAmount: number;
+  /** Pre-matched done/held amounts for every candidate goal and open debt so preview equals saved. */
+  previewMatches: PaydayPreviewMatches;
   levers: PaydayShortfallLevers;
 }
 
@@ -136,80 +141,54 @@ export async function loadPaydayAssistantData(financialMonthConfig?: FinancialMo
     };
   }
 
-  const current = currentFinancialMonth(financialMonth);
-  const monthKeys = [-1, 0, 1, 2, 3].map((ahead) => offsetFinancialMonth(current, ahead));
+  const cycleTo = today <= freeState.until ? today : freeState.until;
 
-  const [
-    cashFlow,
-    statusMonths,
-    catRows,
-    bankRows,
-    reconciliations,
-    goalRows,
-    debtsData,
-    health,
-  ] = await Promise.all([
-    getCashFlowForecast(financialMonth),
-    Promise.all(monthKeys.map((m) => getBillStatuses(m, financialMonth, UPCOMING_TYPES))),
+  const [catRows, recurringRows, goalRows, debtsData, health, cycle] = await Promise.all([
     db.select({ id: categories.id, name: categories.name, configKey: categories.configKey }).from(categories),
-    db.select({ date: banks.startingDate }).from(banks),
-    db.select({ date: accountReconciliations.date }).from(accountReconciliations),
+    db.select({ id: recurringItems.id, type: recurringItems.type }).from(recurringItems),
     db.select().from(goals),
     loadDebtsData(),
     getFinancialHealth(financialMonth).catch(() => null),
+    loadMovements({ from: freeState.since, to: cycleTo, includeFundingElsewhere: true }),
   ]);
 
   const catById = new Map(catRows.map((c) => [c.id, c]));
-  const latestBalanceDate =
-    [...bankRows.map((r) => r.date), ...reconciliations.map((r) => r.date)]
-      .filter((d): d is string => d != null)
-      .sort()
-      .at(-1) ?? null;
+  const recurringTypeById = new Map(recurringRows.map((r) => [r.id, r.type]));
+  const categoryConfigKeys: Record<number, string | null> = Object.fromEntries(catRows.map((c) => [c.id, c.configKey ?? null]));
 
-  // Rebuild the exact bill entries that free-money counts before next payday, using the
-  // single obligations list (getBillStatuses) so step 2 matches step 1 & step 6.
-  const allStatuses = statusMonths.flat();
-  const cycleTo = today <= freeState.until ? today : freeState.until;
-  const seenKeys = new Set<string>();
-  const allBills: PaydayBillEntry[] = [];
-  for (const s of allStatuses) {
-    if (s.source === "card" || s.skipped || s.item.type === "income") continue;
-    if (s.dueDate == null || s.amount == null || s.amount <= 0) continue;
-    if (s.dueDate < freeState.since || s.dueDate >= freeState.until) continue;
-    const unpaid = s.paid !== true;
-    const unrecordedAfterBalance =
-      s.paid === true && s.unrecorded && (latestBalanceDate == null || s.dueDate >= latestBalanceDate);
-    if (!unpaid && !unrecordedAfterBalance) continue;
-    // Skip bills due today/overdue only if beyond cycleTo
-    if (unpaid && s.dueDate <= today && s.dueDate > cycleTo) continue;
-    const uniqueKey = `${s.key}:${s.dueDate}`;
-    if (seenKeys.has(uniqueKey)) continue;
-    seenKeys.add(uniqueKey);
-    const cat = s.item.categoryId != null ? catById.get(s.item.categoryId) : undefined;
-    allBills.push({
-      key: uniqueKey,
-      source: s.source,
-      itemType: s.item.type,
-      recurringItemId: s.recurringItemId,
-      debtId: s.debtId,
-      cardId: s.cardId,
-      name: s.item.friendlyName ?? s.item.name,
-      amount: s.amount,
-      estimated: s.estimated,
-      dueDate: s.dueDate,
-      paid: s.paid === true,
-      unrecorded: s.unrecorded,
-      categoryId: s.item.categoryId ?? null,
+  // Use the exact list of items summed into freeState.bills so Step 2 and Step 6 always agree.
+  const allBills: PaydayBillEntry[] = freeState.billItems.map((b) => {
+    const cat = b.categoryId != null ? catById.get(b.categoryId) : undefined;
+    const itemType =
+      b.source === "debt"
+        ? "debt"
+        : b.source === "card"
+          ? "card"
+          : b.source === "transaction"
+            ? "transaction"
+            : (b.recurringItemId != null ? recurringTypeById.get(b.recurringItemId) : undefined) ?? "bill";
+    return {
+      key: b.key,
+      source: b.source === "transaction" ? "recurring" : b.source,
+      itemType,
+      recurringItemId: b.recurringItemId,
+      debtId: b.debtId,
+      cardId: b.cardId,
+      name: b.name,
+      amount: b.amount,
+      estimated: b.estimated,
+      dueDate: b.dueDate,
+      paid: b.paid,
+      unrecorded: b.unrecorded,
+      categoryId: b.categoryId,
       categoryName: cat?.name ?? null,
       categoryConfigKey: cat?.configKey ?? null,
-      icon: s.icon,
-      iconColor: s.iconColor,
-      iconBackground: s.iconBackground,
-    });
-  }
+      icon: b.icon,
+      iconColor: b.iconColor,
+      iconBackground: b.iconBackground,
+    };
+  });
 
-  // Fallback for any forecast event not represented above (for example a future booked
-  // expense) — keep the bill list honest with Libre.
   const billGroups = groupPaydayBills(allBills);
 
   const accounts: PaydayAccountRow[] = bankBalances.map((b) => ({
@@ -287,12 +266,22 @@ export async function loadPaydayAssistantData(financialMonthConfig?: FinancialMo
 
   const suggestedDebt = debts[0] ?? null;
 
-  // Base free amount BEFORE any confirmed payday plan reservation.
+  const previewMatches = await loadPaydayPreviewMatches({
+    since: freeState.since,
+    cycleTo,
+    today,
+    cycleMovements: cycle.movements,
+    goalIds: savingsGoals.map((g) => g.id),
+    debtIds: debts.map((d) => d.id),
+  });
+
+  // Base free amount BEFORE this cycle's new cushion/extra allocations (still excludes
+  // emergency-fund goal balances built in earlier cycles).
   const baseBreakdown = computeFreeBreakdown({
     categories: freeState.categories,
-    accounts: cashFlow.current,
+    accounts: freeState.accounts,
     bills: freeState.bills,
-    planReservation: 0,
+    planReservation: freeState.carriedCushionReserved,
     hasOverall: freeState.hasOverall,
     recurringMode: freeState.recurringMode,
   });
@@ -310,12 +299,25 @@ export async function loadPaydayAssistantData(financialMonthConfig?: FinancialMo
 
   const levers = buildShortfallLevers({
     bills: allBills,
-    categories: freeState.breakdown.categories.map((row) => ({
-      categoryId: row.categoryId,
-      categoryName: row.categoryName,
-      limit: row.limit,
-      avg3: freeState.categories.find((c) => c.categoryId === row.categoryId)?.avg3 ?? 0,
-    })),
+    categories: freeState.breakdown.categories.map((row) => {
+      const cat = freeState.categories.find((c) => c.categoryId === row.categoryId);
+      return {
+        categoryId: row.categoryId,
+        categoryName: row.categoryName,
+        limit: row.limit,
+        avg3: cat?.avg3 ?? 0,
+        configKey: categoryConfigKeys[row.categoryId] ?? null,
+        hasRecurringBills: (cat?.pendingBills ?? 0) > 0 || (cat?.recurring ?? 0) > 0,
+      };
+    }),
+    freeContext: {
+      categories: freeState.categories,
+      accounts: freeState.accounts,
+      bills: freeState.bills,
+      planReservation: freeState.plan?.totalReserved ?? freeState.carriedCushionReserved,
+      hasOverall: freeState.hasOverall,
+      recurringMode: freeState.recurringMode,
+    },
   });
 
   return {
@@ -329,6 +331,7 @@ export async function loadPaydayAssistantData(financialMonthConfig?: FinancialMo
     accounts,
     billGroups,
     allBills,
+    categoryConfigKeys,
     savingsGoals,
     defaultGoalId,
     emergencyCushion,
@@ -339,6 +342,7 @@ export async function loadPaydayAssistantData(financialMonthConfig?: FinancialMo
     suggestedCushion: suggested.cushion,
     suggestedExtraDebt: suggested.extraDebt,
     baseFreeAmount: baseBreakdown.amount,
+    previewMatches,
     levers,
   };
 }
