@@ -14,6 +14,7 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { cn } from "@/lib/utils";
 import type { Bank, Category, Goal } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { TransactionFilters } from "../transaction-filter-bar";
 import type { TransactionRow } from "../transaction-types";
 import { ActivityList } from "./activity-list";
@@ -27,11 +28,13 @@ import { useActivitySelection } from "./select-mode";
 export type ActivityFilters = {
   cats: Category[];
   banks: Bank[];
+  spendTags?: SpendTagLite[];
   from: string;
   to: string;
   financialMonth: FinancialMonthConfig;
   direction?: string;
   category?: string;
+  forTag?: string;
   account?: string;
   budgetType?: string;
   recurring?: boolean;
@@ -421,6 +424,7 @@ export function ActivityView({
               <ActivityList
                 rows={resolved}
                 categories={categories}
+                spendTags={filters.spendTags}
                 activeId={isDesktop ? desktopRow?.id ?? null : null}
                 onOpen={open}
                 grouped={(filters.sort ?? "date") === "date"}

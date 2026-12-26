@@ -219,6 +219,10 @@
       "notifications": {
         "title": "Meldingen",
         "subtitle": "Waarover Arca je iets laat weten, en push naar je apparaten."
+      },
+      "spendTags": {
+        "title": "“Voor”-labels",
+        "subtitle": "Geef aan voor wie elke uitgave is"
       }
     },
     "inline": {
@@ -700,6 +704,31 @@
       "replay": "Opnieuw",
       "replayLabel": "Rondleiding {page} opnieuw bekijken",
       "reset": "Alle tips en rondleidingen opnieuw tonen"
+    },
+    "spendTags": {
+      "add": "Toevoegen",
+      "hint": "Geef aan voor wie elke uitgave is (bijvoorbeeld het huishouden of elke persoon). Labels veranderen nooit budgetten, saldo’s of totalen.",
+      "emptyTitle": "Nog geen labels",
+      "emptyDescription": "Maak je eerste label om te zien hoeveel er per persoon of voor het huishouden wordt uitgegeven.",
+      "newTitle": "Nieuw label",
+      "editTitle": "Label bewerken",
+      "nameLabel": "Naam",
+      "namePlaceholder": "Bijv. Huishouden",
+      "colorLabel": "Kleur",
+      "preview": "Voorbeeld:",
+      "save": "Opslaan",
+      "saving": "Opslaan…",
+      "cancel": "Annuleren",
+      "close": "Sluiten",
+      "moveUp": "{name} omhoog verplaatsen",
+      "moveDown": "{name} omlaag verplaatsen",
+      "edit": "{name} bewerken",
+      "delete": "{name} verwijderen",
+      "deleteTitle": "“{name}” verwijderen?",
+      "deleteBody": "Transacties, splitsingen en terugkerende posten met dit label blijven zonder label. Er worden geen transacties verwijderd.",
+      "deleteConfirm": "Verwijderen",
+      "nameRequired": "Vul een naam in.",
+      "saveFailed": "Kan het label niet opslaan."
     }
   },
   "budget": {
@@ -844,7 +873,9 @@
       "allAccounts": "Alle rekeningen",
       "allCategories": "Alle categorieën",
       "clearAll": "Alles wissen",
-      "recurringHelp": "Alleen transacties die bij een terugkerende post horen"
+      "recurringHelp": "Alleen transacties die bij een terugkerende post horen",
+      "for": "Voor",
+      "forUntagged": "Niet toegewezen"
     },
     "bulkSelected": "{count, plural, =0 {Niets geselecteerd} one {# geselecteerd} other {# geselecteerd}}",
     "bulkSelectAll": "Alles selecteren ({count})",
@@ -930,7 +961,8 @@
       "close": "Sluiten",
       "fallbackDescription": "Transactie",
       "fallbackAccount": "Rekening",
-      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
+      "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+      "forLabel": "Voor"
     },
     "scan": {
       "title": "Bon scannen",
@@ -1038,7 +1070,10 @@
         "removeFailed": "De splitsing kon niet worden verwijderd.",
         "share": "Jouw deel moet meer dan 0 zijn en niet meer dan het totaal.",
         "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
-      }
+      },
+      "forLabel": "Voor (optioneel)",
+      "forInherit": "Zelfde als transactie ({name})",
+      "forNone": "Niet toegewezen"
     },
     "link": {
       "title": "Terugbetaling koppelen",
@@ -1076,7 +1111,10 @@
       "half-year": "Half jaar",
       "year": "Jaar"
     },
-    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+    "bulkFor": "Voor",
+    "bulkForTitle": "Label toewijzen aan {count} transacties",
+    "bulkForClear": "Label wissen (niet toegewezen)"
   },
   "goals": {
     "recurrence": {
@@ -3342,7 +3380,9 @@
     "variableHint": "Een betaling binnen dit bereik wordt herkend. Zolang hij niet betaald is, wordt het bedrag geschat op de laatste betaling of, vóór de eerste, op het midden van het bereik.",
     "matchAmountHint": "Optioneel: match alleen transacties met dit bedrag.",
     "advanced": "Geavanceerd",
-    "nextDatesIncome": "Volgende inkomsten"
+    "nextDatesIncome": "Volgende inkomsten",
+    "forLabel": "Voor (optioneel)",
+    "forNone": "Niet toegewezen"
   },
   "sharedCost": {
     "row": "Gedeelde kosten",
@@ -3439,7 +3479,8 @@
       "trends": "Trends",
       "netWorth": "Vermogen",
       "forecast": "Prognose",
-      "health": "Gezondheid"
+      "health": "Gezondheid",
+      "people": "Per persoon"
     },
     "forecastPoint": "prognose",
     "subtitle": {
@@ -3448,7 +3489,8 @@
       "trendsRunning": "Trends · {period} · {month} loopt tot {date}",
       "netWorth": "Vermogen · wat je bezit min wat je schuldig bent",
       "forecast": "Kasstroomprognose · uit je saldo, rekeningen en inkomen",
-      "health": "Financiële gezondheid · maandelijks berekend uit je eigen gegevens"
+      "health": "Financiële gezondheid · maandelijks berekend uit je eigen gegevens",
+      "people": "Uitgaven per label in {period}"
     },
     "filters": {
       "categories": "Categorieën",
@@ -4275,6 +4317,27 @@
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
         "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
       }
+    },
+    "people": {
+      "totalSpentLabel": "Totale uitgaven in deze periode",
+      "sameTotalNote": "Zelfde totaal als Overzicht (zonder eigen overboekingen, inkomsten en uitgesloten rijen).",
+      "manageTags": "Labels bewerken",
+      "untagged": "Niet toegewezen",
+      "untaggedBannerTitle": "{amount} niet toegewezen ({share})",
+      "untaggedBannerHint": "Wijs deze uitgaven toe voor het volledige overzicht van de periode.",
+      "assignUntagged": "Uitgaven toewijzen",
+      "viewTransactions": "Bekijk transacties",
+      "topCategories": "Belangrijkste categorieën",
+      "uncategorized": "Zonder categorie",
+      "noSpending": "Geen uitgaven in deze periode.",
+      "vsPrevPct": "{pct} t.o.v. vorige maand",
+      "vsPrevAmount": "Vorige: {amount}",
+      "historyTitle": "Laatste {months} maanden per label",
+      "historyDescription": "Maandelijkse uitgaven per label over de laatste {months} maanden.",
+      "monthsOption": "{count} mnd",
+      "stacked": "Gestapeld",
+      "grouped": "Gegroepeerd",
+      "empty": "Voeg labels toe in Instellingen om je uitgaven op te splitsen."
     }
   },
   "home": {
@@ -4623,7 +4686,8 @@
         "receipt": "Bon",
         "debt": "Schuld",
         "otherAccount": "Andere rekening",
-        "otherAccountNone": "Niet gekoppeld"
+        "otherAccountNone": "Niet gekoppeld",
+        "for": "Voor"
       },
       "actions": {
         "split": "Splitsen",
@@ -4725,7 +4789,12 @@
       "chooseDebt": "Bij welke schuld hoort het?",
       "fundsAutomaticInline": "automatisch",
       "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
-      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw."
+      "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw.",
+      "forClear": "Wissen",
+      "forRememberRecurring": "“{tag}” onthouden voor {name}?",
+      "forClearRecurring": "Standaardlabel voor {name} wissen?",
+      "forRememberYes": "Onthouden",
+      "forRememberNo": "Nee"
     },
     "rule": {
       "titleCreate": "Regel maken",
@@ -5899,7 +5968,8 @@
       "subtitle": "Pas de regel aan voordat hij wordt gemaakt. Hij wordt gemaakt als je deze transactie opslaat.",
       "submit": "Deze regel gebruiken"
     },
-    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting."
+    "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
+    "forLabel": "Voor (optioneel)"
   },
   "categoryList": {
     "title": "Uitgaven per categorie",

@@ -219,6 +219,10 @@
       "notifications": {
         "title": "Notifications",
         "subtitle": "What Arca tells you about, and push to your devices."
+      },
+      "spendTags": {
+        "title": "“For” tags",
+        "subtitle": "Say who each expense is for"
       }
     },
     "inline": {
@@ -700,6 +704,31 @@
       "replay": "Replay",
       "replayLabel": "Replay the {page} tour",
       "reset": "Show every tip and tour again"
+    },
+    "spendTags": {
+      "add": "Add",
+      "hint": "Say who each expense is for (for example, the household or each person). Tags never change budgets, balances or totals.",
+      "emptyTitle": "No tags yet",
+      "emptyDescription": "Create your first tag to see how much is spent on each person or the household.",
+      "newTitle": "New tag",
+      "editTitle": "Edit tag",
+      "nameLabel": "Name",
+      "namePlaceholder": "e.g. Household",
+      "colorLabel": "Color",
+      "preview": "Preview:",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "edit": "Edit {name}",
+      "delete": "Delete {name}",
+      "deleteTitle": "Delete “{name}”?",
+      "deleteBody": "Movements, splits and recurring items using it will be left untagged. No movement is deleted.",
+      "deleteConfirm": "Delete",
+      "nameRequired": "Enter a name.",
+      "saveFailed": "Could not save the tag."
     }
   },
   "budget": {
@@ -844,7 +873,9 @@
       "allAccounts": "All accounts",
       "allCategories": "All categories",
       "clearAll": "Clear all",
-      "recurringHelp": "Only transactions linked to a recurring item"
+      "recurringHelp": "Only transactions linked to a recurring item",
+      "for": "For",
+      "forUntagged": "Untagged"
     },
     "bulkSelected": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
     "bulkSelectAll": "Select all ({count})",
@@ -930,7 +961,8 @@
       "close": "Close",
       "fallbackDescription": "Transaction",
       "fallbackAccount": "Account",
-      "monthClosed": "That month is closed. Reopen it in Month close."
+      "monthClosed": "That month is closed. Reopen it in Month close.",
+      "forLabel": "For"
     },
     "scan": {
       "title": "Scan a receipt",
@@ -1038,7 +1070,10 @@
         "removeFailed": "The split couldn't be removed.",
         "share": "Your share must be more than 0 and no more than the total.",
         "monthClosed": "That month is closed. Reopen it in Month close."
-      }
+      },
+      "forLabel": "For (optional)",
+      "forInherit": "Same as movement ({name})",
+      "forNone": "Untagged"
     },
     "link": {
       "title": "Link reimbursement",
@@ -1076,7 +1111,10 @@
       "half-year": "Half a year",
       "year": "Year"
     },
-    "monthClosed": "That month is closed. Reopen it in Month close."
+    "monthClosed": "That month is closed. Reopen it in Month close.",
+    "bulkFor": "For",
+    "bulkForTitle": "Assign tag to {count} movements",
+    "bulkForClear": "Clear tag (leave untagged)"
   },
   "goals": {
     "recurrence": {
@@ -3342,7 +3380,9 @@
     "variableHint": "A payment inside this range is recognised. Until it is paid, the amount is estimated from the last payment or, before the first one, the middle of the range.",
     "matchAmountHint": "Optional: only match transactions of this amount.",
     "advanced": "Advanced",
-    "nextDatesIncome": "Next income dates"
+    "nextDatesIncome": "Next income dates",
+    "forLabel": "For (optional)",
+    "forNone": "Untagged"
   },
   "sharedCost": {
     "row": "Shared cost",
@@ -3439,7 +3479,8 @@
       "trends": "Trends",
       "netWorth": "Net worth",
       "forecast": "Forecast",
-      "health": "Health"
+      "health": "Health",
+      "people": "By person"
     },
     "forecastPoint": "forecast",
     "subtitle": {
@@ -3448,7 +3489,8 @@
       "trendsRunning": "Trends · {period} · {month} runs until {date}",
       "netWorth": "Net worth · what you own minus what you owe",
       "forecast": "Cash flow forecast · from your balance, bills and income",
-      "health": "Financial health · scored monthly from your own data"
+      "health": "Financial health · scored monthly from your own data",
+      "people": "Spending by tag in {period}"
     },
     "filters": {
       "categories": "Categories",
@@ -4275,6 +4317,27 @@
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
         "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
       }
+    },
+    "people": {
+      "totalSpentLabel": "Total spent this period",
+      "sameTotalNote": "Same total as Overview (excludes own transfers, income and excluded rows).",
+      "manageTags": "Edit tags",
+      "untagged": "Untagged",
+      "untaggedBannerTitle": "{amount} untagged ({share})",
+      "untaggedBannerHint": "Assign these expenses to see the full breakdown for the period.",
+      "assignUntagged": "Assign expenses",
+      "viewTransactions": "View movements",
+      "topCategories": "Top categories",
+      "uncategorized": "Uncategorised",
+      "noSpending": "No spending in this period.",
+      "vsPrevPct": "{pct} vs previous month",
+      "vsPrevAmount": "Prev: {amount}",
+      "historyTitle": "Last {months} months by tag",
+      "historyDescription": "Monthly spending by tag over the last {months} months.",
+      "monthsOption": "{count}m",
+      "stacked": "Stacked",
+      "grouped": "Grouped",
+      "empty": "Add tags in Settings to break down your spending."
     }
   },
   "home": {
@@ -4623,7 +4686,8 @@
         "receipt": "Receipt",
         "debt": "Debt",
         "otherAccount": "Other account",
-        "otherAccountNone": "Not linked"
+        "otherAccountNone": "Not linked",
+        "for": "For"
       },
       "actions": {
         "split": "Split",
@@ -4725,7 +4789,12 @@
       "chooseDebt": "Which debt does it belong to?",
       "fundsAutomaticInline": "automatic",
       "monthClosed": "That month is closed. Reopen it in Month close.",
-      "actionFailed": "That action did not go through. Try again."
+      "actionFailed": "That action did not go through. Try again.",
+      "forClear": "Clear",
+      "forRememberRecurring": "Remember “{tag}” for {name}?",
+      "forClearRecurring": "Clear the default tag for {name}?",
+      "forRememberYes": "Remember",
+      "forRememberNo": "No"
     },
     "rule": {
       "titleCreate": "Create a rule",
@@ -5899,7 +5968,8 @@
       "subtitle": "Adjust the rule before it is made. It is created when you save this transaction.",
       "submit": "Use this rule"
     },
-    "monthClosed": "That month is closed. Reopen it in Month close."
+    "monthClosed": "That month is closed. Reopen it in Month close.",
+    "forLabel": "For (optional)"
   },
   "categoryList": {
     "title": "Spending by category",

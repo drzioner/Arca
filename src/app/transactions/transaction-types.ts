@@ -52,6 +52,11 @@ export type TransactionRow = {
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  /** Optional "For" tag saying who the expense is for. */
+  spendTagId?: number | null;
+  spendTagManual?: boolean | number;
+  spendTagName?: string | null;
+  spendTagColor?: string | null;
   // The month the money is available in (income only; lib/funding-month.ts): the label
   // "available in January" on a salary received in the last days of the month.
   fundsMonth?: string | null;
@@ -108,6 +113,10 @@ export type TransactionDetail = {
   recurringItemId?: number | null;
   recurringName?: string | null;
   recurringFriendlyName?: string | null;
+  spendTagId?: number | null;
+  spendTagManual?: boolean | number;
+  spendTagName?: string | null;
+  spendTagColor?: string | null;
   originalAmount: number | null;
   originalCurrency: string | null;
   fxRate: number | null;

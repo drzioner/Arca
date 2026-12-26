@@ -10,6 +10,8 @@ import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
+import { SpendTagChip } from "@/components/spend-tag-chip";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { MoneyText } from "@/components/clear/money";
@@ -92,6 +94,7 @@ export function NeedsReviewView({
   mostUsedIds,
   debts,
   accounts,
+  spendTags = [],
 }: {
   rows: TransactionDetail[];
   categories: Category[];
@@ -104,6 +107,8 @@ export function NeedsReviewView({
   debts: { id: number; name: string }[];
   /** The household's accounts, for the other side of a transfer or card payment. */
   accounts: { accountNumber: string; displayName: string | null; cardType: string | null }[];
+  /** Household-editable "For" tags (optional chips, never required). */
+  spendTags?: SpendTagLite[];
 }) {
   const t = useTranslations("needsReview");
   const tMoves = useTranslations("moneyMoves");
@@ -115,6 +120,8 @@ export function NeedsReviewView({
 
   // Rows sorted here leave the queue at once; the server refresh catches up after.
   const [sorted, setSorted] = useState<Set<number>>(new Set());
+  // Local optimistic overrides for the optional "For" tag set from Needs review.
+  const [tagOverrides, setTagOverrides] = useState<Record<number, number | null>>({});
   const queue = rows.filter((r) => !sorted.has(r.id));
   const [currentId, setCurrentId] = useState<number | null>(null);
   const current = queue.find((r) => r.id === currentId) ?? queue[0] ?? null;
@@ -410,6 +417,19 @@ export function NeedsReviewView({
   const longFmt = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
   const date = (d: string) => new Date(`${d}T12:00:00`);
 
+  async function setRowSpendTag(txId: number, tagId: number | null) {
+    const previous = tagOverrides[txId] !== undefined ? tagOverrides[txId] : (rows.find((r) => r.id === txId)?.spendTagId ?? null);
+    setTagOverrides((prev) => ({ ...prev, [txId]: tagId }));
+    try {
+      await send("/api/transactions", "PATCH", { id: txId, spendTagId: tagId });
+    } catch {
+      setTagOverrides((prev) => ({ ...prev, [txId]: previous }));
+      setFailed("failed");
+    }
+  }
+
+  const currentSpendTagId = current ? (tagOverrides[current.id] !== undefined ? tagOverrides[current.id] : (current.spendTagId ?? null)) : null;
+
   function toggleSelected(id: number) {
     setSelected((prev) => {
       const next = new Set(prev ?? []);
@@ -578,6 +598,32 @@ export function NeedsReviewView({
               onPick={(id) => setPicked({ id: current.id, choice: id })}
               onAll={() => setPickerOpen(true)}
             />
+
+            {/* Optional "For" tag (never required to save & next). */}
+            {current.direction === "expense" && spendTags.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-bold text-clear-ink-2">{t("forLabel")}</span>
+                <div role="group" aria-label={t("forLabel")} className="flex flex-wrap gap-2">
+                  {spendTags.map((tag) => {
+                    const on = currentSpendTagId === tag.id;
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => void setRowSpendTag(current.id, on ? null : tag.id)}
+                        className={cn(
+                          "inline-flex h-9 cursor-pointer items-center rounded-full transition-colors",
+                          on ? "ring-2 ring-clear-ink ring-offset-2 ring-offset-clear-card" : "opacity-80 hover:opacity-100",
+                        )}
+                      >
+                        <SpendTagChip name={tag.name} color={tag.color} className="h-9 px-3.5 text-[13px]" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* What the money did, when it was neither earned nor spent. */}
             <div data-tip-anchor="reviewTransfer" className="flex flex-col gap-2.5">
@@ -904,6 +950,7 @@ export function NeedsReviewView({
         <TransactionBulkBar
           selectedIds={[...selected]}
           categories={categories}
+          spendTags={spendTags}
           allExcluded={queue.filter((r) => selected.has(r.id)).every((r) => !!r.excludeFromReports)}
           total={queue.length}
           allSelected={selected.size === queue.length}

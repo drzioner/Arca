@@ -6,12 +6,13 @@ import { Segmented } from "@/components/clear/segmented";
 
 // Insights' five tabs. The ids are the existing ?tab= values (kept so old links and
 // the shared date cookies keep working); only the labels are new.
-export const INSIGHTS_TABS = ["rapporten", "trends", "vermogen", "prognose", "health"] as const;
+export const INSIGHTS_TABS = ["rapporten", "trends", "people", "vermogen", "prognose", "health"] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];
 
 export const INSIGHTS_TAB_LABEL_KEY: Record<InsightsTab, string> = {
   rapporten: "overview",
   trends: "trends",
+  people: "people",
   vermogen: "netWorth",
   prognose: "forecast",
   health: "health",

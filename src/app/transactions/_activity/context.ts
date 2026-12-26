@@ -19,6 +19,8 @@ export interface ActivityContext {
   debts?: { id: number; name: string }[];
   /** Accounts that can be the other side of an internal transfer. */
   accounts?: { accountNumber: string; displayName: string | null; cardType: string | null }[];
+  /** Household-editable "For" tags (Settings › For tags). */
+  spendTags?: { id: number; name: string; color: string | null; position: number }[];
 }
 
 /** The cards beside the period hero: upcoming bills and needs-a-category. */

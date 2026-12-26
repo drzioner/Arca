@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, merchants, recurringItems, transactionSplits, transactions } from "@/db/schema";
+import { categories, merchants, recurringItems, spendTags, transactionSplits, transactions } from "@/db/schema";
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
@@ -36,6 +36,10 @@ export interface Movement {
   categoryColor: string | null;
   categoryIcon: string | null;
   categoryGroup: string | null;
+  /** Effective "For" tag (split part's own tag, else parent transaction's tag). */
+  spendTagId: number | null;
+  spendTagName: string | null;
+  spendTagColor: string | null;
   account: string | null;
   /** Matched to a recurring bill or income. */
   recurring: boolean;
@@ -128,6 +132,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryIcon: categories.icon,
       categoryGroup: categories.group,
       categoryConfigKey: categories.configKey,
+      spendTagId: transactions.spendTagId,
       budgetTypeOverride: transactions.budgetTypeOverride,
       account: transactions.account,
       description: transactions.description,
@@ -158,13 +163,15 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     .orderBy(asc(transactions.date), asc(transactions.id));
   if (accounts?.length) rows = rows.filter((r) => r.account != null && accounts.includes(r.account));
 
-  const [splitRows, categoryRows] = await Promise.all([
+  const [splitRows, categoryRows, tagRows] = await Promise.all([
     getTransactionSplitRows(rows.map((r) => r.id)),
     db.select({ id: categories.id, budgetType: categories.budgetType, configKey: categories.configKey }).from(categories),
+    db.select({ id: spendTags.id, name: spendTags.name, color: spendTags.color }).from(spendTags),
   ]);
   const splitMap = groupTransactionSplits(splitRows);
   const budgetTypeOf = new Map(categoryRows.map((c) => [c.id, c.budgetType]));
   const categoryConfigKeyById = new Map(categoryRows.map((c) => [c.id, c.configKey]));
+  const tagById = new Map(tagRows.map((t) => [t.id, t]));
   const rowById = new Map(rows.map((r) => [r.id, r]));
 
   let movements = buildSplitAllocations(rows, splitMap, { netReimbursements: netReimbursements === "net" }).map((a): Movement => {
@@ -201,6 +208,9 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       categoryColor: a.categoryColor,
       categoryIcon: a.categoryIcon,
       categoryGroup: a.categoryGroup,
+      spendTagId: a.spendTagId,
+      spendTagName: a.spendTagId != null ? (tagById.get(a.spendTagId)?.name ?? null) : null,
+      spendTagColor: a.spendTagId != null ? (tagById.get(a.spendTagId)?.color ?? null) : null,
       account: row.account,
       recurring: row.recurringItemId != null,
       salaryLike,

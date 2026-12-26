@@ -72,7 +72,7 @@ function fillEverything(sqlite: Database) {
 
 const householdData = (sqlite: Database) => ({
   transactions: all(sqlite, "SELECT id, category_id, manually_categorized, recurring_item_id, budget_type_override, is_reimbursement FROM transactions ORDER BY id"),
-  splits: all(sqlite, "SELECT * FROM transaction_splits ORDER BY id"),
+  splits: all(sqlite, "SELECT id, transaction_id, amount, category_id, position, created_at FROM transaction_splits ORDER BY id"),
   targets: all(sqlite, "SELECT * FROM budget_targets ORDER BY id"),
   ownCategories: all(sqlite, "SELECT * FROM categories WHERE is_default = 0 ORDER BY id"),
   // The rules that existed, the user's and the seeded ones alike.

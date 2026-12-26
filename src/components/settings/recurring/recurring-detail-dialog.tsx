@@ -13,6 +13,8 @@ import { ClearProgress } from "@/components/clear/progress";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { Icon } from "@/components/icon";
+import { SpendTagChip } from "@/components/spend-tag-chip";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { AnchoredTip } from "@/components/anchored-tip";
 import { RecurringClient } from "./recurring-client";
 import { RecurringCharges, useLinkedTransactions, type LinkedTx } from "./recurring-charges";
@@ -120,8 +122,20 @@ function DetailBody({
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<LinkedTx | null>(null);
+  const [spendTags, setSpendTags] = useState<SpendTagLite[]>([]);
   const txs = useLinkedTransactions(item.id);
   const planProgress = usePlanProgress(item);
+
+  useEffect(() => {
+    if (item.spendTagId == null) return;
+    let cancelled = false;
+    fetch("/api/spend-tags")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => { if (!cancelled) setSpendTags(Array.isArray(rows) ? rows : []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [item.spendTagId]);
+  const spendTag = item.spendTagId != null ? spendTags.find((tag) => tag.id === item.spendTagId) ?? null : null;
 
   // Saving from the edit form (rather than the pause button, which sets local state
   // itself) changes the item without remounting this body.
@@ -197,6 +211,7 @@ function DetailBody({
     },
     ...(accountLabel ? [{ label: t("account"), value: accountLabel }] : []),
     ...(budgetKey && !isIncome ? [{ label: t("budgetType"), value: tForm(`budgetTypes.${budgetKey}`) }] : []),
+    ...(spendTag && !isIncome ? [{ label: tForm("forLabel"), value: <SpendTagChip name={spendTag.name} color={spendTag.color} /> }] : []),
     // Shared costs: the amount stays the gross charge (that's what leaves the account),
     // so spell out what actually lands on you.
     ...(item.sharedReimbursedAmount != null && item.amount != null

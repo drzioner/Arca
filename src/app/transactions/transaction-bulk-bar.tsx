@@ -4,18 +4,23 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import { useTranslations } from "next-intl";
-import { IconBuildingStore, IconEyeOff, IconEye, IconTag, IconTrash, IconX } from "@tabler/icons-react";
+import { IconBuildingStore, IconEyeOff, IconEye, IconTag, IconTags, IconTrash, IconX } from "@tabler/icons-react";
 import { bottomDockClass } from "@/components/dock";
 import { CategoryPickerSheet } from "@/components/category-picker";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ClearDialogHeader } from "@/components/clear/dialog-chrome";
+import { SpendTagChip } from "@/components/spend-tag-chip";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { MerchantPickerDialog } from "./_activity/merchant-picker";
 import { acquireNavHidden } from "@/lib/nav-visibility";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/db/schema";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 
 interface Props {
   selectedIds: number[];
   categories: Category[];
+  spendTags?: SpendTagLite[];
   /** True when every selected row is already excluded from reports, so the button
    *  offers to put them back instead. */
   allExcluded: boolean;
@@ -37,7 +42,7 @@ interface Props {
  * (`PATCH { ids, … }` and `DELETE { ids }`), which already handle clearing splits on a
  * re-categorisation and reversing savings-goal contributions on delete.
  */
-export function TransactionBulkBar({ selectedIds, categories, allExcluded, onDone, onSelectAll, allSelected, total, onCategorized }: Props) {
+export function TransactionBulkBar({ selectedIds, categories, spendTags = [], allExcluded, onDone, onSelectAll, allSelected, total, onCategorized }: Props) {
   const t = useTranslations("transactions");
   const tActivity = useTranslations("activity");
   const router = useRouter();
@@ -45,6 +50,7 @@ export function TransactionBulkBar({ selectedIds, categories, allExcluded, onDon
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [forOpen, setForOpen] = useState(false);
   const [merchantOpen, setMerchantOpen] = useState(false);
 
   useEffect(() => acquireNavHidden(), []);
@@ -165,6 +171,46 @@ export function TransactionBulkBar({ selectedIds, categories, allExcluded, onDon
           <IconBuildingStore />
           {t("bulkMerchant")}
         </button>
+        {spendTags.length > 0 && (
+          <>
+            <button type="button" onClick={() => setForOpen(true)} disabled={busy || count === 0} aria-haspopup="dialog" className={actionClass}>
+              <IconTags />
+              {t("bulkFor")}
+            </button>
+            <Dialog open={forOpen} onOpenChange={setForOpen}>
+              <DialogContent hideHeaderRow title={t("bulkForTitle", { count })} className="gap-4 pt-7 font-clear text-clear-ink">
+                <ClearDialogHeader title={t("bulkForTitle", { count })} onClose={() => setForOpen(false)} closeLabel={t("clear")} />
+                <div className="flex flex-col gap-1.5">
+                  {spendTags.map((tag) => (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setForOpen(false);
+                        void patch({ spendTagId: tag.id });
+                      }}
+                      className="flex min-h-12 w-full cursor-pointer items-center rounded-clear-row bg-clear-tile px-3.5 text-left transition-colors hover:bg-clear-line"
+                    >
+                      <SpendTagChip name={tag.name} color={tag.color} className="h-7 px-3 text-[13px]" />
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setForOpen(false);
+                      void patch({ spendTagId: null });
+                    }}
+                    className="flex min-h-12 w-full cursor-pointer items-center rounded-clear-row px-3.5 text-left text-sm font-semibold text-clear-ink-2 transition-colors hover:bg-clear-tile"
+                  >
+                    {t("bulkForClear")}
+                  </button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </>
+        )}
         <MerchantPickerDialog
           open={merchantOpen}
           currentId={null}

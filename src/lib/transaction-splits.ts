@@ -1,6 +1,7 @@
 export type TransactionSplitInput = {
   amount: number;
   categoryId: number | null;
+  spendTagId?: number | null;
 };
 
 export type TransactionSplitRow = {
@@ -13,6 +14,9 @@ export type TransactionSplitRow = {
   categoryColor?: string | null;
   categoryIcon?: string | null;
   categoryGroup?: string | null;
+  spendTagId?: number | null;
+  spendTagName?: string | null;
+  spendTagColor?: string | null;
 };
 
 export type SplitAwareTransactionBase = {
@@ -31,6 +35,7 @@ export type SplitAwareTransactionBase = {
   categoryColor?: string | null;
   categoryIcon?: string | null;
   categoryGroup?: string | null;
+  spendTagId?: number | null;
 };
 
 export type SplitAwareAllocation = {
@@ -46,6 +51,8 @@ export type SplitAwareAllocation = {
   categoryColor: string | null;
   categoryIcon: string | null;
   categoryGroup: string | null;
+  /** Effective "For" tag: split's own tag when set, else parent transaction's tag. */
+  spendTagId: number | null;
 };
 
 export function roundToCents(value: number) {
@@ -177,6 +184,7 @@ export function buildSplitAllocations<
           categoryColor: split.categoryColor ?? null,
           categoryIcon: split.categoryIcon ?? null,
           categoryGroup: split.categoryGroup ?? null,
+          spendTagId: split.spendTagId ?? transaction.spendTagId ?? null,
         });
       }
       continue;
@@ -195,6 +203,7 @@ export function buildSplitAllocations<
       categoryColor: transaction.categoryColor ?? null,
       categoryIcon: transaction.categoryIcon ?? null,
       categoryGroup: transaction.categoryGroup ?? null,
+      spendTagId: transaction.spendTagId ?? null,
     });
   }
 

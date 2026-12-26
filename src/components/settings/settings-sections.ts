@@ -18,6 +18,7 @@ import {
   IconStethoscope,
   IconTableOptions,
   IconTag,
+  IconTags,
   IconUser,
   IconUsers,
   IconWallet,
@@ -29,7 +30,7 @@ import {
 
 export type SettingsPanelKey =
   | "profile" | "security"
-  | "accounts" | "categories" | "recurring" | "merchants"
+  | "accounts" | "categories" | "spendTags" | "recurring" | "merchants"
   | "financialMonth" | "budgetRecurring"
   | "import" | "importProfiles" | "dataHealth"
   | "appearance" | "privacy" | "appLock" | "language" | "currency" | "notifications" | "ai"
@@ -53,6 +54,7 @@ const SECTIONS: SettingsSection[] = [
     rows: [
       { key: "accounts", icon: IconCreditCard },
       { key: "categories", icon: IconTag },
+      { key: "spendTags", icon: IconTags },
       { key: "recurring", icon: IconReload },
       { key: "merchants", icon: IconBuildingStore },
       { key: "financialMonth", icon: IconCalendar },
@@ -113,7 +115,7 @@ export function settingsSections({ isAdmin, withAccount }: { isAdmin: boolean; w
 
 /** Panels whose content is server-rendered (settings-panel-content.tsx) and passed in
  *  as nodes; the rest are client-only and built by SettingsPanelBody. */
-export const HEAVY_PANELS = ["accounts", "categories", "recurring", "merchants", "users", "dataHealth", "importProfiles", "about", "import", "notifications"] as const;
+export const HEAVY_PANELS = ["accounts", "categories", "spendTags", "recurring", "merchants", "users", "dataHealth", "importProfiles", "about", "import", "notifications"] as const;
 export type HeavyPanelKey = (typeof HEAVY_PANELS)[number];
 
 export function isHeavyPanel(key: SettingsPanelKey): key is HeavyPanelKey {

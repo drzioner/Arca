@@ -5,7 +5,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { IconCheck, IconRepeat } from "@tabler/icons-react";
 import { Icon } from "@/components/icon";
 import { Amount } from "@/components/clear/amount";
+import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Pressable } from "@/components/ui/pressable";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { formatEur } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
@@ -179,10 +181,18 @@ function ActivityRow({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-bold text-clear-ink">{name}</span>
-          {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
+          {(sub || row.spendTagName) && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
+              {row.spendTagName && (
+                <SpendTagChip name={row.spendTagName} color={row.spendTagColor} className="h-[20px] px-2 text-[11px] sm:hidden" />
+              )}
+            </span>
+          )}
         </span>
-        {tags.length > 0 && (
+        {(tags.length > 0 || row.spendTagName) && (
           <span className="hidden shrink-0 flex-wrap justify-end gap-1.5 sm:flex">
+            {row.spendTagName && <SpendTagChip name={row.spendTagName} color={row.spendTagColor} className="h-[26px]" />}
             {tags.map((tag) => (
               <span key={tag.key} className={cn("inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-bold", tag.tone)}>
                 <span aria-hidden className={cn("size-[7px] rounded-full", tag.dot)} />
@@ -213,12 +223,14 @@ function ActivityRow({
 export function ActivityList({
   rows,
   categories,
+  spendTags = [],
   activeId,
   onOpen,
   grouped = true,
 }: {
   rows: TransactionRow[];
   categories: Category[];
+  spendTags?: SpendTagLite[];
   activeId: number | null;
   onOpen: (row: TransactionRow) => void;
   /** Day groups only make sense in date order; sorted by amount the list is flat. */
@@ -343,6 +355,7 @@ export function ActivityList({
         <TransactionBulkBar
           selectedIds={picked}
           categories={categories}
+          spendTags={spendTags}
           allExcluded={picked.length > 0 && rows.filter((r) => selectedIds!.has(r.id)).every((r) => !!r.excludeFromReports)}
           total={rows.length}
           allSelected={allSelected}

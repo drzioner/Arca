@@ -5,6 +5,8 @@ import { categories, categoryRules, banks, recurringItems, vermogenAccounts, use
 import type { CategoryRule } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { CategoriesClient } from "@/components/settings/categories/categories-client";
+import { SpendTagsClient } from "@/components/settings/spend-tags-client";
+import { listSpendTags } from "@/lib/spend-tags";
 import { getCategoryMonthTotals } from "@/lib/category-month-totals";
 import { RecurringMenuClient } from "@/components/settings/recurring/recurring-menu-client";
 import { AccountsOverviewClient } from "@/components/settings/accounts/accounts-overview-client";
@@ -74,6 +76,10 @@ async function CategoriesPanel() {
   for (const rule of rules) (rulesByCat[rule.categoryId] ??= []).push(rule);
 
   return <CategoriesClient categories={cats} rulesByCat={rulesByCat} banks={allBanks} totals={totals} budgets={budgets} />;
+}
+
+async function SpendTagsPanel() {
+  return <SpendTagsClient initialTags={await listSpendTags()} />;
 }
 
 async function RecurringPanel() {
@@ -195,6 +201,8 @@ export function getSettingsPanel(key: HeavyPanelKey, currentUser: { id: number; 
       return <Suspense key="accounts" fallback={<PanelSkeleton />}><AccountsPanel /></Suspense>;
     case "categories":
       return <Suspense key="categories" fallback={<PanelSkeleton />}><CategoriesPanel /></Suspense>;
+    case "spendTags":
+      return <Suspense key="spendTags" fallback={<PanelSkeleton />}><SpendTagsPanel /></Suspense>;
     case "recurring":
       return <Suspense key="recurring" fallback={<PanelSkeleton />}><RecurringPanel /></Suspense>;
     case "merchants":

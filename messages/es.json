@@ -219,6 +219,10 @@
       "notifications": {
         "title": "Notificaciones",
         "subtitle": "De qué te avisa Arca, y push a tus dispositivos."
+      },
+      "spendTags": {
+        "title": "Etiquetas «Para»",
+        "subtitle": "Indica para quién es cada gasto"
       }
     },
     "inline": {
@@ -700,6 +704,31 @@
       "replay": "Volver a ver",
       "replayLabel": "Volver a ver el recorrido de {page}",
       "reset": "Mostrar de nuevo todos los consejos y recorridos"
+    },
+    "spendTags": {
+      "add": "Añadir",
+      "hint": "Indica para quién es cada gasto (por ejemplo, el hogar o cada persona). Estas etiquetas nunca cambian presupuestos, saldos ni totales.",
+      "emptyTitle": "Sin etiquetas todavía",
+      "emptyDescription": "Crea tu primera etiqueta para empezar a ver cuánto gastas en cada persona o en el hogar.",
+      "newTitle": "Nueva etiqueta",
+      "editTitle": "Editar etiqueta",
+      "nameLabel": "Nombre",
+      "namePlaceholder": "Ej.: Hogar",
+      "colorLabel": "Color",
+      "preview": "Vista previa:",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "moveUp": "Subir {name}",
+      "moveDown": "Bajar {name}",
+      "edit": "Editar {name}",
+      "delete": "Eliminar {name}",
+      "deleteTitle": "¿Eliminar «{name}»?",
+      "deleteBody": "Los movimientos, divisiones y gastos recurrentes que la usen quedarán sin asignar. No se borra ningún movimiento.",
+      "deleteConfirm": "Eliminar",
+      "nameRequired": "Escribe un nombre.",
+      "saveFailed": "No se pudo guardar la etiqueta."
     }
   },
   "budget": {
@@ -844,7 +873,9 @@
       "allAccounts": "Todas las cuentas",
       "allCategories": "Todas las categorías",
       "clearAll": "Limpiar todo",
-      "recurringHelp": "Solo movimientos vinculados a un recurrente"
+      "recurringHelp": "Solo movimientos vinculados a un recurrente",
+      "for": "Para",
+      "forUntagged": "Sin asignar"
     },
     "bulkSelected": "{count, plural, =0 {Nada seleccionado} one {# seleccionado} other {# seleccionados}}",
     "bulkSelectAll": "Seleccionar todos ({count})",
@@ -930,7 +961,8 @@
       "close": "Cerrar",
       "fallbackDescription": "Movimiento",
       "fallbackAccount": "Cuenta",
-      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
+      "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
+      "forLabel": "Para"
     },
     "scan": {
       "title": "Escanear un recibo",
@@ -1038,7 +1070,10 @@
         "removeFailed": "No se pudo quitar la división.",
         "share": "Tu parte debe ser mayor que 0 y no mayor que el total.",
         "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
-      }
+      },
+      "forLabel": "Para (opcional)",
+      "forInherit": "Igual que el movimiento ({name})",
+      "forNone": "Sin asignar"
     },
     "link": {
       "title": "Vincular devolución",
@@ -1076,7 +1111,10 @@
       "half-year": "Medio año",
       "year": "Año"
     },
-    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
+    "bulkFor": "Para",
+    "bulkForTitle": "Asignar etiqueta a {count} movimientos",
+    "bulkForClear": "Quitar etiqueta (dejar sin asignar)"
   },
   "goals": {
     "recurrence": {
@@ -3342,7 +3380,9 @@
     "variableHint": "El pago se reconoce si cae en este rango. Mientras no esté pagado, se estima con el último valor pagado o, antes del primer pago, con la mitad del rango.",
     "matchAmountHint": "Opcional: empareja solo los movimientos de este monto.",
     "advanced": "Avanzado",
-    "nextDatesIncome": "Próximos ingresos"
+    "nextDatesIncome": "Próximos ingresos",
+    "forLabel": "Para (opcional)",
+    "forNone": "Sin asignar"
   },
   "sharedCost": {
     "row": "Gasto compartido",
@@ -3439,7 +3479,8 @@
       "trends": "Tendencias",
       "netWorth": "Patrimonio neto",
       "forecast": "Proyección",
-      "health": "Salud"
+      "health": "Salud",
+      "people": "Por persona"
     },
     "forecastPoint": "proyección",
     "subtitle": {
@@ -3448,7 +3489,8 @@
       "trendsRunning": "Tendencias · {period} · {month} corre hasta {date}",
       "netWorth": "Patrimonio neto · lo que tienes menos lo que debes",
       "forecast": "Proyección de flujo de caja · según tu saldo, recibos e ingresos",
-      "health": "Salud financiera · calculada cada mes con tus propios datos"
+      "health": "Salud financiera · calculada cada mes con tus propios datos",
+      "people": "Gasto por etiqueta en {period}"
     },
     "filters": {
       "categories": "Categorías",
@@ -4275,6 +4317,27 @@
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
         "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
       }
+    },
+    "people": {
+      "totalSpentLabel": "Gasto total del periodo",
+      "sameTotalNote": "Mismo total que Resumen (sin transferencias propias, ingresos ni excluidos).",
+      "manageTags": "Editar etiquetas",
+      "untagged": "Sin asignar",
+      "untaggedBannerTitle": "{amount} sin asignar ({share})",
+      "untaggedBannerHint": "Asigna estos gastos para ver el reparto completo del periodo.",
+      "assignUntagged": "Asignar gastos",
+      "viewTransactions": "Ver movimientos",
+      "topCategories": "Categorías principales",
+      "uncategorized": "Sin categoría",
+      "noSpending": "Sin gastos en este periodo.",
+      "vsPrevPct": "{pct} frente al mes anterior",
+      "vsPrevAmount": "Antes: {amount}",
+      "historyTitle": "Últimos {months} meses por etiqueta",
+      "historyDescription": "Evolución mensual del gasto por etiqueta durante los últimos {months} meses.",
+      "monthsOption": "{count} m",
+      "stacked": "Apilado",
+      "grouped": "Agrupado",
+      "empty": "Añade etiquetas en Ajustes para repartir tus gastos."
     }
   },
   "home": {
@@ -4623,7 +4686,8 @@
         "receipt": "Recibo",
         "debt": "Deuda",
         "otherAccount": "Otra cuenta",
-        "otherAccountNone": "Sin vincular"
+        "otherAccountNone": "Sin vincular",
+        "for": "Para"
       },
       "actions": {
         "split": "Dividir",
@@ -4725,7 +4789,12 @@
       "chooseDebt": "¿A qué deuda pertenece?",
       "fundsAutomaticInline": "automático",
       "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
-      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo."
+      "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo.",
+      "forClear": "Quitar",
+      "forRememberRecurring": "¿Recordar «{tag}» para {name}?",
+      "forClearRecurring": "¿Quitar la etiqueta por defecto de {name}?",
+      "forRememberYes": "Recordar",
+      "forRememberNo": "No"
     },
     "rule": {
       "titleCreate": "Crear una regla",
@@ -5899,7 +5968,8 @@
       "subtitle": "Ajusta la regla antes de crearla. Se crea cuando guardas este movimiento.",
       "submit": "Usar esta regla"
     },
-    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes."
+    "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
+    "forLabel": "Para (opcional)"
   },
   "categoryList": {
     "title": "Gastos por categoría",

@@ -20,15 +20,18 @@ import { currencySymbol } from "@/lib/format";
 import { transactionPeriods, matchTransactionPeriod, ALL_FROM, todayStr } from "./periods";
 import type { Bank, Category } from "@/db/schema";
 import type { FinancialMonthConfig } from "@/lib/date-range";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 
 type Props = {
   cats: Category[];
   banks: Bank[];
+  spendTags?: SpendTagLite[];
   from: string;
   to: string;
   financialMonth: FinancialMonthConfig;
   direction?: string;
   category?: string;
+  forTag?: string;
   account?: string;
   budgetType?: string;
   recurring?: boolean;
@@ -48,6 +51,7 @@ function useFilterPush(props: Props) {
       to: props.to,
       direction: props.direction,
       category: props.category,
+      for: props.forTag,
       account: props.account,
       budgetType: props.budgetType,
       recurring: props.recurring ? "1" : undefined,
@@ -66,9 +70,9 @@ function useFilterPush(props: Props) {
 }
 
 /** How many of the Filters popover's filters are on; a period other than All counts too. */
-export function activeFilterCount(p: Pick<Props, "from" | "to" | "account" | "category" | "budgetType" | "recurring" | "min" | "max" | "direction">) {
+export function activeFilterCount(p: Pick<Props, "from" | "to" | "account" | "category" | "forTag" | "budgetType" | "recurring" | "min" | "max" | "direction">) {
   const period = p.from !== ALL_FROM || p.to !== todayStr();
-  return [period, p.account, p.category, p.budgetType, p.recurring, p.min || p.max, p.direction].filter(Boolean).length;
+  return [period, p.account, p.category, p.forTag, p.budgetType, p.recurring, p.min || p.max, p.direction].filter(Boolean).length;
 }
 
 /**
@@ -198,7 +202,7 @@ export function TransactionFilters({ layout, ...props }: Props & { layout: "tool
         <button
           type="button"
           disabled={count === 0}
-          onClick={() => push({ from: undefined, to: undefined, account: undefined, category: undefined, budgetType: undefined, recurring: undefined, min: undefined, max: undefined, direction: undefined })}
+          onClick={() => push({ from: undefined, to: undefined, account: undefined, category: undefined, for: undefined, budgetType: undefined, recurring: undefined, min: undefined, max: undefined, direction: undefined })}
           className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "w-full lg:h-10")}
         >
           {t("filters.clearAll")}
@@ -209,6 +213,54 @@ export function TransactionFilters({ layout, ...props }: Props & { layout: "tool
         <PeriodField from={props.from} to={props.to} financialMonth={props.financialMonth} onChange={(from, to) => push({ from, to })} />
         <AccountsField banks={props.banks} value={props.account} onChange={(v) => push({ account: v })} />
         <CategoriesField cats={props.cats} value={props.category} onChange={(v) => push({ category: v })} />
+        {(props.spendTags?.length ?? 0) > 0 && (
+          <FilterGroup label={t("filters.for")}>
+            <div className="flex flex-wrap gap-1.5">
+              {(() => {
+                const selected = new Set((props.forTag ?? "").split(",").filter(Boolean));
+                const toggle = (token: string) => {
+                  const next = new Set(selected);
+                  if (next.has(token)) next.delete(token);
+                  else next.add(token);
+                  push({ for: next.size > 0 ? [...next].join(",") : undefined });
+                };
+                return (
+                  <>
+                    {(props.spendTags ?? []).map((tag) => {
+                      const on = selected.has(String(tag.id));
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggle(String(tag.id))}
+                          className={cn(
+                            "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors",
+                            on ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-tile text-clear-ink hover:bg-clear-line",
+                          )}
+                        >
+                          <span aria-hidden className="size-2 shrink-0 rounded-full" style={tag.color ? { backgroundColor: tag.color } : undefined} />
+                          <span className="truncate">{tag.name}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      aria-pressed={selected.has("none")}
+                      onClick={() => toggle("none")}
+                      className={cn(
+                        "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors",
+                        selected.has("none") ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-tile text-clear-ink-2 hover:bg-clear-line",
+                      )}
+                    >
+                      {t("filters.forUntagged")}
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          </FilterGroup>
+        )}
         <FilterGroup label={t("filters.nature")}>
           <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
             <Segmented

@@ -1,4 +1,5 @@
 import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
+import { autoTagSpendFor, spendTagExists } from "@/lib/spend-tags";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -54,6 +55,7 @@ const WRITABLE_FIELDS = [
   "debtId",
   "recurringItemId",
   "transferType",
+  "spendTagId",
   // The month the money is available in (income only; lib/funding-month.ts), with the
   // flag saying the owner picked it by hand.
   "fundsMonth",
@@ -62,6 +64,8 @@ const WRITABLE_FIELDS = [
 
 type WritableField = (typeof WRITABLE_FIELDS)[number];
 type TransactionPatch = Partial<Pick<typeof transactions.$inferInsert, WritableField>>;
+// Server-only fields derived when the caller sets or clears `spendTagId`.
+type TransactionWrite = TransactionPatch & { spendTagManual?: boolean; spendTagSetAt?: string | null };
 
 /** Fields whose change recalculates an income row's automatic funds month. */
 const FUNDS_TRIGGERS = ["date", "categoryId", "recurringItemId", "direction", "fundsMonth", "fundsMonthManual"] as const;
@@ -107,6 +111,7 @@ function pickWritable(body: unknown): TransactionPatch | null {
     throw new Error("notTransfer must be true or false.");
   }
   if (data.debtId !== undefined && data.debtId !== null && parseId(data.debtId) === null) throw new Error("Invalid debt.");
+  if (data.spendTagId !== undefined && data.spendTagId !== null && parseId(data.spendTagId) === null) throw new Error("Invalid spend tag.");
   if (data.budgetTypeOverride !== undefined) {
     data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
     if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
@@ -181,7 +186,7 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
   }
 
   if (input.length === 0) {
-    return { splits: [] as Array<{ amount: number; categoryId: number; position: number }> };
+    return { splits: [] as Array<{ amount: number; categoryId: number; spendTagId: number | null; position: number }> };
   }
 
   if (input.length < 2) {
@@ -191,6 +196,8 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
   const splits = input.map((entry, index) => {
     const amount = roundToCents(Number((entry as { amount?: unknown }).amount));
     const categoryId = Number((entry as { categoryId?: unknown }).categoryId);
+    const rawTag = (entry as { spendTagId?: unknown }).spendTagId;
+    const spendTagId = rawTag === undefined || rawTag === null || rawTag === "" ? null : parseId(rawTag);
 
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new Error(`Split ${index + 1} has an invalid amount.`);
@@ -200,7 +207,11 @@ function parseSplitPayload(input: unknown, expectedTotal: number) {
       throw new Error(`Split ${index + 1} has no category.`);
     }
 
-    return { amount, categoryId, position: index };
+    if (rawTag !== undefined && rawTag !== null && rawTag !== "" && spendTagId === null) {
+      throw new Error(`Split ${index + 1} has an invalid spend tag.`);
+    }
+
+    return { amount, categoryId, spendTagId, position: index };
   });
 
   const splitTotal = roundToCents(splits.reduce((sum, split) => sum + split.amount, 0));
@@ -227,7 +238,7 @@ async function handlePatch(req: NextRequest) {
   const body = await req.json();
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid body." }, { status: 400 });
 
-  let data: TransactionPatch;
+  let data: TransactionWrite;
   try {
     data = pickWritable(body) ?? {};
   } catch (error) {
@@ -235,6 +246,15 @@ async function handlePatch(req: NextRequest) {
   }
   const badAccount = await accountProblem(data);
   if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
+  if (typeof data.spendTagId === "number" && !(await spendTagExists(data.spendTagId))) {
+    return NextResponse.json({ error: "Unknown spend tag." }, { status: 400 });
+  }
+  // Whenever a caller explicitly sets or clears spendTagId, record it as manual so
+  // auto-tagging never overwrites it (clearing by hand sticks).
+  if (data.spendTagId !== undefined) {
+    data.spendTagManual = true;
+    data.spendTagSetAt = new Date().toISOString();
+  }
 
   if (body.id !== undefined && body.splits !== undefined) {
     const id = parseId(body.id);
@@ -264,6 +284,11 @@ async function handlePatch(req: NextRequest) {
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+    for (const split of parsed.splits) {
+      if (split.spendTagId != null && !(await spendTagExists(split.spendTagId))) {
+        return NextResponse.json({ error: "Unknown spend tag." }, { status: 400 });
+      }
+    }
 
     await db.delete(transactionSplits).where(eq(transactionSplits.transactionId, id));
     if (parsed.splits.length > 0) {
@@ -272,6 +297,7 @@ async function handlePatch(req: NextRequest) {
           transactionId: id,
           amount: split.amount,
           categoryId: split.categoryId,
+          spendTagId: split.spendTagId,
           position: split.position,
         })),
       );
@@ -530,7 +556,7 @@ async function handlePost(req: NextRequest) {
     }
   }
 
-  let data: TransactionPatch | null;
+  let data: TransactionWrite | null;
   try {
     data = pickWritable(await req.json());
   } catch (error) {
@@ -541,6 +567,13 @@ async function handlePost(req: NextRequest) {
   }
   const badAccount = await accountProblem(data);
   if (badAccount) return NextResponse.json({ error: badAccount }, { status: 400 });
+  if (typeof data.spendTagId === "number" && !(await spendTagExists(data.spendTagId))) {
+    return NextResponse.json({ error: "Unknown spend tag." }, { status: 400 });
+  }
+  if (data.spendTagId !== undefined) {
+    data.spendTagManual = true;
+    data.spendTagSetAt = new Date().toISOString();
+  }
   if (await isDateMonthClosed(data.date)) return monthClosedResponse();
   if (data.direction !== "expense" && data.direction !== "income") {
     return NextResponse.json({ error: "direction must be expense or income." }, { status: 400 });
@@ -574,6 +607,10 @@ async function handlePost(req: NextRequest) {
     .returning();
   // A link the form sent (even "no debt") is the owner's say.
   if (data.debtId === undefined && (await autoTagDebtPayments([row.id])) > 0) {
+    [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));
+  }
+  // Auto-tag "For" only when the user didn't pick or clear one explicitly.
+  if (data.spendTagId === undefined && (await autoTagSpendFor([row.id])) > 0) {
     [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));
   }
   if (row.goalId) {

@@ -90,6 +90,7 @@ function syntheticItem(partial: Partial<RecurringItem> & Pick<RecurringItem, "id
     planTotal: null,
     planParts: null,
     fundingMode: null,
+    spendTagId: null,
     ...partial,
   };
 }

@@ -14,6 +14,8 @@ import { IconTile } from "@/components/clear/icon-tile";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { useConfirm } from "@/components/clear/confirm-dialog";
 import { Icon } from "@/components/icon";
+import { SpendTagChip } from "@/components/spend-tag-chip";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { DatePicker } from "@/components/date-picker";
 import { ContextualTip } from "@/components/contextual-tip";
 import { CategoryPickerSheet } from "@/components/category-picker";
@@ -240,6 +242,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cats, setCats] = useState<Category[]>([]);
+  const [spendTags, setSpendTags] = useState<SpendTagLite[]>([]);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const txs = useLinkedTransactions(item?.id ?? null);
 
@@ -248,6 +251,10 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     fetch("/api/categories")
       .then((r) => r.json())
       .then((c) => { if (!cancelled) setCats(Array.isArray(c) ? c : []); })
+      .catch(() => {});
+    fetch("/api/spend-tags")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => { if (!cancelled) setSpendTags(Array.isArray(rows) ? rows : []); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -282,6 +289,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
     isReimbursement: item?.isReimbursement ?? false,
     // Income only: when the money is available (lib/funding-month.ts).
     fundingMode: (item?.fundingMode ?? "automatic") as "automatic" | "same_month" | "next_month",
+    spendTagId: item?.spendTagId ?? null,
     planParts: item?.planParts?.toString() ?? "3",
     amountMode: initialAmountMode(item, prefill),
   });
@@ -414,6 +422,7 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       sharedWithCount: isSharedCost && form.sharedWithCount ? parseInt(form.sharedWithCount) : null,
       isReimbursement: isIncome && form.isReimbursement,
       fundingMode: isIncome ? form.fundingMode : null,
+      spendTagId: isIncome ? null : form.spendTagId,
       ...(isEdit ? { id: item!.id } : {}),
     };
     const res = await fetch("/api/recurring", {
@@ -935,6 +944,42 @@ function RecurringForm(props: Props & { title: string; open: boolean; onClose: (
       <ClearField label={t("notes")} htmlFor="rec-notes">
         <ClearInput id="rec-notes" value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder={t("notesPlaceholder")} />
       </ClearField>
+
+      {!isIncome && spendTags.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="px-1 text-[13px] font-bold text-clear-ink-2">{t("forLabel")}</span>
+          <div role="group" aria-label={t("forLabel")} className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={form.spendTagId == null}
+              onClick={() => set("spendTagId", null)}
+              className={cn(
+                "inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-xs font-bold transition-colors",
+                form.spendTagId == null ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-tile text-clear-ink-2 hover:bg-clear-line",
+              )}
+            >
+              {t("forNone")}
+            </button>
+            {spendTags.map((tag) => {
+              const active = form.spendTagId === tag.id;
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => set("spendTagId", active ? null : tag.id)}
+                  className={cn(
+                    "inline-flex h-8 cursor-pointer items-center rounded-full transition-colors",
+                    active ? "ring-2 ring-clear-ink ring-offset-1 ring-offset-clear-card" : "opacity-80 hover:opacity-100",
+                  )}
+                >
+                  <SpendTagChip name={tag.name} color={tag.color} className="h-8 px-3 text-xs" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-4 rounded-clear-tile border border-clear-line px-4 py-3">
         <span className="flex min-w-0 flex-col gap-0.5">

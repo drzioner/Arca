@@ -43,6 +43,7 @@ import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import { setTransferAccountAction } from "@/app/actions/money-moves";
 import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { Icon } from "@/components/icon";
+import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Amount } from "@/components/clear/amount";
 import { MoneyTextInput } from "@/components/clear/money-input";
 import { ClearChip } from "@/components/clear/chip";
@@ -197,6 +198,10 @@ export function TransactionDetailPanel({
   const [counterAccount, setCounterAccount] = useState<string | null>(row.counterAccount ?? null);
   const [goalId, setGoalId] = useState<number | null>(row.goalId);
   const [debtId, setDebtId] = useState<number | null>(row.debtId ?? null);
+  const [spendTagId, setSpendTagId] = useState<number | null>(row.spendTagId ?? null);
+  // Offer to save the tag on the linked recurring item after user picks one here.
+  const [rememberRecurringTag, setRememberRecurringTag] = useState<{ itemId: number; itemName: string; tagId: number | null; tagName: string | null } | null>(null);
+  const [savingRecurringTag, setSavingRecurringTag] = useState(false);
   const [notes, setNotes] = useState<string | null>(row.notes);
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
@@ -307,6 +312,8 @@ export function TransactionDetailPanel({
   const goal = savingsGoals.find((g) => g.id === goalId) ?? null;
   const debts = context.debts ?? [];
   const debt = debts.find((d) => d.id === debtId) ?? null;
+  const spendTags = context.spendTags ?? [];
+  const currentSpendTag = spendTagId != null ? spendTags.find((tag) => tag.id === spendTagId) ?? null : null;
   const accounts = context.accounts ?? [];
   const otherAccounts = accounts.filter((a) => a.accountNumber !== row.account);
   const counterAccountName = counterAccount ? accounts.find((a) => a.accountNumber === counterAccount)?.displayName ?? counterAccount : null;
@@ -461,6 +468,41 @@ export function TransactionDetailPanel({
     if (!(await patch({ id: row.id, debtId: value }))) return;
     setDebtId(value);
     router.refresh();
+  }
+
+  async function applySpendTag(value: number | null) {
+    if (!(await patch({ id: row.id, spendTagId: value }))) return;
+    setSpendTagId(value);
+    if (recurringItem && isExpense && (recurringItem.spendTagId ?? null) !== value) {
+      const picked = value != null ? spendTags.find((tag) => tag.id === value) : null;
+      setRememberRecurringTag({
+        itemId: recurringItem.id,
+        itemName: recurringItem.friendlyName || recurringItem.name,
+        tagId: value,
+        tagName: picked?.name ?? null,
+      });
+    } else {
+      setRememberRecurringTag(null);
+    }
+    router.refresh();
+  }
+
+  async function saveTagToRecurring() {
+    if (!rememberRecurringTag) return;
+    setSavingRecurringTag(true);
+    try {
+      const res = await fetch("/api/recurring", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rememberRecurringTag.itemId, spendTagId: rememberRecurringTag.tagId }),
+      });
+      if (res.ok) {
+        setRememberRecurringTag(null);
+        router.refresh();
+      }
+    } finally {
+      setSavingRecurringTag(false);
+    }
   }
 
   async function toggleExcluded() {
@@ -650,6 +692,7 @@ export function TransactionDetailPanel({
   // What "Edit details" holds, as its one-line preview while closed.
   const fieldPreview = [
     !row.isInternalTransfer ? merchant?.name ?? t("fields.merchant") : null,
+    currentSpendTag ? currentSpendTag.name : null,
     goal ? goal.name : t("noGoal"),
     notes ? t("fields.note") : null,
     receiptUrl ? t("fields.receipt") : null,
@@ -938,6 +981,65 @@ export function TransactionDetailPanel({
                 <FieldRow label={t("fields.merchant")} onClick={openMerchantOrPicker}>
                   {merchant ? <span className="truncate">{merchant.name}</span> : <span className={mutedValue}>{t("unknown")}</span>}
                 </FieldRow>
+              )}
+              {isExpense && !row.isInternalTransfer && spendTags.length > 0 && (
+                <div className="flex flex-col gap-2 py-2.5">
+                  <span className="text-[13px] font-bold text-clear-ink-2">{t("fields.for")}</span>
+                  <div role="group" aria-label={t("fields.for")} className="flex flex-wrap gap-1.5">
+                    {spendTags.map((tag) => {
+                      const active = spendTagId === tag.id;
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => void applySpendTag(active ? null : tag.id)}
+                          className={cn(
+                            "inline-flex h-8 cursor-pointer items-center rounded-full transition-colors",
+                            active ? "ring-2 ring-clear-ink ring-offset-1 ring-offset-clear-card" : "opacity-80 hover:opacity-100",
+                          )}
+                        >
+                          <SpendTagChip name={tag.name} color={tag.color} className="h-8 px-3 text-xs" />
+                        </button>
+                      );
+                    })}
+                    {spendTagId != null && (
+                      <button
+                        type="button"
+                        onClick={() => void applySpendTag(null)}
+                        className="inline-flex h-8 cursor-pointer items-center rounded-full bg-clear-tile px-3 text-xs font-semibold text-clear-ink-2 hover:bg-clear-line"
+                      >
+                        {t("forClear")}
+                      </button>
+                    )}
+                  </div>
+                  {rememberRecurringTag && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-clear-row bg-clear-tile px-3 py-2 text-xs">
+                      <span className="text-clear-ink-2">
+                        {rememberRecurringTag.tagName
+                          ? t("forRememberRecurring", { name: rememberRecurringTag.itemName, tag: rememberRecurringTag.tagName })
+                          : t("forClearRecurring", { name: rememberRecurringTag.itemName })}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={savingRecurringTag}
+                          onClick={() => void saveTagToRecurring()}
+                          className={clearButtonVariants({ size: "sm", className: "h-7 px-2.5 text-xs" })}
+                        >
+                          {t("forRememberYes")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRememberRecurringTag(null)}
+                          className="cursor-pointer px-1.5 text-xs font-semibold text-clear-muted hover:text-clear-ink"
+                        >
+                          {t("forRememberNo")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
               <FieldRow label={t("fields.savingsGoal")} onClick={savingsGoals.length > 0 && !row.isInternalTransfer ? () => setGoalOpen(true) : undefined}>
                 {goal ? <span className="truncate">{goal.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
@@ -1271,6 +1373,8 @@ export function TransactionDetailPanel({
           totalAmount={total}
           categories={categories}
           initialSplits={row.splits}
+          spendTags={spendTags}
+          parentSpendTagId={spendTagId}
         />
       )}
 

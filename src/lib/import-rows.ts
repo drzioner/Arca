@@ -1,4 +1,5 @@
 import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
+import { autoTagSpendFor } from "@/lib/spend-tags";
 import { db } from "@/db";
 import { transactions, categories, categoryRules, banks, vermogenAccounts, transactionSplits, monthClosures, type Bank } from "@/db/schema";
 import { matchRules, applyAllRules } from "@/lib/apply-rules";
@@ -341,6 +342,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   // (stored as suggestions for the user to accept). A CSV import and a bank sync both
   // come through here; Settings › Data health runs the full pass.
   await applyAllRules();
+  // Auto-tag "For" after rules settle so a linked recurring item's tag takes precedence
+  // over the merchant's last manual tag; manual choices and clears are never overwritten.
+  await autoTagSpendFor(insertedIds);
   // Every filing pass above has settled: the new rows' automatic funds months (a salary
   // in the last days of the month funds the next) are computed once, from the final
   // category and recurring link.

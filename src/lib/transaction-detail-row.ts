@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { transactions, categories, banks, merchants, recurringItems } from "@/db/schema";
+import { transactions, categories, banks, merchants, recurringItems, spendTags } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
@@ -57,6 +57,10 @@ export async function getTransactionDetailById(id: number) {
       recurringItemId: transactions.recurringItemId,
       recurringName: recurringItems.name,
       recurringFriendlyName: recurringItems.friendlyName,
+      spendTagId: transactions.spendTagId,
+      spendTagManual: transactions.spendTagManual,
+      spendTagName: spendTags.name,
+      spendTagColor: spendTags.color,
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
     })
@@ -65,6 +69,7 @@ export async function getTransactionDetailById(id: number) {
     .leftJoin(banks, eq(transactions.account, banks.accountNumber))
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
     .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
+    .leftJoin(spendTags, eq(transactions.spendTagId, spendTags.id))
     .where(eq(transactions.id, id));
 
   if (!row) return null;

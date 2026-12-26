@@ -3,6 +3,7 @@ import { banks, debts, recurringItems } from "@/db/schema";
 import { asc, inArray } from "drizzle-orm";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
+import { listSpendTags } from "@/lib/spend-tags";
 import type { FinancialMonthConfig } from "@/lib/date-range";
 import type { ActivityContext } from "@/app/transactions/_activity/context";
 
@@ -15,12 +16,13 @@ import type { ActivityContext } from "@/app/transactions/_activity/context";
  */
 export async function getActivityContext(financialMonth: FinancialMonthConfig, recurringIds: number[]): Promise<ActivityContext> {
   const ids = [...new Set(recurringIds)];
-  const [budgetOverview, storedRows, estimates, debtRows, bankRows] = await Promise.all([
+  const [budgetOverview, storedRows, estimates, debtRows, bankRows, spendTagRows] = await Promise.all([
     getBudgetOverview(financialMonth),
     ids.length > 0 ? db.select().from(recurringItems).where(inArray(recurringItems.id, ids)) : Promise.resolve([]),
     loadRecurringEstimates(financialMonth),
     db.select({ id: debts.id, name: debts.name }).from(debts).orderBy(asc(debts.name)),
     db.select({ accountNumber: banks.accountNumber, displayName: banks.displayName, cardType: banks.cardType }).from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
+    listSpendTags(),
   ]);
   const recurringRows = withEstimates(storedRows, estimates);
 
@@ -30,5 +32,6 @@ export async function getActivityContext(financialMonth: FinancialMonthConfig, r
     recurring: Object.fromEntries(recurringRows.map((r) => [r.id, r])),
     debts: debtRows,
     accounts: bankRows.filter((b): b is { accountNumber: string; displayName: string | null; cardType: string | null } => !!b.accountNumber),
+    spendTags: spendTagRows.map(({ id, name, color, position }) => ({ id, name, color, position })),
   };
 }

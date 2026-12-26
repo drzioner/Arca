@@ -7,6 +7,7 @@ import { backfillBankAccountNumbers } from "@/lib/bank-account-numbers";
 import { getFinancialMonthConfig, getIncomeFundingConfig } from "@/lib/app-settings";
 import { getActivityContext } from "@/lib/activity-context";
 import { isReceiptScanReady } from "@/lib/ai-provider";
+import { listSpendTags } from "@/lib/spend-tags";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function AddTransactionPage({
   const signedAmount = sql<number>`ROUND(COALESCE(${banks.startingBalance}, 0) + COALESCE(SUM(${signedFlow}), 0), 2)`;
 
   const financialMonth = await getFinancialMonthConfig();
-  const [cats, calcRow, accounts, context, receiptScan, funding] = await Promise.all([
+  const [cats, calcRow, accounts, context, receiptScan, funding, spendTagRows] = await Promise.all([
     db.select().from(categories).orderBy(categories.group, categories.name),
     db.select().from(appSettings).where(eq(appSettings.key, CALCULATOR_SETTING_KEY)).limit(1),
     db
@@ -48,6 +49,7 @@ export default async function AddTransactionPage({
     getActivityContext(financialMonth, []),
     isReceiptScanReady(),
     getIncomeFundingConfig(),
+    listSpendTags(),
   ]);
 
   // Default off — the plain 3-column keypad — until the user turns the calculator on.
@@ -63,6 +65,7 @@ export default async function AddTransactionPage({
       receiptScan={receiptScan}
       openScanner={receiptScan && scan === "1"}
       accounts={accounts.filter((a): a is typeof a & { accountNumber: string } => a.accountNumber !== null)}
+      spendTags={spendTagRows.map(({ id, name, color, position }) => ({ id, name, color, position }))}
     />
   );
 }

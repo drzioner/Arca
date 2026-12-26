@@ -10,6 +10,7 @@
 import type Database from "better-sqlite3";
 import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
 import { ensureMonthLock } from "../lib/month-lock-sql.ts";
+import { ensureSpendTags } from "../lib/spend-tags-sql.ts";
 import { ensureUserAppLocks } from "../lib/user-app-lock-sql.ts";
 
 /** The change log (Settings › Data health › Recent changes). Also run on boot by
@@ -672,6 +673,8 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(STATEMENT_FILES_TABLE_SQL);
   // 1.36.0: dismissed proactive anomaly findings (lib/anomalies.ts).
   sqlite.exec(ANOMALY_DISMISSALS_TABLE_SQL);
+  // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
+  ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
   // fresh database gets the tables and triggers once, idempotently.
   ensureMonthLock(sqlite);

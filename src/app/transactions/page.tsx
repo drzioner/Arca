@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { transactions, categories, banks, goals, merchants, recurringItems } from "@/db/schema";
+import { transactions, categories, banks, goals, merchants, recurringItems, spendTags } from "@/db/schema";
 import { eq, and, gte, lte, desc, sql, asc, isNotNull, inArray, or } from "drizzle-orm";
 import { transactionSearchFilter } from "@/lib/activity-search";
 import { isInternalTransferExpr, effectiveTransferTypeExpr } from "@/lib/internal-transfers";
@@ -128,6 +128,10 @@ async function getTransactions(
       recurringItemId: transactions.recurringItemId,
       recurringName: recurringItems.name,
       recurringFriendlyName: recurringItems.friendlyName,
+      spendTagId: transactions.spendTagId,
+      spendTagManual: transactions.spendTagManual,
+      spendTagName: spendTags.name,
+      spendTagColor: spendTags.color,
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
       merchantName: merchants.name,
@@ -144,6 +148,7 @@ async function getTransactions(
     .leftJoin(banks, eq(transactions.account, banks.accountNumber))
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
     .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
+    .leftJoin(spendTags, eq(transactions.spendTagId, spendTags.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(orderFn(sortExpr), desc(transactions.id));
 
@@ -165,7 +170,7 @@ export const dynamic = "force-dynamic";
 export default async function TransactionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; month?: string; direction?: string; category?: string; search?: string; limit?: string; view?: string; account?: string; sort?: string; dir?: string; budgetType?: string; recurring?: string; min?: string; max?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; month?: string; direction?: string; category?: string; for?: string; search?: string; limit?: string; view?: string; account?: string; sort?: string; dir?: string; budgetType?: string; recurring?: string; min?: string; max?: string }>;
 }) {
   const sp = await searchParams;
   const financialMonth = await getFinancialMonthConfig();
@@ -175,6 +180,7 @@ export default async function TransactionsPage({
   const from = sp.from ?? ALL_FROM;
   const to = sp.to ?? todayStr();
   const { direction, category } = sp;
+  const forTag = sp.for?.trim() || undefined;
   const search = sp.search?.trim() || undefined;
   const account = sp.account ?? undefined;
   const accountList = account ? account.split(",").filter(Boolean) : [];
@@ -191,6 +197,10 @@ export default async function TransactionsPage({
 
   // Categories are a comma-separated list of ids, or the literal "none" for uncategorized.
   const categoryIds = category === "none" ? "none" : category ? category.split(",").filter(Boolean).map(Number) : [];
+  // "For" tags: "none" for untagged expenses, or a comma-separated list of spend_tag ids.
+  const forTagTokens = forTag ? forTag.split(",").filter(Boolean) : [];
+  const wantsUntaggedFor = forTagTokens.includes("none");
+  const forTagIds = new Set(forTagTokens.filter((v) => v !== "none").map(Number).filter((n) => Number.isInteger(n) && n > 0));
 
   const upcomingMonth = currentFinancialMonth(financialMonth);
 
@@ -243,8 +253,18 @@ export default async function TransactionsPage({
     return row.categoryId != null && catBudgetTypeById.get(row.categoryId) === budgetType;
   }
 
+  function rowMatchesForTag(row: (typeof preparedRows)[number]): boolean {
+    if (forTagTokens.length === 0) return true;
+    if (row.isInternalTransfer || row.direction !== "expense") return false;
+    const effectiveTags = row.splits.length > 0
+      ? row.splits.map((s) => s.spendTagId ?? row.spendTagId ?? null)
+      : [row.spendTagId ?? null];
+    return effectiveTags.some((id) => (id == null ? wantsUntaggedFor : forTagIds.has(id)));
+  }
+
   const filteredRows = preparedRows.filter((row) => {
     if (!rowMatchesBudgetType(row)) return false;
+    if (!rowMatchesForTag(row)) return false;
     if (categoryIds === "none") return !row.isInternalTransfer && row.splits.length === 0 && row.categoryId == null;
     if (rollupIds) {
       return row.splits.length > 0
@@ -274,6 +294,7 @@ export default async function TransactionsPage({
     next.set("to", to);
     if (direction) next.set("direction", direction);
     if (category) next.set("category", category);
+    if (forTag) next.set("for", forTag);
     if (search) next.set("search", search);
     if (account) next.set("account", account);
     if (sp.budgetType) next.set("budgetType", sp.budgetType);
@@ -287,14 +308,20 @@ export default async function TransactionsPage({
   })();
   const hasMore = filteredRows.length > visibleRows.length;
 
+  // ── Context for the detail panel (see _activity/context.ts and lib/activity-context.ts)
+  const linkedRecurringIds = visibleRows.map((r) => r.recurringItemId).filter((id): id is number => id != null);
+  const [context, locale, receiptScan] = await Promise.all([getActivityContext(financialMonth, linkedRecurringIds), getLocale(), isReceiptScanReady()]);
+
   const filters: ActivityFilters = {
     cats,
     banks: allBanks,
+    spendTags: context.spendTags ?? [],
     from,
     to,
     financialMonth,
     direction,
     category,
+    forTag,
     account,
     budgetType: sp.budgetType,
     recurring,
@@ -304,10 +331,6 @@ export default async function TransactionsPage({
     sort,
     dir,
   };
-
-  // ── Context for the detail panel (see _activity/context.ts and lib/activity-context.ts)
-  const linkedRecurringIds = visibleRows.map((r) => r.recurringItemId).filter((id): id is number => id != null);
-  const [context, locale, receiptScan] = await Promise.all([getActivityContext(financialMonth, linkedRecurringIds), getLocale(), isReceiptScanReady()]);
 
   // ── The hero's chart: this month's money out per day, the bills still due after
   // today hatched.

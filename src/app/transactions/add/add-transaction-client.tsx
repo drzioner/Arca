@@ -48,6 +48,7 @@ import { currencySymbol, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/db/schema";
 import type { ActivityContext } from "../_activity/context";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import { MoneyText } from "@/components/clear/money";
 import { MoneyTextInput } from "@/components/clear/money-input";
 import { formatMoneyInput, parseMoneyInput } from "@/lib/money-input";
@@ -111,6 +112,7 @@ export function AddTransactionClient({
   budgetPeriod,
   receiptScan,
   openScanner = false,
+  spendTags = [],
 }: {
   categories: Category[];
   calculatorEnabled: boolean;
@@ -125,6 +127,8 @@ export function AddTransactionClient({
   receiptScan: boolean;
   /** Open the receipt scanner straight away — Home's "Scan receipt" quick action. */
   openScanner?: boolean;
+  /** Household-editable "For" tags (optional chips on expenses). */
+  spendTags?: SpendTagLite[];
 }) {
   const t = useTranslations("transactions.add");
   const typeLabels = useAccountTypeLabels();
@@ -140,6 +144,7 @@ export function AddTransactionClient({
   // "transfer" = between two of the user's own accounts; it has no category.
   const [mode, setMode] = useState<Mode>("expense");
   const [categoryId, setCategoryId] = useState("");
+  const [spendTagId, setSpendTagId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [accountNumber, setAccountNumber] = useState<string | null>(accounts[0]?.accountNumber ?? null);
   const [transferFrom, setTransferFrom] = useState<string | null>(accounts[0]?.accountNumber ?? null);
@@ -289,6 +294,7 @@ export function AddTransactionClient({
     if (next === mode) return;
     setMode(next);
     setCategoryId("");
+    setSpendTagId(null);
     setFundsOverride(null);
   }
 
@@ -314,6 +320,7 @@ export function AddTransactionClient({
     setDescription("");
     setNotes("");
     setCategoryId("");
+    setSpendTagId(null);
   }
 
   async function save(another = false) {
@@ -351,6 +358,9 @@ export function AddTransactionClient({
         notes: notes.trim() || null,
         account: accountNumber,
         source: "manual",
+        // Leave spendTagId unset when no chip is picked so auto-tag runs from
+        // the recurring item or merchant's last tag.
+        ...(mode === "expense" && spendTagId != null ? { spendTagId } : {}),
         // An explicit "Disponible en" pick is stored as-is; without one the server
         // applies the automatic rule.
         ...(direction === "income" && fundsOverride != null ? { fundsMonth: fundsOverride, fundsMonthManual: true } : {}),
@@ -409,6 +419,30 @@ export function AddTransactionClient({
       className="flex w-full shrink-0 [&>button]:flex-1"
     />
   );
+
+  const spendTagChips =
+    mode === "expense" && spendTags.length > 0 ? (
+      <div role="group" aria-label={t("forLabel")} className="flex flex-wrap items-center gap-2">
+        {spendTags.map((tag) => {
+          const active = spendTagId === tag.id;
+          return (
+            <button
+              key={tag.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSpendTagId(active ? null : tag.id)}
+              className={cn(
+                "inline-flex h-10 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-colors",
+                active ? "bg-clear-primary text-clear-primary-ink" : isDesktop ? "bg-clear-tile text-clear-ink hover:bg-clear-line" : "bg-clear-card text-clear-ink active:bg-clear-line",
+              )}
+            >
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={tag.color ? { backgroundColor: tag.color } : undefined} />
+              <span className="truncate">{tag.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
 
   const status = (error || savedOne || queuedSaved) && (
     <p role="status" className={cn("m-0 text-[13px] font-semibold", error ? "text-clear-negative" : "text-clear-positive")}>
@@ -701,6 +735,12 @@ export function AddTransactionClient({
                   </button>
                 </ClearField>
               )}
+              {spendTagChips && (
+                <div className="col-span-2 flex flex-col gap-1.5">
+                  <span className="px-1 text-[13px] font-bold text-clear-ink-2">{t("forLabel")}</span>
+                  {spendTagChips}
+                </div>
+              )}
               <ClearField label={t("note")} htmlFor={`${ids}-note`} className="col-span-2">
                 <ClearInput id={`${ids}-note`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notePlaceholder")} />
               </ClearField>
@@ -893,6 +933,11 @@ export function AddTransactionClient({
           </button>
         )}
       </div>
+      {spendTagChips && (
+        <div className="flex shrink-0 justify-center">
+          {spendTagChips}
+        </div>
+      )}
 
       <div className="mt-auto shrink-0 pt-2">
         <Keypad

@@ -12,13 +12,15 @@ import { NetWorthRangeControl } from "@/app/net-worth/net-worth-range-control";
 import { parseNetWorthRange } from "@/lib/net-worth-history";
 import { AnalyticsTab, InsightsFilters } from "./analytics-tab";
 import { HealthTab } from "./health-tab";
+import { PeopleTab } from "./people-tab";
+import { PeriodSelector } from "./period-selector";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; tab?: string; range?: string; cmpA?: string; cmpB?: string; cat?: string; acct?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; tab?: string; range?: string; cmpA?: string; cmpB?: string; cat?: string; acct?: string; months?: string; view?: string }>;
 }) {
   const sp = await searchParams;
   const cookieStore = await cookies();
@@ -39,13 +41,16 @@ export default async function ReportsPage({
   // defaults to the configured budget period rather than the plain calendar month
   // getDateRange falls back to. Trends reads its own period from the URL (range, or a
   // picked from/to) and never the cookie.
-  if (!enrichedSp.from && !enrichedSp.to && activeTab === "rapporten") {
+  if (!enrichedSp.from && !enrichedSp.to && (activeTab === "rapporten" || activeTab === "people")) {
     const budgetOverview = await getBudgetOverview(financialMonth).catch(() => null);
     if (budgetOverview?.budget) {
       from = budgetOverview.from;
       to = budgetOverview.to;
     }
   }
+  const peopleMonths: 6 | 12 = sp.months === "12" ? 12 : 6;
+  const peopleLayout: "stacked" | "grouped" = sp.view === "grouped" ? "grouped" : "stacked";
+  const peopleBudgetOverview = activeTab === "people" ? await getBudgetOverview(financialMonth).catch(() => null) : null;
   const trendsSp = { range: sp.range, from: sp.from, to: sp.to };
   const trendsHeading = activeTab === "trends" ? await getTrendsHeading(trendsSp, financialMonth) : null;
   const dateLocale = intlLocale(locale);
@@ -62,6 +67,7 @@ export default async function ReportsPage({
       ? trendsHeading.running
         ? t("subtitle.trendsRunning", { period: trendsHeading.period, ...trendsHeading.running })
         : t("subtitle.trends", { period: trendsHeading.period })
+    : activeTab === "people" ? t("subtitle.people", { period: overviewPeriod })
     : activeTab === "vermogen" ? t("subtitle.netWorth")
     : activeTab === "prognose" ? t("subtitle.forecast")
     : t("subtitle.health");
@@ -73,7 +79,7 @@ export default async function ReportsPage({
         <div className="flex min-w-0 flex-col gap-1.5">
           <h1 className="m-0 text-[26px] font-extrabold tracking-[-0.03em] lg:text-[40px]">{t("title")}</h1>
           {/* Phones keep the period line under the title on Overview and Trends; desktop names the tab. */}
-          <span className="text-sm text-clear-ink-2 lg:hidden">{activeTab === "rapporten" ? overviewPeriod : trendsHeading ? trendsHeading.period : null}</span>
+          <span className="text-sm text-clear-ink-2 lg:hidden">{activeTab === "rapporten" || activeTab === "people" ? overviewPeriod : trendsHeading ? trendsHeading.period : null}</span>
           <span className="hidden text-base text-clear-ink-2 lg:inline">{subtitle}</span>
         </div>
         <div className="flex items-center gap-2.5">
@@ -85,6 +91,15 @@ export default async function ReportsPage({
           )}
           {(activeTab === "rapporten" || activeTab === "trends") && (
             <InsightsFilters from={from} to={to} financialMonth={financialMonth} tab={activeTab} trendsSp={trendsSp} />
+          )}
+          {activeTab === "people" && (
+            <PeriodSelector
+              from={from}
+              to={to}
+              financialMonth={financialMonth}
+              budgetPeriod={peopleBudgetOverview?.budget ? { from: peopleBudgetOverview.from, to: peopleBudgetOverview.to } : null}
+              tab="people"
+            />
           )}
           {activeTab === "vermogen" && <NetWorthHeadingActions />}
         </div>
@@ -106,6 +121,9 @@ export default async function ReportsPage({
       {activeTab === "rapporten" && <AnalyticsTab from={from} to={to} financialMonth={financialMonth} categoryIds={categoryIds} accounts={accounts} />}
       {activeTab === "trends" && (
         <TrendsTab {...trendsSp} cmpA={sp.cmpA} cmpB={sp.cmpB} categoryIds={categoryIds} accounts={accounts} financialMonth={financialMonth} />
+      )}
+      {activeTab === "people" && (
+        <PeopleTab from={from} to={to} financialMonth={financialMonth} monthsCount={peopleMonths} chartLayout={peopleLayout} />
       )}
       {activeTab === "vermogen" && <NetWorthTab range={sp.range} />}
       {activeTab === "prognose" && (

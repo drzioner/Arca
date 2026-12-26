@@ -30,6 +30,7 @@ const ROW_TONES: Record<SettingsPanelKey, ClearTone> = {
   security: "stone",
   accounts: "sky",
   categories: "mint",
+  spendTags: "rose",
   recurring: "butter",
   merchants: "lilac",
   financialMonth: "peach",

@@ -13,6 +13,8 @@ import { Segmented } from "@/components/clear/segmented";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { Icon } from "@/components/icon";
+import { SpendTagChip } from "@/components/spend-tag-chip";
+import type { SpendTagLite } from "@/lib/spend-tag-shared";
 import type { Category } from "@/db/schema";
 import { formatEur, currencySymbol } from "@/lib/format";
 import { allocateByCounts, amountsMatch, roundToCents, type TransactionSplitRow } from "@/lib/transaction-splits";
@@ -26,6 +28,7 @@ type DraftSplit = {
   categoryId: string;
   amount: string;
   count: string;
+  spendTagId: string;
 };
 
 interface SplitTransactionDialogProps {
@@ -37,6 +40,9 @@ interface SplitTransactionDialogProps {
   totalAmount: number;
   categories: Category[];
   initialSplits: TransactionSplitRow[];
+  spendTags?: SpendTagLite[];
+  /** Parent transaction's tag (splits without one inherit it). */
+  parentSpendTagId?: number | null;
 }
 
 /** "12.5" → "12,50": the inputs take a comma as the decimal separator. */
@@ -59,7 +65,7 @@ function sharedFromSaved(saved: SharedSaved, total: number): SharedDraft {
 
 function createEqualAmountDrafts(totalAmount: number, parts = 2): DraftSplit[] {
   const amounts = allocateByCounts(totalAmount, Array.from({ length: parts }, () => 1));
-  return amounts.map((amount) => ({ uid: crypto.randomUUID(), categoryId: "", amount: toInput(amount), count: "1" }));
+  return amounts.map((amount) => ({ uid: crypto.randomUUID(), categoryId: "", amount: toInput(amount), count: "1", spendTagId: "" }));
 }
 
 /**
@@ -76,6 +82,8 @@ export function SplitTransactionDialog({
   totalAmount,
   categories,
   initialSplits,
+  spendTags = [],
+  parentSpendTagId = null,
 }: SplitTransactionDialogProps) {
   const t = useTranslations("transactions.split");
   const router = useRouter();
@@ -83,7 +91,13 @@ export function SplitTransactionDialog({
   const [mode, setMode] = useState<"amount" | "count">("amount");
   const [splits, setSplits] = useState<DraftSplit[]>(() =>
     initialSplits.length > 0
-      ? initialSplits.map((split) => ({ uid: String(split.id), categoryId: String(split.categoryId ?? ""), amount: toInput(split.amount), count: "1" }))
+      ? initialSplits.map((split) => ({
+          uid: String(split.id),
+          categoryId: String(split.categoryId ?? ""),
+          amount: toInput(split.amount),
+          count: "1",
+          spendTagId: split.spendTagId != null ? String(split.spendTagId) : "",
+        }))
       : createEqualAmountDrafts(totalAmount),
   );
   const [picking, setPicking] = useState<number | null>(null);
@@ -137,7 +151,7 @@ export function SplitTransactionDialog({
 
   function addSplit() {
     // A new part starts with whatever is still unallocated.
-    setSplits((current) => [...current, { uid: crypto.randomUUID(), categoryId: "", amount: left > 0 ? toInput(left) : "", count: "1" }]);
+    setSplits((current) => [...current, { uid: crypto.randomUUID(), categoryId: "", amount: left > 0 ? toInput(left) : "", count: "1", spendTagId: "" }]);
   }
 
   function removeSplit(index: number) {
@@ -172,7 +186,11 @@ export function SplitTransactionDialog({
       return patch({ id: transactionId, ...sharedPayload }, t("errors.saveFailed"));
     }
     if (splits.length < 2) return setError(t("errors.minParts"));
-    const payload = splits.map((split, index) => ({ categoryId: Number(split.categoryId), amount: computedAmounts[index] }));
+    const payload = splits.map((split, index) => ({
+      categoryId: Number(split.categoryId),
+      amount: computedAmounts[index],
+      spendTagId: split.spendTagId ? Number(split.spendTagId) : null,
+    }));
     if (payload.some((split) => !Number.isInteger(split.categoryId) || split.categoryId <= 0)) return setError(t("errors.chooseEach"));
     if (payload.some((split) => split.amount <= 0)) return setError(mode === "count" ? t("errors.positiveCount") : t("errors.positiveAmount"));
     if (!amountsMatch(payload.reduce((sum, split) => sum + split.amount, 0), totalAmount)) return setError(t("errors.sumMismatch"));
@@ -248,8 +266,10 @@ export function SplitTransactionDialog({
             const category = categories.find((c) => String(c.id) === split.categoryId);
             const n = index + 1;
             const name = category?.name ?? t("chooseCategory");
+            const parentTag = parentSpendTagId != null ? spendTags.find((tag) => tag.id === parentSpendTagId) : undefined;
             return (
-              <div key={split.uid} className="flex items-center gap-2.5 rounded-clear-tile bg-clear-tile p-2.5">
+              <div key={split.uid} className="flex flex-col gap-2 rounded-clear-tile bg-clear-tile p-2.5">
+                <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setPicking(index)}
@@ -311,6 +331,39 @@ export function SplitTransactionDialog({
                 >
                   <IconX className="size-[18px]" stroke={2} aria-hidden />
                 </button>
+                </div>
+                {spendTags.length > 0 && (
+                  <div role="group" aria-label={t("forLabel")} className="flex flex-wrap items-center gap-1.5 pl-1">
+                    <button
+                      type="button"
+                      aria-pressed={!split.spendTagId}
+                      onClick={() => updateSplit(index, { spendTagId: "" })}
+                      className={cn(
+                        "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors",
+                        !split.spendTagId ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-card text-clear-ink-2 hover:bg-clear-line",
+                      )}
+                    >
+                      {parentTag ? t("forInherit", { name: parentTag.name }) : t("forNone")}
+                    </button>
+                    {spendTags.map((tag) => {
+                      const active = split.spendTagId === String(tag.id);
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => updateSplit(index, { spendTagId: active ? "" : String(tag.id) })}
+                          className={cn(
+                            "inline-flex h-7 cursor-pointer items-center rounded-full transition-colors",
+                            active ? "ring-2 ring-clear-ink ring-offset-1 ring-offset-clear-tile" : "opacity-80 hover:opacity-100",
+                          )}
+                        >
+                          <SpendTagChip name={tag.name} color={tag.color} className="h-7" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}

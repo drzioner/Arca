@@ -15,6 +15,7 @@ import { firstPaymentDate } from "@/lib/debt-terms";
 import { syncLinkedBillsPeriod } from "@/lib/debt-bill-sync";
 import { normalizeMatchPatterns } from "@/lib/recurring-patterns";
 import { FUNDING_MODES, recalculateFundsMonths } from "@/lib/funding-month";
+import { spendTagExists } from "@/lib/spend-tags";
 import { transactions } from "@/db/schema";
 
 // When a bill linked to a debt has its start date changed, mirror it back onto the debt
@@ -141,6 +142,7 @@ export async function GET() {
       sharedWithCount: recurringItems.sharedWithCount,
       isReimbursement: recurringItems.isReimbursement,
       fundingMode: recurringItems.fundingMode,
+      spendTagId: recurringItems.spendTagId,
       planTotal: recurringItems.planTotal,
       planParts: recurringItems.planParts,
     })
@@ -167,6 +169,13 @@ export async function POST(req: NextRequest) {
   if (!parsed) return unknownBudgetType();
   const validated = storedFundingMode(parsed);
   if (!validated) return NextResponse.json({ error: "Unknown funding mode" }, { status: 400 });
+  if ("spendTagId" in validated && validated.spendTagId !== null && validated.spendTagId !== undefined) {
+    const tagId = Number(validated.spendTagId);
+    if (!Number.isInteger(tagId) || tagId <= 0 || !(await spendTagExists(tagId))) {
+      return NextResponse.json({ error: "Unknown spend tag" }, { status: 400 });
+    }
+    validated.spendTagId = tagId;
+  }
   const body = withConsistentAmount(validated);
   if (!body) return invalidRange();
   const existing = await findRecurringItemByName(body.name ?? "");
@@ -194,6 +203,13 @@ export async function PATCH(req: NextRequest) {
   if (!parsed) return unknownBudgetType();
   const validated = storedFundingMode(parsed);
   if (!validated) return NextResponse.json({ error: "Unknown funding mode" }, { status: 400 });
+  if ("spendTagId" in validated && validated.spendTagId !== null && validated.spendTagId !== undefined) {
+    const tagId = Number(validated.spendTagId);
+    if (!Number.isInteger(tagId) || tagId <= 0 || !(await spendTagExists(tagId))) {
+      return NextResponse.json({ error: "Unknown spend tag" }, { status: 400 });
+    }
+    validated.spendTagId = tagId;
+  }
   const [current] = await db.select().from(recurringItems).where(eq(recurringItems.id, id));
   if (!current) return NextResponse.json({ error: "Recurring item not found" }, { status: 404 });
   const body = withConsistentAmount(validated, current);

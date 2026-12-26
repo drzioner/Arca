@@ -4,6 +4,17 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.39.0 — 2026-12-26
+Etiquetas «Para» para repartir gastos entre personas y el hogar
+
+### ✨ Novedades
+- **Etiquetas «Para» editables en Ajustes › Etiquetas «Para»:** añade, renombra, reordena o elimina etiquetas (nombre y color) para indicar para quién es cada gasto. Se siembra únicamente una etiqueta genérica inicial («Hogar» / «Household» / «Huishouden»). Al eliminar una etiqueta, sus movimientos, divisiones y gastos recurrentes quedan sin asignar sin borrar ningún dato.
+- **Totalmente informativo:** los presupuestos, saldos, deudas, categorías, dinero libre, pronósticos y totales de Resumen calculan exactamente igual que antes.
+- **Divisiones con etiqueta propia:** cada parte de un movimiento dividido puede llevar su propia etiqueta; si no se elige una, hereda la del movimiento.
+- **Etiquetado automático sin esfuerzo extra:** un gasto nuevo (manual, importación o alerta bancaria) toma primero la etiqueta de su gasto recurrente y, si no tiene, la última etiqueta que elegiste manualmente para ese comercio. Nunca sobrescribe una etiqueta elegida por ti y limpiar una etiqueta a mano se respeta siempre. Al etiquetar un movimiento ligado a un recurrente, el detalle ofrece recordarla en ese recurrente.
+- **Controles rápidos en móvil y escritorio:** chips opcionales al añadir un gasto y en Necesita revisión (nunca obligatorios), filtro y chip visible en cada fila de Actividad, asignación masiva y selector en el panel de detalle.
+- **Nueva pestaña «Por persona» en Análisis:** gasto por etiqueta del mes financiero elegido con porcentaje y variación frente al mes anterior, vista mensual de los últimos 6 o 12 meses (apilada o agrupada) reutilizando el sistema de gráficos SVG y tokens Clear, categorías principales con enlace a los movimientos filtrados y bloque «Sin asignar» con acceso directo para asignar gastos.
+
 ## 1.38.1 — 2026-12-26
 Menos avisos de gasto inusual
 

@@ -187,8 +187,27 @@ export const transactions = sqliteTable("transactions", {
   // it is never recalculated, while an automatic one is whenever date, category or the
   // recurring link changes (src/lib/funding-month.ts).
   fundsMonthManual: integer("funds_month_manual", { mode: "boolean" }).notNull().default(false),
+  // Optional "For" tag: who the expense is for (at most one). Deleted tags leave rows
+  // untagged (ON DELETE SET NULL). `spendTagManual` locks in user choices (including
+  // clearing by hand) so auto-tagging never overwrites them.
+  spendTagId: integer("spend_tag_id").references(() => spendTags.id, { onDelete: "set null" }),
+  spendTagManual: integer("spend_tag_manual", { mode: "boolean" }).notNull().default(false),
+  spendTagSetAt: text("spend_tag_set_at"),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
+
+// ─── Spend tags ("For" / "Para" / "Voor") ──────────────────────────────────
+// Household-editable list saying who an expense is for (e.g. Household, Person A,
+// Person B). Purely informational: never changes balances, budgets or reports totals.
+export const spendTags = sqliteTable("spend_tags", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  color: text("color"),
+  position: integer("position").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+export type SpendTag = typeof spendTags.$inferSelect;
+export type NewSpendTag = typeof spendTags.$inferInsert;
 
 export const transactionSplits = sqliteTable("transaction_splits", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -197,6 +216,8 @@ export const transactionSplits = sqliteTable("transaction_splits", {
     .references(() => transactions.id, { onDelete: "cascade" }),
   amount: real("amount").notNull(),
   categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
+  // Optional per-split "For" tag; null inherits the parent transaction's spendTagId.
+  spendTagId: integer("spend_tag_id").references(() => spendTags.id, { onDelete: "set null" }),
   position: integer("position").notNull().default(0),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
@@ -292,6 +313,8 @@ export const recurringItems = sqliteTable("recurring_items", {
   // "automatic" (the income-funding window, stored as NULL), "same_month" or
   // "next_month". NULL = automatic. Two people can be paid on different schedules.
   fundingMode: text("funding_mode"),
+  // Optional default "For" tag for new expenses linked to this recurring item.
+  spendTagId: integer("spend_tag_id").references(() => spendTags.id, { onDelete: "set null" }),
 });
 
 // ─── Recurring suggestions ──────────────────────────────────────────────────
