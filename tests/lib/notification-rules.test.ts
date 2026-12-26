@@ -100,7 +100,7 @@ describe("paydayCheckIn", () => {
       kind: "paydayCheckIn",
       subject: "2026-10",
       params: { amount: 812.5 },
-      href: "/",
+      href: "/payday",
     });
   });
 

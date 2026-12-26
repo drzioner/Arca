@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.41.0 — 2026-12-26
+Asistente de día de pago en una sola pantalla
+
+### ✨ Novedades
+- **Planifica cada pago en una sola pantalla (`/payday`):** cuando llega tu sueldo, ves paso a paso lo que tienes en tus cuentas, los recibos y cuotas comprometidos hasta el próximo pago (agrupados en Hogar, Apoyo a la familia, Suscripciones, Deudas y Otros), tus presupuestos del día a día con el promedio de los últimos 3 meses, cuánto apartar para tu colchón de emergencia y si quieres hacer un abono extra a la deuda con mayor tasa (mostrando meses e intereses ahorrados).
+- **Una sola cifra de «Libre» en toda la app:** al confirmar el plan, lo pendiente del colchón y del abono extra se reserva en el mismo cálculo de «Libre hasta el próximo pago» que usan Inicio, el editor de Presupuesto y el asistente. En cuanto haces la transferencia de ahorro o el abono a la deuda, esa reserva se libera para no restar el dinero dos veces. Sin plan guardado, las cifras siguen exactamente iguales.
+- **Cuando el dinero no alcanza:** si el ciclo queda en negativo, el asistente te dice cuánto falta en palabras claras, sugiere cero para colchón y extra, y te muestra opciones concretas de tus propios datos (suscripciones que podrías pausar y presupuestos por encima de su promedio de 3 meses).
+- **Ciclos largos y ajuste solo para este ciclo:** avisa cuando un ciclo dura más de 31 días y permite ajustar los límites solo para el mes que financia ese sueldo sin tocar tus presupuestos habituales.
+- **Entradas claras:** tarjeta en Inicio cuando llega un nuevo sueldo sin plan, resumen compacto de progreso (hechos / pendientes) cuando ya confirmaste el plan, enlace permanente desde Plan › Presupuesto y notificación de día de pago apuntando directo al asistente. Confirmar nunca mueve dinero ni crea metas automáticas.
+
 ## 1.40.0 — 2026-12-26
 Cuentas más claras, sin cobros contados dos veces y mejor vista en celular
 

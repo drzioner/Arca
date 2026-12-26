@@ -11,6 +11,7 @@ import { isSpendingKind } from "@/lib/money-kind";
 import { loadMovements } from "@/lib/money-flow";
 import { roundToCents } from "@/lib/transaction-splits";
 import { computeFreeBreakdown, type FreeBreakdown, type FreeCategoryInput } from "@/lib/free-money-calc";
+import { loadCyclePlanState, type FreePlanState } from "@/lib/payday-plan-store";
 
 // The data behind the "Libre hasta el próximo pago" figure (docs/money-semantics.md).
 // The cycle is [last payday, next payday), from the salary recurring item and the last
@@ -23,6 +24,10 @@ export interface FreeMoneyState {
   /** Last payday (cycle start) and next payday (cycle end, excluded). */
   since: string;
   until: string;
+  /** Financial month the cycle's last salary funds (YYYY-MM). */
+  fundsMonth: string;
+  /** True when the cycle started from an actual Salary movement (not just a schedule). */
+  salaryArrived: boolean;
   nextPaydayName: string;
   accounts: number;
   bills: number;
@@ -31,6 +36,8 @@ export interface FreeMoneyState {
   recurringMode: Awaited<ReturnType<typeof getBudgetRecurringMode>>;
   /** Every budgetable category, with its cycle spend and limits (editor live preview too). */
   categories: FreeCategoryInput[];
+  /** Confirmed payday plan for this cycle, or null when none is saved. */
+  plan: FreePlanState | null;
   breakdown: FreeBreakdown;
 }
 
@@ -239,10 +246,16 @@ export async function getFreeMoneyState(
   }));
 
   const hasOverall = (overview.budget?.amount ?? 0) > 0;
+  const plan = await loadCyclePlanState({
+    since: lastPayday,
+    cycleTo,
+    cycleMovements: cycle.movements,
+  });
   const breakdown = computeFreeBreakdown({
     categories: categoriesInput,
     accounts: cashFlow.current,
     bills,
+    planReservation: plan?.totalReserved ?? 0,
     hasOverall,
     recurringMode,
   });
@@ -250,6 +263,8 @@ export async function getFreeMoneyState(
   return {
     since: lastPayday,
     until: nextPayday,
+    fundsMonth,
+    salaryArrived: lastSalary != null,
     nextPaydayName: next.item.friendlyName ?? next.item.name,
     accounts: cashFlow.current,
     bills,
@@ -257,6 +272,7 @@ export async function getFreeMoneyState(
     hasOverall,
     recurringMode,
     categories: categoriesInput,
+    plan,
     breakdown,
   };
 }

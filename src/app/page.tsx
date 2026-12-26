@@ -37,6 +37,7 @@ import { GetStartedCard } from "@/app/_home/get-started";
 import { SetSalaryButton } from "@/app/_home/set-salary-button";
 import { HomeTips } from "@/app/_home/home-tips";
 import { HomeReviewCard, type HomeReviewItem } from "@/app/_home/home-review";
+import { PaydayCard } from "@/app/_home/payday-card";
 import { APP_VERSION } from "@/lib/app-version";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { getBuildInfo } from "@/lib/build-info";
@@ -309,11 +310,20 @@ export default async function HomePage({
             accounts: freeState.accounts,
             bills: freeState.bills,
             billsEstimated: freeState.billsEstimated,
+            planReserved: freeState.plan?.totalReserved ?? 0,
             amount: freeState.breakdown.amount,
             shortfall: freeState.breakdown.shortfall,
             categories: freeState.breakdown.categories,
           } : null}
         />
+        {freeState && (
+          <PaydayCard
+            until={shortDate(freeState.until)}
+            salaryArrived={freeState.salaryArrived}
+            plan={freeState.plan}
+            className="col-span-full lg:order-2"
+          />
+        )}
         <HomeReviewCard items={reviewItems} className="col-span-full lg:order-2" />
         {hasTransactions ? (
           <>

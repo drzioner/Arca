@@ -1202,3 +1202,24 @@ export const userAppLocks = sqliteTable("user_app_locks", {
   webauthnCredential: text("webauthn_credential"),
   webauthnChallenge: text("webauthn_challenge"),
 });
+
+// ─── Payday plans ────────────────────────────────────────────────────────────
+// One confirmed plan per payday cycle (keyed by cycle_since = the date the cycle's
+// salary arrived). Stores only the planned cushion contribution and extra debt payment;
+// category budgets stay in budget_targets (defaults or the funds month's target).
+// Until matching movements appear in the cycle, free-money reserves the remaining
+// planned amounts so Home, Budget and /payday always show one Libre figure.
+export const paydayPlans = sqliteTable("payday_plans", {
+  cycleSince: text("cycle_since").primaryKey(), // ISO date YYYY-MM-DD
+  cycleUntil: text("cycle_until").notNull(), // ISO date YYYY-MM-DD
+  fundsMonth: text("funds_month").notNull(), // YYYY-MM
+  cushionGoalId: integer("cushion_goal_id").references(() => goals.id, { onDelete: "set null" }),
+  cushionAmount: real("cushion_amount").notNull().default(0),
+  extraDebtId: integer("extra_debt_id").references(() => debts.id, { onDelete: "set null" }),
+  extraDebtAmount: real("extra_debt_amount").notNull().default(0),
+  confirmedBy: integer("confirmed_by").references(() => users.id, { onDelete: "set null" }),
+  confirmedAt: text("confirmed_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+export type PaydayPlan = typeof paydayPlans.$inferSelect;
+export type NewPaydayPlan = typeof paydayPlans.$inferInsert;

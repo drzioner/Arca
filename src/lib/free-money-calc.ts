@@ -49,6 +49,8 @@ export interface FreeBreakdown {
   categories: FreeCategoryRow[];
   /** Σ max(0, left − pendingBills): the part added on top of the forecast's bills. */
   categoryExtra: number;
+  /** Unreleased cushion + extra debt amounts reserved by the cycle's confirmed payday plan. */
+  planReservation: number;
   amount: number;
   shortfall: number;
 }
@@ -57,28 +59,43 @@ export interface FreeBreakdownInput {
   categories: readonly FreeCategoryInput[];
   /** Default-budget values being previewed (categoryId → amount). Absent: use defaultBudget. */
   limits?: Record<number, number>;
+  /** Optional cycle-only overrides being previewed (categoryId → amount | null).
+   *  When present, overrides `cat.monthBudget` without altering defaultBudget. */
+  monthLimits?: Record<number, number | null>;
   accounts: number;
   bills: number;
+  /** Unreleased cushion + extra debt amounts reserved by the cycle's confirmed payday plan. */
+  planReservation?: number;
   hasOverall: boolean;
   recurringMode: BudgetRecurringMode;
 }
 
 /** The limit a category effectively has for the cycle: the funds month's target when one
  *  is set, else the default (or the draft value in the editor's preview). */
-export function effectiveLimit(cat: Pick<FreeCategoryInput, "categoryId" | "defaultBudget" | "monthBudget">, limits?: Record<number, number>): number {
+export function effectiveLimit(
+  cat: Pick<FreeCategoryInput, "categoryId" | "defaultBudget" | "monthBudget">,
+  limits?: Record<number, number>,
+  monthLimits?: Record<number, number | null>,
+): number {
+  if (monthLimits && cat.categoryId in monthLimits) {
+    const override = monthLimits[cat.categoryId];
+    if (override != null) return override;
+    if (limits && cat.categoryId in limits) return limits[cat.categoryId] ?? 0;
+    return cat.defaultBudget;
+  }
   if (cat.monthBudget != null) return cat.monthBudget;
   if (limits && cat.categoryId in limits) return limits[cat.categoryId] ?? 0;
   return cat.defaultBudget;
 }
 
-export function computeFreeBreakdown({ categories, limits, accounts, bills, hasOverall, recurringMode }: FreeBreakdownInput): FreeBreakdown {
+export function computeFreeBreakdown({ categories, limits, monthLimits, accounts, bills, planReservation = 0, hasOverall, recurringMode }: FreeBreakdownInput): FreeBreakdown {
   const byId = new Map(categories.map((c) => [c.categoryId, c]));
   const childrenOf = new Map<number, FreeCategoryInput[]>();
   for (const c of categories) {
     if (c.parentCategoryId == null) continue;
     childrenOf.set(c.parentCategoryId, [...(childrenOf.get(c.parentCategoryId) ?? []), c]);
   }
-  const limitOf = (c: FreeCategoryInput) => effectiveLimit(c, limits);
+  const limitOf = (c: FreeCategoryInput) => effectiveLimit(c, limits, monthLimits);
   const hasOwnBudget = (c: FreeCategoryInput) => limitOf(c) > 0;
   const parent = (c: FreeCategoryInput) => (c.parentCategoryId != null ? byId.get(c.parentCategoryId) : undefined);
   const budgeted = (c: FreeCategoryInput) => hasOwnBudget(c) || (parent(c) != null && hasOwnBudget(parent(c)!));
@@ -117,6 +134,7 @@ export function computeFreeBreakdown({ categories, limits, accounts, bills, hasO
       reserve: roundToCents(reserve),
     });
   }
-  const amount = roundToCents(accounts - bills - categoryExtra);
-  return { categories: rows, categoryExtra: roundToCents(categoryExtra), amount, shortfall: Math.max(0, -amount) };
+  const reservedPlan = Math.max(0, roundToCents(planReservation));
+  const amount = roundToCents(accounts - bills - categoryExtra - reservedPlan);
+  return { categories: rows, categoryExtra: roundToCents(categoryExtra), planReservation: reservedPlan, amount, shortfall: Math.max(0, -amount) };
 }

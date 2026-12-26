@@ -16,12 +16,14 @@ export function FreeBreakdown({
   accounts,
   bills,
   billsEstimated,
+  planReserved = 0,
   amount,
   categories,
 }: {
   accounts: number;
   bills: number;
   billsEstimated: boolean;
+  planReserved?: number;
   amount: number;
   categories: FreeCategoryRow[];
 }) {
@@ -55,6 +57,12 @@ export function FreeBreakdown({
             <span className="text-clear-ink-2">{t("bills")}</span>
             <span className="font-bold tabular-nums"><MoneyText>{approx(formatEur(bills), billsEstimated)}</MoneyText></span>
           </div>
+          {planReserved > 0 && (
+            <div className={row}>
+              <span className="text-clear-ink-2">{t("planReserved")}</span>
+              <span className="font-bold tabular-nums"><MoneyText>{formatEur(planReserved)}</MoneyText></span>
+            </div>
+          )}
         </div>
         {categories.length > 0 && (
           <div className="flex flex-col gap-1.5 border-t border-clear-line pt-2.5">

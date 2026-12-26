@@ -31,6 +31,7 @@ export interface HomeHeroFree {
   accounts: number;
   bills: number;
   billsEstimated: boolean;
+  planReserved?: number;
   amount: number;
   shortfall: number;
   categories: FreeCategoryRow[];
@@ -83,6 +84,7 @@ export async function HomeHero({
               accounts={free.accounts}
               bills={free.bills}
               billsEstimated={free.billsEstimated}
+              planReserved={free.planReserved ?? 0}
               amount={free.amount}
               categories={free.categories}
             />
