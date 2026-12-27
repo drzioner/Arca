@@ -166,7 +166,7 @@ export async function AnalyticsTab({
   const summaryKey = ["v4", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(","), situation].join("|");
   const cachedSummary = aiSummaryReady ? await getCachedSummary(summaryKey) : null;
   const summarySubtitle =
-    data.ongoing && data.hint ? t("rangeDaysLeft", { range: rangeLabel, count: data.hint.daysLeft }) : rangeLabel;
+    data.ongoing && data.periodDaysLeft != null ? t("rangeDaysLeft", { range: rangeLabel, count: data.periodDaysLeft }) : rangeLabel;
 
   // Months by name in sentences ("€210 less than September"), for month-long periods.
   const nameOfMonth = (start: string, end: string): PeriodName | null => {

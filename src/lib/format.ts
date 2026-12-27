@@ -241,3 +241,8 @@ export function formatSignedEur(
   const prefix = sign === "none" ? "" : amount < 0 ? "−" : sign === "always" && amount > 0 ? "+" : "";
   return `${prefix}${formatted}`;
 }
+
+/** "30 Jan": a YYYY-MM-DD date in a sentence. */
+export function shortDate(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T00:00:00`));
+}

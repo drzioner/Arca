@@ -1,9 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Amount } from "@/components/clear/amount";
 import { ClearCard } from "@/components/clear/card";
 import { ClearChip } from "@/components/clear/chip";
 import { MoneyText } from "@/components/clear/money";
-import { formatEurWhole } from "@/lib/format";
+import { formatEurWhole, shortDate } from "@/lib/format";
 import { runningTotalPlot, type RunningTotals } from "@/lib/period-facts";
 import { cn } from "@/lib/utils";
 import type { Change, SafeToSpendHint } from "./overview-cards";
@@ -60,6 +60,7 @@ export async function OverviewHero({
   className?: string;
 }) {
   const t = await getTranslations("insights.overview");
+  const locale = await getLocale();
   const previous = previousMonth?.long ?? "none";
   const previousShort = previousMonth?.short ?? "none";
   const bold = (chunks: React.ReactNode) => <b className="font-semibold text-clear-hero-ink">{chunks}</b>;
@@ -84,7 +85,7 @@ export async function OverviewHero({
   const pace =
     committed == null
       ? null
-      : budget == null
+      : budget == null || (left?.until != null && left.amount < 0) // nothing is "left" while money is missing
         ? t.rich("hero.committed", amounts)
         : committed <= budget
           ? t.rich("hero.committedInside", { ...amounts, budget: formatEurWhole(budget), left: formatEurWhole(budget - committed) })
@@ -140,8 +141,8 @@ export async function OverviewHero({
           <HeroTile label={t("saved")} value={saved} chip={savedPct != null ? t("hero.savedShare", { pct: savedPct }) : null} />
           {left ? (
             <HeroTile
-              label={t("hero.leftToSpend")}
-              value={left.amount}
+              label={left.until ? t(left.amount < 0 ? "hero.missingUntil" : "hero.freeUntil", { date: shortDate(left.until, locale) }) : t("hero.leftToSpend")}
+              value={left.until ? Math.abs(left.amount) : left.amount}
               chip={left.amount > 0 ? t("hero.perDayDays", { amount: formatEurWhole(left.perDay), count: left.daysLeft }) : t("hero.daysToGo", { count: left.daysLeft })}
             />
           ) : (

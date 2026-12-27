@@ -271,6 +271,7 @@ interface Plan {
   steps: string[];
   concept: MonthlyReviewPayload["concept"];
   sparse: boolean;
+  taughtInterestOf: string | null;
 }
 
 /** The next steps and the concept of the month, most urgent first: what is missing, then
@@ -333,7 +334,8 @@ function planMonth(input: {
           ? { topic: phrases.cushionTopic, meaning: phrases.cushionMeaning, example: phrases.cushionExample(monthsText(locale, cushion.monthsCovered), monthsText(locale, cushion.targetMonths)) }
           : { topic: phrases.budgetTopic, meaning: phrases.budgetMeaning, example: biggest ? phrases.budgetExample(biggest.label, money(biggest.spent)) : phrases.budgetNoDataExample };
 
-  return { steps: steps.slice(0, MAX_STEPS), concept, sparse };
+  // The concept tells this loan's interest: no observation needs to tell it too.
+  return { steps: steps.slice(0, MAX_STEPS), concept, sparse, taughtInterestOf: loan?.label ?? null };
 }
 
 function monthsText(locale: string, months: number): string {
@@ -465,8 +467,9 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
     if (liquidSavings != null) savingsCushion.savings = money(liquidSavings);
   }
 
-  const { steps, concept, sparse } = planMonth({ build: input, phrases, money, categories, debts: localDebts });
+  const { steps, concept, sparse, taughtInterestOf } = planMonth({ build: input, phrases, money, categories, debts: localDebts });
   const anomalies = Math.max(0, Math.round(input.pendingAnomalies.total));
+  for (const row of payloadDebts) if (row.name === taughtInterestOf) delete row.interestPerMonthAbout;
 
   const payload: MonthlyReviewPayload = {
     month: new Intl.DateTimeFormat(intlLocale(locale), { month: "long", year: "numeric" }).format(new Date(`${input.month}-01T12:00:00`)),

@@ -4,6 +4,8 @@ import { banks, categories } from "@/db/schema";
 import { getBudgetOverview } from "@/lib/budget-overview";
 import { getBudgetRecurringMode } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES } from "@/lib/bill-status";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { libreNow } from "@/lib/libre-now";
 import { currentFinancialMonth, daysInclusive, shiftDate, todayStr, type FinancialMonthConfig } from "@/lib/date-range";
 import { loadMovements, type Movement } from "@/lib/money-flow";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
@@ -184,6 +186,23 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
     };
   }
 
+  // Days left of the period on screen, for its subtitle: "hint" may run to payday instead.
+  const periodDaysLeft = hint?.daysLeft ?? null;
+  // While the period runs, "what is left" is Home's Libre, so the two never disagree.
+  const libre = ongoing ? libreNow(await getFreeMoneyState(), today) : null;
+  if (libre) {
+    const short = libre.status === "short";
+    const daysLeft = Math.max(1, libre.daysLeft);
+    hint = {
+      perDay: short ? 0 : roundToCents(libre.amount / daysLeft),
+      amount: short ? -libre.amount : libre.amount,
+      daysLeft,
+      until: libre.until,
+      reserved: hint?.reserved ?? 0,
+      reservedUnrecorded: hint?.reservedUnrecorded ?? 0,
+    };
+  }
+
   // Spending by category — the actual tagged category, no parent/child roll-up.
   function byCategory(list = relevant) {
     const map = new Map<number, { categoryId: number; name: string; color: string | null; icon: string | null; total: number }>();
@@ -342,6 +361,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
     grain,
     flow,
     hint,
+    periodDaysLeft,
     spendingAll,
     spendingVisible: spendingAll.filter((c) => !c.excluded),
     groupSpendingAll: byGroup(spendingAll),

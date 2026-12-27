@@ -8,7 +8,7 @@ import { ClearChip } from "@/components/clear/chip";
 import { MoneyText } from "@/components/clear/money";
 import { summarizePeriodAction } from "@/app/actions/ai";
 import { balanceOf, type PeriodSummary, type SummaryFacts } from "@/lib/period-facts";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const strong = (chunks: React.ReactNode) => <b className="font-bold">{chunks}</b>;
@@ -133,6 +133,7 @@ function FactList({ items }: { items: React.ReactNode[] }) {
 /** The facts as the app computes them: no AI, no prose beyond the sentence templates. */
 function ComputedFacts({ facts }: { facts: SummaryFacts }) {
   const t = useTranslations("insights.summary");
+  const locale = useLocale();
   const balance = balanceOf(facts.income, facts.expense);
 
   const biggest =
@@ -150,26 +151,35 @@ function ComputedFacts({ facts }: { facts: SummaryFacts }) {
           ? t.rich("topMerchant", { merchant: facts.topMerchant.name, amount: formatEur(facts.topMerchant.total), b: strong })
           : t("nothingSpent");
 
+  const left = facts.left;
+  const until = left?.until ? shortDate(left.until, locale) : null;
+  const short = until != null && left!.amount < 0;
   const items = [
-    t.rich(`balance.${balance.kind}`, { amount: formatEur(balance.amount), b: strong }),
+    // With Home's Libre known it is the only "money left": "you kept X" would read as spare.
+    until && balance.kind === "kept"
+      ? t.rich("balance.inOut", { income: formatEur(facts.income), expense: formatEur(facts.expense), b: strong })
+      : t.rich(`balance.${balance.kind}`, { amount: formatEur(balance.amount), b: strong }),
     biggest,
     facts.other.transactions > 0
       ? t.rich("other", { amount: formatEur(facts.other.amount), count: facts.other.transactions, b: strong })
       : t("otherNone"),
   ].map((item, i) => <MoneyText key={i}>{item}</MoneyText>);
 
-  const left = facts.left;
   return (
     <>
       <FactList items={items} />
-      <p className="m-0 rounded-clear-tile bg-clear-mint px-3.5 py-3 text-sm leading-snug font-medium text-clear-mint-ink">
+      <p className={cn("m-0 rounded-clear-tile px-3.5 py-3 text-sm leading-snug font-medium", short ? "bg-clear-butter text-clear-butter-ink" : "bg-clear-mint text-clear-mint-ink")}>
         <MoneyText>
-          {left
+          {until
+            ? short
+              ? t.rich("shortUntil", { amount: formatEur(-left!.amount), date: until, b: strong })
+              : t.rich("freeUntil", { amount: formatEur(left!.amount), date: until, perDay: formatEurWhole(left!.perDay), count: left!.daysLeft, b: strong })
+            : left
             ? left.amount > 0
               ? t.rich("left", { amount: formatEur(left.amount), perDay: formatEurWhole(left.perDay), count: left.daysLeft, b: strong })
               : t.rich("overBudget", { amount: formatEur(-left.amount), count: left.daysLeft, b: strong })
             : t.rich("perDay", { amount: formatEurWhole(facts.avgPerDay), b: strong })}
-          {facts.prevAvgPerDay != null && <> {t("prevPerDay", { amount: formatEurWhole(facts.prevAvgPerDay) })}</>}
+          {!short && facts.prevAvgPerDay != null && <> {t("prevPerDay", { amount: formatEurWhole(facts.prevAvgPerDay) })}</>}
         </MoneyText>
       </p>
     </>

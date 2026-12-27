@@ -105,8 +105,8 @@ export function buildSummaryPayload(facts: SummaryFacts, { currency, locale, lib
     ...(result ? { result } : {}),
     ...(facts.saved > 0 ? { setAside: money(facts.saved) } : {}),
     ...(compared ? { comparedWithLastPeriod: compared } : {}),
-    ...(left && left.amount > 0 ? { budgetLeft: { amount: money(left.amount), perDay: money(left.perDay), days: phrases.days(left.daysLeft) } } : {}),
-    ...(left && left.amount < 0 ? { overBudgetBy: money(-left.amount) } : {}),
+    ...(!now && left && left.amount > 0 ? { budgetLeft: { amount: money(left.amount), perDay: money(left.perDay), days: phrases.days(left.daysLeft) } } : {}),
+    ...(!now && left && left.amount < 0 ? { overBudgetBy: money(-left.amount) } : {}),
     ...(overCategories.length > 0
       ? { overBudgetCategories: overCategories.map((c) => ({ name: redactForAi(c.name), spent: money(c.spent), overBy: money(c.spent - c.budget!) })) }
       : {}),

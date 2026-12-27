@@ -241,7 +241,7 @@ export interface SummaryFacts {
   prevAvgPerDay: number | null;
   /** Safe to spend for the rest of the budget period after the bills still due; null
    *  when the period is over or there is no budget. */
-  left: { amount: number; perDay: number; daysLeft: number } | null;
+  left: { amount: number; perDay: number; daysLeft: number; until?: string } | null;
   biggestGroup: { name: string; spent: number } | null;
   topMerchant: { name: string; total: number; visits: number } | null;
   /** Spending outside every group, with the uncategorised transactions in it. */
@@ -265,7 +265,7 @@ export interface SummaryInput {
   daysElapsed: number;
   prevExpense: number;
   prevDays: number;
-  left: { amount: number; perDay: number; daysLeft: number } | null;
+  left: { amount: number; perDay: number; daysLeft: number; until?: string } | null;
   /** Spending per group, any order. */
   groups: { name: string; spent: number }[];
   categories: { name: string; spent: number; budget: number | null }[];
@@ -290,7 +290,7 @@ export function buildSummaryFacts(input: SummaryInput): SummaryFacts {
     expenseChangePct: input.expenseChangePct,
     avgPerDay: averagePerDay(input.expense, input.daysElapsed),
     prevAvgPerDay: input.prevExpense > 0 ? averagePerDay(input.prevExpense, input.prevDays) : null,
-    left: input.left ? { amount: roundToCents(input.left.amount), perDay: roundToCents(input.left.perDay), daysLeft: input.left.daysLeft } : null,
+    left: input.left ? { amount: roundToCents(input.left.amount), perDay: roundToCents(input.left.perDay), daysLeft: input.left.daysLeft, ...(input.left.until ? { until: input.left.until } : {}) } : null,
     biggestGroup: top ? { name: top.name, spent: roundToCents(top.spent) } : null,
     topMerchant: input.merchants[0] ? { ...input.merchants[0], total: roundToCents(input.merchants[0].total) } : null,
     other: { amount: groups.other, sharePct: Math.round(groups.otherShare * 100), transactions: input.uncategorised },

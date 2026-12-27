@@ -75,6 +75,25 @@ describe("monthly-review pure helpers", () => {
     expect(Object.values(payload.categories[1]).every((v) => typeof v === "string")).toBe(true);
   });
 
+  it("leaves a loan's interest to the concept that teaches it", () => {
+    const { payload } = buildMonthlyReviewPayload({
+      month: "2026-11",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      currency: "EUR",
+      locale: "en",
+      totals: { income: 3000, spending: 2000, setAside: 0 },
+      categories: [],
+      fixedCommitments: { monthlyTotal: 0, shareOfIncomePct: null },
+      libre: null,
+      debts: [{ id: 1, name: "Car", kind: "loan", balance: 8500, annualRate: 7.2, instalment: 280, monthsLeft: 34 }],
+      savingsCushion: { liquidSavings: null, monthsCovered: null, targetMonths: 6 },
+      pendingAnomalies: { total: 0, possibleDoubleCharge: 0, unusualAmount: 0, recurringPriceRise: 0 },
+    });
+    expect(payload.concept.example).toContain("interest");
+    expect(payload.debts[0].interestPerMonthAbout).toBeUndefined();
+  });
+
   it("restores category placeholders locally without double-replacing", () => {
     const restored = restoreMonthlyReviewPlaceholders(
       {

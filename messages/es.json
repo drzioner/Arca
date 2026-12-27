@@ -3655,7 +3655,7 @@
         "more": "{amount} más que {period, select, none {el periodo anterior} other {{period}}}",
         "same": "Igual que {period, select, none {el periodo anterior} other {{period}}}",
         "committed": "{spent} gastados y {bills} en recibos por venir: <b>{committed}</b> ya está comprometido.",
-        "committedInside": "{spent} gastados y {bills} en recibos por venir: <b>{committed}</b> del presupuesto de {budget} ya está comprometido; quedan {left} para lo demás.",
+        "committedInside": "{spent} gastados y {bills} en recibos por venir: <b>{committed}</b> del presupuesto de {budget} ya está comprometido; quedan {left} del presupuesto.",
         "committedOver": "{spent} gastados y {bills} en recibos por venir: <b>{committed}</b>, ya {over} por encima del presupuesto de {budget}.",
         "incomeVs": "{change} frente a {period, select, none {el periodo anterior} other {{period}}}",
         "incomeSame": "igual que {period, select, none {el periodo anterior} other {{period}}}",
@@ -3664,7 +3664,9 @@
         "perDayDays": "{amount} al día · {count, plural, one {# día} other {# días}}",
         "daysToGo": "{count, plural, one {queda # día} other {quedan # días}}",
         "overDays": "en {count, plural, one {# día} other {# días}}",
-        "reservedUnrecorded": "De lo apartado, {amount} son recibos marcados pagados sin un movimiento que los registre."
+        "reservedUnrecorded": "De lo apartado, {amount} son recibos marcados pagados sin un movimiento que los registre.",
+        "missingUntil": "Te falta hasta el {date}",
+        "freeUntil": "Libre hasta el {date}"
       },
       "breakdown": {
         "title": "A dónde fue",
@@ -3677,7 +3679,10 @@
         "spent": "gastado",
         "categories": "{count, plural, =0 {solo Otro} one {# categoría} other {# categorías}}{other, select, yes { y Otro} other {}}",
         "stripLabel": "Parte del total: {parts}"
-      }
+      },
+      "shortUntil": "Te faltan {amount} para llegar al {date}",
+      "freeUntil": "{amount} libres hasta el {date}",
+      "seeHome": "Ver en Inicio"
     },
     "trendsTab": {
       "averages": "Ingreso y gastos promedio",
@@ -4264,7 +4269,8 @@
       "balance": {
         "ahead": "Los gastos van <b>{amount}</b> por delante de los ingresos.",
         "kept": "Te quedaste con <b>{amount}</b> de tus ingresos.",
-        "noIncome": "Gastaste <b>{amount}</b>, aún sin ingresos en este periodo."
+        "noIncome": "Gastaste <b>{amount}</b>, aún sin ingresos en este periodo.",
+        "inOut": "Entraron <b>{income}</b> y salieron <b>{expense}</b>."
       },
       "biggest": "Grupo más grande: {group}, <b>{groupAmount}</b>. Comercio principal: {merchant}, <b>{merchantAmount}</b>.",
       "biggestGroup": "Grupo más grande: {group}, <b>{amount}</b>.",
@@ -4289,7 +4295,9 @@
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
         "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA.",
         "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
-      }
+      },
+      "shortUntil": "Te faltan <b>{amount}</b> para llegar al {date}.",
+      "freeUntil": "Libre hasta el {date}: <b>{amount}</b>, unos <b>{perDay} al día</b> por {count, plural, one {# día} other {# días}}."
     },
     "monthlyReview": {
       "title": "Revisión mensual con IA",
@@ -4447,7 +4455,7 @@
       "free": {
         "title": "Libre hasta el {date}",
         "missing": "Te faltan {amount}",
-        "budgetLeft": "Disponible para gastar ({range}): {amount}",
+        "budgetLeft": "Presupuesto sin gastar ({range}): {amount}",
         "showBreakdown": "Ver desglose",
         "breakdownTitle": "Libre hasta el próximo pago",
         "accounts": "En tus cuentas",

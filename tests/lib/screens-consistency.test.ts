@@ -112,7 +112,7 @@ afterAll(() => {
 });
 
 describe("every screen agrees on one household", () => {
-  it("available to spend: Home, Budget and Insights › Overview", async () => {
+  it("available to spend: Home's Libre in Insights › Overview, the budget's remainder beside it", async () => {
     const { getBudgetOverview } = await import("@/lib/budget-overview");
     const { getBillStatuses, UPCOMING_TYPES } = await import("@/lib/bill-status");
     const { budgetBills, safeToSpend } = await import("@/lib/safe-to-spend");
@@ -124,7 +124,13 @@ describe("every screen agrees on one household", () => {
     expect(available).toMatchObject({ target: 3_000_000, spent: 400_000, reserved: 230_000, amount: 2_370_000 });
 
     const data = await getOverviewData("2027-01-01", "2027-01-31", FM);
-    expect(data.hint).toMatchObject({ amount: available.amount, reserved: available.reserved, reservedUnrecorded: 150_000 });
+    // What is left to spend is Home's Libre, never a second figure from the budgets.
+    const { getFreeMoneyState } = await import("@/lib/free-money");
+    const { libreNow } = await import("@/lib/libre-now");
+    const libre = libreNow(await getFreeMoneyState(FM), "2027-01-15")!;
+    expect(libre.status).toBe("free");
+    expect(data.hint).toMatchObject({ amount: libre.amount, until: libre.until, reserved: available.reserved, reservedUnrecorded: 150_000 });
+    expect(data.periodDaysLeft).toBe(17);
     // The hero sentence's "left for everything else" (budget − committed) is the same figure.
     expect(data.budgetTarget! - data.totals.committed!).toBe(available.amount);
   });

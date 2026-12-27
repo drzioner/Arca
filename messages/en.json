@@ -3655,7 +3655,7 @@
         "more": "{amount} more than {period, select, none {last period} other {{period}}}",
         "same": "Same as {period, select, none {last period} other {{period}}}",
         "committed": "{spent} spent and {bills} in bills still to come: <b>{committed}</b> is spoken for.",
-        "committedInside": "{spent} spent and {bills} in bills still to come: <b>{committed}</b> of the {budget} budget is spoken for, {left} left for everything else.",
+        "committedInside": "{spent} spent and {bills} in bills still to come: <b>{committed}</b> of the {budget} budget is spoken for, {left} of the budget left.",
         "committedOver": "{spent} spent and {bills} in bills still to come: <b>{committed}</b>, already {over} over the {budget} budget.",
         "incomeVs": "{change} vs {period, select, none {last period} other {{period}}}",
         "incomeSame": "same as {period, select, none {last period} other {{period}}}",
@@ -3664,7 +3664,9 @@
         "perDayDays": "{amount} a day · {count, plural, one {# day} other {# days}}",
         "daysToGo": "{count, plural, one {# day} other {# days}} to go",
         "overDays": "over {count, plural, one {# day} other {# days}}",
-        "reservedUnrecorded": "Of that, {amount} is bills marked paid with no recorded movement."
+        "reservedUnrecorded": "Of that, {amount} is bills marked paid with no recorded movement.",
+        "missingUntil": "Short until {date}",
+        "freeUntil": "Free until {date}"
       },
       "breakdown": {
         "title": "Where it went",
@@ -3677,7 +3679,10 @@
         "spent": "spent",
         "categories": "{count, plural, =0 {only Other} one {# category} other {# categories}}{other, select, yes { and Other} other {}}",
         "stripLabel": "Share of the total: {parts}"
-      }
+      },
+      "shortUntil": "{amount} short of reaching {date}",
+      "freeUntil": "{amount} free until {date}",
+      "seeHome": "See Home"
     },
     "trendsTab": {
       "averages": "Average income and expenses",
@@ -4264,7 +4269,8 @@
       "balance": {
         "ahead": "Spending is <b>{amount}</b> ahead of income.",
         "kept": "You kept <b>{amount}</b> of your income.",
-        "noIncome": "You spent <b>{amount}</b>, with no income in this period yet."
+        "noIncome": "You spent <b>{amount}</b>, with no income in this period yet.",
+        "inOut": "<b>{income}</b> came in and <b>{expense}</b> went out."
       },
       "biggest": "Biggest group: {group}, <b>{groupAmount}</b>. Top merchant: {merchant}, <b>{merchantAmount}</b>.",
       "biggestGroup": "Biggest group: {group}, <b>{amount}</b>.",
@@ -4289,7 +4295,9 @@
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
         "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI.",
         "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
-      }
+      },
+      "shortUntil": "You are <b>{amount}</b> short of reaching {date}.",
+      "freeUntil": "Free until {date}: <b>{amount}</b>, about <b>{perDay} a day</b> for {count, plural, one {# day} other {# days}}."
     },
     "monthlyReview": {
       "title": "AI monthly review",
@@ -4447,7 +4455,7 @@
       "free": {
         "title": "Free until {date}",
         "missing": "You are short {amount}",
-        "budgetLeft": "Available to spend ({range}): {amount}",
+        "budgetLeft": "Unspent budget ({range}): {amount}",
         "showBreakdown": "See breakdown",
         "breakdownTitle": "Free until next payday",
         "accounts": "In your accounts",

@@ -3655,7 +3655,7 @@
         "more": "{amount} meer dan {period, select, none {vorige periode} other {in {period}}}",
         "same": "Net zoveel als {period, select, none {vorige periode} other {in {period}}}",
         "committed": "{spent} uitgegeven en {bills} aan vaste lasten die nog komen: <b>{committed}</b> ligt al vast.",
-        "committedInside": "{spent} uitgegeven en {bills} aan vaste lasten die nog komen: <b>{committed}</b> van het budget van {budget} ligt al vast, {left} over voor de rest.",
+        "committedInside": "{spent} uitgegeven en {bills} aan vaste lasten die nog komen: <b>{committed}</b> van het budget van {budget} ligt al vast, {left} van het budget over.",
         "committedOver": "{spent} uitgegeven en {bills} aan vaste lasten die nog komen: <b>{committed}</b>, al {over} boven het budget van {budget}.",
         "incomeVs": "{change} t.o.v. {period, select, none {vorige periode} other {{period}}}",
         "incomeSame": "gelijk aan {period, select, none {vorige periode} other {{period}}}",
@@ -3664,7 +3664,9 @@
         "perDayDays": "{amount} per dag · {count, plural, one {# dag} other {# dagen}}",
         "daysToGo": "nog {count, plural, one {# dag} other {# dagen}}",
         "overDays": "over {count, plural, one {# dag} other {# dagen}}",
-        "reservedUnrecorded": "Daarvan is {amount} aan rekeningen die als betaald zijn gemarkeerd zonder vastgelegde beweging."
+        "reservedUnrecorded": "Daarvan is {amount} aan rekeningen die als betaald zijn gemarkeerd zonder vastgelegde beweging.",
+        "missingUntil": "Tekort tot {date}",
+        "freeUntil": "Vrij tot {date}"
       },
       "breakdown": {
         "title": "Waar het naartoe ging",
@@ -3677,7 +3679,10 @@
         "spent": "uitgegeven",
         "categories": "{count, plural, =0 {alleen Overig} one {# categorie} other {# categorieën}}{other, select, yes { en Overig} other {}}",
         "stripLabel": "Aandeel in het totaal: {parts}"
-      }
+      },
+      "shortUntil": "{amount} tekort tot {date}",
+      "freeUntil": "{amount} vrij tot {date}",
+      "seeHome": "Naar Home"
     },
     "trendsTab": {
       "averages": "Gemiddeld inkomen en uitgaven",
@@ -4264,7 +4269,8 @@
       "balance": {
         "ahead": "Je uitgaven liggen <b>{amount}</b> boven je inkomsten.",
         "kept": "Je hield <b>{amount}</b> van je inkomsten over.",
-        "noIncome": "Je gaf <b>{amount}</b> uit, zonder inkomsten in deze periode tot nu toe."
+        "noIncome": "Je gaf <b>{amount}</b> uit, zonder inkomsten in deze periode tot nu toe.",
+        "inOut": "Er kwam <b>{income}</b> binnen en ging <b>{expense}</b> uit."
       },
       "biggest": "Grootste groep: {group}, <b>{groupAmount}</b>. Grootste winkel: {merchant}, <b>{merchantAmount}</b>.",
       "biggestGroup": "Grootste groep: {group}, <b>{amount}</b>.",
@@ -4289,7 +4295,9 @@
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
         "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI.",
         "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
-      }
+      },
+      "shortUntil": "Je komt <b>{amount}</b> tekort tot {date}.",
+      "freeUntil": "Vrij tot {date}: <b>{amount}</b>, ongeveer <b>{perDay} per dag</b> voor {count, plural, one {# dag} other {# dagen}}."
     },
     "monthlyReview": {
       "title": "Maandelijkse AI-evaluatie",
@@ -4447,7 +4455,7 @@
       "free": {
         "title": "Vrij tot {date}",
         "missing": "Je komt {amount} tekort",
-        "budgetLeft": "Beschikbaar om uit te geven ({range}): {amount}",
+        "budgetLeft": "Budget niet uitgegeven ({range}): {amount}",
         "showBreakdown": "Bekijk verdeling",
         "breakdownTitle": "Vrij tot volgende loondag",
         "accounts": "Op je rekeningen",

@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.45.3 — 2026-12-27
+Análisis dice lo mismo que Inicio
+
+Mientras el periodo está en curso, Análisis muestra el «Libre» de Inicio en vez de lo que quedaba de los presupuestos.
+
+### 🐛 Correcciones
+- **Sin plata que no hay:** la casilla, la tarjeta semanal y el resumen ya no ofrecen «disponible para gastar» cuando falta dinero hasta el próximo pago.
+- **En Inicio:** la línea del presupuesto dice «Presupuesto sin gastar», no «Disponible para gastar».
+- **Sin repetir:** la revisión mensual cuenta los intereses del préstamo solo en el concepto.
+
 ## 1.45.2 — 2026-12-27
 Tus deudas con su nombre en la revisión mensual
 

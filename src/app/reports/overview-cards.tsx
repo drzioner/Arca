@@ -15,7 +15,7 @@ import { ClearCard, ClearCardHeader, ClearCardLink, ClearTile } from "@/componen
 import { ListRow } from "@/components/clear/list-row";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { Icon } from "@/components/icon";
-import { formatEur, formatEurWhole } from "@/lib/format";
+import { formatEur, formatEurWhole, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "@/components/clear/money";
 import { approx } from "@/lib/amount-mode";
@@ -136,8 +136,11 @@ export type FlowGrain = "day" | "week" | "month" | "year";
 export interface SafeToSpendHint {
   perDay: number;
   daysLeft: number;
-  /** What is safe to spend for the rest of the budget period; negative when over. */
+  /** What is safe to spend; negative when over budget, or missing until payday. */
   amount: number;
+  /** Set when the figure is Home's "Libre": it runs to this payday, not to the end of
+   *  the budget period. */
+  until?: string;
   /** Bills set aside for the rest of the period (same rule as Home and Budget). */
   reserved: number;
   /** The part of `reserved` marked paid with no movement recording it. */
@@ -174,6 +177,7 @@ export async function FlowCard({
   className?: string;
 }) {
   const t = await getTranslations("insights.overview");
+  const locale = await getLocale();
   const hasBills = buckets.some((b) => b.bills > 0);
   const empty = buckets.every((b) => b.income === 0 && b.spent === 0 && b.bills === 0);
 
@@ -313,7 +317,9 @@ export async function FlowCard({
               <IconCalendar size={18} stroke={2} />
             </span>
             <span>
-              <MoneyText>{hint.amount > 0
+              <MoneyText>{hint.until && hint.amount < 0
+                ? t("shortUntil", { amount: formatEur(-hint.amount), date: shortDate(hint.until, locale) })
+                : hint.amount > 0
                 ? t.rich("leftPerDay", {
                     amount: formatEurWhole(hint.perDay),
                     days: hint.daysLeft,
@@ -322,8 +328,10 @@ export async function FlowCard({
                 : t("nothingLeft", { days: hint.daysLeft })}</MoneyText>
             </span>
           </span>
-          <ClearCardLink href="/budget" className="tabular-nums">
-            <MoneyText>{hint.amount >= 0 ? t("safeToSpend", { amount: formatEur(hint.amount) }) : t("overBudget", { amount: formatEur(-hint.amount) })}</MoneyText>
+          <ClearCardLink href={hint.until ? "/" : "/budget"} className="tabular-nums">
+            <MoneyText>{hint.until
+              ? hint.amount < 0 ? t("seeHome") : t("freeUntil", { amount: formatEur(hint.amount), date: shortDate(hint.until, locale) })
+              : hint.amount >= 0 ? t("safeToSpend", { amount: formatEur(hint.amount) }) : t("overBudget", { amount: formatEur(-hint.amount) })}</MoneyText>
           </ClearCardLink>
         </ClearTile>
       )}
