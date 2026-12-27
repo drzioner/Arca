@@ -122,7 +122,11 @@ export function DebtsView({
   const active = useMemo(() => sorted.filter((c) => c.currentBalance > 0), [sorted]);
   const openOwed = useMemo(() => computedOwed.filter((c) => c.currentBalance > 0), [computedOwed]);
   // Irregular repayments of money owed to you are logged by hand too.
-  const loggable = useMemo(() => [...active, ...openOwed.filter((c) => c.debt.instalmentType === "irregular")], [active, openOwed]);
+  const loggable = useMemo(
+    // Debts kept from movements take their repayments from the categorised movements.
+    () => [...active, ...openOwed.filter((c) => c.debt.instalmentType === "irregular")].filter((c) => !c.debt.fromMovements),
+    [active, openOwed],
+  );
   const hasOwed = openOwed.length > 0 || advances.length > 0;
   const empty = computed.length === 0 && computedOwed.length === 0 && advances.length === 0 && cardDebts.length === 0;
 
@@ -271,7 +275,7 @@ export function DebtsView({
         toReceive={openOwed.length + advances.length}
         empty={empty}
         onAdd={() => openForm({ kind: "add", direction: "owe" })}
-        onLog={active.length > 0 ? () => openLog() : undefined}
+        onLog={active.some((c) => !c.debt.fromMovements) ? () => openLog() : undefined}
       />
 
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">

@@ -5441,6 +5441,7 @@
         "invalidAmount": "Enter an amount above zero",
         "futureDate": "Pick today or an earlier day",
         "error": "That didn't save. Try again.",
+        "fromMovements": "Payments aren’t logged on this loan: categorise the bank movement as a repayment and the balance updates itself.",
         "movementHint": "This updates the debt balance. Record or import the bank movement to reflect the outflow in your accounts and release the payday plan reservation."
       },
       "thisMonth": {

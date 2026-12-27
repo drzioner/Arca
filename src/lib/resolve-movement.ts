@@ -152,6 +152,8 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
     const linked = await linkManualTransferCounterpart({ transactionId: row.id, account: linkAccount, transferType });
     if (linked.error) return { error: linked.error };
   }
+  // A loan or own money is not income any more, so its automatic funds month goes.
+  await recalculateFundsMonths([row.id]);
   await pruneEmptyPersonDebts([row.debtId]);
   return newDebtName ? { debtId } : {};
 }

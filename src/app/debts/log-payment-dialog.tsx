@@ -45,7 +45,7 @@ export function LogPaymentDialog({
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const chosen = debts.find((c) => c.debt.id === debtId) ?? null;
   const value = parseMoneyInput(amount, { allowExpressions: true, allowNegative: false });
@@ -57,11 +57,11 @@ export function LogPaymentDialog({
     setTouched(true);
     if (!chosen || !amountOk || !dateOk) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     const res = await logDebtPaymentAction({ debtId: chosen.debt.id, amount: value, date, note }).catch(() => ({ error: "invalid" as const }));
     setBusy(false);
     if (res.error) {
-      setFailed(true);
+      setFailed(res.error === "fromMovements" ? t("fromMovements") : t("error"));
       return;
     }
     onOpenChange(false);
@@ -154,7 +154,7 @@ export function LogPaymentDialog({
 
         {failed && (
           <span role="alert" className="text-[13px] font-semibold text-clear-negative">
-            {t("error")}
+            {failed}
           </span>
         )}
       </DialogContent>

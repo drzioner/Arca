@@ -57,6 +57,7 @@ export function DebtDetailDialog({
   const isDesktop = useIsDesktop();
   const router = useRouter();
   const t = useTranslations("plan.debts.sheet");
+  const tLog = useTranslations("plan.debts.logPayment");
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -71,7 +72,8 @@ export function DebtDetailDialog({
 
   const open = shown != null && (shown.currentBalance > 0 || shown.owedBalance > 0);
   // An irregular debt lives from its logged payments, in both directions.
-  const canLog = open && onLogPayment != null && (shown.debt.direction !== "owed" || shown.debt.instalmentType === "irregular");
+  const canLog = open && !shown.debt.fromMovements && onLogPayment != null && (shown.debt.direction !== "owed" || shown.debt.instalmentType === "irregular");
+  const categorizeHint = open && shown.debt.fromMovements && <p className="m-0 text-sm text-clear-muted">{tLog("fromMovements")}</p>;
   const rateButton = open && shown.debt.rateType === "variable" && (
     <button type="button" onClick={() => setRateOpen(true)} className={clearButtonVariants({ variant: "secondary" })}>
       <IconPercentage aria-hidden />
@@ -108,6 +110,7 @@ export function DebtDetailDialog({
             <DebtTrail trail={shown.trail} owed={shown.debt.direction === "owed"} />
             <DebtDocuments debtId={shown.debt.id} />
             {rateButton && <div className="flex">{rateButton}</div>}
+            {categorizeHint}
             <ClearDialogFooterDock className="pb-1">
               <div className="flex gap-2.5">
                 <button type="button" onClick={() => setEditOpen(true)} className={cn(clearButtonVariants({ variant: "secondary", size: "lg" }), "flex-1")}>
@@ -126,6 +129,7 @@ export function DebtDetailDialog({
         {shown && isDesktop && (
           <>
             <DetailBody computed={shown} onClose={onClose} />
+            {categorizeHint}
             <ClearDialogFooterDock className="pb-1">
               <ClearDialogFooter
                 destructive={

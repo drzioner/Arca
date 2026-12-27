@@ -36,7 +36,7 @@ export async function logDebtPaymentAction(input: {
   amount: number;
   date: string;
   note?: string | null;
-}): Promise<{ error?: "signedOut" | "invalid" | "notFound" }> {
+}): Promise<{ error?: "signedOut" | "invalid" | "notFound" | "fromMovements" }> {
   const user = await getCurrentUser();
   if (!user) return { error: "signedOut" };
 
@@ -45,8 +45,10 @@ export async function logDebtPaymentAction(input: {
   if (!Number.isInteger(input.debtId) || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayStr()) {
     return { error: "invalid" };
   }
-  const [debt] = await db.select({ id: debts.id }).from(debts).where(eq(debts.id, input.debtId));
+  const [debt] = await db.select({ id: debts.id, fromMovements: debts.fromMovements }).from(debts).where(eq(debts.id, input.debtId));
   if (!debt) return { error: "notFound" };
+  // Its repayments are the categorised movements; a logged one would count them twice.
+  if (debt.fromMovements) return { error: "fromMovements" };
 
   const note = input.note?.trim() || null;
   await db.insert(debtPayments).values({ debtId: debt.id, kind: "extra", date, amount, note });

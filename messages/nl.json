@@ -5441,6 +5441,7 @@
         "invalidAmount": "Vul een bedrag boven nul in",
         "futureDate": "Kies vandaag of een eerdere dag",
         "error": "Dat is niet opgeslagen. Probeer het opnieuw.",
+        "fromMovements": "Bij deze lening noteer je geen betalingen: categoriseer de banktransactie als terugbetaling en het saldo wordt vanzelf bijgewerkt.",
         "movementHint": "Dit werkt het schuldsaldo bij. Leg de banktransactie vast of importeer die om het saldo aan te passen en de reservering in het betaaldagplan vrij te geven."
       },
       "thisMonth": {

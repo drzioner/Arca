@@ -727,6 +727,12 @@ async function handlePost(req: NextRequest) {
   return NextResponse.json(row, { status: 201 });
 }
 
+async function deleteAndPrune(ids: number[]) {
+  const linked = await db.select({ debtId: transactions.debtId }).from(transactions).where(inArray(transactions.id, ids));
+  deleteTransactionsAtomic(ids);
+  await pruneEmptyPersonDebts(linked.map((row) => row.debtId));
+}
+
 export async function DELETE(req: NextRequest) {
   try {
     return await handleDelete(req);
@@ -746,14 +752,14 @@ async function handleDelete(req: NextRequest) {
     const ids = parseIds(body.ids);
     if (ids === null) return NextResponse.json({ error: "Invalid ids." }, { status: 400 });
     if (ids.length === 0) return NextResponse.json({ ok: true });
-    deleteTransactionsAtomic(ids);
+    await deleteAndPrune(ids);
     revalidatePath("/", "layout");
     scheduleNotificationChecks();
     return NextResponse.json({ ok: true });
   }
   const id = parseId(body.id);
   if (id === null) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
-  deleteTransactionsAtomic([id]);
+  await deleteAndPrune([id]);
   revalidatePath("/", "layout");
   scheduleNotificationChecks();
   return NextResponse.json({ ok: true });

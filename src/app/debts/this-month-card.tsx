@@ -76,7 +76,7 @@ export function ThisMonthCard({
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3 max-lg:flex-col max-lg:items-end max-lg:gap-1">
               <Amount value={p.amount} estimated={p.estimated} sign="none" splitCents={false} className="shrink-0 text-sm font-bold! max-lg:text-[15px]" />
-              <PaymentStatus p={p} label={t("paid")} logLabel={t("log")} onLog={() => onLog(c.debt.id)} />
+              <PaymentStatus p={p} label={t("paid")} logLabel={t("log")} onLog={c.debt.fromMovements ? undefined : () => onLog(c.debt.id)} />
             </span>
           </li>
         ))}
@@ -90,9 +90,9 @@ export function ThisMonthCard({
 }
 
 /** A matched payment is a quiet mint chip; anything you can mark is the shared control. */
-function PaymentStatus({ p, label, logLabel, onLog }: { p: DebtMonthPayment; label: string; logLabel: string; onLog: () => void }) {
+function PaymentStatus({ p, label, logLabel, onLog }: { p: DebtMonthPayment; label: string; logLabel: string; onLog?: () => void }) {
   if (p.kind === "log" && !p.paid) {
-    return (
+    return onLog && (
       <button type="button" onClick={onLog} className={cn(clearButtonVariants(), "h-7 px-3 text-xs")}>
         {logLabel}
       </button>

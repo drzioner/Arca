@@ -5441,6 +5441,7 @@
         "invalidAmount": "Escribe un monto mayor que cero",
         "futureDate": "Elige hoy o un día anterior",
         "error": "Eso no se guardó. Inténtalo de nuevo.",
+        "fromMovements": "En este préstamo no se anotan pagos: clasifica el movimiento bancario como devolución y el saldo se actualiza solo.",
         "movementHint": "Esto actualiza el saldo de la deuda. Registra o importa el movimiento bancario para reflejar la salida en tus cuentas y liberar el apartado del plan del día de pago."
       },
       "thisMonth": {
