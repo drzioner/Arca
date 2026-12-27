@@ -85,7 +85,17 @@ const CARD_WORDS = words(`TARJETA TARJ TC TCREDITO`);
 const LOAN_WORDS = words(`PRESTAMO CREDITO CREDIAGIL LIBRANZA CARTERA CONSUMO INVERSION`);
 const CARD_NETWORKS: Record<string, string> = { VISA: "VISA", MASTER: "MC", MASTERCARD: "MC", MC: "MC", AMEX: "AMEX", AMERICAN: "AMEX", DINERS: "DINERS" };
 
-const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
+/** The same bank texts are folded over and over while pairing: kept, within a bound. */
+const folded = new Map<string, string>();
+const fold = (value: string) => {
+  let out = folded.get(value);
+  if (out === undefined) {
+    out = value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
+    if (folded.size >= 50_000) folded.clear();
+    folded.set(value, out);
+  }
+  return out;
+};
 const tokensOf = (value: string | null | undefined) => fold(value ?? "").split(/[^A-Z0-9]+/).filter(Boolean);
 const compact = (value: string | null | undefined) => fold(value ?? "").replace(/[^A-Z0-9]/g, "");
 const digitsOf = (value: string) => value.replace(/\D/g, "");
@@ -111,9 +121,9 @@ const MASKED_NUMBER_IN_TEXT = /(?<![A-Z0-9])(?:[*•●·#…]+|X+)\s*(\d{4,})(?
 /** Return the digit strings that appear masked in `text` (e.g. "1234" for "*1234" or "••1234"). */
 export function extractMaskedNumberDigits(text: string | null | undefined): string[] {
   if (!text) return [];
-  const folded = fold(text);
+  const upper = fold(text);
   const digits: string[] = [];
-  for (const match of folded.matchAll(MASKED_NUMBER_IN_TEXT)) {
+  for (const match of upper.matchAll(MASKED_NUMBER_IN_TEXT)) {
     digits.push(match[1]);
   }
   return digits;

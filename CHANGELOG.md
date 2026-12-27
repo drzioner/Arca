@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.6 — 2026-12-27
+Navegar entre pantallas, sin esperas
+
+### 🐛 Correcciones
+- **Velocidad:** los cálculos pesados se guardan mientras tus datos no cambien. Al guardar o importar algo, se vuelven a hacer.
+
 ## 1.47.5 — 2026-12-27
 Las pantallas vuelven a abrir rápido
 

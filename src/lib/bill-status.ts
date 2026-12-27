@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { keptUntilDataChanges } from "@/lib/data-cache";
 import { getPersonalLoans } from "@/lib/personal-loans";
 import { and, desc, eq, gte, isNotNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -151,21 +151,14 @@ export function isSettledEarly(status: BillStatus, today: string): boolean {
  * transaction pays one date of one item (see lib/bill-match.ts). An auto-detected item
  * with nothing to place it in a month is not a bill and is left out.
  */
-/** One page asks for the same month several times (totals, Libre, notices): computed once
- *  per render. Outside a render (actions, jobs, tests) nothing is kept. */
-const billStatusesOnce = cache((month: string, args: string) => {
-  const [financialMonth, types, options] = JSON.parse(args) as [number | FinancialMonthConfig, string[], { includeSkipped?: boolean }];
-  return computeBillStatuses(month, financialMonth, types, options);
-});
-
 export async function getBillStatuses(
   month: string,
   financialMonth: number | FinancialMonthConfig = 1,
   types: readonly string[] = EXPENSE_TYPES,
   options: { includeSkipped?: boolean } = {},
 ): Promise<BillStatus[]> {
-  // A copy, so a caller sorting its list never reorders another's.
-  return [...(await billStatusesOnce(month, JSON.stringify([financialMonth, types, options])))];
+  const key = `bills:${month}:${JSON.stringify([financialMonth, types, options])}`;
+  return keptUntilDataChanges(key, () => computeBillStatuses(month, financialMonth, types, options));
 }
 
 async function computeBillStatuses(
