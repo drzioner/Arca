@@ -1,3 +1,4 @@
+import { StatementGapNotice } from "@/components/statement-gap-notice";
 import { LibreShortNotice } from "@/components/libre-short-notice";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -279,6 +280,7 @@ export async function HealthTab() {
   return (
     <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <LibreShortNotice className="col-span-full" />
+      <StatementGapNotice className="col-span-full" />
       {/* 1. The score: gauge, state, movement since last month and the recent trend. */}
       <ClearCard hero aria-labelledby="health-hero-title" className={cn("flex-row flex-wrap items-center gap-7 lg:col-span-2", top ? "xl:col-span-2" : "xl:col-span-3")}>
         <div className="mx-auto flex min-w-0 flex-[0_1_260px] flex-col items-center gap-2.5">

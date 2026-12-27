@@ -1,3 +1,4 @@
+import { StatementGapNotice } from "@/components/statement-gap-notice";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { IconFileText, IconLock } from "@tabler/icons-react";
@@ -298,6 +299,8 @@ export default async function HomePage({
           <ReviewLink count={needsReview.length} />
         </div>
       </div>
+
+      <StatementGapNotice />
 
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <HomeHero

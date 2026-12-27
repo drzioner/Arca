@@ -2560,9 +2560,11 @@
       },
       "bills": {
         "title": "{count, plural, one {# bill paid without a movement} other {# bills paid without a movement}}",
-        "body": "Their money stays set aside and isn't in what you spent.",
+        "body": "Their money stays set aside and isn't in what you spent. Use \"Record\" only if that payment is not already in Activity.",
         "action": "Record",
-        "actionLabel": "Record the payment of {name}"
+        "actionLabel": "Record the payment of {name}",
+        "link": "This one",
+        "recordOther": "Another payment: add it"
       },
       "open": "Open {name}",
       "more": "and {count} more",
@@ -7281,5 +7283,10 @@
   "libreNotice": {
     "short": "Today you are {amount} short of reaching {date}. Decide your spending with that figure.",
     "home": "See Home"
+  },
+  "statementGaps": {
+    "missing": "{account} is missing movements in {months}.",
+    "effect": "Averages and trends are off without them.",
+    "import": "Upload statements"
   }
 }

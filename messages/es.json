@@ -2560,9 +2560,11 @@
       },
       "bills": {
         "title": "{count, plural, one {# recibo pagado sin movimiento} other {# recibos pagados sin movimiento}}",
-        "body": "Su dinero sigue apartado y no está en lo que gastaste.",
+        "body": "Su dinero sigue apartado y no está en lo que gastaste. Toca «Registrar» solo si ese pago no aparece ya en Actividad.",
         "action": "Registrar",
-        "actionLabel": "Registrar el pago de {name}"
+        "actionLabel": "Registrar el pago de {name}",
+        "link": "Es este",
+        "recordOther": "Fue otro pago: crearlo"
       },
       "open": "Abrir {name}",
       "more": "y {count} más",
@@ -7281,5 +7283,10 @@
   "libreNotice": {
     "short": "Hoy te faltan {amount} para llegar al {date}. Decide tus gastos con esa cifra.",
     "home": "Ver en Inicio"
+  },
+  "statementGaps": {
+    "missing": "Faltan movimientos de {account} en {months}.",
+    "effect": "Los promedios y las tendencias salen mal sin ellos.",
+    "import": "Subir extractos"
   }
 }

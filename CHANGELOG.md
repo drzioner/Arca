@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.0 — 2026-12-27
+Recibos enlazados con su pago y aviso de extractos que faltan
+
+### ✨ Novedades
+- **«Es este»:** en Por venir, cada recibo marcado pagado sin movimiento propone el pago que ya está en Arca; al enlazarlo deja de contarse dos veces.
+- **Meses sin movimientos:** Inicio y Salud avisan qué cuenta tiene meses vacíos y llevan a Importación.
+
 ## 1.46.0 — 2026-12-27
 Todas las pantallas parten de «Libre»
 

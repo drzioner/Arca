@@ -1,3 +1,5 @@
+import { UnrecordedBills } from "@/components/unrecorded-bills";
+import { getUnrecordedBills } from "@/lib/record-bill-payment";
 import { LibreShortNotice } from "@/components/libre-short-notice";
 import { getLocale } from "next-intl/server";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
@@ -172,5 +174,16 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     migration,
   };
 
-  return <UpcomingView data={data} notice={<LibreShortNotice />} />;
+  const unrecorded = await getUnrecordedBills(currentFinancialMonth(await getFinancialMonthConfig()));
+  return (
+    <UpcomingView
+      data={data}
+      notice={
+        <>
+          <LibreShortNotice />
+          <UnrecordedBills bills={unrecorded} className="rounded-clear-card bg-clear-tile p-4" />
+        </>
+      }
+    />
+  );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { UnrecordedBills } from "@/components/unrecorded-bills";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,19 +39,6 @@ export function MoneyHealthCard({ health }: { health: MoneyHealth }) {
     });
   }
 
-  function record(recurringItemId: number, month: string) {
-    setNotice(null);
-    startTransition(async () => {
-      const res = await fetch("/api/recurring/payments/record", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recurringItemId, month }),
-      }).catch(() => null);
-      if (!res?.ok) setNotice({ tone: "error", text: t("error") });
-      router.refresh();
-    });
-  }
-
   const { unresolved, unpaired, misfiled, unrecordedBills, noBalance, differences, untiedCardDebts } = health;
   const clear = unresolved.count + unpaired.count + misfiled.count + unrecordedBills.length + noBalance.length + differences.length + untiedCardDebts.length === 0;
 
@@ -75,26 +63,7 @@ export function MoneyHealthCard({ health }: { health: MoneyHealth }) {
           <ClearButton variant="surface" size="sm" onClick={reread} disabled={pending}>{t("misfiled.action")}</ClearButton>
         </Finding>
       )}
-      {unrecordedBills.length > 0 && (
-        <div className="flex flex-col gap-2 border-t border-clear-line pt-3.5">
-          <h4 className="m-0 text-[15px] font-bold">{t("bills.title", { count: unrecordedBills.length })}</h4>
-          <p className="m-0 text-[13px] text-clear-ink-2">{t("bills.body")}</p>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {unrecordedBills.map((b) => (
-              <li key={`${b.recurringItemId}-${b.month}`} className="flex min-h-12 items-center gap-3 rounded-clear-row bg-clear-card px-3">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-bold">{b.name}</span>
-                  <span className="truncate text-[13px] text-clear-muted">{[day(b.date), b.account?.label].filter(Boolean).join(" · ")}</span>
-                </span>
-                <Amount value={-b.amount} sign="always" splitCents={false} className="shrink-0 text-sm" />
-                <ClearButton variant="secondary" size="sm" disabled={pending} aria-label={t("bills.actionLabel", { name: b.name })} onClick={() => record(b.recurringItemId, b.month)}>
-                  {t("bills.action")}
-                </ClearButton>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <UnrecordedBills bills={unrecordedBills} className="border-t border-clear-line pt-3.5" />
       {noBalance.length > 0 && (
         <Note title={t("noBalance.title", { count: noBalance.length })} body={t("noBalance.body")} rows={noBalance.map((a) => ({ key: a.key, name: a.name }))}>
           <Link href="/settings?panel=accounts&balances=1" className={clearButtonVariants({ variant: "surface", size: "sm" })}>{t("noBalance.action")}</Link>
