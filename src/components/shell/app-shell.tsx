@@ -204,6 +204,7 @@ function DesktopSidebar({
             <div key={item.key} className="flex flex-col gap-1">
               <Link
                 href={item.href}
+                prefetch
                 aria-current={isActive ? "page" : undefined}
                 className={cn(row, isActive ? "bg-clear-primary font-bold text-clear-primary-ink" : idle)}
               >
@@ -434,6 +435,8 @@ function PhoneTab({ item, active, label }: { item: NavItem; active: boolean; lab
   return (
     <Link
       href={item.href}
+      // The four main screens are fetched ahead, so even the first tap is immediate.
+      prefetch
       aria-label={label}
       aria-current={active ? "page" : undefined}
       className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center transition-transform active:scale-90"

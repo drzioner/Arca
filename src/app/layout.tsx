@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, DM_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -23,6 +24,7 @@ import { ServiceWorkerRegister } from "@/components/sw-register";
 import { OutboxSync } from "@/components/outbox-sync";
 import { BudgetFeedbackToast } from "@/components/budget-feedback-toast";
 import { RefreshOnReturn } from "@/components/refresh-on-return";
+import { DataVersionSync } from "@/components/data-version-sync";
 import { MotionProvider } from "@/components/motion-provider";
 import { GooFilterDefs } from "@/components/ui/goo-filter-defs";
 import { PageTransition } from "@/components/page-transition";
@@ -201,6 +203,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </NextIntlClientProvider>
         <ServiceWorkerRegister />
         <RefreshOnReturn />
+        {user && (
+          <Suspense fallback={null}>
+            <DataVersionSync />
+          </Suspense>
+        )}
       </body>
     </html>
   );

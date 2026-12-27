@@ -11,6 +11,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Visited screens stay on the device and show at once; DataVersionSync drops them all
+  // as soon as anything is written (app/actions/data-version.ts).
+  experimental: {
+    staleTimes: { dynamic: 3600, static: 3600 },
+  },
   poweredByHeader: false,
   // Docker: trace only the files the server needs into .next/standalone (see Dockerfile).
   output: "standalone",

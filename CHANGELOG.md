@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.8 — 2026-12-27
+Las pantallas visitadas abren al instante
+
+### 🐛 Correcciones
+- **Sin esperas al volver:** las pantallas se guardan en el dispositivo y solo se vuelven a cargar cuando algo cambia, aquí o en el otro teléfono.
+- **Primera visita:** las pantallas de la barra inferior se cargan por adelantado.
+
 ## 1.47.7 — 2026-12-27
 Inicio más ligero
 

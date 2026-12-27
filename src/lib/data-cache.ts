@@ -10,12 +10,20 @@ let stamp = "";
 let client: Database.Database | null = null;
 const kept = new Map<string, Promise<unknown>>();
 
+const connection = () => (db as unknown as { $client: Database.Database }).$client;
+
+/** Changes when anything is written, and with the day. data_version moves on another
+ *  connection's commits, total_changes on this one's. */
+export function dataStamp(): string {
+  const current = connection();
+  return `${current.pragma("data_version", { simple: true })}:${current.prepare("select total_changes()").pluck().get()}:${todayStr()}`;
+}
+
 /** `compute()`'s result for `key`, reused while the data and the day stay the same. The
  *  caller gets its own copy, free to sort or change. */
 export async function keptUntilDataChanges<T>(key: string, compute: () => Promise<T>): Promise<T> {
-  const current = (db as unknown as { $client: Database.Database }).$client;
-  // data_version moves on another connection's commits, total_changes on this one's.
-  const now = `${current.pragma("data_version", { simple: true })}:${current.prepare("select total_changes()").pluck().get()}:${todayStr()}`;
+  const current = connection();
+  const now = dataStamp();
   if (now !== stamp || current !== client) {
     kept.clear();
     stamp = now;
