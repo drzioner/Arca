@@ -4,12 +4,27 @@
 // before it can ever leave the server.
 
 import { DEFAULT_CATEGORIES } from "@/config/categories";
+import { intlLocale } from "@/i18n/config";
+import { checkAnswerFigures, checkNoSaving, collectFigures, type Checked } from "@/lib/ai-figures";
+import { aiPhrases, type AiPhrases } from "@/lib/ai-phrases";
 import type { AiSchema } from "@/lib/ai-schema";
+import { formatAmountIn, formatWholeIn, isSupportedCurrency, type SupportedCurrencyCode } from "@/lib/format";
+import type { LibreNow } from "@/lib/libre-now";
 
 const DEFAULT_BY_KEY = new Map(DEFAULT_CATEGORIES.map((d) => [d.key, d]));
 
-/** Maximum category rows sent in the aggregate payload (largest spending first). */
-export const MONTHLY_REVIEW_MAX_CATEGORIES = 15;
+/** Category rows in the aggregate payload: the largest, plus any other over its budget. */
+export const MONTHLY_REVIEW_MAX_CATEGORIES = 5;
+const MAX_CATEGORY_ROWS = 7;
+const MAX_STEPS = 3;
+
+/** Below this share of the month's money, a usual amount is too small to compare with,
+ *  and a difference too small to mention. */
+const NEGLIGIBLE_BASELINE = 0.02;
+const MATERIAL_DIFFERENCE = 0.03;
+/** Months of history needed for any comparison, and for one as a percentage. */
+const MONTHS_TO_COMPARE = 2;
+const MONTHS_FOR_PERCENT = 3;
 
 export interface MonthlyReviewCategoryInput {
   id: number;
@@ -20,6 +35,8 @@ export interface MonthlyReviewCategoryInput {
   budget: number | null;
   avgPrevMonths: number | null;
   avgMonthsCount: number;
+  /** A "wants" category: the one to pause when money is short. */
+  discretionary?: boolean;
 }
 
 export type AnnualRateBasis = "effectiveAnnual" | "nominal";
@@ -42,6 +59,8 @@ export interface MonthlyReviewBuildInput {
   to: string;
   currency: string;
   locale: string;
+  /** The month is not over: nothing is compared with a whole month as if it were. */
+  inProgress?: boolean;
   totals: {
     income: number;
     spending: number;
@@ -49,66 +68,57 @@ export interface MonthlyReviewBuildInput {
     /** Reimbursements received in the month (already subtracted from spending in net mode). */
     paidBack?: number;
   };
-  /** When not "net", paidBack is deducted from spending for savingsRatePct to match Financial Health. */
+  /** When not "net", paidBack is deducted from spending for the share kept, as Financial Health does. */
   sharedCostMode?: "net" | "gross";
   categories: MonthlyReviewCategoryInput[];
   fixedCommitments: { monthlyTotal: number; shareOfIncomePct: number | null };
-  freeMoney: { amount: number | null; basis: "monthlyPlan" | "cashFlow" | null };
+  /** Home's "Libre" today; null when Home has none. */
+  libre: LibreNow | null;
   debts: MonthlyReviewDebtInput[];
   savingsCushion: { liquidSavings: number | null; monthsCovered: number | null; targetMonths: number };
   pendingAnomalies: { total: number; possibleDoubleCharge: number; unusualAmount: number; recurringPriceRise: number };
 }
 
 export interface MonthlyReviewPayloadCategory {
-  category: string;
-  spent: number;
-  budget: number | null;
-  vsBudgetPct: number | null;
-  avgPrevMonths: number | null;
-  vsAvgPct: number | null;
+  name: string;
+  spent: string;
+  budget?: string;
+  overBudgetBy?: string;
+  leftInBudget?: string;
+  comparedWithUsual?: string;
 }
 
 export interface MonthlyReviewPayloadDebt {
-  label: string;
-  balance: number;
-  annualRatePct: number | null;
-  annualRateBasis: AnnualRateBasis | null;
-  monthlyInstalment: number | null;
-  monthsLeft: number | null;
+  name: string;
+  owed: string;
+  yearlyRate?: string;
+  monthlyPayment?: string;
+  monthsLeft?: string;
+  interestPerMonthAbout?: string;
 }
 
-/** The exact JSON structure sent to the AI model — aggregates and neutral labels only. */
+/**
+ * The exact JSON sent to the AI model: aggregates and neutral labels only, every figure
+ * already written the way the app writes it, and every judgement already made.
+ */
 export interface MonthlyReviewPayload {
   month: string;
-  currency: string;
-  totals: {
-    income: number;
-    spending: number;
-    /** Net money moved into savings accounts/categories (not income − spending). */
-    setAside: number;
-    /** (income − spending) ÷ income, whole percent — matches Financial Health. */
-    savingsRatePct: number | null;
-  };
+  monthInProgress: boolean;
+  today:
+    | { status: "short"; missing: string; until: string; daysLeft: string }
+    | { status: "free"; free: string; until: string; daysLeft: string; note?: string }
+    | null;
+  monthSoFar: { income: string; spending: string; result?: string; setAside?: string; takenFromSavings?: string; shareOfIncomeKept?: string };
+  fixedBills?: { perMonth: string; shareOfIncome?: string };
   categories: MonthlyReviewPayloadCategory[];
-  fixedCommitments: {
-    monthlyTotal: number;
-    shareOfIncomePct: number | null;
-  };
-  freeMoney: {
-    amount: number | null;
-  };
   debts: MonthlyReviewPayloadDebt[];
-  savingsCushion: {
-    liquidSavings: number | null;
-    monthsCovered: number | null;
-    targetMonths: number;
-  };
-  pendingAnomalies: {
-    total: number;
-    possibleDoubleCharge: number;
-    unusualAmount: number;
-    recurringPriceRise: number;
-  };
+  savingsCushion?: { savings?: string; covers: string; goal: string };
+  chargesToCheck?: number;
+  /** Set when there is too little to say anything about the month. */
+  littleData?: string;
+  /** What to do next, most important first. */
+  steps: string[];
+  concept: { topic: string; meaning: string; example: string };
 }
 
 /** Local-only metadata used to render real names and exact app numbers next to AI text. */
@@ -128,11 +138,14 @@ export interface MonthlyReviewLocalMeta {
   from: string;
   to: string;
   currency: string;
+  inProgress: boolean;
   /** Maps `"Own category N"` -> real category name for local rendering only. */
   categoryPlaceholderMap: Record<string, string>;
   /** Local legend for debt labels (never sent to the AI). */
   debts: MonthlyReviewLocalDebt[];
-  freeMoneyBasis: "monthlyPlan" | "cashFlow" | null;
+  libre: LibreNow | null;
+  /** The numbers behind the card's tiles. */
+  figures: { income: number; spending: number; setAside: number; fixedMonthly: number; cushionMonths: number | null; anomalies: number };
   avgMonthsCount: number;
 }
 
@@ -171,19 +184,9 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function round1(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.round(value * 10) / 10;
-}
-
 function nullableRound2(value: number | null | undefined): number | null {
   if (value == null || !Number.isFinite(value)) return null;
   return round2(value);
-}
-
-function pctDiff(actual: number, reference: number | null | undefined): number | null {
-  if (reference == null || !Number.isFinite(reference) || reference <= 0) return null;
-  return Math.round(((actual - reference) / reference) * 100);
 }
 
 /**
@@ -205,12 +208,137 @@ export function resolveDefaultCategoryName(
   return def.name;
 }
 
-function ownCategoryPlaceholder(index: number): string {
-  return `Own category ${index}`;
+export function percentText(locale: string, pct: number): string {
+  const number = new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(pct);
+  return locale === "es" || locale === "nl" ? `${number} %` : `${number}%`;
 }
 
-function debtPlaceholder(index: number, kind: "loan" | "credit card"): string {
-  return `Debt ${index} (${kind})`;
+export function dayText(locale: string, date: string): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "long" }).format(new Date(`${date}T12:00:00`));
+}
+
+/**
+ * A category against its usual month, in words the model can only repeat. Nothing is said
+ * with little history, and no percentage against a tiny base or a partial history. A month
+ * still running is only compared once it has already passed a normal whole month.
+ */
+export function compareWithUsual(input: {
+  spent: number;
+  usual: number | null;
+  months: number;
+  inProgress: boolean;
+  /** The month's money (the larger of income and spending): what "tiny" is measured against. */
+  base: number;
+  locale: string;
+  money: (amount: number) => string;
+}): string | undefined {
+  const { spent, usual, months, inProgress, base, locale, money } = input;
+  if (usual == null || months < MONTHS_TO_COMPARE || base <= 0) return undefined;
+  const phrases = aiPhrases(locale);
+  const difference = spent - usual;
+  const material = Math.abs(difference) >= base * MATERIAL_DIFFERENCE;
+  const negligible = usual < base * NEGLIGIBLE_BASELINE;
+  if (!material) return undefined;
+  if (negligible) return difference > 0 ? phrases.unusual : undefined;
+  if (inProgress) return difference > 0 ? phrases.alreadyAboveUsual(money(usual)) : undefined;
+  if (spent >= usual * 2) return phrases.doubleOrMore(money(usual));
+  const pct = Math.round((Math.abs(difference) / usual) * 100);
+  if (months < MONTHS_FOR_PERCENT) return difference > 0 ? phrases.muchMore(money(usual)) : phrases.muchLess(money(usual));
+  return (difference > 0 ? phrases.percentMore : phrases.percentLess)(percentText(locale, pct), money(usual));
+}
+
+/** Rounded down to two leading digits: an amount to suggest, not one to account for. */
+function roundDown(value: number): number {
+  if (value < 1) return 0;
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1);
+  return Math.floor(value / step) * step;
+}
+
+/** About what a loan costs in interest this month. */
+function monthlyInterest(balance: number, annualRatePct: number, basis: AnnualRateBasis): number {
+  const rate = basis === "effectiveAnnual" ? (1 + annualRatePct / 100) ** (1 / 12) - 1 : annualRatePct / 1200;
+  return balance * rate;
+}
+
+interface Category {
+  label: string;
+  spent: number;
+  over: number;
+  discretionary: boolean;
+}
+
+interface Plan {
+  steps: string[];
+  concept: MonthlyReviewPayload["concept"];
+  sparse: boolean;
+}
+
+/** The next steps and the concept of the month, most urgent first: what is missing, then
+ *  debts, then the cushion, then spending. While money is missing nothing is saved and
+ *  nothing is paid extra. */
+function planMonth(input: {
+  build: MonthlyReviewBuildInput;
+  phrases: AiPhrases;
+  money: (amount: number) => string;
+  categories: Category[];
+  debts: (MonthlyReviewLocalDebt & { interest: number | null })[];
+}): Plan {
+  const { build, phrases, money, categories, debts } = input;
+  const { libre, totals, savingsCushion: cushion, locale } = build;
+  const anomalies = Math.max(0, Math.round(build.pendingAnomalies.total));
+  const until = libre ? dayText(locale, libre.until) : "";
+  const byRate = [...debts].sort((a, b) => (b.annualRatePct ?? 0) - (a.annualRatePct ?? 0));
+  const instalment = byRate.find((d) => (d.monthlyInstalment ?? 0) > 0);
+  const card = byRate.find((d) => d.kind === "credit card");
+  const overBudget = [...categories].filter((c) => c.over > 0).sort((a, b) => b.over - a.over)[0];
+  const wants = categories.find((c) => c.discretionary && c.spent > 0);
+  const sparse = totals.income <= 0 && categories.length <= 1 && debts.length === 0;
+
+  const steps: string[] = [];
+  if (libre?.status === "short") {
+    steps.push(phrases.coverGap(money(libre.amount), until));
+    if (instalment) steps.push(phrases.payOnTimeNoExtra(money(instalment.monthlyInstalment!), instalment.label));
+    else if (card) steps.push(phrases.cardMinimum(card.label));
+    const pause = wants ?? overBudget;
+    if (pause) steps.push(phrases.pause(pause.label, until));
+  } else {
+    if (sparse) steps.push(phrases.addData);
+    if (!libre) steps.push(phrases.setPayday);
+    else if (!libre.hasBudgets) steps.push(phrases.setBudgets);
+    else {
+      // Half of what is free, so a surprise before payday still fits.
+      const spare = roundDown(libre.amount / 2);
+      const costly = byRate.find((d) => (d.annualRatePct ?? 0) > 0);
+      const covered = cushion.monthsCovered != null && cushion.monthsCovered >= cushion.targetMonths;
+      if (spare > 0 && costly) steps.push(phrases.extraDebt(money(Math.min(spare, roundDown(costly.balance))), costly.label, until));
+      else if (spare > 0 && !covered && !sparse) steps.push(phrases.cushion(money(spare), until));
+    }
+    if (instalment) steps.push(phrases.payOnTime(money(instalment.monthlyInstalment!), instalment.label));
+    else if (card) steps.push(phrases.cardMinimum(card.label));
+    if (anomalies > 0) steps.push(phrases.checkCharges(anomalies));
+    if (!libre && !build.inProgress && totals.spending > totals.income && totals.income > 0) {
+      steps.push(phrases.cutBack(money(totals.spending - totals.income)));
+    }
+    if (overBudget) steps.push(phrases.overCategory(overBudget.label, money(overBudget.over)));
+    if (steps.length === 0) steps.push(phrases.addData);
+  }
+
+  const loan = byRate.find((d) => d.interest != null);
+  const biggest = categories.find((c) => c.spent > 0);
+  const concept =
+    libre?.status === "short"
+      ? { topic: phrases.cashFlowTopic, meaning: phrases.cashFlowMeaning, example: phrases.cashFlowExample(money(libre.amount), until) }
+      : loan
+        ? { topic: phrases.interestTopic, meaning: phrases.interestMeaning, example: phrases.interestExample(loan.label, money(loan.balance), money(loan.interest!)) }
+        : cushion.monthsCovered != null && !sparse
+          ? { topic: phrases.cushionTopic, meaning: phrases.cushionMeaning, example: phrases.cushionExample(monthsText(locale, cushion.monthsCovered), monthsText(locale, cushion.targetMonths)) }
+          : { topic: phrases.budgetTopic, meaning: phrases.budgetMeaning, example: biggest ? phrases.budgetExample(biggest.label, money(biggest.spent)) : phrases.budgetNoDataExample };
+
+  return { steps: steps.slice(0, MAX_STEPS), concept, sparse };
+}
+
+function monthsText(locale: string, months: number): string {
+  return aiPhrases(locale).months(new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(months));
 }
 
 /**
@@ -222,96 +350,140 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
   payload: MonthlyReviewPayload;
   localMeta: MonthlyReviewLocalMeta;
 } {
+  const { locale, libre } = input;
+  const inProgress = input.inProgress ?? false;
+  const code: SupportedCurrencyCode = isSupportedCurrency(input.currency) ? input.currency : "EUR";
+  const money = (amount: number) => formatWholeIn(code, amount);
+  const phrases = aiPhrases(locale);
+
   const income = round2(input.totals.income);
   const spending = round2(input.totals.spending);
   const setAside = round2(input.totals.setAside);
   const paidBack = round2(input.totals.paidBack ?? 0);
-  // Match Financial Health: in gross mode, reimbursements reduce expenses in the savings rate.
-  const spendingForSavingsRate =
-    input.sharedCostMode !== "net" && paidBack > 0 ? Math.max(0, spending - paidBack) : spending;
-  const savingsRatePct = income > 0 ? Math.round(((income - spendingForSavingsRate) / income) * 100) : null;
+  const base = Math.max(income, spending);
 
-  const sortedCategories = [...input.categories]
+  const sorted = [...input.categories]
     .filter((c) => c.spent > 0 || (c.budget != null && c.budget > 0))
-    .sort((a, b) => (b.spent !== a.spent ? b.spent - a.spent : a.id - b.id))
-    .slice(0, MONTHLY_REVIEW_MAX_CATEGORIES);
+    .sort((a, b) => (b.spent !== a.spent ? b.spent - a.spent : a.id - b.id));
+  const shown = sorted
+    .filter((c, i) => i < MONTHLY_REVIEW_MAX_CATEGORIES || (c.budget != null && c.budget > 0 && c.spent > c.budget))
+    .slice(0, MAX_CATEGORY_ROWS);
 
   const categoryPlaceholderMap: Record<string, string> = {};
   let ownIndex = 0;
-  let maxAvgMonths = 0;
-
-  const payloadCategories: MonthlyReviewPayloadCategory[] = sortedCategories.map((cat) => {
-    if (cat.avgMonthsCount > maxAvgMonths) maxAvgMonths = cat.avgMonthsCount;
-    const defaultName = resolveDefaultCategoryName(cat, input.locale);
-    let label: string;
-    if (defaultName != null) {
-      label = defaultName;
-    } else {
+  const categories: Category[] = [];
+  const payloadCategories: MonthlyReviewPayloadCategory[] = shown.map((cat) => {
+    let label = resolveDefaultCategoryName(cat, locale);
+    if (label == null) {
       ownIndex += 1;
-      label = ownCategoryPlaceholder(ownIndex);
+      label = phrases.ownCategory(ownIndex);
       categoryPlaceholderMap[label] = cat.name;
     }
     const spent = round2(cat.spent);
-    const budget = nullableRound2(cat.budget);
-    const avgPrevMonths = nullableRound2(cat.avgPrevMonths);
-    return {
-      category: label,
-      spent,
-      budget,
-      vsBudgetPct: pctDiff(spent, budget),
-      avgPrevMonths,
-      vsAvgPct: pctDiff(spent, avgPrevMonths),
-    };
+    const budget = cat.budget != null && cat.budget > 0 ? round2(cat.budget) : null;
+    const over = budget != null && spent > budget ? round2(spent - budget) : 0;
+    categories.push({ label, spent, over, discretionary: cat.discretionary ?? false });
+    const row: MonthlyReviewPayloadCategory = { name: label, spent: money(spent) };
+    if (budget != null) {
+      row.budget = money(budget);
+      if (over > 0) row.overBudgetBy = money(over);
+      else if (libre?.status !== "short" && budget > spent) row.leftInBudget = money(budget - spent);
+    }
+    const compared = compareWithUsual({ spent, usual: cat.avgPrevMonths, months: cat.avgMonthsCount, inProgress, base, locale, money });
+    if (compared) row.comparedWithUsual = compared;
+    return row;
   });
 
-  const sortedDebts = [...input.debts]
+  const localDebts: (MonthlyReviewLocalDebt & { interest: number | null })[] = [...input.debts]
     .filter((d) => Number.isFinite(d.balance) && d.balance > 0)
-    .sort((a, b) => (b.balance !== a.balance ? b.balance - a.balance : a.id - b.id));
+    .sort((a, b) => (b.balance !== a.balance ? b.balance - a.balance : a.id - b.id))
+    .map((debt, i) => {
+      const balance = round2(debt.balance);
+      const annualRatePct = nullableRound2(debt.annualRate);
+      const annualRateBasis: AnnualRateBasis | null =
+        annualRatePct != null && annualRatePct > 0 ? (debt.annualRateBasis ?? "nominal") : null;
+      const monthsLeft = debt.monthsLeft != null && Number.isFinite(debt.monthsLeft) && debt.monthsLeft >= 0 ? Math.round(debt.monthsLeft) : null;
+      return {
+        label: phrases.debtName(i + 1, debt.kind),
+        name: debt.name,
+        kind: debt.kind,
+        balance,
+        annualRatePct,
+        annualRateBasis,
+        monthlyInstalment: nullableRound2(debt.instalment),
+        monthsLeft,
+        // A card bought in one instalment pays no interest, so only loans are estimated.
+        interest: debt.kind === "loan" && annualRateBasis ? monthlyInterest(balance, annualRatePct!, annualRateBasis) : null,
+      };
+    });
 
-  const payloadDebts: MonthlyReviewPayloadDebt[] = [];
-  const localDebts: MonthlyReviewLocalDebt[] = [];
-  sortedDebts.forEach((debt, i) => {
-    const label = debtPlaceholder(i + 1, debt.kind);
-    const balance = round2(debt.balance);
-    const annualRatePct = nullableRound2(debt.annualRate);
-    const annualRateBasis: AnnualRateBasis | null =
-      annualRatePct != null && annualRatePct > 0 ? (debt.annualRateBasis ?? "nominal") : null;
-    const monthlyInstalment = nullableRound2(debt.instalment);
-    const monthsLeft = debt.monthsLeft != null && Number.isFinite(debt.monthsLeft) && debt.monthsLeft >= 0 ? Math.round(debt.monthsLeft) : null;
-    payloadDebts.push({ label, balance, annualRatePct, annualRateBasis, monthlyInstalment, monthsLeft });
-    localDebts.push({ label, name: debt.name, kind: debt.kind, balance, annualRatePct, annualRateBasis, monthlyInstalment, monthsLeft });
+  const payloadDebts: MonthlyReviewPayloadDebt[] = localDebts.map((d) => {
+    const row: MonthlyReviewPayloadDebt = { name: d.label, owed: money(d.balance) };
+    if (d.annualRateBasis) row.yearlyRate = phrases.yearly(percentText(locale, d.annualRatePct!), d.annualRateBasis === "effectiveAnnual");
+    if (d.monthlyInstalment) row.monthlyPayment = money(d.monthlyInstalment);
+    if (d.monthsLeft != null) row.monthsLeft = phrases.months(String(d.monthsLeft));
+    if (d.interest != null) row.interestPerMonthAbout = money(d.interest);
+    return row;
   });
+
+  // Today's situation is Home's figure, written as Home writes it.
+  const today: MonthlyReviewPayload["today"] = !libre
+    ? null
+    : libre.status === "short"
+      ? { status: "short", missing: money(libre.amount), until: dayText(locale, libre.until), daysLeft: phrases.days(libre.daysLeft) }
+      : {
+          status: "free",
+          free: formatAmountIn(code, libre.amount),
+          until: dayText(locale, libre.until),
+          daysLeft: phrases.days(libre.daysLeft),
+          ...(libre.hasBudgets ? {} : { note: phrases.noBudgetsNote }),
+        };
+
+  const short = libre?.status === "short";
+  // With "Libre" known, it is the only "money left": a second leftover figure would read
+  // as money to spare.
+  const result =
+    income <= 0 ? phrases.noIncome(money(spending)) : spending > income ? phrases.spentMore(money(spending - income)) : libre ? undefined : phrases.keptSome(money(income - spending));
+  const monthSoFar: MonthlyReviewPayload["monthSoFar"] = { income: money(income), spending: money(spending), ...(result ? { result } : {}) };
+  if (setAside > 0) monthSoFar.setAside = money(setAside);
+  if (setAside < 0) monthSoFar.takenFromSavings = money(-setAside);
+  // Match Financial Health: in gross mode, reimbursements reduce expenses in the share kept.
+  const spendingForShare = input.sharedCostMode !== "net" && paidBack > 0 ? Math.max(0, spending - paidBack) : spending;
+  // A share of a month's income only means something once the month is over.
+  if (!inProgress && !short && income > 0 && income > spendingForShare) {
+    monthSoFar.shareOfIncomeKept = percentText(locale, Math.round(((income - spendingForShare) / income) * 100));
+  }
+
+  const fixedMonthly = round2(input.fixedCommitments.monthlyTotal);
+  const share = input.fixedCommitments.shareOfIncomePct;
+  const { liquidSavings, targetMonths } = input.savingsCushion;
+  const covered = input.savingsCushion.monthsCovered;
+  const monthsCovered = covered != null && Number.isFinite(covered) ? Math.round(covered * 10) / 10 : null;
+
+  let savingsCushion: MonthlyReviewPayload["savingsCushion"];
+  if (monthsCovered != null) {
+    savingsCushion = { covers: monthsText(locale, monthsCovered), goal: monthsText(locale, targetMonths) };
+    if (liquidSavings != null) savingsCushion.savings = money(liquidSavings);
+  }
+
+  const { steps, concept, sparse } = planMonth({ build: input, phrases, money, categories, debts: localDebts });
+  const anomalies = Math.max(0, Math.round(input.pendingAnomalies.total));
 
   const payload: MonthlyReviewPayload = {
-    month: input.month,
-    currency: input.currency,
-    totals: { income, spending, setAside, savingsRatePct },
+    month: new Intl.DateTimeFormat(intlLocale(locale), { month: "long", year: "numeric" }).format(new Date(`${input.month}-01T12:00:00`)),
+    monthInProgress: inProgress,
+    today,
+    monthSoFar,
+    ...(fixedMonthly > 0
+      ? { fixedBills: { perMonth: money(fixedMonthly), ...(!inProgress && share != null && Number.isFinite(share) ? { shareOfIncome: percentText(locale, Math.round(share)) } : {}) } }
+      : {}),
     categories: payloadCategories,
-    fixedCommitments: {
-      monthlyTotal: round2(input.fixedCommitments.monthlyTotal),
-      shareOfIncomePct:
-        input.fixedCommitments.shareOfIncomePct != null && Number.isFinite(input.fixedCommitments.shareOfIncomePct)
-          ? Math.round(input.fixedCommitments.shareOfIncomePct)
-          : null,
-    },
-    freeMoney: {
-      amount: nullableRound2(input.freeMoney.amount),
-    },
     debts: payloadDebts,
-    savingsCushion: {
-      liquidSavings: nullableRound2(input.savingsCushion.liquidSavings),
-      monthsCovered:
-        input.savingsCushion.monthsCovered != null && Number.isFinite(input.savingsCushion.monthsCovered)
-          ? round1(input.savingsCushion.monthsCovered)
-          : null,
-      targetMonths: Math.round(input.savingsCushion.targetMonths),
-    },
-    pendingAnomalies: {
-      total: Math.max(0, Math.round(input.pendingAnomalies.total)),
-      possibleDoubleCharge: Math.max(0, Math.round(input.pendingAnomalies.possibleDoubleCharge)),
-      unusualAmount: Math.max(0, Math.round(input.pendingAnomalies.unusualAmount)),
-      recurringPriceRise: Math.max(0, Math.round(input.pendingAnomalies.recurringPriceRise)),
-    },
+    ...(savingsCushion ? { savingsCushion } : {}),
+    ...(anomalies > 0 ? { chargesToCheck: anomalies } : {}),
+    ...(sparse ? { littleData: phrases.littleData } : {}),
+    steps,
+    concept,
   };
 
   return {
@@ -321,10 +493,12 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
       from: input.from,
       to: input.to,
       currency: input.currency,
+      inProgress,
       categoryPlaceholderMap,
-      debts: localDebts,
-      freeMoneyBasis: input.freeMoney.basis,
-      avgMonthsCount: maxAvgMonths,
+      debts: localDebts.map(({ interest: _interest, ...debt }) => debt),
+      libre,
+      figures: { income, spending, setAside, fixedMonthly, cushionMonths: monthsCovered, anomalies },
+      avgMonthsCount: Math.max(0, ...input.categories.map((c) => c.avgMonthsCount)),
     },
   };
 }
@@ -398,26 +572,49 @@ export function restoreMonthlyReviewPlaceholders(
 
 /** Builds the system + user prompt. The user prompt is strictly the exact JSON payload. */
 export function buildMonthlyReviewPrompt(payload: MonthlyReviewPayload, locale: string): { system: string; user: string } {
-  const language =
-    locale === "es"
-      ? 'Spanish (use informal "tú" and correct accents)'
-      : locale === "nl"
-        ? 'Dutch (use informal "je")'
-        : "English";
   const system = [
-    `You review one month of aggregated personal-finance numbers in ${language}. Plain text only, no markdown.`,
-    "overview: 2 to 3 concise sentences explaining how the month went.",
-    "observations: 1 to 3 short, specific observations grounded strictly in the input numbers.",
-    "actions: 1 to 3 concrete, practical actions the reader can take next month.",
-    "concept: one relevant personal-finance concept (title + 2-sentence explanation) connected to this month's figures.",
-    "Never invent, estimate, or recalculate numbers — quote only figures present in the JSON input.",
-    "totals.setAside is money moved into/out of savings accounts or savings categories; never call it the savings rate. totals.savingsRatePct is (income - spending) / income.",
-    'Keep neutral labels such as "Own category 1" and "Debt 1 (loan)" verbatim so the app can render them cleanly.',
-    "Keep the tone supportive and educational: this is guidance only, not professional financial advice.",
-  ].join(" ");
+    `You are a calm, warm money coach for a couple who know nothing about finance and read on a phone. Write in ${aiPhrases(locale).language}.`,
+    "The app has already done every calculation and every judgement. Your job is only to say them in everyday words.",
+    "",
+    "Rules:",
+    "- Copy amounts, percentages, dates and names character by character from the data. Never write any other number (not even in an example), never add, subtract, round or convert, never add a currency code.",
+    "- No finance jargon. If a finance word cannot be avoided, explain it in the same sentence.",
+    "- Do not repeat a figure: each amount appears in one place only, except that an action may repeat the amount it asks for.",
+    "- Never say something rose, grew, fell or is high or low compared with before unless its comparedWithUsual says so, and then use those words. Say nothing about categories that are not in the data.",
+    "- Plain text, no markdown, no greetings, no praise without a reason, no general advice such as reviewing or limiting expenses.",
+    payload.today?.status === "short"
+      ? "- Money is missing until the next payday. The first sentence of overview tells them directly how much they are missing to reach that date. Never suggest saving, investing or paying extra on debts."
+      : payload.today
+        ? "- The first sentence of overview says how much is free and until when."
+        : "- Nothing is known about free money: do not say money is free or missing.",
+    payload.monthInProgress
+      ? "- The month is not over: overview says so (the figures are up to today). Do not judge the month as finished."
+      : "- The month is over.",
+    "",
+    "Answer:",
+    payload.littleData
+      ? "- overview: one short sentence with monthSoFar.result, nothing else."
+      : "- overview: two short sentences: where they stand today, then how the month is going (monthSoFar.result when present, otherwise income and spending). Say each thing once.",
+    payload.littleData
+      ? "- observations: exactly one sentence saying littleData. There is too little to judge anything: no conclusions, no warnings."
+      : "- observations: one to three full sentences of at most 25 words, each with the figure or words from the data that show it, only about what matters most, in this order: over budget, big changes, what a debt costs, the cushion. Do not restate overview and do not mention a category twice.",
+    "- Only say a budget was exceeded when the category has overBudgetBy.",
+    "- actions: one per entry of steps, in the same order, keeping every amount, name and date of the step. Start with a verb, at most 30 words each.",
+    "- concept: title is concept.topic; explanation is two short sentences: concept.meaning in your own words, then concept.example. Say each only once.",
+  ].join("\n");
   return { system, user: JSON.stringify(payload) };
 }
 
-export function monthlyReviewCacheKey(month: string, locale: string): string {
-  return `v1|${locale}|${month}`;
+/** The model's answer with every figure as the app wrote it, or why it cannot be used. */
+export function checkMonthlyReview(raw: unknown, payload: MonthlyReviewPayload, locale: string): Checked<MonthlyReviewContent> {
+  const content = toMonthlyReviewContent(raw);
+  if (!content) return { ok: false, problem: "overview, observations, actions and concept must all be filled in" };
+  const checked = checkAnswerFigures(content, collectFigures(payload));
+  if (!checked.ok) return checked;
+  const saving = payload.today?.status === "short" ? checkNoSaving([checked.value.overview, ...checked.value.actions], locale) : null;
+  return saving ? { ok: false, problem: saving } : checked;
+}
+
+export function monthlyReviewCacheKey(month: string, locale: string, situation: string): string {
+  return `v2|${locale}|${month}|${situation}`;
 }

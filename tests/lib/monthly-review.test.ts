@@ -45,7 +45,7 @@ describe("monthly-review pure helpers", () => {
         { id: 3, name: "Rent to Landlord Pat", isDefault: true, configKey: "Rent", spent: 950, budget: 950, avgPrevMonths: 950, avgMonthsCount: 3 },
       ],
       fixedCommitments: { monthlyTotal: 1100, shareOfIncomePct: 34 },
-      freeMoney: { amount: 650, basis: "monthlyPlan" },
+      libre: { status: "free", amount: 650, until: "2026-12-01", daysLeft: 3, hasBudgets: true },
       debts: [
         { id: 10, name: "Family Car Loan BankOne", kind: "loan", balance: 8500, annualRate: 7.2, instalment: 280, monthsLeft: 34 },
         { id: 11, name: "Gold Card 4499 NorthBank", kind: "credit card", balance: 1200, annualRate: 24.5, instalment: 150, monthsLeft: 9 },
@@ -63,15 +63,16 @@ describe("monthly-review pure helpers", () => {
     expect(json).not.toContain("4499");
     expect(json).not.toContain("NorthBank");
 
-    expect(payload.categories.map((c) => c.category)).toEqual(["Own category 1", "Groceries", "Own category 2"]);
+    expect(payload.categories.map((c) => c.name)).toEqual(["Own category 1", "Groceries", "Own category 2"]);
     expect(localMeta.categoryPlaceholderMap).toEqual({
       "Own category 1": "Rent to Landlord Pat",
       "Own category 2": "Care for Grandpa Joe",
     });
-    expect(payload.debts.map((d) => d.label)).toEqual(["Debt 1 (loan)", "Debt 2 (credit card)"]);
-    expect(payload.totals.setAside).toBe(450);
-    expect(payload.totals.savingsRatePct).toBe(34);
-    expect(payload.categories[1]).toMatchObject({ spent: 520, budget: 480, vsBudgetPct: 8, avgPrevMonths: 460, vsAvgPct: 13 });
+    expect(payload.debts.map((d) => d.name)).toEqual(["Debt 1 (loan)", "Debt 2 (credit card)"]);
+    expect(payload.monthSoFar).toMatchObject({ income: "€3.200", spending: "€2.100", setAside: "€450", shareOfIncomeKept: "34%" });
+    expect(payload.categories[1]).toEqual({ name: "Groceries", spent: "€520", budget: "€480", overBudgetBy: "€40" });
+    // Nothing but words and formatted figures: no raw amounts for the model to reformat.
+    expect(Object.values(payload.categories[1]).every((v) => typeof v === "string")).toBe(true);
   });
 
   it("restores category placeholders locally without double-replacing", () => {
@@ -121,7 +122,7 @@ describe("monthly-review pure helpers", () => {
       totals: { income: 1000, spending: 700, setAside: 300 },
       categories: [],
       fixedCommitments: { monthlyTotal: 400, shareOfIncomePct: 40 },
-      freeMoney: { amount: 300, basis: "cashFlow" },
+      libre: null,
       debts: [],
       savingsCushion: { liquidSavings: 1500, monthsCovered: 2.1, targetMonths: 6 },
       pendingAnomalies: { total: 0, possibleDoubleCharge: 0, unusualAmount: 0, recurringPriceRise: 0 },
@@ -275,13 +276,13 @@ describe("monthly-review database integration", () => {
     expect(serialized).not.toContain("SecretClub");
 
     // Default unmodified category stays as its seed name; custom & renamed use placeholders.
-    expect(preview.payload.categories.map((c) => c.category)).toContain("Utilities");
-    expect(preview.payload.categories.map((c) => c.category)).toContain("Own category 1");
-    expect(preview.payload.categories.map((c) => c.category)).toContain("Own category 2");
+    expect(preview.payload.categories.map((c) => c.name)).toContain("Utilities");
+    expect(preview.payload.categories.map((c) => c.name)).toContain("Own category 1");
+    expect(preview.payload.categories.map((c) => c.name)).toContain("Own category 2");
     expect(preview.payload.debts).toHaveLength(1);
-    expect(preview.payload.debts[0].label).toBe("Debt 1 (loan)");
+    expect(preview.payload.debts[0].name).toBe("Debt 1 (loan)");
     expect(preview.localMeta.debts[0].name).toBe("Loan from Uncle Victor");
-    expect(preview.payload.totals).toMatchObject({ income: 3000, spending: 620 });
+    expect(preview.localMeta.figures).toMatchObject({ income: 3000, spending: 620 });
   });
 
   it("caches per month and maps 429, missing key, and timeout cleanly against mocked fetch", async () => {
@@ -326,14 +327,14 @@ describe("monthly-review database integration", () => {
     expect(headers["User-Agent"]).toMatch(/^arca\//);
     expect(headers.Authorization).toBe("Bearer sk-oc-mock");
 
-    const cached = await getCachedMonthlyReview("v1|en|2026-11", "EUR");
+    const cached = await getCachedMonthlyReview("v2|en|2026-11|none", "EUR");
     expect(cached?.overview).toBe(validContent.overview);
     expect(cached?.model).toBe("hy4-flash");
     expect(cached?.payloadHash).toMatch(/^[0-9a-f]{16}$/);
     expect(cached?.categoryPlaceholderMap).toBeDefined();
     expect(cached?.debts.map((d) => d.name)).toContain("Loan from Uncle Victor");
     // Invalidate cache when currency changes.
-    expect(await getCachedMonthlyReview("v1|en|2026-11", "COP")).toBeNull();
+    expect(await getCachedMonthlyReview("v2|en|2026-11|none", "COP")).toBeNull();
 
     // 429 quota limit.
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -429,16 +430,15 @@ describe("monthly-review database integration", () => {
 
     // Card included once (revolving card), not duplicated by typed debt.
     expect(preview.payload.debts).toHaveLength(2);
-    const loan = preview.payload.debts.find((d) => d.label.includes("(loan)"));
-    const creditCard = preview.payload.debts.find((d) => d.label.includes("(credit card)"));
-    expect(loan).toMatchObject({ annualRatePct: 26.82, annualRateBasis: "effectiveAnnual" });
-    expect(loan?.monthsLeft).not.toBeNull();
-    expect(loan!.monthsLeft!).toBeLessThan(36);
-    expect(creditCard).toMatchObject({ balance: 400_000 });
+    const loan = preview.payload.debts.find((d) => d.name.includes("(préstamo)"));
+    const creditCard = preview.payload.debts.find((d) => d.name.includes("(tarjeta de crédito)"));
+    expect(loan).toMatchObject({ yearlyRate: "26,8 % efectivo anual" });
+    expect(preview.localMeta.debts.find((d) => d.kind === "loan")!.monthsLeft).toBeLessThan(36);
+    expect(creditCard).toMatchObject({ owed: "$400.000" });
 
     // Group budget row carries child spending rolled up; unbudgeted child is not emitted separately.
     expect(preview.payload.categories).toHaveLength(1);
-    expect(preview.payload.categories[0]).toMatchObject({ spent: 150_000, budget: 500_000 });
-    expect(preview.localMeta.categoryPlaceholderMap[preview.payload.categories[0].category]).toBe("Custom Home Group");
+    expect(preview.payload.categories[0]).toMatchObject({ spent: "$150.000", budget: "$500.000" });
+    expect(preview.localMeta.categoryPlaceholderMap[preview.payload.categories[0].name]).toBe("Custom Home Group");
   });
 });

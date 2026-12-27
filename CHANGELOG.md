@@ -4,6 +4,23 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.45.0 — 2026-12-27
+Respuestas de la IA claras y que no contradicen a Inicio
+
+La revisión mensual y el resumen ahora hablan de tu plata como lo hace el resto de Arca: las cifras las calcula y las escribe la app, y la IA solo las explica en palabras sencillas.
+
+### ✨ Novedades
+- **Pasos concretos:** qué hacer, cuánto y antes de qué fecha, en orden: primero lo que falta, luego las deudas, el colchón y los gastos.
+- **Un concepto con tu propio ejemplo**, explicado sin palabras de banco.
+
+### 🐛 Correcciones
+- La revisión usa el mismo *Libre* de Inicio. Si falta plata, lo dice primero y no te pide ahorrar ni abonar de más.
+- Los montos salen como en el resto de la app (por ejemplo `$10.453.000`), y una respuesta con cifras que no estaban en tus datos se descarta y se vuelve a pedir.
+- Ya no aparecen porcentajes enormes cuando antes casi no gastabas en algo; se dice en palabras.
+- Un mes que no ha terminado se presenta como tal y no se compara con meses completos.
+- Las deudas se llaman *Deuda 1 (préstamo)* en tu idioma.
+- Las revisiones y los resúmenes escritos antes no se vuelven a mostrar; genéralos de nuevo.
+
 ## 1.44.1 — 2026-12-27
 Botones y opciones que ya no se cortan
 

@@ -8,6 +8,7 @@ import { getDefaultCurrency } from "@/lib/app-settings";
 import { getCachedSummary } from "@/lib/ai-features";
 import { setCurrentCurrency } from "@/lib/format";
 import { loadMonthlyReviewPreview } from "@/lib/monthly-review-data";
+import { libreKey } from "@/lib/libre-now";
 import { currentFinancialMonth, financialMonthForDate } from "@/lib/date-range";
 import { buildSummaryFacts, isWholeFinancialMonth, monthOfPeriod } from "@/lib/period-facts";
 import { getOverviewData, loadBudgetOverview } from "./load-overview";
@@ -127,15 +128,14 @@ export async function AnalyticsTab({
 
 
   // The summary: computed facts, which the AI provider (Settings › AI) writes up when
-  // its feature switch is on. "v3": what counts as income and saved changed; summaries
-  // from before are never shown.
+  // its feature switch is on. "v4": the figures and the prompt changed; summaries from
+  // before are never shown.
   setCurrentCurrency(await getDefaultCurrency());
   const [aiSummaryReady, aiMonthlyReviewReady] = await Promise.all([
     isAiFeatureOn("summary"),
     isAiFeatureOn("monthlyReview"),
   ]);
   const signedPct = (c: { pct: number; up: boolean } | null) => (c ? (c.up ? c.pct : -c.pct) : null);
-  const summaryKey = ["v3", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(",")].join("|");
   const summaryFacts = buildSummaryFacts({
     from,
     to,
@@ -159,10 +159,12 @@ export async function AnalyticsTab({
   const reviewMonth = isWholeFinancialMonth(from, to, financialMonth)
     ? financialMonthForDate(from, financialMonth)
     : (monthOfPeriod(from, to) ?? currentFinancialMonth(financialMonth));
-  const [cachedSummary, monthlyReviewPreview] = await Promise.all([
-    aiSummaryReady ? getCachedSummary(summaryKey) : Promise.resolve(null),
-    loadMonthlyReviewPreview(reviewMonth, locale),
-  ]);
+  const monthlyReviewPreview = await loadMonthlyReviewPreview(reviewMonth, locale);
+  // A running period's advice was written for today's "Libre": once that says something
+  // else (short instead of free, a new pay cycle), it is not shown again.
+  const situation = data.ongoing ? libreKey(monthlyReviewPreview.localMeta.libre) : "over";
+  const summaryKey = ["v4", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(","), situation].join("|");
+  const cachedSummary = aiSummaryReady ? await getCachedSummary(summaryKey) : null;
   const summarySubtitle =
     data.ongoing && data.hint ? t("rangeDaysLeft", { range: rangeLabel, count: data.hint.daysLeft }) : rangeLabel;
 

@@ -4293,9 +4293,10 @@
     },
     "monthlyReview": {
       "title": "Revisión mensual con IA",
+      "inProgress": "{month} · en curso",
       "aggregatesChip": "Solo agregados",
       "seePayload": "Ver qué se enviará",
-      "payloadNote": "Este JSON exacto se envía solo cuando pulsas Generar. No salen del servidor nombres de comercios, descripciones, notas, números de cuenta, bancos, personas, deudas, metas ni categorías propias.",
+      "payloadNote": "Este JSON exacto se envía solo cuando pulsas Generar: cifras ya calculadas, lo libre o lo que falta hasta el próximo pago y los pasos sugeridos. No salen del servidor nombres de comercios, descripciones, notas, números de cuenta, bancos, personas, deudas, metas ni categorías propias.",
       "generate": "Generar revisión",
       "regenerate": "Regenerar",
       "generating": "Generando…",
@@ -4312,7 +4313,8 @@
         "spending": "Gastos",
         "savings": "Apartado",
         "fixed": "Compromisos fijos",
-        "freeMoney": "Dinero libre",
+        "libre": "Libre hasta el {date}",
+        "missing": "Te falta hasta el {date}",
         "cushion": "Colchón de ahorro",
         "anomalies": "Anomalías pendientes",
         "months": "{count, plural, one {# mes} other {# meses}}"
@@ -6160,11 +6162,11 @@
       },
       "summary": {
         "label": "Resumen del periodo",
-        "sends": "Envía totales de gasto, nombres de categorías y nombres de comercios principales."
+        "sends": "Envía totales de gasto y de ingresos, lo libre o lo que falta hasta el próximo pago, nombres de categorías y el comercio principal."
       },
       "monthlyReview": {
         "label": "Revisión mensual con IA",
-        "sends": "Envía solo agregados: totales, categorías predeterminadas o neutras y marcadores de deuda (sin comercios, cuentas, bancos, deudas, metas ni nombres de personas)."
+        "sends": "Envía solo agregados ya calculados: totales, lo libre o lo que falta hasta el próximo pago, categorías predeterminadas o neutras y marcadores de deuda (sin comercios, cuentas, bancos, deudas, metas ni nombres de personas)."
       }
     },
     "local": {

@@ -30,6 +30,13 @@ Planned AI features for Centje, in build order. One feature per session/commit.
   `response_format` when a model rejects it, and reports the daily free allocation (10,000
   neurons, error 3036, reset at 00:00 UTC) as `cloudflareDailyLimit`; capacity errors (3040) stay
   `rateLimited`. Switching to it from any other provider turns merchant-sending features off.
+- **Figures and judgements** — the app formats every figure and decides what it means before
+  anything is sent: Home's "Libre" (`src/lib/libre-now.ts`), comparisons in words, the next
+  steps in priority order and the concept (`src/lib/monthly-review.ts`,
+  `src/lib/summary-prompt.ts`, wording in `src/lib/ai-phrases.ts`). `src/lib/ai-figures.ts`
+  checks each answer: amounts are put back in the app's format, a number that is not in the
+  input (or advice to save while money is missing) is asked for again once
+  (`generateCheckedJson`), then refused.
 - **Shared** — `src/lib/ai-schema.ts`: `AiError`/`AiResult` (including `timeout` and
   `featureDisabled`), `redactForAi()` to strip IBANs, card numbers and long references, the
   schema converter and validator. A new feature writes its schema once (Gemini's OpenAPI
@@ -63,7 +70,8 @@ Planned AI features for Centje, in build order. One feature per session/commit.
 - AI proposes, the user confirms. Nothing is written without a tap.
 - **AI explains, the app computes.** Every number on screen comes from our own code (forecast,
   budgets, totals). The model writes sentences and picks from lists; it never produces an amount
-  or a date that is shown as fact.
+  or a date that is shown as fact. Prose built on figures goes through `generateCheckedJson`,
+  and no percentage is sent against a tiny base or a partial history.
 - Handle every `AiError` with its own translated message (`errors.*` keys exist per surface).
 - Clear design, translation function for all text (en + nl), and a tip for each new feature
   (`TIP_IDS` in `src/lib/guide.ts`, see AGENTS.md "Tips and page tours").

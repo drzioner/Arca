@@ -260,7 +260,7 @@ describe("Finding 4: PhoneUtilityBar zeroes --sat on content below lg", () => {
   });
 });
 
-describe("Finding 5: monthly-review savingsRatePct matches Financial Health in gross mode", () => {
+describe("Finding 5: monthly-review share kept matches Financial Health in gross mode", () => {
   it("nets paidBack in gross mode and does not double-net in net mode", async () => {
     const { buildMonthlyReviewPayload } = await import("@/lib/monthly-review");
 
@@ -272,7 +272,7 @@ describe("Finding 5: monthly-review savingsRatePct matches Financial Health in g
       locale: "es",
       categories: [],
       fixedCommitments: { monthlyTotal: 0, shareOfIncomePct: 0 },
-      freeMoney: { amount: 0, basis: "cashFlow" as const },
+      libre: null,
       debts: [],
       savingsCushion: { liquidSavings: null, monthsCovered: null, targetMonths: 6 },
       pendingAnomalies: { total: 0, possibleDoubleCharge: 0, unusualAmount: 0, recurringPriceRise: 0 },
@@ -283,14 +283,14 @@ describe("Finding 5: monthly-review savingsRatePct matches Financial Health in g
       totals: { income: 3_000, spending: 2_100, setAside: 0, paidBack: 300 },
       sharedCostMode: "gross",
     });
-    expect(gross.payload.totals.savingsRatePct).toBe(40);
+    expect(gross.payload.monthSoFar.shareOfIncomeKept).toBe("40 %");
 
     const net = buildMonthlyReviewPayload({
       ...base,
       totals: { income: 3_000, spending: 1_800, setAside: 0, paidBack: 300 },
       sharedCostMode: "net",
     });
-    expect(net.payload.totals.savingsRatePct).toBe(40);
+    expect(net.payload.monthSoFar.shareOfIncomeKept).toBe("40 %");
   });
 
   it("loadMonthlyReviewPreview matches Health savingsRate in gross mode with reimbursements", async () => {
@@ -319,6 +319,6 @@ describe("Finding 5: monthly-review savingsRatePct matches Financial Health in g
     const preview = await loadMonthlyReviewPreview("2026-09", "es");
 
     expect(health.metrics.savingsRate).toBeCloseTo(0.4, 4);
-    expect(preview.payload.totals.savingsRatePct).toBe(Math.round(health.metrics.savingsRate! * 100));
+    expect(preview.payload.monthSoFar.shareOfIncomeKept).toBe(`${Math.round(health.metrics.savingsRate! * 100)} %`);
   });
 });

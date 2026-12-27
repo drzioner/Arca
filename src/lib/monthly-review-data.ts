@@ -1,24 +1,26 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, min, notInArray } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, budgetTargets, categories, debtRecurring, recurringItems } from "@/db/schema";
+import { appSettings, budgetTargets, categories, debtRecurring, recurringItems, transactions } from "@/db/schema";
 import { loadDebtsData } from "@/app/debts/load-debts";
 import { getDefaultCurrency, getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { getActiveAnomalies } from "@/lib/anomalies";
-import { generateJson, type AiResult } from "@/lib/ai-provider";
-import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth } from "@/lib/date-range";
+import { generateCheckedJson, type AiResult } from "@/lib/ai-provider";
+import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, todayStr } from "@/lib/date-range";
 import { nominalToEffectiveAnnual } from "@/lib/debt-rate";
 import { EMERGENCY_FUND_TARGET } from "@/lib/financial-health";
 import { getFinancialHealth } from "@/lib/financial-health-data";
-import { toMonthly } from "@/lib/format";
+import { normalizeBudgetType, toMonthly } from "@/lib/format";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { libreKey, libreNow } from "@/lib/libre-now";
 import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import { loadMovements } from "@/lib/money-flow";
-import { getMonthlyFreeToSpend } from "@/lib/monthly-free-to-spend";
 import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate";
 import {
   MONTHLY_REVIEW_SCHEMA,
   buildMonthlyReviewPayload,
   buildMonthlyReviewPrompt,
+  checkMonthlyReview,
   monthlyReviewCacheKey,
   toMonthlyReviewContent,
   type AnnualRateBasis,
@@ -38,6 +40,8 @@ import {
 const MONTHLY_REVIEWS_KEY = "ai_monthly_reviews";
 const MONTHLY_REVIEWS_KEPT = 24;
 const PREVIOUS_MONTHS_WINDOW = 3;
+/** A first movement this many days into a month still counts the month as whole. */
+const HISTORY_GRACE_DAYS = 5;
 const RECURRING_EXPENSE_TYPES = ["bill", "subscription", "plan"] as const;
 
 interface StoredMonthlyReview extends MonthlyReviewView {
@@ -164,8 +168,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
   const { from, to } = financialMonthRangeByMonth(month, financialMonth);
   const [year, monthNumber] = month.split("-").map(Number);
   const prevMonths = Array.from({ length: PREVIOUS_MONTHS_WINDOW }, (_, i) => offsetFinancialMonth(month, -(i + 1)));
-  const currentMonth = currentFinancialMonth(financialMonth);
-  const cacheKey = monthlyReviewCacheKey(month, locale);
+  const inProgress = month === currentFinancialMonth(financialMonth);
 
   const [
     currentMovements,
@@ -178,8 +181,8 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     debtsData,
     health,
     anomalies,
-    freePlan,
-    cached,
+    freeState,
+    firstMovement,
   ] = await Promise.all([
     loadMovements({ from, to }),
     Promise.all(prevMonths.map((m) => loadMovements(financialMonthRangeByMonth(m, financialMonth)))),
@@ -193,6 +196,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
         configKey: categories.configKey,
         isGroup: categories.isGroup,
         group: categories.group,
+        budgetType: categories.budgetType,
       })
       .from(categories),
     db.select().from(budgetTargets).where(isNotNull(budgetTargets.categoryId)),
@@ -213,9 +217,13 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     loadDebtsData(),
     getFinancialHealth(financialMonth),
     getActiveAnomalies(),
-    month === currentMonth ? getMonthlyFreeToSpend(financialMonth).catch(() => null) : Promise.resolve(null),
-    getCachedMonthlyReview(cacheKey, currency),
+    // Home's "Libre", whatever month is reviewed: the advice is for now.
+    getFreeMoneyState(financialMonth),
+    db.select({ date: min(transactions.date) }).from(transactions),
   ]);
+  const libre = libreNow(freeState, todayStr());
+  const cacheKey = monthlyReviewCacheKey(month, locale, libreKey(libre));
+  const cached = await getCachedMonthlyReview(cacheKey, currency);
 
   // Month totals (same money-kind rule as Insights and Month close).
   const totals = moneyTotals(currentMovements.movements);
@@ -227,8 +235,11 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     spentByCategory.set(m.categoryId, round2((spentByCategory.get(m.categoryId) ?? 0) + m.amount));
   }
 
-  // Per-category average across active previous months (up to 3).
+  // Per-category average across previous months (up to 3) that the data covers from
+  // about their start: a month the history began halfway through says nothing usual.
+  const historyStart = firstMovement[0]?.date ?? null;
   const activePrevMaps = prevMovementsList
+    .filter((_, i) => historyStart != null && historyStart <= shiftDate(financialMonthRangeByMonth(prevMonths[i], financialMonth).from, HISTORY_GRACE_DAYS))
     .map((res) => {
       const map = new Map<number, number>();
       let hasAny = false;
@@ -307,6 +318,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
         budget,
         avgPrevMonths,
         avgMonthsCount: activePrevMaps.length,
+        discretionary: normalizeBudgetType(c.budgetType) === "willen",
       };
     });
 
@@ -362,20 +374,13 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
     recurringPriceRise: anomalies.filter((a) => a.kind === "recurringPriceRise").length,
   };
 
-  // Free money: monthly plan when looking at the current financial month, else net cash flow (income - spending).
-  const freeMoney =
-    freePlan != null
-      ? { amount: freePlan.free, basis: "monthlyPlan" as const }
-      : totals.income > 0 || totals.spent > 0
-        ? { amount: round2(totals.income - totals.spent), basis: "cashFlow" as const }
-        : { amount: null, basis: null };
-
   const { payload, localMeta } = buildMonthlyReviewPayload({
     month,
     from,
     to,
     currency,
     locale,
+    inProgress,
     totals: {
       income: totals.income,
       spending: totals.spent,
@@ -388,7 +393,7 @@ export async function loadMonthlyReviewPreview(month: string, locale: string): P
       monthlyTotal: fixedMonthlyTotal,
       shareOfIncomePct: fixedSharePct,
     },
-    freeMoney,
+    libre,
     debts: debtInputs,
     savingsCushion: {
       liquidSavings: health.liquidSavings,
@@ -409,14 +414,12 @@ export async function generateMonthlyReview(
 ): Promise<AiResult<{ review: MonthlyReviewView; preview: MonthlyReviewPreview }>> {
   const preview = await loadMonthlyReviewPreview(month, locale);
   const prompt = buildMonthlyReviewPrompt(preview.payload, locale);
-  const result = await generateJson<unknown>(prompt, MONTHLY_REVIEW_SCHEMA);
+  const result = await generateCheckedJson(prompt, MONTHLY_REVIEW_SCHEMA, (answer) => checkMonthlyReview(answer, preview.payload, locale));
   if (!result.ok) return result;
-  const content = toMonthlyReviewContent(result.value);
-  if (!content) return { ok: false, error: "badResponse" };
   const review: MonthlyReviewView = {
-    ...content,
+    ...result.value,
     month,
-    currency: preview.payload.currency,
+    currency: preview.localMeta.currency,
     payloadHash: preview.payloadHash,
     categoryPlaceholderMap: preview.localMeta.categoryPlaceholderMap,
     debts: preview.localMeta.debts,

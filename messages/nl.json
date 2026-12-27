@@ -4293,9 +4293,10 @@
     },
     "monthlyReview": {
       "title": "Maandelijkse AI-evaluatie",
+      "inProgress": "{month} · loopt nog",
       "aggregatesChip": "Alleen totalen",
       "seePayload": "Bekijk wat er wordt verzonden",
-      "payloadNote": "Precies deze JSON wordt pas verzonden als je op Evaluatie genereren drukt. Namen van winkels, omschrijvingen, notities, rekeningnummers, banken, personen, schulden, doelen en eigen categorienamen verlaten deze server nooit.",
+      "payloadNote": "Precies deze JSON wordt pas verzonden als je op Evaluatie genereren drukt: al berekende bedragen, wat vrij is of ontbreekt tot de volgende betaaldag en de voorgestelde stappen. Namen van winkels, omschrijvingen, notities, rekeningnummers, banken, personen, schulden, doelen en eigen categorienamen verlaten deze server nooit.",
       "generate": "Evaluatie genereren",
       "regenerate": "Opnieuw genereren",
       "generating": "Genereren…",
@@ -4312,7 +4313,8 @@
         "spending": "Uitgaven",
         "savings": "Opzijgezet",
         "fixed": "Vaste lasten",
-        "freeMoney": "Vrij besteedbaar",
+        "libre": "Vrij tot {date}",
+        "missing": "Tekort tot {date}",
         "cushion": "Sparen voor noodgevallen",
         "anomalies": "Openstaande afwijkingen",
         "months": "{count, plural, one {# maand} other {# maanden}}"
@@ -6160,11 +6162,11 @@
       },
       "summary": {
         "label": "Periodesamenvatting",
-        "sends": "Stuurt uitgaventotalen, categorienamen en grootste winkelnamen."
+        "sends": "Stuurt totalen van uitgaven en inkomsten, wat vrij is of ontbreekt tot de volgende betaaldag, categorienamen en de grootste winkel."
       },
       "monthlyReview": {
         "label": "Maandelijkse AI-evaluatie",
-        "sends": "Stuurt alleen totalen: standaard of neutrale categorielabels en schuldlabels (geen winkel-, rekening-, bank-, schuld-, doel- of persoonsnamen)."
+        "sends": "Stuurt alleen berekende totalen: bedragen, wat vrij is of ontbreekt tot de volgende betaaldag, standaard- of neutrale categorienamen en schuldmarkeringen (geen winkels, rekeningen, banken, schulden, doelen of namen van personen)."
       }
     },
     "local": {

@@ -2,10 +2,16 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, categories, merchants, transactions } from "@/db/schema";
 import { resolveDisplayName } from "@/lib/friendly-names";
-import { generateJson, type AiResult } from "@/lib/ai-provider";
+import { generateCheckedJson, generateJson, type AiResult } from "@/lib/ai-provider";
+import { getDefaultCurrency } from "@/lib/app-settings";
+import { todayStr } from "@/lib/date-range";
 import { redactForAi } from "@/lib/ai-schema";
 import { AI_CATEGORY_BATCH } from "@/lib/ai-shared";
-import { formatEur } from "@/lib/format";
+import { categorySystemPrompt } from "@/lib/category-prompt";
+import { isSupportedCurrency } from "@/lib/format";
+import { getFreeMoneyState } from "@/lib/free-money";
+import { libreNow } from "@/lib/libre-now";
+import { SUMMARY_SCHEMA, buildSummaryPayload, buildSummaryPrompt, checkSummary } from "@/lib/summary-prompt";
 import { toPeriodSummary, type PeriodSummary, type SummaryFacts } from "@/lib/period-facts";
 
 export type { PeriodSummary, SummaryFacts };
@@ -20,7 +26,7 @@ export async function suggestCategories(ids: number[]): Promise<AiResult<Record<
   const wanted = ids.slice(0, AI_CATEGORY_BATCH);
   if (wanted.length === 0) return { ok: true, value: {} };
 
-  const [rows, cats] = await Promise.all([
+  const [rows, cats, currency] = await Promise.all([
     db
       .select({
         id: transactions.id,
@@ -34,6 +40,7 @@ export async function suggestCategories(ids: number[]): Promise<AiResult<Record<
       .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
       .where(inArray(transactions.id, wanted)),
     db.select({ id: categories.id, name: categories.name, group: categories.group, isGroup: categories.isGroup }).from(categories),
+    getDefaultCurrency(),
   ]);
   // Groups (Housing…) are never assigned; only real categories can be suggested.
   const assignable = cats.filter((c) => !c.isGroup);
@@ -52,11 +59,7 @@ export async function suggestCategories(ids: number[]): Promise<AiResult<Record<
   ].join("\n");
 
   const result = await generateJson<{ id: number; categoryId: number }[]>(
-    {
-      system:
-        "You sort bank transactions of a household into its budgeting categories. For each transaction pick the single best category id from the list. Money in usually belongs to an income category, money out to spending or savings. Leave a transaction out when no category fits.",
-      user,
-    },
+    { system: categorySystemPrompt(currency), user },
     {
       type: "ARRAY",
       items: {
@@ -107,62 +110,19 @@ export async function getCachedSummary(key: string): Promise<PeriodSummary | nul
 
 /** Writes a fresh summary of `facts` in the user's language and keeps it under `key`. */
 export async function summarizePeriod(key: string, facts: SummaryFacts, locale: string): Promise<AiResult<PeriodSummary>> {
-  const language = locale === "es" ? "Spanish" : locale === "nl" ? "Dutch" : "English";
-  // Amounts go in already formatted, so the facts quote them exactly as the page does.
-  const money = (v: number) => formatEur(v);
-  const input = {
-    period: { from: facts.from, to: facts.to, stillRunning: facts.ongoing },
-    income: money(facts.income),
-    spent: money(facts.expense),
-    saved: money(facts.saved),
-    incomeChangePct: facts.incomeChangePct,
-    spentChangePct: facts.expenseChangePct,
-    spentPerDay: money(facts.avgPerDay),
-    lastPeriodSpentPerDay: facts.prevAvgPerDay != null ? money(facts.prevAvgPerDay) : null,
-    leftToSpend: facts.left
-      ? { afterBillsStillDue: money(facts.left.amount), daysLeft: facts.left.daysLeft, perDay: money(facts.left.perDay) }
-      : null,
-    biggestGroup: facts.biggestGroup ? { name: facts.biggestGroup.name, spent: money(facts.biggestGroup.spent) } : null,
-    topMerchant: facts.topMerchant
-      ? { name: redactForAi(facts.topMerchant.name), spent: money(facts.topMerchant.total), visits: facts.topMerchant.visits }
-      : null,
-    other: { spent: money(facts.other.amount), sharePct: facts.other.sharePct, transactionsWithoutCategory: facts.other.transactions },
-    categories: facts.categories.slice(0, 8).map((c) => ({ name: c.name, spent: money(c.spent), budget: c.budget != null ? money(c.budget) : null })),
-    merchants: facts.merchants.slice(0, 6).map((m) => ({ name: redactForAi(m.name), spent: money(m.total), visits: m.visits })),
-    largestExpense: facts.largest
-      ? { name: facts.largest.name ? redactForAi(facts.largest.name) : null, amount: money(facts.largest.amount), category: facts.largest.category }
-      : null,
-  };
-
-  const result = await generateJson<unknown>(
-    {
-      system: [
-        `You sum up one period of a household's spending, in ${language}, addressing the reader as "you". Plain text, no markdown.`,
-        "headline: one sentence of at most 15 words on the main thing that stands out.",
-        "facts: exactly three short sentences, each built on figures from the input: the balance of spending and income, the biggest group or merchant, and what is still in Other (or a big change against last period when Other is small). Quote amounts exactly as they are written in the input.",
-        facts.left
-          ? "tip: one or two sentences of practical budgeting advice built on leftToSpend (what is left after the bills still due, the days left and the amount per day), compared with last period's spending per day."
-          : "tip: one or two sentences of practical budgeting advice for the next period, based on these figures.",
-        "Use only the figures given; never invent or recalculate numbers.",
-        facts.ongoing ? "The period is still running, so totals are not final." : "",
-      ]
-        .filter(Boolean)
-        .join(" "),
-      user: JSON.stringify(input),
-    },
-    {
-      type: "OBJECT",
-      properties: {
-        headline: { type: "STRING" },
-        facts: { type: "ARRAY", items: { type: "STRING" }, minItems: 3, maxItems: 3 },
-        tip: { type: "STRING" },
-      },
-      required: ["headline", "facts", "tip"],
-    },
+  // Today's "Libre" goes along while the period runs, so the advice never says something
+  // else than Home does.
+  const [currency, freeState] = await Promise.all([getDefaultCurrency(), facts.ongoing ? getFreeMoneyState() : null]);
+  const payload = buildSummaryPayload(facts, {
+    currency: isSupportedCurrency(currency) ? currency : "EUR",
+    locale,
+    libre: libreNow(freeState, todayStr()),
+  });
+  const result = await generateCheckedJson(buildSummaryPrompt(payload, locale), SUMMARY_SCHEMA, (answer) =>
+    checkSummary(answer, payload, locale),
   );
   if (!result.ok) return result;
-  const summary = toPeriodSummary(result.value, new Date().toISOString());
-  if (!summary) return { ok: false, error: "badResponse" };
+  const summary = result.value;
 
   const all = await readSummaries();
   const kept = Object.entries({ ...all, [key]: summary })

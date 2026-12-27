@@ -4293,9 +4293,10 @@
     },
     "monthlyReview": {
       "title": "AI monthly review",
+      "inProgress": "{month} · still running",
       "aggregatesChip": "Aggregates only",
       "seePayload": "See what will be sent",
-      "payloadNote": "This exact JSON is sent only when you press Generate. No merchant names, descriptions, notes, account numbers, bank names, people's names, debt names, goal names or custom category names leave the server.",
+      "payloadNote": "This exact JSON is sent only when you press Generate: figures already calculated, what is free or missing until the next payday and the suggested steps. No merchant names, descriptions, notes, account numbers, bank names, people's names, debt names, goal names or custom category names leave the server.",
       "generate": "Generate review",
       "regenerate": "Regenerate",
       "generating": "Generating…",
@@ -4312,7 +4313,8 @@
         "spending": "Spending",
         "savings": "Set aside",
         "fixed": "Fixed commitments",
-        "freeMoney": "Free money",
+        "libre": "Free until {date}",
+        "missing": "Missing until {date}",
         "cushion": "Savings cushion",
         "anomalies": "Pending anomalies",
         "months": "{count, plural, one {# month} other {# months}}"
@@ -6160,11 +6162,11 @@
       },
       "summary": {
         "label": "Period summary",
-        "sends": "Sends spending totals, category names and top merchant names."
+        "sends": "Sends spending and income totals, what is free or missing until the next payday, category names and the top merchant."
       },
       "monthlyReview": {
         "label": "Monthly AI review",
-        "sends": "Sends aggregates only: totals, default or neutral category labels, debt placeholders (no merchant, account, bank, debt, goal or people's names)."
+        "sends": "Sends only calculated aggregates: totals, what is free or missing until the next payday, default or neutral category names and debt markers (no merchants, accounts, banks, debts, goals or people's names)."
       }
     },
     "local": {

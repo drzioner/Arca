@@ -49,30 +49,40 @@ export function currencySymbol(): string {
   return CURRENCY_SYMBOLS[currentCurrencyCode];
 }
 
-function amountLocale(): string {
-  return currentCurrencyCode === "COP" ? intlLocale("es") : "nl-NL";
+function amountLocale(code: SupportedCurrencyCode = currentCurrencyCode): string {
+  return code === "COP" ? intlLocale("es") : "nl-NL";
 }
 
-export function formatEur(amount: number, showSign = false): string {
+/** formatEur for an explicit currency, for text built outside a render (AI inputs). */
+export function formatAmountIn(code: SupportedCurrencyCode, amount: number, showSign = false): string {
   // Pesos have no everyday cents: every COP figure is shown whole, so no screen mixes both.
-  const decimals = currentCurrencyCode === "COP" ? 0 : 2;
+  const decimals = code === "COP" ? 0 : 2;
   const value = decimals === 0 ? Math.round(amount) : amount;
-  const numberPart = new Intl.NumberFormat(amountLocale(), {
+  const numberPart = new Intl.NumberFormat(amountLocale(code), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(Math.abs(value));
 
   // Sign goes after the currency symbol, not before it ("€-20,00", not "-€20,00").
   const sign = value < 0 ? "-" : showSign && value > 0 ? "+" : "";
-  return `${currencySymbol()}${sign}${numberPart}`;
+  return `${CURRENCY_SYMBOLS[code]}${sign}${numberPart}`;
+}
+
+/** formatEurWhole for an explicit currency. */
+export function formatWholeIn(code: SupportedCurrencyCode, amount: number): string {
+  const rounded = Math.round(amount);
+  const numberPart = new Intl.NumberFormat(amountLocale(code), { maximumFractionDigits: 0 }).format(Math.abs(rounded));
+  return `${CURRENCY_SYMBOLS[code]}${rounded < 0 ? "-" : ""}${numberPart}`;
+}
+
+export function formatEur(amount: number, showSign = false): string {
+  return formatAmountIn(currentCurrencyCode, amount, showSign);
 }
 
 /** Whole euros, no cents — "€1.115", "€-40". For budget and plan figures, where cents
  *  are noise (the Plan pages, the budget gauge). */
 export function formatEurWhole(amount: number): string {
-  const rounded = Math.round(amount);
-  const numberPart = new Intl.NumberFormat(amountLocale(), { maximumFractionDigits: 0 }).format(Math.abs(rounded));
-  return `${currencySymbol()}${rounded < 0 ? "-" : ""}${numberPart}`;
+  return formatWholeIn(currentCurrencyCode, amount);
 }
 
 // Same as formatEur, but with a negative sign placed before the currency symbol

@@ -9,8 +9,8 @@ import { ClearChip } from "@/components/clear/chip";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { MoneyText } from "@/components/clear/money";
 import { generateMonthlyReviewAction } from "@/app/actions/ai";
-import { restoreMonthlyReviewPlaceholders, type MonthlyReviewPreview, type MonthlyReviewView } from "@/lib/monthly-review";
-import { formatEurWhole } from "@/lib/format";
+import { percentText, restoreMonthlyReviewPlaceholders, type MonthlyReviewPreview, type MonthlyReviewView } from "@/lib/monthly-review";
+import { formatEur, formatEurWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function writtenAgo(createdAt: string, locale: string): string {
@@ -24,6 +24,10 @@ function writtenAgo(createdAt: string, locale: string): string {
 
 function monthLabel(month: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(`${month}-01T12:00:00`));
+}
+
+function dayMonth(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
 }
 
 /**
@@ -61,7 +65,7 @@ export function MonthlyReviewCard({
   async function generate() {
     setBusy(true);
     setError(null);
-    const result = await generateMonthlyReviewAction(preview.payload.month).catch(() => ({ error: "unavailable" as const }));
+    const result = await generateMonthlyReviewAction(preview.localMeta.month).catch(() => ({ error: "unavailable" as const }));
     setBusy(false);
     if ("review" in result) {
       setPreview(result.preview);
@@ -72,6 +76,7 @@ export function MonthlyReviewCard({
   }
 
   const { payload, localMeta } = preview;
+  const { figures, libre } = localMeta;
   const restored = review
     ? { ...review, ...restoreMonthlyReviewPlaceholders(review, review.categoryPlaceholderMap) }
     : null;
@@ -83,7 +88,7 @@ export function MonthlyReviewCard({
     <ClearCard id="monthly-review" aria-labelledby="monthly-review-title" className={cn("scroll-mt-24 gap-4", className)}>
       <ClearCardHeader
         title={<span id="monthly-review-title">{t("title")}</span>}
-        subtitle={monthLabel(payload.month, locale)}
+        subtitle={localMeta.inProgress ? t("inProgress", { month: monthLabel(localMeta.month, locale) }) : monthLabel(localMeta.month, locale)}
         action={
           <ClearChip tone="mint" icon={<IconShieldCheck aria-hidden />} className="h-6 px-2.5 text-xs font-semibold">
             {t("aggregatesChip")}
@@ -93,20 +98,21 @@ export function MonthlyReviewCard({
 
       {/* Always show our own computed aggregates next to any AI explanation. */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2.5">
-        <MetricTile label={t("metrics.income")} value={<MoneyText>{formatEurWhole(payload.totals.income)}</MoneyText>} />
-        <MetricTile label={t("metrics.spending")} value={<MoneyText>{formatEurWhole(payload.totals.spending)}</MoneyText>} />
-        <MetricTile label={t("metrics.savings")} value={<MoneyText>{formatEurWhole(payload.totals.setAside)}</MoneyText>} />
-        <MetricTile label={t("metrics.fixed")} value={<MoneyText>{formatEurWhole(payload.fixedCommitments.monthlyTotal)}</MoneyText>} />
-        {payload.freeMoney.amount != null && (
-          <MetricTile label={t("metrics.freeMoney")} value={<MoneyText>{formatEurWhole(payload.freeMoney.amount)}</MoneyText>} />
-        )}
-        {payload.savingsCushion.monthsCovered != null && (
+        <MetricTile label={t("metrics.income")} value={<MoneyText>{formatEurWhole(figures.income)}</MoneyText>} />
+        <MetricTile label={t("metrics.spending")} value={<MoneyText>{formatEurWhole(figures.spending)}</MoneyText>} />
+        <MetricTile label={t("metrics.savings")} value={<MoneyText>{formatEurWhole(figures.setAside)}</MoneyText>} />
+        <MetricTile label={t("metrics.fixed")} value={<MoneyText>{formatEurWhole(figures.fixedMonthly)}</MoneyText>} />
+        {/* Home's "Libre", as Home writes it: what is free, or what is missing. */}
+        {libre && (
           <MetricTile
-            label={t("metrics.cushion")}
-            value={t("metrics.months", { count: payload.savingsCushion.monthsCovered })}
+            label={t(libre.status === "short" ? "metrics.missing" : "metrics.libre", { date: dayMonth(libre.until, locale) })}
+            value={<MoneyText>{libre.status === "short" ? formatEurWhole(libre.amount) : formatEur(libre.amount)}</MoneyText>}
           />
         )}
-        <MetricTile label={t("metrics.anomalies")} value={String(payload.pendingAnomalies.total)} />
+        {figures.cushionMonths != null && (
+          <MetricTile label={t("metrics.cushion")} value={t("metrics.months", { count: figures.cushionMonths })} />
+        )}
+        <MetricTile label={t("metrics.anomalies")} value={String(figures.anomalies)} />
       </div>
 
       {/* Local legend so the user recognizes which debt is "Debt 1 (loan)" without sending its name. */}
@@ -118,7 +124,7 @@ export function MonthlyReviewCard({
               <b className="font-semibold text-clear-ink-2">{d.label}</b> = {d.name} (
               <MoneyText>{formatEurWhole(d.balance)}</MoneyText>
               {d.annualRatePct != null
-                ? `, ${d.annualRatePct}%${d.annualRateBasis === "effectiveAnnual" ? " E.A." : ""}`
+                ? `, ${percentText(locale, d.annualRatePct)}${d.annualRateBasis === "effectiveAnnual" ? " E.A." : ""}`
                 : ""}
               {d.monthsLeft != null ? `, ${t("metrics.months", { count: d.monthsLeft })}` : ""})
             </span>

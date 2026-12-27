@@ -20,6 +20,7 @@ import {
   type AiSettingsView,
   type SaveAiSettingsInput,
 } from "@/lib/ai-shared";
+import type { Checked } from "@/lib/ai-figures";
 import type { AiResult, AiSchema } from "@/lib/ai-schema";
 
 export type { AiError, AiResult, AiSchema } from "@/lib/ai-schema";
@@ -374,4 +375,25 @@ export async function generateJson<T>(
     );
   }
   return generateGeminiJson<T>(prompt, schema, { apiKey: settings.gemini.apiKey!, model: settings.gemini.model });
+}
+
+/**
+ * generateJson for text a person will read: `check` returns the answer fit to show, or
+ * what is wrong with it. A wrong answer is asked for once more, naming the problem.
+ */
+export async function generateCheckedJson<T>(
+  prompt: { system: string; user: string },
+  schema: AiSchema,
+  check: (answer: unknown) => Checked<T>,
+): Promise<AiResult<T> & { model?: string }> {
+  let user = prompt.user;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await generateJson<unknown>({ system: prompt.system, user }, schema);
+    if (!result.ok) return result;
+    const checked = check(result.value);
+    if (checked.ok) return { ok: true, value: checked.value, model: result.model };
+    console.warn(`[ai] answer rejected: ${checked.problem}`);
+    user = `${prompt.user}\n\nYour previous answer could not be used (${checked.problem}). Answer again.`;
+  }
+  return { ok: false, error: "badResponse" };
 }

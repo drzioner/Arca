@@ -269,7 +269,7 @@ describe("Wave 1 item 5: needs-review excludes reimbursements", () => {
 });
 
 describe("Wave 1 item 6: monthly-review savingsRatePct and setAside rename", () => {
-  it("computes savingsRatePct as (income - spending) / income and exposes setAside instead of savings", () => {
+  it("computes the share kept as (income - spending) / income and exposes setAside instead of savings", () => {
     const { payload } = buildMonthlyReviewPayload({
       month: "2026-10",
       from: "2026-10-01",
@@ -279,16 +279,16 @@ describe("Wave 1 item 6: monthly-review savingsRatePct and setAside rename", () 
       totals: { income: 3_000, spending: 2_100, setAside: 450 },
       categories: [],
       fixedCommitments: { monthlyTotal: 1_000, shareOfIncomePct: 33 },
-      freeMoney: { amount: 450, basis: "monthlyPlan" },
+      libre: null,
       debts: [],
       savingsCushion: { liquidSavings: 6_000, monthsCovered: 2.9, targetMonths: 6 },
       pendingAnomalies: { total: 0, possibleDoubleCharge: 0, unusualAmount: 0, recurringPriceRise: 0 },
     });
 
     // (3000 - 2100) / 3000 = 30%, NOT 450 / 3000 = 15%.
-    expect(payload.totals.savingsRatePct).toBe(30);
-    expect(payload.totals.setAside).toBe(450);
-    expect("savings" in payload.totals).toBe(false);
+    expect(payload.monthSoFar.shareOfIncomeKept).toBe("30 %");
+    expect(payload.monthSoFar.setAside).toBe("$450");
+    expect("savings" in payload.monthSoFar).toBe(false);
   });
 });
 
