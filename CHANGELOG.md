@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.5 — 2026-12-27
+Las pantallas vuelven a abrir rápido
+
+### 🐛 Correcciones
+- **Velocidad:** Inicio, Por venir, Deudas, Metas, Salud y Proyección calculaban lo mismo varias veces en cada carga; ahora una sola.
+
 ## 1.47.4 — 2026-12-27
 Claridad en el móvil
 

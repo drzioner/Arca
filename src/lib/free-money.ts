@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { accountReconciliations, banks, budgetTargets, categories } from "@/db/schema";
@@ -132,7 +133,20 @@ export async function categoryAverages(financialMonth: FinancialMonthConfig, mon
   return new Map([...sums].map(([id, sum]) => [id, roundToCents(sum / withData.length)]));
 }
 
+/** Home, its notices and the screens beside it ask for this in one render: computed once. */
+const freeMoneyOnce = cache((args: string) => {
+  const [config, opts] = JSON.parse(args) as [FinancialMonthConfig, { averages?: boolean }];
+  return computeFreeMoneyState(config, opts);
+});
+
 export async function getFreeMoneyState(
+  financialMonthConfig?: FinancialMonthConfig,
+  opts: { averages?: boolean } = {},
+): Promise<FreeMoneyState | null> {
+  return freeMoneyOnce(JSON.stringify([financialMonthConfig ?? (await getFinancialMonthConfig()), opts]));
+}
+
+async function computeFreeMoneyState(
   financialMonthConfig?: FinancialMonthConfig,
   opts: { averages?: boolean } = {},
 ): Promise<FreeMoneyState | null> {

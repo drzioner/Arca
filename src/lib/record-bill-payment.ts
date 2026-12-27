@@ -43,7 +43,8 @@ const words = (text: string) => new Set(text.toUpperCase().normalize("NFD").repl
 
 /** Expenses that could be this bill's payment: close in amount, in its month or just
  *  before, and not already the payment of another mark or bill. */
-async function candidatesFor(recurringItemId: number, month: string, name: string, amount: number): Promise<BillCandidate[]> {
+/** What a month's candidates are picked from, loaded once for all its bills. */
+async function candidatePool(month: string) {
   const config = await getFinancialMonthConfig();
   const { from, to } = financialMonthRangeByMonth(month, config);
   // What a neighbouring month (or another bill of this one) already counts as its payment.
@@ -67,13 +68,17 @@ async function candidatesFor(recurringItemId: number, month: string, name: strin
       and(
         eq(transactions.direction, "expense"),
         between(transactions.date, shiftDate(from, -EARLY_DAYS), to),
-        between(transactions.amount, amount * (1 - NAMED_TOLERANCE), amount * (1 + NAMED_TOLERANCE)),
       ),
     );
+  return rows.filter((r) => !used.has(r.id) && !taken.has(r.id) && r.transferType == null);
+}
+
+function candidatesFor(pool: Awaited<ReturnType<typeof candidatePool>>, recurringItemId: number, name: string, amount: number): BillCandidate[] {
   const wanted = words(name);
   const likeness = (text: string) => [...words(text)].filter((w) => wanted.has(w)).length;
-  return rows
-    .filter((r) => !used.has(r.id) && !taken.has(r.id) && r.transferType == null && (r.recurringItemId == null || r.recurringItemId === recurringItemId))
+  return pool
+    .filter((r) => r.recurringItemId == null || r.recurringItemId === recurringItemId)
+    .filter((r) => r.amount >= amount * (1 - NAMED_TOLERANCE) && r.amount <= amount * (1 + NAMED_TOLERANCE))
     .filter((r) => Math.abs(r.amount - amount) <= amount * SAME_AMOUNT || likeness(r.description) > 0)
     .sort((a, b) => likeness(b.description) - likeness(a.description) || Math.abs(a.amount - amount) - Math.abs(b.amount - amount) || b.date.localeCompare(a.date))
     .slice(0, CANDIDATES)
@@ -94,7 +99,7 @@ async function payingAccount(recurringItemId: number): Promise<UnrecordedBill["a
   return found?.number ? { number: found.number, label: found.name ?? found.number } : null;
 }
 
-async function describe(status: BillStatus, month: string): Promise<UnrecordedBill> {
+async function describe(status: BillStatus, month: string, pool: Awaited<ReturnType<typeof candidatePool>>): Promise<UnrecordedBill> {
   const { to } = financialMonthRangeByMonth(month, await getFinancialMonthConfig());
   const today = todayStr();
   return {
@@ -104,7 +109,7 @@ async function describe(status: BillStatus, month: string): Promise<UnrecordedBi
     amount: Math.abs(status.amount ?? 0),
     date: today <= to ? today : (status.dueDate ?? to),
     account: await payingAccount(status.item.id),
-    candidates: await candidatesFor(status.item.id, month, `${status.item.friendlyName ?? ""} ${status.item.name}`, Math.abs(status.amount ?? 0)),
+    candidates: candidatesFor(pool, status.item.id, `${status.item.friendlyName ?? ""} ${status.item.name}`, Math.abs(status.amount ?? 0)),
   };
 }
 
@@ -113,7 +118,9 @@ export async function getUnrecordedBills(month: string): Promise<UnrecordedBill[
   const statuses = await getBillStatuses(month, await getFinancialMonthConfig(), UPCOMING_TYPES);
   const seen = new Set<number>();
   const missing = statuses.filter((s) => s.unrecorded && s.recurringItemId != null && s.item.type !== "income" && !seen.has(s.item.id) && seen.add(s.item.id));
-  return Promise.all(missing.map((s) => describe(s, month)));
+  if (missing.length === 0) return [];
+  const pool = await candidatePool(month);
+  return Promise.all(missing.map((s) => describe(s, month, pool)));
 }
 
 /**
