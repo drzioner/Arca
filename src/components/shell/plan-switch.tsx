@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Segmented } from "@/components/clear/segmented";
+import { cn } from "@/lib/utils";
 import { PLAN_ITEMS, activePlanKey } from "@/components/shell/nav-config";
 
 /**
@@ -17,7 +18,7 @@ export function PlanSwitch({ size = "md", className }: { size?: "sm" | "md"; cla
   const active = activePlanKey(pathname);
 
   return (
-    <nav aria-label={t("plan")} data-tip-anchor="planSwitch" className={className}>
+    <nav aria-label={t("plan")} data-tip-anchor="planSwitch" className={cn("max-w-full min-w-0", className)}>
       <Segmented
         label={t("plan")}
         size={size}

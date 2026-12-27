@@ -240,8 +240,8 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
       <div className="flex items-center gap-3">
         <DebtIcon icon={debt.icon ?? bill?.icon} color={debt.color} owed={owed} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="m-0 truncate text-lg font-extrabold">{debt.name}</h2>
-          <span className="truncate text-[13px] text-clear-ink-2">
+          <h2 className="m-0 text-lg leading-snug font-extrabold break-words">{debt.name}</h2>
+          <span className="text-[13px] text-clear-ink-2">
             {bill ? (bill.dueDay ? tTile("paidByOn", { name: billName!, day: bill.dueDay }) : tTile("paidBy", { name: billName! })) : tTile("notLinked")}
           </span>
         </span>

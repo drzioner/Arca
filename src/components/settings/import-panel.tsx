@@ -85,7 +85,7 @@ export function ImportPanel({ overview, bankSync }: { overview: ImportOverview; 
             <ContextualTip inDialog id="csvImport" />
             <ImportFlow importer={importer} variant="panel" />
             {importer.step === "upload" && <MapColumnsTile importer={importer} />}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
               <ProfilesTile overview={overview} importer={importer} />
               <RecentTile recent={overview.recent} />
             </div>
@@ -131,7 +131,8 @@ function ImportSteps({ step }: { step: ImportStep }) {
               >
                 {done ? <IconCheck size={14} stroke={2.8} /> : i + 1}
               </span>
-              {t(s)}
+              {/* Narrow phones keep only the current step's name; the others stay for screen readers. */}
+              <span className={cn(!active && "max-[420px]:sr-only")}>{t(s)}</span>
               {done && <span className="sr-only"> {t("completed")}</span>}
             </span>
           </li>

@@ -36,7 +36,7 @@ export function NextMonthPreview({ data }: { data: UpcomingData }) {
         subtitle={preview.billCount > 0 ? subtitle : t("empty")}
         action={data.nav.next ? <ClearCardLink href={data.nav.next}>{t("open")}</ClearCardLink> : undefined}
       />
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
         <div className="flex min-w-0 flex-col gap-0.5 rounded-clear-tile bg-clear-tile px-3 py-2.5">
           <span className="text-xs text-clear-muted">{t("bills")}</span>
           <Amount value={preview.bills} estimated={preview.billsEstimated} sign="none" whole className="text-base" />
@@ -57,7 +57,7 @@ export function NextMonthPreview({ data }: { data: UpcomingData }) {
       {preview.more > 0 && <span className="text-xs text-clear-muted">{t("moreRows", { count: preview.more, month: data.monthName })}</span>}
 
       {preview.leftAfter != null && (
-        <div className="mt-auto flex items-center justify-between gap-3 rounded-clear-tile bg-clear-tile px-3.5 py-3">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-clear-tile bg-clear-tile px-3.5 py-3">
           <span className="text-xs text-clear-muted">{t("leftAfterLabel", { month: data.nextMonthName })}</span>
           <span className={cn("shrink-0 text-sm font-extrabold tabular-nums", preview.leftAfter < 0 && "text-clear-negative")}>
             <MoneyText>
@@ -97,16 +97,16 @@ function PreviewLine({ row: r }: { row: PreviewRowData }) {
   }
 
   return (
-    <li className="flex min-h-11 items-center gap-3 py-1">
+    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 py-1">
       <Icon iconKey={r.icon} color={r.iconColor} background={r.iconBackground} size="sm" soft />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-[1_1_8rem] flex-col">
         <span className="truncate text-sm font-bold">{r.name}</span>
         <span className="truncate text-xs text-clear-muted">{meta}</span>
       </span>
       {skips ? (
-        <span className="shrink-0 text-sm font-bold text-clear-muted">{t("skips")}</span>
+        <span className="ml-auto shrink-0 text-sm font-bold text-clear-muted">{t("skips")}</span>
       ) : (
-        r.amount != null && <Amount value={r.amount} estimated={r.estimated} sign="none" splitCents={false} className="shrink-0 text-sm" />
+        r.amount != null && <Amount value={r.amount} estimated={r.estimated} sign="none" splitCents={false} className="ml-auto shrink-0 text-sm" />
       )}
     </li>
   );

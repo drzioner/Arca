@@ -141,6 +141,7 @@ export function QuickAddMenu({ placement, trigger }: { placement: "desktop" | "p
                 <Glyph stroke={2} />
               </IconTile>
             }
+            wrapMeta
             title={t(`${kind}.title`)}
             meta={t(`${kind}.meta`)}
             className="min-h-14 border-b-0"

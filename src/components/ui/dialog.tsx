@@ -291,7 +291,7 @@ function DialogContent({
             }}
           >
             {title && (
-              <Drawer.Title className="font-extrabold tracking-[-0.02em] text-lg text-clear-ink">{title}</Drawer.Title>
+              <Drawer.Title className="min-w-0 px-[54px] text-center text-lg font-extrabold tracking-[-0.02em] text-balance break-words text-clear-ink">{title}</Drawer.Title>
             )}
             {/* Pinned via an explicit top offset (matching the row's own pt- above)
                 instead of flex/align-items centering — centering an absolutely

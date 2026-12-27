@@ -135,6 +135,7 @@ export function RecurringMenuClient({ items, categories, planProgress, nextDates
     return (
       <ListRow
         key={item.id}
+        wrapTitle
         onClick={() => setDetailItemId(item.id)}
         className={cn(archived && "opacity-60")}
         icon={

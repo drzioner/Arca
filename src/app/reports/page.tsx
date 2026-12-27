@@ -83,7 +83,7 @@ export default async function ReportsPage({
           <span className="text-sm text-clear-ink-2 lg:hidden">{activeTab === "rapporten" || activeTab === "people" ? overviewPeriod : trendsHeading ? trendsHeading.period : null}</span>
           <span className="hidden text-base text-clear-ink-2 lg:inline">{subtitle}</span>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex max-w-full min-w-0 items-center gap-2.5">
           {/* Phones: Net worth's range is one pill here instead of a second row under the tabs. */}
           {activeTab === "vermogen" && (
             <div className="lg:hidden">

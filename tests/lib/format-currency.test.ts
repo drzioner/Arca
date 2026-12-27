@@ -32,14 +32,16 @@ describe("formatEur", () => {
     expect(formatEurWhole(1234.56)).toBe("£1.235");
   });
 
-  it("formats COP in es-CO style without decimals on whole amounts", () => {
+  it("formats COP in es-CO style without decimals", () => {
     setCurrentCurrency("COP");
     expect(getCurrentCurrency()).toBe("COP");
     expect(currencySymbol()).toBe("$");
     expect(formatEur(12500)).toBe("$12.500");
     expect(formatEur(1234567)).toBe("$1.234.567");
-    expect(formatEur(12500.5)).toBe("$12.500,50");
-    expect(formatEur(12500.75)).toBe("$12.500,75");
+    // Fractions round away, so no screen mixes cents and whole pesos.
+    expect(formatEur(12500.5)).toBe("$12.501");
+    expect(formatEur(-1897121.51)).toBe("$-1.897.122");
+    expect(formatEur(-0.2)).toBe("$0");
     expect(formatEurWhole(12500.6)).toBe("$12.501");
     expect(formatEur(-12500)).toBe("$-12.500");
     expect(formatEur(12500, true)).toBe("$+12.500");

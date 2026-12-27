@@ -117,10 +117,10 @@ export function ImportProfilesClient({ profiles }: { profiles: ImportProfileList
                     : FORMAT_LABELS[profile.mapping.dateFormat];
                 return (
                   <li key={profile.id} className="flex flex-col gap-4 rounded-clear-tile bg-clear-tile p-4">
-                    <div className="flex items-center gap-3.5">
+                    <div className="flex flex-wrap items-center gap-3.5">
                       <IconTile tone="sky" size="md"><IconTableOptions stroke={1.9} /></IconTile>
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <h4 className="m-0 truncate text-[15px] font-bold">{profile.label}</h4>
+                      <div className="flex min-w-0 flex-[1_1_9rem] flex-col gap-0.5">
+                        <h4 className="m-0 break-words text-[15px] font-bold">{profile.label}</h4>
                         <span className="text-[13px] text-clear-muted">{t("columns", { count: headers.length })}</span>
                       </div>
                       <ClearButton variant="danger" size="sm" onClick={() => remove(profile)} disabled={busy} aria-label={t("deleteNamed", { label: profile.label })}>
@@ -142,7 +142,7 @@ export function ImportProfilesClient({ profiles }: { profiles: ImportProfileList
                       </ul>
                     </div>
 
-                    <dl className="m-0 grid grid-cols-2 gap-2.5">
+                    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2.5">
                       <div className="flex flex-col gap-0.5 rounded-clear-row bg-clear-card px-3.5 py-2.5">
                         <dt className="text-[13px] font-bold text-clear-ink-2">{t("dateFormat")}</dt>
                         <dd className="m-0 font-mono text-sm">{format}</dd>

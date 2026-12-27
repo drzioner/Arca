@@ -32,6 +32,19 @@ Ahora puedes decir en palabras claras qué pasó con la plata que enviaste o rec
 - Al importar varios extractos de Nequi a la vez también se guarda el número de celular en la cuenta, si no tiene ninguno y no choca con otro dato.
 - En pantallas pequeñas, *Te deben* ya muestra el nombre de la persona.
 
+## 1.42.1 — 2026-12-27
+La app cabe mejor en el teléfono
+
+Corrige pantallas que se veían apretadas o cortadas, sobre todo en teléfonos angostos o con letra grande.
+
+### 🐛 Correcciones
+- Los títulos ya no se cortan: Importar, «Necesita una categoría» y los diálogos, donde el botón de cerrar tapaba el texto.
+- En las listas (Actividad reciente, cuentas, recurrentes, notificaciones, deudas, metas) los nombres largos bajan de línea y el monto pasa abajo cuando no cabe.
+- Al clasificar de uno en uno, los botones «Saltar» y «Guardar y siguiente» reemplazan la barra inferior en vez de montarse sobre ella.
+- La invitación de día de pago y las notas de versión ya no quedan en una columna de una palabra.
+- Los pesos colombianos se muestran siempre sin centavos.
+- Cierre de mes, Análisis, Metas, Deudas y Por venir ya no se desplazan hacia los lados.
+
 ## 1.42.0 — 2026-12-26
 Importación de extractos de Nequi
 

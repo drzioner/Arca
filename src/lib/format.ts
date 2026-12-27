@@ -1,11 +1,9 @@
 // UI language is English; number formatting keeps Dutch (nl-NL) grouping ("1.234,56")
 // because changing digit grouping / decimal separators in a finance app the family
-// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
-// whole amounts. Dates use en-GB for English month names with day-first ordering
+// already reads is pure risk. COP uses es-CO ("12.345,67") and shows pesos whole. Dates use en-GB for English month names with day-first ordering
 // ("3 Jul 2026"), closest to the Dutch reading habit.
 // because changing digit grouping / decimal separators in a finance app the family
-// already reads is pure risk. COP uses es-CO ("12.345,67") and drops the decimals on
-// whole amounts. Dates use en-GB for English month names with day-first ordering
+// already reads is pure risk. COP uses es-CO ("12.345,67") and shows pesos whole. Dates use en-GB for English month names with day-first ordering
 // ("3 Jul 2026"), closest to the Dutch reading habit.
 
 import { intlLocale } from "@/i18n/config";
@@ -56,14 +54,16 @@ function amountLocale(): string {
 }
 
 export function formatEur(amount: number, showSign = false): string {
-  const wholeCop = currentCurrencyCode === "COP" && Number.isInteger(amount);
+  // Pesos have no everyday cents: every COP figure is shown whole, so no screen mixes both.
+  const decimals = currentCurrencyCode === "COP" ? 0 : 2;
+  const value = decimals === 0 ? Math.round(amount) : amount;
   const numberPart = new Intl.NumberFormat(amountLocale(), {
-    minimumFractionDigits: wholeCop ? 0 : 2,
-    maximumFractionDigits: wholeCop ? 0 : 2,
-  }).format(Math.abs(amount));
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(value));
 
   // Sign goes after the currency symbol, not before it ("€-20,00", not "-€20,00").
-  const sign = amount < 0 ? "-" : showSign && amount > 0 ? "+" : "";
+  const sign = value < 0 ? "-" : showSign && value > 0 ? "+" : "";
   return `${currencySymbol()}${sign}${numberPart}`;
 }
 

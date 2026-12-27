@@ -65,7 +65,7 @@ export function PanelHeader({
           <h2 className="m-0 text-[22px] font-extrabold tracking-[-0.02em] lg:text-2xl">{heading}</h2>
           {chrome.subtitle && <span className="text-sm text-clear-muted">{chrome.subtitle}</span>}
         </div>
-        {action && <div className="flex shrink-0 items-center justify-end gap-2">{action}</div>}
+        {action && <div className="flex max-w-full min-w-0 items-center justify-end gap-2">{action}</div>}
       </div>
     );
   }
@@ -74,7 +74,7 @@ export function PanelHeader({
     <div ref={ref as RefObject<HTMLDivElement>} className="sticky top-0 z-20 flex flex-col gap-1 px-4 pt-5 pb-3 font-clear text-clear-ink">
       <ScrollHeaderBackdrop scrolled={scrolled} />
 
-      <div className="relative flex items-center gap-3">
+      <div className="relative flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={chrome.closePanel}
@@ -84,9 +84,9 @@ export function PanelHeader({
           <IconChevronLeft size={20} stroke={2.2} aria-hidden />
         </button>
 
-        <h2 className="m-0 min-w-0 flex-1 truncate text-[22px] font-extrabold tracking-[-0.02em]">{heading}</h2>
+        <h2 className="m-0 max-w-[calc(100%-3.5rem)] min-w-0 flex-auto break-words text-[22px] font-extrabold tracking-[-0.02em]">{heading}</h2>
 
-        {action && <div className="flex shrink-0 items-center justify-end gap-2">{action}</div>}
+        {action && <div className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-2">{action}</div>}
       </div>
       {chrome.subtitle && <span className="relative text-sm text-clear-muted">{chrome.subtitle}</span>}
     </div>

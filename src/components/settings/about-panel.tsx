@@ -367,13 +367,15 @@ function ReleaseEntry({ entry, current, defaultOpen }: { entry: ChangelogEntry; 
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-clear-tile px-4 py-3 text-left text-clear-ink"
+        className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-tile px-4 py-3 text-left text-clear-ink sm:flex-nowrap"
       >
-        <span className="w-12 shrink-0 text-[15px] font-extrabold tabular-nums">{entry.version}</span>
-        <span className={cn("min-w-0 flex-1 text-sm", open ? "font-bold" : "text-clear-ink-2")}>{entry.title}</span>
+        <span className="min-w-12 shrink-0 text-[15px] font-extrabold tabular-nums">{entry.version}</span>
+        <span className={cn("order-last min-w-0 basis-full text-sm sm:order-none sm:flex-1 sm:basis-0", open ? "font-bold" : "text-clear-ink-2")}>{entry.title}</span>
         {current && <ClearChip tone="mint">{t("current")}</ClearChip>}
-        {date && <span className="shrink-0 text-[13px] text-clear-muted">{date}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0 sm:gap-3">
+        {date && <span className="text-[13px] text-clear-muted">{date}</span>}
         <IconChevronDown size={16} stroke={2} aria-hidden className={cn("shrink-0 text-clear-muted transition-transform", open && "rotate-180")} />
+        </span>
       </button>
       {open && (
         <div className="flex flex-col gap-3 px-4 pb-4 text-sm">

@@ -39,7 +39,7 @@ export function ListRow({
   const body = (
     <>
       {icon}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+      <span className="flex min-w-0 flex-[1_1_7rem] flex-col gap-0.5 text-left">
         <span className={cn("text-[15px] font-bold", wrapTitle ? "leading-snug whitespace-normal break-words" : "truncate")}>{title}</span>
         {meta && (
           <span className={cn("text-[13px] text-clear-muted", wrapMeta ? "leading-snug whitespace-normal break-words" : "truncate")}>
@@ -47,11 +47,12 @@ export function ListRow({
           </span>
         )}
       </span>
-      {trailing}
+      {/* The amount drops to its own line before the name is squeezed to a sliver. */}
+      {trailing && <span className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-3">{trailing}</span>}
     </>
   );
   const cls = cn(
-    "flex min-h-16 w-full items-center gap-3 border-b border-clear-ground px-2 font-clear text-clear-ink no-underline last:border-b-0",
+    "flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 border-b py-2 border-clear-ground px-2 font-clear text-clear-ink no-underline last:border-b-0",
     (href || onClick) && "cursor-pointer rounded-clear-row transition-colors hover:bg-clear-tile",
     selected && "rounded-clear-row bg-clear-tile",
     className,

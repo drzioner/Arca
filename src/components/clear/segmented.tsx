@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ export function Segmented<T extends string>({
 }) {
   const container = surface === "card" ? "bg-clear-card" : "bg-clear-tile";
   const item = cn(
-    "inline-flex items-center justify-center rounded-full px-[18px] font-clear text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
+    "inline-flex items-center justify-center shrink-0 rounded-full px-[18px] font-clear whitespace-nowrap max-[420px]:px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
     size === "sm" ? "h-8 px-3.5 text-[13px]" : "h-10",
   );
   const on = "bg-clear-primary font-bold text-clear-primary-ink";
@@ -45,11 +46,19 @@ export function Segmented<T extends string>({
 
   const isNav = items.some((i) => i.href);
 
+  // When the options don't fit, the pill scrolls: keep the chosen one in sight.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const active = ref.current?.querySelector<HTMLElement>('[aria-current="page"], [aria-checked="true"]');
+    if (ref.current && active) ref.current.scrollLeft = active.offsetLeft + active.offsetWidth - ref.current.clientWidth;
+  }, [value]);
+
   return (
     <div
+      ref={ref}
       role={isNav ? undefined : "radiogroup"}
       aria-label={label}
-      className={cn("inline-flex gap-1 rounded-full p-[5px]", container, className)}
+      className={cn("relative inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-[5px]", container, className)}
     >
       {items.map((i) =>
         i.href ? (

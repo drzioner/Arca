@@ -96,7 +96,7 @@ export function UpcomingHero({ data }: { data: UpcomingData }) {
             <>
               <div className="flex min-w-0 flex-col">
                 <span className="text-xs font-semibold text-clear-hero-ink-2">{t("nextIncome")}</span>
-                <span className="truncate text-sm font-semibold">{income.name}</span>
+                <span className="line-clamp-2 text-sm font-semibold break-words">{income.name}</span>
                 <span className="text-xs text-clear-hero-ink-2">
                   {d.day(income.date)}
                   {income.amount != null && (

@@ -164,10 +164,10 @@ export function NotificationsView({
                     <button
                       type="button"
                       onClick={() => open(n)}
-                      className="flex w-full cursor-pointer items-center gap-3 rounded-clear-row px-2 py-3 text-left font-clear text-clear-ink transition-colors hover:bg-clear-tile"
+                      className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-row px-2 py-3 text-left font-clear text-clear-ink transition-colors hover:bg-clear-tile"
                     >
                       <NotificationIcon kind={n.kind} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex min-w-0 flex-[1_1_10rem] flex-col gap-0.5">
                         <span className={cn("text-[15px] leading-snug break-words whitespace-normal", read ? "font-semibold text-clear-ink-2" : "font-extrabold")}>
                           <MoneyText>{n.title}</MoneyText>
                         </span>
@@ -175,7 +175,7 @@ export function NotificationsView({
                           <MoneyText>{n.body}</MoneyText>
                         </span>
                       </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1.5">
+                      <span className="ml-auto flex shrink-0 flex-col items-end gap-1.5">
                         <span className="text-xs font-semibold text-clear-muted">{when(n.createdAt)}</span>
                         {!read ? (
                           <span aria-label={t("unread")} className="size-2.5 rounded-full bg-clear-ember" />

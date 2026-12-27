@@ -34,7 +34,7 @@ export async function PaydayCard({
     if (!salaryArrived) return null;
     return (
       <ClearCard className={cn("flex-row flex-wrap items-center justify-between gap-4 bg-clear-mint/60", className)}>
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-3">
           <span aria-hidden className="inline-flex size-11 shrink-0 items-center justify-center rounded-clear-icon bg-clear-mint text-clear-mint-ink">
             <IconCoin size={22} stroke={2} />
           </span>

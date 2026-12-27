@@ -189,8 +189,8 @@ export function BudgetAllDialog({
           return (
             <div key={cat.categoryId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-clear-row bg-clear-card p-2.5 ring-1 ring-clear-line">
               <Icon iconKey={cat.icon} color={cat.color} size="md" soft />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <label htmlFor={id} className={cn("truncate text-sm font-bold", cat.parentCategoryId != null && "pl-1")}>{cat.categoryName}</label>
+              <span className="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5">
+                <label htmlFor={id} className={cn("text-sm leading-snug font-bold break-words", cat.parentCategoryId != null && "pl-1")}>{cat.categoryName}</label>
                 {avg > 0 && (
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-clear-muted">
                     <span><MoneyText>{t("average", { amount: formatEurWhole(avg) })}</MoneyText></span>
@@ -204,7 +204,7 @@ export function BudgetAllDialog({
                   </span>
                 )}
               </span>
-              <span className={field}>
+              <span className={cn(field, "ml-auto")}>
                 <span aria-hidden className="text-sm font-bold text-clear-muted">{currencySymbol()}</span>
                 <MoneyTextInput
                   id={id}

@@ -240,13 +240,13 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
   return (
     <li
       className={cn(
-        "flex min-h-[62px] items-center gap-3 px-1 py-1.5",
+        "flex min-h-[62px] flex-wrap items-center gap-x-3 gap-y-1 px-1 py-1.5",
         b.isIncome && !b.paid && "my-0.5 rounded-clear-row bg-clear-mint px-2.5",
         b.skipped && "opacity-60",
       )}
     >
       <Icon iconKey={b.icon} color={b.iconColor} background={b.iconBackground} size="md" soft />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{b.name}</span>
           {b.part != null && b.parts != null && (
@@ -257,7 +257,7 @@ function BillLine({ bill: b, data, tipAnchor }: { bill: UpcomingBill; data: Upco
         </span>
         <span className={cn("text-[13px] leading-snug font-semibold break-words", tone)}><MoneyText>{parts.join(" · ")}</MoneyText></span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
+      <span className="ml-auto flex shrink-0 flex-col items-end gap-1">
         {b.amount != null && (
           <Amount
             value={b.amount}

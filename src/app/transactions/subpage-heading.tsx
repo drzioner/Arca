@@ -29,11 +29,11 @@ export function SubpageHeading({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4">
-      <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start lg:gap-1.5">
+      <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 lg:flex-col lg:items-start lg:gap-1.5">
         <Link
           href={parentHref}
           aria-label={parentLabel}
-          className={cn(clearButtonVariants({ variant: "surface", size: "icon" }), "lg:hidden")}
+          className={cn(clearButtonVariants({ variant: "surface", size: "icon" }), "shrink-0 lg:hidden")}
         >
           <IconChevronLeft aria-hidden />
         </Link>
@@ -47,7 +47,7 @@ export function SubpageHeading({
           </span>
         </nav>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="m-0 truncate text-[26px] font-extrabold tracking-[-0.03em] lg:text-[40px]">{title}</h1>
+          <h1 className="m-0 text-[26px] leading-tight font-extrabold text-balance break-words tracking-[-0.03em] lg:text-[40px]">{title}</h1>
           {subtitle && (
             <span className="hidden text-base text-clear-ink-2 lg:inline">
               <MoneyText>{subtitle}</MoneyText>

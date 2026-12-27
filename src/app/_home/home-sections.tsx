@@ -25,11 +25,11 @@ export async function ReviewLink({ count }: { count: number }) {
   return (
     <Link
       href="/transactions/needs-review"
-      className="flex h-14 w-full items-center gap-3 rounded-clear-tile bg-clear-peach pl-4 pr-2 font-clear text-sm font-bold text-clear-ink no-underline lg:h-11 lg:w-auto lg:rounded-full"
+      className="flex min-h-14 w-full items-center gap-3 rounded-clear-tile bg-clear-peach py-2 pl-4 pr-2 font-clear text-sm font-bold text-clear-ink no-underline lg:min-h-11 lg:w-auto lg:rounded-full lg:py-1"
     >
       <IconInbox size={20} stroke={2} className="text-clear-ember-text lg:hidden" aria-hidden />
-      <span className="flex-1">{t("needsReview", { count })}</span>
-      <span className="inline-flex h-10 items-center rounded-full bg-clear-primary px-4 text-[13px] text-clear-primary-ink lg:h-[30px] lg:px-3">
+      <span className="min-w-0 flex-1 leading-snug">{t("needsReview", { count })}</span>
+      <span className="inline-flex h-10 shrink-0 items-center rounded-full bg-clear-primary px-4 text-[13px] text-clear-primary-ink lg:h-[30px] lg:px-3">
         {t("review")}
       </span>
     </Link>
@@ -320,14 +320,14 @@ export async function AccountsCard({ accounts, total, overdraftMode }: { account
   };
 
   return (
-    <ClearCard aria-labelledby="home-accounts-title">
+    <ClearCard aria-labelledby="home-accounts-title" className="@container">
       <ClearCardHeader
         title={<span id="home-accounts-title">{t("title")}</span>}
         action={<ClearCardLink href="/reports?tab=vermogen"><MoneyText>{t("total", { amount: formatEur(total) })}</MoneyText></ClearCardLink>}
       />
-      <ul className="m-0 grid flex-1 list-none auto-rows-fr grid-cols-2 gap-2.5 p-0">
+      <ul className="m-0 grid flex-1 list-none auto-rows-fr grid-cols-1 gap-2.5 p-0 @[20rem]:grid-cols-2">
         {accounts.map((a, i) => (
-          <li key={a.key} className={cn("min-w-0", spansRow(i, accounts.length) && "col-span-2")}>
+          <li key={a.key} className={cn("min-w-0", spansRow(i, accounts.length) && "@[20rem]:col-span-2")}>
             <Link
               href="/settings?panel=accounts"
               className="flex h-full min-w-0 flex-col justify-center gap-1 rounded-clear-tile bg-clear-tile p-3.5 text-clear-ink no-underline transition-colors hover:bg-clear-line"

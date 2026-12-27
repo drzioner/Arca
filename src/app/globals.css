@@ -326,6 +326,16 @@ html:has([data-vaul-drawer][data-state="open"]) [data-hide-under-sheet] {
   display: none;
 }
 
+/* A screen's own action bar takes the tab bar's place, so two floating layers never
+   stack. The heading's back button stays as the way out. */
+html:has([data-replaces-tab-bar]) [data-tab-bar] {
+  display: none;
+}
+
+[data-replaces-tab-bar] {
+  bottom: calc(20px + var(--sab)) !important;
+}
+
 /* Desktop: the sidebar replaces the floating tab bar, so nothing needs clearing; each
    page sets its own bottom padding (a full-height page like Activity needs none). */
 @media (min-width: 1024px) {
