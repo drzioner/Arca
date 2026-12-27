@@ -175,6 +175,7 @@ export default async function HomePage({
   const billsDue = billsDueTotal(comingUp);
   const billsDueEstimated = hasEstimate(comingUp);
   const billsDueCount = comingUp.filter((b) => !b.isIncome).length;
+  const laterBills = billsDueCount === 0 && freeState && freeState.bills > 0 ? { amount: formatEur(freeState.bills), date: shortDate(freeState.until) } : null;
 
   const savingsCategoryIds = new Set(data.allCategories.filter((c) => c.group === "savings").map((c) => c.id));
   const expectedFlow = expectedFlowByDay(upcoming, today, to, savingsCategoryIds);
@@ -343,6 +344,7 @@ export default async function HomePage({
                 billsDueEstimated,
                 billsDueCount,
                 billsBy: shortDate(currentMonth.to),
+                later: laterBills,
               }}
             />
             <div className="min-w-0 lg:col-span-2 xl:col-span-1 [&>*]:h-full">
@@ -361,7 +363,7 @@ export default async function HomePage({
                 account tiles grow to fill their card. */}
             <div className="flex min-w-0 flex-col gap-5 lg:order-3">
               <div className="flex flex-1 flex-col [&>*]:flex-1">
-                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} totalEstimated={billsDueEstimated} today={today} />
+                <ComingUpCard bills={comingUp.slice(0, 4)} totalDue={billsDue} totalEstimated={billsDueEstimated} today={today} later={laterBills} />
               </div>
               <div className="flex flex-1 flex-col empty:hidden [&>*]:flex-1">
                 <AccountsCard accounts={accounts} total={accountsTotal} overdraftMode={overdraftMode} />

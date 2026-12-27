@@ -741,7 +741,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                     <div className="flex items-center gap-3">
                       <Icon iconKey={cat.icon} color={cat.color} size="md" soft />
                       <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm font-bold">{cat.categoryName}</label>
-                      <span className="flex h-11 w-[124px] shrink-0 items-center gap-1 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-3 focus-within:border-clear-ink">
+                      <span className="flex h-11 w-[150px] shrink-0 items-center gap-1 rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-3 focus-within:border-clear-ink">
                         <span aria-hidden className="text-sm font-bold text-clear-muted">{currencySymbol()}</span>
                         <MoneyTextInput
                           id={id}
@@ -985,7 +985,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
                                 balance: formatEurWhole(debt.balance),
                                 payment: formatEurWhole(debt.instalment),
                               })}
-                              {debt.interestRate != null && debt.interestRate > 0 ? ` · ${debt.interestRate}%` : ""}
+                              {debt.interestRate != null && debt.interestRate > 0 ? ` · ${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(debt.interestRate)} %` : ""}
                             </MoneyText>
                           </span>
                         </div>

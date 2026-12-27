@@ -56,11 +56,13 @@ export interface MonthFigures {
   billsDueCount: number;
   /** When the bills still due are paid by, formatted ("24 Oct"). */
   billsBy: string;
+  /** What falls due before the next payday, when this month has nothing left. */
+  later?: { amount: string; date: string } | null;
 }
 
 export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
   const t = await getTranslations("home.month");
-  const { income, incomeChange, spent, fixed, commitments, unresolved, saved, billsDue, billsDueEstimated, billsDueCount, billsBy } = figures;
+  const { income, incomeChange, spent, fixed, commitments, unresolved, saved, billsDue, billsDueEstimated, billsDueCount, billsBy, later } = figures;
   // Saved is net: a month that took more out of savings than it put in says so instead.
   const tookFromSavings = saved < 0;
   const savedShare = income > 0 && !tookFromSavings ? Math.round((saved / income) * 100) : null;
@@ -116,7 +118,7 @@ export async function ThisMonthCard({ figures }: { figures: MonthFigures }) {
         label={t("billsDue")}
         icon={<IconCalendar aria-hidden />}
         value={<TileAmount value={billsDue} estimated={billsDueEstimated} className="text-[26px] lg:text-[30px]" />}
-        foot={billsDueCount > 0 ? t("billsBefore", { count: billsDueCount, date: billsBy }) : t("noBills")}
+        foot={billsDueCount > 0 ? t("billsBefore", { count: billsDueCount, date: billsBy }) : later ? t("laterBills", later) : t("noBills")}
       />
     </section>
   );
@@ -244,7 +246,7 @@ export interface ComingUpBill {
 }
 
 /** The next bills still to pay (and income still to come) as a list, soonest first. */
-export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: { bills: ComingUpBill[]; totalDue: number; totalEstimated: boolean; today: string }) {
+export async function ComingUpCard({ bills, totalDue, totalEstimated, today, later }: { bills: ComingUpBill[]; totalDue: number; totalEstimated: boolean; today: string; later?: { amount: string; date: string } | null }) {
   const t = await getTranslations("home.comingUp");
   const locale = await getLocale();
 
@@ -261,7 +263,7 @@ export async function ComingUpCard({ bills, totalDue, totalEstimated, today }: {
         action={<ClearCardLink href="/transactions/upcoming"><MoneyText>{totalDue > 0 ? t("due", { amount: approx(formatEur(totalDue), totalEstimated) }) : t("all")}</MoneyText></ClearCardLink>}
       />
       {bills.length === 0 ? (
-        <p className="m-0 text-sm text-clear-muted">{t("empty")}</p>
+        <p className="m-0 text-sm text-clear-muted"><MoneyText>{later ? t("emptyLater", later) : t("empty")}</MoneyText></p>
       ) : (
         <ul className="m-0 list-none p-0">
           {bills.map((b, i) => (

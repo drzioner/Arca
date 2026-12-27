@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.1 — 2026-12-27
+Errores y textos encontrados en la revisión
+
+### 🐛 Correcciones
+- **Detalle de un movimiento:** quitado un «0» suelto.
+- **Asistente de pago:** la tasa sale con dos decimales y los montos grandes caben en su casilla.
+- **Inicio:** si este mes no queda nada por pagar, dice cuánto vence antes del próximo pago.
+- **Textos más claros:** movimientos con nombre en dos líneas, «por repartir» en Por persona, colchón en Salud, saldo de partida en Cierre de mes y días sin «º».
+
 ## 1.47.0 — 2026-12-27
 Recibos enlazados con su pago y aviso de extractos que faltan
 

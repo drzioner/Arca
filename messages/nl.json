@@ -4024,7 +4024,7 @@
       },
       "missing": {
         "savingsRate": "Heeft minstens één afgesloten maand met salaris of terugkerend inkomen nodig.",
-        "emergencyFund": "Heeft een spaar- of betaalrekening en wat uitgaven nodig.",
+        "emergencyFund": "Je betaalrekening telt niet als buffer. Zet geld apart op een spaarrekening of doel om dit te meten.",
         "budgetAdherence": "Heeft een totaalbudget en minstens één afgesloten maand met uitgaven nodig.",
         "recurringExpenses": "Heeft salaris of terugkerend inkomen en minstens één actieve vaste last nodig.",
         "debtRatio": "Heeft salaris of terugkerend inkomen nodig om aflossingen mee te vergelijken.",
@@ -4371,8 +4371,8 @@
       "nothingTitle": "Nog geen gelabelde uitgaven",
       "nothingBody": "Geef aan voor wie elke uitgave is: wijs in één tik een hele winkel of categorie toe.",
       "assignMissing": "Ontbrekende toewijzen",
-      "assignableTitle": "{amount} nog te verdelen over personen",
-      "assignableHint": "Uitgaven zonder label of alleen met het standaardlabel.",
+      "assignableTitle": "{amount} niet aan een persoon toegewezen",
+      "assignableHint": "Dit valt onder het standaardlabel. Wijzig alleen wat van één persoon was.",
       "assign": {
         "back": "Terug naar Per persoon",
         "title": "Ontbrekende toewijzen",
@@ -4501,7 +4501,8 @@
       "noBills": "Niets meer te betalen",
       "commitments": "{amount} voor schulden",
       "unresolved": "{amount} kwam binnen zonder uitleg",
-      "unresolvedLabel": "Zeg wat het was: {amount} kwam binnen en telt nog niet als inkomen"
+      "unresolvedLabel": "Zeg wat het was: {amount} kwam binnen en telt nog niet als inkomen",
+      "laterBills": "{amount} vervalt vóór {date}"
     },
     "chart": {
       "title": "Inkomsten en uitgaven",
@@ -4537,7 +4538,8 @@
       "estimated": "geschat",
       "overdueBy": "{count, plural, one {# dag te laat} other {# dagen te laat}} · {date}",
       "expectedAgo": "{count, plural, one {# dag geleden verwacht} other {# dagen geleden verwacht}} · {date}",
-      "minimum": "minimum {amount}"
+      "minimum": "minimum {amount}",
+      "emptyLater": "Deze maand niets meer. Vóór {date} vervalt {amount}."
     },
     "activity": {
       "title": "Recente activiteit",
@@ -7040,7 +7042,7 @@
       "accountsLink": "Naar rekeningen",
       "creditCard": "Creditcard",
       "noStartingBalance": "Geen beginsaldo ingesteld: het saldo van de app op een datum kan leeg zijn.",
-      "appNow": "Beginsaldo: {amount}",
+      "appNow": "Beginsaldo van de rekening: {amount}",
       "date": "Datum",
       "owed": "Wat je verschuldigd bent",
       "bankBalance": "Saldo dat de bank toont",

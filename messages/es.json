@@ -4024,14 +4024,14 @@
       },
       "missing": {
         "savingsRate": "Necesita al menos un mes terminado con un sueldo o ingreso recurrente.",
-        "emergencyFund": "Necesita una cuenta de ahorros o corriente y algo de gastos registrados.",
+        "emergencyFund": "Tu cuenta de uso diario no cuenta como colchón. Aparta plata en una cuenta o meta de ahorro para medirlo.",
         "budgetAdherence": "Necesita un presupuesto general y al menos un mes terminado de gastos.",
         "recurringExpenses": "Necesita un sueldo o ingreso recurrente y al menos un recurrente activo.",
         "debtRatio": "Necesita un sueldo o ingreso recurrente para comparar los pagos de deuda.",
         "incomeStability": "Necesita al menos tres meses terminados con un sueldo o ingreso recurrente."
       },
       "history": "Historial mensual",
-      "historySubtitle": "Cada mes de presupuesto empieza el {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}} · el mes actual muestra el puntaje en vivo; los anteriores, al cierre",
+      "historySubtitle": "Cada mes de presupuesto empieza el {day, selectordinal, one {#} two {#} few {#} other {#}} · el mes actual muestra el puntaje en vivo; los anteriores, al cierre",
       "month": "Mes",
       "score": "Salud",
       "income": "Ingreso",
@@ -4202,7 +4202,7 @@
         "manage": "Administrar recurrentes",
         "meta": {
           "monthly": "Mensual",
-          "monthlyOn": "Mensual el día {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}}",
+          "monthlyOn": "Mensual el día {day, selectordinal, one {#} two {#} few {#} other {#}}",
           "weekly": "{amount} a la semana",
           "quarterly": "{amount} al trimestre",
           "semiannual": "{amount} al semestre",
@@ -4371,8 +4371,8 @@
       "nothingTitle": "Todavía no hay gastos etiquetados",
       "nothingBody": "Elige para quién es cada gasto: asigna un comercio o una categoría completa con un toque.",
       "assignMissing": "Asignar lo que falta",
-      "assignableTitle": "{amount} por repartir entre personas",
-      "assignableHint": "Gastos sin asignar o con la etiqueta por defecto.",
+      "assignableTitle": "{amount} sin persona asignada",
+      "assignableHint": "Van a Hogar por defecto. Cambia solo lo que haya sido de una persona.",
       "assign": {
         "back": "Volver a Por persona",
         "title": "Asignar lo que falta",
@@ -4501,7 +4501,8 @@
       "noBills": "Nada pendiente por pagar",
       "commitments": "{amount} para pagar deudas",
       "unresolved": "{amount} entraron sin explicar",
-      "unresolvedLabel": "Di qué fue: {amount} entraron y aún no cuentan como ingreso"
+      "unresolvedLabel": "Di qué fue: {amount} entraron y aún no cuentan como ingreso",
+      "laterBills": "{amount} vencen antes del {date}"
     },
     "chart": {
       "title": "Ingresos frente a gastos",
@@ -4537,7 +4538,8 @@
       "estimated": "estimado",
       "overdueBy": "{count, plural, one {Vencida hace # día} other {Vencida hace # días}} · {date}",
       "expectedAgo": "{count, plural, one {Se esperaba hace # día} other {Se esperaba hace # días}} · {date}",
-      "minimum": "mínimo {amount}"
+      "minimum": "mínimo {amount}",
+      "emptyLater": "Este mes no queda nada. Antes del {date} vencen {amount}."
     },
     "activity": {
       "title": "Actividad reciente",
@@ -6342,7 +6344,7 @@
       "weekly": "cada semana",
       "four_weekly": "cada cuatro semanas",
       "monthly": "cada mes",
-      "monthlyOn": "cada mes alrededor del {day, selectordinal, one {#.º} two {#.º} few {#.º} other {#.º}}",
+      "monthlyOn": "cada mes alrededor del {day, selectordinal, one {#} two {#} few {#} other {#}}",
       "quarterly": "cada trimestre",
       "semiannual": "cada semestre",
       "yearly": "cada año"
@@ -7040,7 +7042,7 @@
       "accountsLink": "Ir a cuentas",
       "creditCard": "Tarjeta de crédito",
       "noStartingBalance": "Sin saldo inicial definido: el saldo de la app en una fecha puede quedar vacío.",
-      "appNow": "Saldo inicial: {amount}",
+      "appNow": "Saldo de partida de la cuenta: {amount}",
       "date": "Fecha",
       "owed": "Lo que debes",
       "bankBalance": "Saldo que muestra el banco",

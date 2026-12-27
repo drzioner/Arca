@@ -4024,7 +4024,7 @@
       },
       "missing": {
         "savingsRate": "Needs at least one completed month with a salary or recurring income.",
-        "emergencyFund": "Needs a savings or current account and some recorded spending.",
+        "emergencyFund": "Your everyday account does not count as a cushion. Set money aside in a savings account or goal to measure it.",
         "budgetAdherence": "Needs an overall budget and at least one completed month of spending.",
         "recurringExpenses": "Needs a salary or recurring income and at least one active recurring item.",
         "debtRatio": "Needs a salary or recurring income to compare debt payments against.",
@@ -4371,8 +4371,8 @@
       "nothingTitle": "No tagged expenses yet",
       "nothingBody": "Say who each expense is for: assign a whole shop or category in one tap.",
       "assignMissing": "Assign what is missing",
-      "assignableTitle": "{amount} left to split between people",
-      "assignableHint": "Expenses with no tag or only the default one.",
+      "assignableTitle": "{amount} not assigned to a person",
+      "assignableHint": "It goes to the default tag. Change only what was one person's.",
       "assign": {
         "back": "Back to By person",
         "title": "Assign what is missing",
@@ -4501,7 +4501,8 @@
       "noBills": "Nothing left to pay",
       "commitments": "{amount} to pay debts",
       "unresolved": "{amount} came in unexplained",
-      "unresolvedLabel": "Say what it was: {amount} came in and doesn't count as income yet"
+      "unresolvedLabel": "Say what it was: {amount} came in and doesn't count as income yet",
+      "laterBills": "{amount} falls due before {date}"
     },
     "chart": {
       "title": "Income vs spending",
@@ -4537,7 +4538,8 @@
       "estimated": "estimated",
       "overdueBy": "{count, plural, one {Overdue by # day} other {Overdue by # days}} · {date}",
       "expectedAgo": "{count, plural, one {Expected # day ago} other {Expected # days ago}} · {date}",
-      "minimum": "minimum {amount}"
+      "minimum": "minimum {amount}",
+      "emptyLater": "Nothing left this month. {amount} falls due before {date}."
     },
     "activity": {
       "title": "Recent activity",
@@ -7040,7 +7042,7 @@
       "accountsLink": "Go to accounts",
       "creditCard": "Credit card",
       "noStartingBalance": "No starting balance set: the app’s balance on a date may be empty.",
-      "appNow": "Starting balance: {amount}",
+      "appNow": "Account opening balance: {amount}",
       "date": "Date",
       "owed": "What you owe",
       "bankBalance": "Balance the bank shows",

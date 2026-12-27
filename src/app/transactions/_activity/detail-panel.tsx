@@ -1101,7 +1101,7 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.savingsGoal")} onClick={savingsGoals.length > 0 && !row.isInternalTransfer ? () => setGoalOpen(true) : undefined}>
                 {goal ? <span className="truncate">{goal.name}</span> : <span className={mutedValue}>{t("notLinked")}</span>}
               </FieldRow>
-              {row.isInternalTransfer && otherAccounts.length > 0 && (
+              {!!row.isInternalTransfer && otherAccounts.length > 0 && (
                 <FieldRow label={t("fields.otherAccount")} onClick={() => setOtherAccountOpen(true)}>
                   {counterAccountName ? <span className="truncate">{counterAccountName}</span> : <span className={mutedValue}>{t("fields.otherAccountNone")}</span>}
                 </FieldRow>

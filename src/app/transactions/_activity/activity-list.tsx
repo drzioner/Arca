@@ -179,7 +179,7 @@ function ActivityRow({
           </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[15px] font-bold text-clear-ink">{name}</span>
+          <span className="line-clamp-2 text-[15px] leading-snug font-bold break-words text-clear-ink">{name}</span>
           {(sub || spendTagName) && (
             <span className="flex min-w-0 items-center gap-1.5">
               {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
