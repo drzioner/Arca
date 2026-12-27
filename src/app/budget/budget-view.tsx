@@ -775,7 +775,7 @@ function CategoryBudgetsCard({ data }: { data: BudgetViewData }) {
                     <span className={cn("text-[15px] font-extrabold tabular-nums", over ? "text-clear-negative" : near ? "text-clear-warning" : "text-clear-ink-2")}>
                       <MoneyText>{over ? t("over", { amount: formatEurWhole(-left) }) : t("left", { amount: formatEurWhole(left) })}</MoneyText>
                     </span>
-                    <span className="text-xs text-clear-muted"><MoneyText>{over ? t("overBudget") : t("perDay", { amount: formatEur(left / data.daysLeft) })}</MoneyText></span>
+                    <span className="text-xs text-clear-muted"><MoneyText>{over ? t("overBudget") : data.libre?.status === "short" ? t("unspent") : t("perDay", { amount: formatEur(left / data.daysLeft) })}</MoneyText></span>
                   </span>
                 </button>
                 <button

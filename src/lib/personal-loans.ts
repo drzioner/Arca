@@ -1,6 +1,7 @@
 // What the money lent to, borrowed from and paid back between people does to their debts.
 // Derived from the linked movements every time, never written onto the debt row, so that
 // reverting or re-filing a movement undoes its effect. See docs/money-semantics.md.
+import { shiftDate } from "@/lib/date-range";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { debtDocuments, debtPayments, debtRecurring, debts, transactions } from "@/db/schema";
@@ -23,6 +24,9 @@ export interface PersonalLoans {
   /** The repayments linked to a debt, as extra payments for computeDebt / debtBalance. */
   repaymentsFor: (debtId: number) => DebtExtraPayment[];
 }
+
+/** How long after signing a loan's money still arrives. */
+const DISBURSEMENT_DAYS = 30;
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -52,13 +56,16 @@ export async function getPersonalLoans(): Promise<PersonalLoans> {
 
   function debtFor<T extends LoanDebt>(debt: T, asOf?: string): T {
     const all = (byDebt.get(debt.id) ?? []).filter((r) => belongs(debt.direction, r.type));
-    // An instalment loan typed by hand has its principal fixed at signing: money arriving
-    // later (the disbursement, the card it paid off) is that same principal.
-    if (all.length === 0 || (!debt.fromMovements && debt.termMonths != null)) return debt;
+    if (all.length === 0) return debt;
     const balanceDate = debtBalanceDate(debt);
     const until = all.filter((r) => !asOf || r.date <= asOf);
     const sum = (list: typeof all) => cents(list.reduce((s, r) => s + Math.abs(r.amount), 0));
-    const lent = sum(until.filter((r) => isPrincipal(r.type) && (debt.fromMovements || r.date > balanceDate)));
+    // The disbursement of an instalment loan typed by hand (or the card it paid off) is
+    // the principal already typed. Money borrowed later, or lent out, still adds.
+    const signed = shiftDate(balanceDate, DISBURSEMENT_DAYS);
+    const isDisbursement = (r: (typeof all)[number]) =>
+      !debt.fromMovements && debt.termMonths != null && debt.direction === "owe" && r.date <= signed && Math.abs(r.amount) <= debt.startingBalance;
+    const lent = sum(until.filter((r) => isPrincipal(r.type) && (debt.fromMovements || r.date > balanceDate) && !isDisbursement(r)));
     const startingBalance = cents(debt.startingBalance + lent);
     const total = cents((debt.originalAmount ?? debt.startingBalance) + lent);
     if (!debt.fromMovements) return lent > 0 ? { ...debt, startingBalance, originalAmount: total } : debt;

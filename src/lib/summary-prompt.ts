@@ -156,6 +156,6 @@ export function checkSummary(raw: unknown, payload: SummaryPayload, locale: stri
   const { createdAt, ...text } = summary;
   const checked = checkAnswerFigures(text, collectFigures(payload));
   if (!checked.ok) return checked;
-  const saving = payload.today?.status === "short" ? checkNoSaving([checked.value.headline, checked.value.tip], locale) : null;
+  const saving = payload.today?.status === "short" ? checkNoSaving([checked.value.headline, ...checked.value.facts, checked.value.tip], locale) : null;
   return saving ? { ok: false, problem: saving } : { ok: true, value: { ...checked.value, createdAt } };
 }

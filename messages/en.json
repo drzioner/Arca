@@ -5073,7 +5073,8 @@
           "bodyFree": "Categories without a budget · comes out of the unassigned {amount}",
           "body": "Categories without a budget · outside this budget"
         },
-        "editAll": "Edit all"
+        "editAll": "Edit all",
+        "unspent": "unspent"
       },
       "suggestion": {
         "label": "Suggestion",
@@ -6539,7 +6540,7 @@
       },
       "budgetNearLimit": {
         "title": "{name} is at {pct}% of its budget",
-        "body": "You've spent {spent} of {limit} this period; {left} left.",
+        "body": "You have spent {spent} of {limit} this period; {left} of the budget is unspent.",
         "label": "Category near its budget",
         "hint": "When a category's spending reaches 80% of its budget for the period."
       },
@@ -7067,7 +7068,7 @@
     }
   },
   "budgetFeedback": {
-    "left": "{amount} left in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}.",
+    "left": "{amount} of the {category} budget is unspent; {days, plural, =0 {the period ends today} one {# day of the period left} other {# days of the period left}}.",
     "over": "{amount} over in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}."
   },
   "concepts": {

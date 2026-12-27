@@ -150,7 +150,7 @@ export function checkAnswerFigures<T>(answer: T, figures: InputFigures): Checked
 
 /** Advice to put money away or pay extra, unless it is told not to. */
 const SAVING_ADVICE: Record<string, RegExp> = {
-  es: /(?<!(?:no|sin|ni) )(?<![\p{L}])(ahorra|ahorren|aparta|guarda|invierte|adelanta|abona(?! a tiempo)|abono extra|pago extra)(?![\p{L}])/iu,
+  es: /(?<!(?:no|sin|ni) )(?<![\p{L}])(ahorra|ahorren|ahorrar|aparta|apartar|guarda|guardar|invierte|invertir|adelanta|adelantar|abona(?! a tiempo)|abonar(?! a tiempo)|abono extra|pago extra)(?![\p{L}])/iu,
   en: /(?<!(?:don't|not|no|without) )(?<![\p{L}])(save|set aside|put aside|invest|extra payment|pay extra|overpay)(?![\p{L}])/iu,
   nl: /(?<!(?:niet|geen) )(?<![\p{L}])(spaar|zet [^.]{0,30}opzij|beleg|extra aflossen|los extra af)(?![\p{L}])/iu,
 };

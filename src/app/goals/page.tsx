@@ -1,3 +1,4 @@
+import { LibreShortNotice } from "@/components/libre-short-notice";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -33,5 +34,10 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
     if (goal) initialForm = { mode: "edit", goal };
   }
 
-  return <GoalsView data={data} initialForm={initialForm} />;
+  return (
+    <>
+      <LibreShortNotice className="mb-4" />
+      <GoalsView data={data} initialForm={initialForm} />
+    </>
+  );
 }

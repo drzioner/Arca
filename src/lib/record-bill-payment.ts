@@ -5,7 +5,7 @@ import { banks, billPayments, debtRecurring, debts, transactions } from "@/db/sc
 import { isSetAside } from "@/lib/account-names";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { getBillStatuses, UPCOMING_TYPES, type BillStatus } from "@/lib/bill-status";
-import { financialMonthRangeByMonth, shiftDate, todayStr } from "@/lib/date-range";
+import { financialMonthRangeByMonth, offsetFinancialMonth, shiftDate, todayStr } from "@/lib/date-range";
 
 /** A bill somebody marked paid that no movement shows: its money is nowhere yet. */
 export interface UnrecordedBill {
@@ -44,7 +44,11 @@ const words = (text: string) => new Set(text.toUpperCase().normalize("NFD").repl
 /** Expenses that could be this bill's payment: close in amount, in its month or just
  *  before, and not already the payment of another mark or bill. */
 async function candidatesFor(recurringItemId: number, month: string, name: string, amount: number): Promise<BillCandidate[]> {
-  const { from, to } = financialMonthRangeByMonth(month, await getFinancialMonthConfig());
+  const config = await getFinancialMonthConfig();
+  const { from, to } = financialMonthRangeByMonth(month, config);
+  // What a neighbouring month (or another bill of this one) already counts as its payment.
+  const around = await Promise.all([-1, 0, 1].map((n) => getBillStatuses(offsetFinancialMonth(month, n), config, UPCOMING_TYPES)));
+  const taken = new Set(around.flat().flatMap((s) => (s.paymentId != null ? [s.paymentId] : [])));
   const used = new Set((await db.select({ id: billPayments.transactionId }).from(billPayments).where(isNotNull(billPayments.transactionId))).map((r) => r.id));
   const rows = await db
     .select({
@@ -69,7 +73,7 @@ async function candidatesFor(recurringItemId: number, month: string, name: strin
   const wanted = words(name);
   const likeness = (text: string) => [...words(text)].filter((w) => wanted.has(w)).length;
   return rows
-    .filter((r) => !used.has(r.id) && r.transferType == null && (r.recurringItemId == null || r.recurringItemId === recurringItemId))
+    .filter((r) => !used.has(r.id) && !taken.has(r.id) && r.transferType == null && (r.recurringItemId == null || r.recurringItemId === recurringItemId))
     .filter((r) => Math.abs(r.amount - amount) <= amount * SAME_AMOUNT || likeness(r.description) > 0)
     .sort((a, b) => likeness(b.description) - likeness(a.description) || Math.abs(a.amount - amount) - Math.abs(b.amount - amount) || b.date.localeCompare(a.date))
     .slice(0, CANDIDATES)

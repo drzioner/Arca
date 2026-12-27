@@ -5073,7 +5073,8 @@
           "bodyFree": "Categorieën zonder budget · gaat af van het niet-toegewezen {amount}",
           "body": "Categorieën zonder budget · buiten dit budget"
         },
-        "editAll": "Alles bewerken"
+        "editAll": "Alles bewerken",
+        "unspent": "niet uitgegeven"
       },
       "suggestion": {
         "label": "Suggestie",
@@ -6539,7 +6540,7 @@
       },
       "budgetNearLimit": {
         "title": "{name} staat op {pct}% van zijn budget",
-        "body": "Je hebt deze periode {spent} van {limit} uitgegeven; er is nog {left} over.",
+        "body": "Je hebt {spent} van {limit} uitgegeven in deze periode; {left} van het budget is over.",
         "label": "Categorie bijna op zijn budget",
         "hint": "Als een categorie op 80% van zijn budget voor de periode zit."
       },
@@ -7067,7 +7068,7 @@
     }
   },
   "budgetFeedback": {
-    "left": "Je hebt nog {amount} in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}.",
+    "left": "Van het budget {category} is {amount} niet uitgegeven; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag van de periode} other {nog # dagen van de periode}}.",
     "over": "Je zit {amount} over in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}."
   },
   "concepts": {

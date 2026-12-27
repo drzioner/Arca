@@ -54,6 +54,8 @@ export type BillStatus = {
   /** Marked paid by hand while no movement shows it: the money isn't in spent, so Safe to
    *  spend keeps it reserved (see budgetBills). */
   unrecorded: boolean;
+  /** The movement matched to this occurrence, when one is. */
+  paymentId?: number;
   /** "Skip October": this month's occurrence is left out (only listed with includeSkipped). */
   skipped: boolean;
 };
@@ -252,6 +254,7 @@ export async function getBillStatuses(
       return dates.map((dueDate): BillStatus => {
         const payment = dueDate == null ? undatedPaid.get(item.id) : matches.byDueDate.get(dueKey(item.id, dueDate));
         const matched = payment != null;
+        const paymentId = payment?.id;
         let paid: boolean | null;
         let paidSource: "match" | "manual" | null;
         if (manual && !(matched && manual.transactionId != null)) {
@@ -293,6 +296,7 @@ export async function getBillStatuses(
           paidSource,
           overdue: overdue && !skipped.has(item.id),
           unrecorded: paid === true && !matched && manual?.transactionId == null,
+          ...(paymentId != null ? { paymentId } : {}),
           skipped: skipped.has(item.id),
         };
       });

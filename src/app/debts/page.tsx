@@ -1,3 +1,4 @@
+import { LibreShortNotice } from "@/components/libre-short-notice";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getDebtPayoffOrder } from "@/lib/app-settings";
@@ -21,19 +22,22 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
   const [freeToSpend, thisMonth] = await Promise.all([loadDebtsFreeToSpend(data.computed), loadDebtsMonthPayments(data.computed)]);
 
   return (
-    <DebtsView
-      computed={data.computed}
-      computedOwed={data.computedOwed}
-      bills={data.bills}
-      cardDebts={data.cardDebts}
-      totalDebt={data.totalDebt}
-      totalOwed={data.totalOwed}
-      totalMonthly={data.totalMonthly}
-      freeToSpend={freeToSpend}
-      thisMonth={thisMonth}
-      advances={advances}
-      order={order}
-      initialForm={formRequest(sp)}
-    />
+    <>
+      <LibreShortNotice className="mb-4" />
+      <DebtsView
+        computed={data.computed}
+        computedOwed={data.computedOwed}
+        bills={data.bills}
+        cardDebts={data.cardDebts}
+        totalDebt={data.totalDebt}
+        totalOwed={data.totalOwed}
+        totalMonthly={data.totalMonthly}
+        freeToSpend={freeToSpend}
+        thisMonth={thisMonth}
+        advances={advances}
+        order={order}
+        initialForm={formRequest(sp)}
+      />
+    </>
   );
 }

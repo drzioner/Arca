@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.3 — 2026-12-27
+Correcciones de una revisión independiente
+
+### 🐛 Correcciones
+- **«Es este»:** ya no propone el pago de otro mes, que hacía subir «Libre» sin haber plata.
+- **Deudas:** solo el desembolso inicial de un préstamo se ignora; lo prestado después sí suma. Un cargo pequeño ya no marca la cuota como pagada.
+- **Con plata faltando:** Metas y Deudas lo avisan, Metas no aconseja ahorrar y los presupuestos dicen «sin gastar».
+- **IA:** no se reutiliza un resumen escrito con otra cifra y el filtro de consejos de ahorro es más estricto.
+- **Extractos:** el aviso también detecta los meses recientes sin movimientos.
+
 ## 1.47.2 — 2026-12-27
 Detalles de la revisión
 

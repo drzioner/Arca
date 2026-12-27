@@ -5073,7 +5073,8 @@
           "bodyFree": "Categorías sin presupuesto · salen de lo sin asignar {amount}",
           "body": "Categorías sin presupuesto · por fuera de este presupuesto"
         },
-        "editAll": "Editar todos"
+        "editAll": "Editar todos",
+        "unspent": "sin gastar"
       },
       "suggestion": {
         "label": "Sugerencia",
@@ -6539,7 +6540,7 @@
       },
       "budgetNearLimit": {
         "title": "{name} va por el {pct} % de su presupuesto",
-        "body": "Llevas {spent} de {limit} en este periodo; te quedan {left}.",
+        "body": "Llevas {spent} de {limit} en este periodo; quedan {left} de presupuesto sin gastar.",
         "label": "Categoría cerca de su presupuesto",
         "hint": "Cuando el gasto de una categoría llega al 80 % de su presupuesto del periodo."
       },
@@ -7067,7 +7068,7 @@
     }
   },
   "budgetFeedback": {
-    "left": "Te quedan {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
+    "left": "Del presupuesto de {category} quedan {amount} sin gastar; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
     "over": "Te pasaste por {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}."
   },
   "concepts": {

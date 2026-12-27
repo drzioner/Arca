@@ -163,7 +163,7 @@ export async function AnalyticsTab({
   // A running period's advice was written for today's "Libre": once that says something
   // else (short instead of free, a new pay cycle), it is not shown again.
   const situation = data.ongoing ? libreKey(monthlyReviewPreview.localMeta.libre) : "over";
-  const summaryKey = ["v4", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(","), situation].join("|");
+  const summaryKey = ["v4", locale, from, to, (categoryIds ?? []).join(","), (accounts ?? []).join(","), situation, data.ongoing ? (monthlyReviewPreview.localMeta.libre?.amount ?? "") : ""].join("|");
   const cachedSummary = aiSummaryReady ? await getCachedSummary(summaryKey) : null;
   const summarySubtitle =
     data.ongoing && data.periodDaysLeft != null ? t("rangeDaysLeft", { range: rangeLabel, count: data.periodDaysLeft }) : rangeLabel;

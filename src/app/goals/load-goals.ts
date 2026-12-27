@@ -112,7 +112,8 @@ export async function loadGoalsData(financialMonth: FinancialMonthConfig): Promi
       avgEssentialMonthly: health?.avgEssentialMonthly ?? null,
       avgAllMonthly,
     }),
-    buildPayYourselfFirstConcept({
+    // Advising to set money aside contradicts Home while money is missing.
+    freeState && freeState.breakdown.amount < 0 ? null : buildPayYourselfFirstConcept({
       income: income > 0 ? income : null,
       daysToPayday,
       daysSincePayday,

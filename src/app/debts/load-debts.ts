@@ -211,7 +211,9 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     const base = { debtId: c.debt.id, amount: c.instalment, month };
     // Nothing fell due, yet money went to it this month: say it was paid.
     const notDue = (billId: number | null): DebtMonthPayment => {
-      const early = debtTx.filter((t) => t.debtId === c.debt.id && t.date >= from).sort((a, b) => b.date.localeCompare(a.date))[0];
+      const month = debtTx.filter((t) => t.debtId === c.debt.id && t.date >= from).sort((a, b) => b.date.localeCompare(a.date));
+      const total = month.reduce((s, t) => s + Math.abs(t.amount), 0);
+      const early = total >= c.instalment * 0.95 ? { date: month[0]?.date, amount: total } : undefined;
       const none = { ...base, control: null, dueDate: null, dueDay: null, billId, item: null };
       return early
         ? { ...none, amount: early.amount, kind: "unlinked", paid: true, paidOn: early.date, source: "match" }
