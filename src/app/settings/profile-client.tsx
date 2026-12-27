@@ -85,7 +85,7 @@ export function AvatarFormContent({ user }: { user: User }) {
             </span>
           )}
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-[15px] font-bold">{user.name}</span>
             <span className="text-[13px] text-clear-muted">{t("hint")}</span>
@@ -227,10 +227,10 @@ export function AppLockSectionContent() {
 
       <div className="flex flex-col gap-4 rounded-clear-tile bg-clear-tile px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-3.5">
-          <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-clear-icon bg-clear-card [&_svg]:size-5">
+          <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-clear-icon bg-clear-card max-[420px]:hidden [&_svg]:size-5">
             <IconKey stroke={1.9} />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-[1_1_10rem] flex-col gap-0.5">
             <span className="text-[15px] font-bold">{t("pinTitle")}</span>
             <span className="text-[13px] text-clear-muted">{hasPinHash ? t("pinSet") : t("pinHint")}</span>
           </span>

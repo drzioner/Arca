@@ -106,7 +106,7 @@ export function HomeRecentActivity({
                   type="button"
                   onClick={() => setDetailRow(row)}
                   className={cn(
-                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile @[40rem]:gap-2.5 @[40rem]:px-3.5",
+                    "grid min-h-16 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-3 border-b @max-[21rem]:grid-cols-1 @max-[21rem]:gap-0.5 @max-[21rem]:py-2 border-clear-ground px-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:rounded-clear-row hover:bg-clear-tile @[40rem]:gap-2.5 @[40rem]:px-3.5",
                     COLUMNS,
                   )}
                 >
@@ -127,7 +127,7 @@ export function HomeRecentActivity({
                     <StatusDot color={STATUS_DOT[status]}>{t(`status.${status}`)}</StatusDot>
                   </span>
                   <span className="hidden text-sm whitespace-nowrap text-clear-ink-2 @[40rem]:block">{shortDate(row.date)}</span>
-                  <span className="text-right">
+                  <span className="text-right @max-[21rem]:pl-[3.25rem] @max-[21rem]:text-left">
                     <Amount
                       value={income ? row.amount : -row.amount}
                       sign="always"

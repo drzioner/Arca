@@ -154,7 +154,7 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
             <MoneyText>{t("subtitle", { period })}</MoneyText>
           </span>
         </div>
-        <div data-tip-anchor="monthCloseMonth" className="flex flex-wrap items-center gap-2">
+        <div data-tip-anchor="monthCloseMonth" className="flex min-w-0 items-center gap-1 lg:gap-2">
           <Link
             href={older ? `/month-close?month=${older}` : "/month-close"}
             aria-label={t("previousMonth")}
@@ -171,7 +171,7 @@ export function MonthCloseView({ data, today }: { data: MonthClosePageData; toda
             id="month-close-month"
             value={data.month}
             onChange={(e) => router.push(`/month-close?month=${e.target.value}`)}
-            className="h-11 min-w-[170px] rounded-full border border-transparent bg-clear-card px-4 font-clear text-sm font-bold text-clear-ink outline-none focus:border-clear-ink"
+            className="h-11 min-w-0 flex-1 rounded-full lg:min-w-[170px] border border-transparent bg-clear-card px-1.5 font-clear text-sm font-bold lg:px-4 text-clear-ink outline-none focus:border-clear-ink"
           >
             {data.monthOptions.map((month) => (
               <option key={month} value={month}>
@@ -484,7 +484,7 @@ function ReconciliationCard({
       <ClearCardHeader
         title={
           <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-            <span className="truncate">{name}</span>
+            <span className="min-w-0 break-words">{name}</span>
             {card && <ClearChip tone="lilac" icon={<IconCreditCard aria-hidden />}>{t("creditCard")}</ClearChip>}
             {!card && <ClearChip tone="neutral">{typeLabel}</ClearChip>}
             {bank.holderUserId == null ? (
@@ -575,13 +575,13 @@ function ReconciliationCard({
             {reconciliations.slice(0, 3).map((row) => (
               <li key={row.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-row bg-clear-tile px-3 py-2 text-[13px]">
                 <span className="shrink-0 font-bold">{dayLabel(row.date, locale)}</span>
-                <span className="min-w-0 flex-1 text-clear-ink-2">
+                <span className="min-w-0 flex-[1_1_11rem] text-clear-ink-2">
                   {t("rowMeta", {
                     bank: row.bankBalance == null ? "—" : formatEur(row.bankBalance),
                     app: row.appBalance == null ? "—" : formatEur(row.appBalance),
                   })}
                 </span>
-                <div className="fit-container block min-w-[88px] max-w-[45%] text-right font-bold">
+                <div className="fit-container ml-auto block min-w-[88px] max-w-[45%] text-right font-bold">
                   {row.difference == null ? "—" : <Amount value={row.difference} sign="always" fit className={row.difference !== 0 ? "text-clear-negative" : "text-clear-positive"} />}
                 </div>
               </li>

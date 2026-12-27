@@ -359,7 +359,7 @@ function PhoneTabBar({ pathname, hidden }: { pathname: string; hidden: boolean }
   // The bar (icons only, spread evenly) and, beside it, the global search as its own
   // round button. Height and bottom offset are what --nav-clearance in globals.css adds up.
   return (
-    <div className={cn("fixed inset-x-4 z-[60] flex items-center gap-2.5 font-clear lg:hidden", hidden && "hidden")} style={{ bottom: "calc(20px + var(--sab))" }}>
+    <div data-tab-bar="" className={cn("fixed inset-x-4 z-[60] flex items-center gap-2.5 font-clear lg:hidden", hidden && "hidden")} style={{ bottom: "calc(20px + var(--sab))" }}>
       <nav
         aria-label={t("main")}
         className="flex h-16 min-w-0 flex-1 items-center gap-0.5 rounded-full bg-clear-primary px-1.5 shadow-clear-float"

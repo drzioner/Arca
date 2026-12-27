@@ -750,7 +750,7 @@ function DebtTile({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-baseline gap-2">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           {c.bank && <span className="text-xl font-bold">≈</span>}
           <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[28px] leading-none font-bold! tracking-[-0.03em]" />
           <span className="text-sm font-medium text-clear-ink-2"><MoneyText>{t("leftOf", { amount: formatEurWhole(total) })}</MoneyText></span>
@@ -768,7 +768,7 @@ function DebtTile({
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-2">
         <div className={mini}>
           <span className="text-xs leading-snug font-medium break-words whitespace-normal text-clear-muted">{t("monthly")}</span>
           <span className={miniValue}>
@@ -955,13 +955,13 @@ function OwedCard({
 function OwedHead({ avatar, name, sub, amount, of }: { avatar: React.ReactNode; name: React.ReactNode; sub: string; amount: number; of: number }) {
   const t = useTranslations("plan.debts.owed");
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {avatar}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5">
         {name}
         <span className="truncate text-[13px] text-clear-muted"><MoneyText>{sub}</MoneyText></span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
+      <span className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
         <Amount value={amount} sign="none" splitCents={false} className="text-lg font-bold!" />
         <span className="text-xs text-clear-muted max-lg:text-[13px]"><MoneyText>{t("leftOf", { amount: formatEurWhole(of) })}</MoneyText></span>
       </span>

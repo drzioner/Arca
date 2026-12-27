@@ -101,10 +101,10 @@ function TagCard({
               <li key={cat.categoryId ?? "none"}>
                 <Link
                   href={buildTxHref({ forId: summary.id, from, to, catId: cat.categoryId })}
-                  className="flex min-h-10 items-center gap-2.5 rounded-clear-row px-2 py-1.5 text-sm no-underline transition-colors hover:bg-clear-tile"
+                  className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-clear-row px-2 py-1.5 text-sm no-underline transition-colors hover:bg-clear-tile"
                 >
                   <Icon iconKey={cat.icon} color={cat.color} size="xs" soft />
-                  <span className="min-w-0 flex-1 truncate font-semibold text-clear-ink">
+                  <span className="min-w-0 flex-[1_1_7rem] truncate font-semibold text-clear-ink">
                     {cat.name ?? t("uncategorized")}
                   </span>
                   <span className="shrink-0 text-xs font-semibold tabular-nums text-clear-muted">

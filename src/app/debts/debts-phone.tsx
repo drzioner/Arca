@@ -43,7 +43,7 @@ export function PhoneHero({
   const first = active
     .filter((c) => !c.neverPaysOff && c.lastPaymentDate)
     .sort((a, z) => a.lastPaymentDate!.getTime() - z.lastPaymentDate!.getTime())[0];
-  const row = "flex min-h-12 items-center justify-between gap-3";
+  const row = "flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1";
 
   return (
     <ClearCard hero data-tip-anchor="debtsOwe" aria-labelledby="debts-phone-owe-title" className={cn("gap-3.5 p-5", className)}>
@@ -64,7 +64,7 @@ export function PhoneHero({
           {first && (
             <div className={cn(row, "border-t border-clear-hero-ink/12")}>
               <span className="text-sm text-clear-hero-ink-2">{t("phone.firstPaidOff")}</span>
-              <span className="min-w-0 text-right text-sm leading-snug font-extrabold break-words whitespace-normal">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
+              <span className="ml-auto min-w-0 flex-[1_1_9rem] text-right text-sm leading-snug font-extrabold break-words whitespace-normal">{t("phone.firstValue", { name: first.debt.name, date: monthYear(first.lastPaymentDate!) })}</span>
             </div>
           )}
         </div>
@@ -110,9 +110,9 @@ export function PhoneDebtList({
             >
               <DebtIcon icon={c.debt.icon ?? c.linkedBills[0]?.icon} color={c.debt.color} />
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-[15px] font-bold">{c.debt.name}</span>
-                  <span className="shrink-0 text-[15px]">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span className="line-clamp-2 min-w-0 flex-[1_1_8rem] text-[15px] font-bold break-words">{c.debt.name}</span>
+                  <span className="ml-auto shrink-0 text-[15px]">
                     {c.bank && "≈ "}
                     <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[15px]" />
                   </span>

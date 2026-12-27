@@ -68,7 +68,7 @@ export function RuleSwitchCard({
   return (
     <div className={cn("flex shrink-0 flex-col gap-3 rounded-clear-tile bg-clear-tile px-4 py-3", className)}>
       <label className="flex cursor-pointer items-center gap-3">
-        <IconTile tone="sky" size="sm" className="size-8 rounded-full [&_svg]:size-4">
+        <IconTile tone="sky" size="sm" className="size-8 rounded-full max-[420px]:hidden [&_svg]:size-4">
           <IconFilter2 stroke={2.1} />
         </IconTile>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -85,7 +85,7 @@ export function RuleSwitchCard({
         <RuleScopeChoice total={total} categorizedIds={categorizedIds} excluded={excluded} onExcludedChange={onExcludedChange} />
       )}
       {(total > 0 || onEditRule) && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {onEditRule && (
             <button
               type="button"

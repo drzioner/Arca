@@ -153,7 +153,7 @@ export function SpendingChart({
   const more = focuses.slice(VISIBLE_CHIPS);
   const chipClass = (on: boolean) =>
     cn(
-      "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-clear text-xs font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
+      "inline-flex min-h-8 max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-left font-clear text-xs font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50",
       on ? "bg-clear-primary text-clear-primary-ink" : "bg-clear-stone text-clear-stone-ink hover:bg-clear-line",
     );
 

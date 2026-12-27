@@ -12,7 +12,7 @@ import { cva } from "class-variance-authority";
 //   danger    — red text, no fill; destructive actions in dialog footers
 //   ghost     — no fill until hovered
 export const clearButtonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-transparent font-clear font-bold outline-none transition-[background-color,border-color,color,opacity,transform] duration-150 select-none focus-visible:ring-3 focus-visible:ring-clear-ember/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 text-center leading-tight rounded-full border border-transparent font-clear font-bold outline-none transition-[background-color,border-color,color,opacity,transform] duration-150 select-none focus-visible:ring-3 focus-visible:ring-clear-ember/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -25,9 +25,9 @@ export const clearButtonVariants = cva(
         ghost: "bg-transparent text-clear-ink hover:bg-clear-tile",
       },
       size: {
-        sm: "h-9 px-3.5 text-[13px] [&_svg:not([class*='size-'])]:size-4",
-        md: "h-11 px-5 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
-        lg: "h-12 px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
+        sm: "min-h-9 px-3.5 py-1.5 text-[13px] [&_svg:not([class*='size-'])]:size-4",
+        md: "min-h-11 px-5 py-1.5 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
+        lg: "min-h-12 px-6 py-2 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
         icon: "size-11 [&_svg:not([class*='size-'])]:size-5",
         "icon-lg": "size-14 [&_svg:not([class*='size-'])]:size-[22px]",
       },

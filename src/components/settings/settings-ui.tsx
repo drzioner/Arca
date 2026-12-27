@@ -118,7 +118,7 @@ export function SettingsSwitchRow({
   return (
     <div className="flex items-center gap-3.5 rounded-clear-tile bg-clear-tile px-4 py-3.5 font-clear text-clear-ink">
       {icon && (
-        <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-clear-icon bg-clear-card text-clear-ink [&_svg]:size-5">
+        <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-clear-icon bg-clear-card text-clear-ink max-[420px]:hidden [&_svg]:size-5">
           {icon}
         </span>
       )}

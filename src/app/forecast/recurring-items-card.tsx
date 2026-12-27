@@ -120,10 +120,10 @@ export function RecurringItemsCard({
                     type="button"
                     onClick={() => setOpen((o) => ({ item, session: o.session + 1 }))}
                     aria-label={t("open", { name: item.name, month: label?.name ?? month })}
-                    className="flex min-h-[60px] w-full cursor-pointer items-center gap-3 rounded-clear-row border-b border-clear-ground px-1 py-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:bg-clear-tile"
+                    className="flex min-h-[60px] w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-row border-b border-clear-ground px-1 py-2 text-left font-clear text-clear-ink transition-colors last:border-b-0 hover:bg-clear-tile"
                   >
                     <Icon iconKey={item.icon} color={item.color} background={item.background} size="md" soft />
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex min-w-0 flex-[1_1_8rem] flex-col gap-1">
                       <span className="flex min-w-0 flex-col">
                         <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{item.name}</span>
                         <span className="text-[13px] leading-snug text-clear-muted break-words whitespace-normal"><MoneyText>{meta}</MoneyText></span>
@@ -135,11 +135,11 @@ export function RecurringItemsCard({
                       )}
                     </span>
                     {type === "income" ? (
-                      <Amount value={amount} estimated={estimated} sign="always" className="text-[15px] text-clear-positive" />
+                      <Amount value={amount} estimated={estimated} sign="always" className="ml-auto text-[15px] text-clear-positive" />
                     ) : type === "savings" ? (
-                      <Amount value={amount} estimated={estimated} sign="none" className="text-[15px] text-clear-info" />
+                      <Amount value={amount} estimated={estimated} sign="none" className="ml-auto text-[15px] text-clear-info" />
                     ) : (
-                      <Amount value={-amount} estimated={estimated} className="text-[15px]" />
+                      <Amount value={-amount} estimated={estimated} className="ml-auto text-[15px]" />
                     )}
                   </button>
                 );

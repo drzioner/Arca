@@ -124,14 +124,14 @@ export async function PlanCard({ data }: { data: ForecastData }) {
 
       <div className="flex flex-col">
         {rows.map((r) => (
-          <div key={r.key} className="flex min-h-14 items-center gap-3.5 border-b border-clear-ground py-2 last:border-b-0">
+          <div key={r.key} className="flex min-h-14 flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-clear-ground py-2 last:border-b-0">
             <span aria-hidden className={cn("size-3.5 shrink-0 rounded-[4px]", r.fill)} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[15px] font-bold">{r.name}</span>
-              <span className="truncate text-[13px] text-clear-muted"><MoneyText>{r.meta}</MoneyText></span>
+            <span className="flex min-w-0 flex-[1_1_8rem] flex-col">
+              <span className="text-[15px] leading-snug font-bold break-words">{r.name}</span>
+              <span className="text-[13px] leading-snug break-words text-clear-muted"><MoneyText>{r.meta}</MoneyText></span>
             </span>
             {pct(r.value) && <ClearChip className="hidden sm:inline-flex">{pct(r.value)}</ClearChip>}
-            <span className="clear-amount min-w-[84px] text-right text-base"><MoneyText>{approx(formatEurWhole(r.value), r.estimated)}</MoneyText></span>
+            <span className="clear-amount ml-auto min-w-[84px] text-right text-base"><MoneyText>{approx(formatEurWhole(r.value), r.estimated)}</MoneyText></span>
           </div>
         ))}
         {p.free < 0 && (

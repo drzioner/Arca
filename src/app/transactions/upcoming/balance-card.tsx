@@ -226,7 +226,7 @@ export function BalanceCard({ data, className }: { data: UpcomingData; className
           subtitle={series ? t("subtitle", { account }) : undefined}
         />
         {series && (
-          <div aria-hidden className="flex gap-3.5 pt-1 text-xs font-semibold whitespace-nowrap text-clear-ink-2">
+          <div aria-hidden className="flex max-w-full flex-wrap gap-x-3.5 gap-y-1 pt-1 text-xs font-semibold whitespace-nowrap text-clear-ink-2">
             <span className="inline-flex items-center gap-1.5">
               <svg width="20" height="8"><path d="M1 4h18" stroke="var(--clr-ink)" strokeWidth="2.2" strokeLinecap="round" /></svg>
               {t("soFar")}

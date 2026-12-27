@@ -185,7 +185,7 @@ function HeroCard({ data }: { data: GoalsPageData }) {
 
   return (
     <ClearCard hero aria-labelledby="goals-hero-title" className="gap-5 p-5 lg:p-[26px]">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="goals-hero-title" className="m-0 text-[15px] font-bold lg:text-[17px]">
           {t("title", { count: goals.length })}
         </h2>
@@ -195,7 +195,9 @@ function HeroCard({ data }: { data: GoalsPageData }) {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Amount value={total} whole splitCents={false} className="text-[46px] leading-none tracking-[-0.035em] lg:text-[56px]" />
+        <div className="fit-container">
+          <Amount value={total} whole splitCents={false} fit className="text-[46px] leading-none tracking-[-0.035em] lg:text-[56px]" />
+        </div>
         {monthly > 0 && (
           <span className="text-sm text-clear-hero-ink-2 lg:text-[15px]">
             <MoneyText>{share != null ? t.rich("planShare", { amount: formatEurWhole(monthly), pct: share, b }) : t.rich("plan", { amount: formatEurWhole(monthly), b })}</MoneyText>
@@ -345,15 +347,15 @@ function GoalCard({
         className="absolute inset-0 z-[1] cursor-pointer rounded-clear-card outline-none focus-visible:ring-3 focus-visible:ring-clear-ember/50"
       />
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
         <GoalIcon icon={goal.icon} color={goal.color} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 id={nameId} className="m-0 truncate text-[15px] font-bold lg:text-[17px]">
+        <span className="flex min-w-0 flex-[1_1_9rem] flex-col gap-0.5">
+          <h3 id={nameId} className="m-0 line-clamp-2 text-[15px] font-bold break-words lg:text-[17px]">
             {goal.name}
           </h3>
-          <span className="truncate text-[13px] text-clear-muted"><MoneyText>{sub}</MoneyText></span>
+          <span className="line-clamp-2 text-[13px] text-clear-muted lg:line-clamp-1"><MoneyText>{sub}</MoneyText></span>
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 lg:hidden">
+        <span className="ml-auto flex shrink-0 flex-col items-end gap-0.5 lg:hidden">
           <span className="text-[17px] font-extrabold tracking-[-0.02em] tabular-nums"><MoneyText>{formatEurWhole(goal.currentAmount)}</MoneyText></span>
           {goal.targetAmount > 0 && <span className="text-[13px] tabular-nums text-clear-muted"><MoneyText>{t("of", { amount: formatEurWhole(goal.targetAmount) })}</MoneyText></span>}
         </span>

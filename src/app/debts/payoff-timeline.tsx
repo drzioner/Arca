@@ -188,9 +188,9 @@ export function PayoffTimelineCard({
         <ClearCardHeader
           title={<span id="debts-timeline-title">{t("title")}</span>}
           subtitle={<MoneyText>{showBase ? t("subtitleExtra", { amount: formatEurWhole(extra) }) : t("subtitleMinimums")}</MoneyText>}
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-[1_1_14rem]"
         />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-lg:w-full">
+        <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2 max-lg:w-full">
           <ul aria-hidden className="m-0 flex list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-xs font-medium text-clear-ink-2 max-lg:hidden">
             {debts.map((d) => (
               <li key={d.c.debt.id} className="inline-flex items-center gap-1.5">

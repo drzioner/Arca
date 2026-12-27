@@ -244,10 +244,10 @@ function MonthStepper({ data }: { data: UpcomingData }) {
       </span>
     );
   return (
-    <div className="flex w-full items-center gap-2 lg:w-auto">
-      <div data-tip-anchor="upcomingMonthNav" className="flex flex-1 items-center justify-between gap-2.5 lg:flex-none">
+    <div className="flex w-full flex-wrap items-center justify-center gap-2 lg:w-auto">
+      <div data-tip-anchor="upcomingMonthNav" className="flex min-w-0 flex-1 items-center justify-between gap-1.5 lg:flex-none lg:gap-2.5">
         {arrow(nav.prev, t("previous"), IconChevronLeft)}
-        <h2 aria-live="polite" className="m-0 min-w-[140px] text-center text-lg font-bold whitespace-nowrap first-letter:uppercase">
+        <h2 aria-live="polite" className="m-0 min-w-0 flex-1 text-center text-lg leading-tight font-bold text-balance lg:min-w-[140px] lg:flex-none lg:whitespace-nowrap first-letter:uppercase">
           {data.monthLabel}
         </h2>
         {arrow(nav.next, t("next"), IconChevronRight)}

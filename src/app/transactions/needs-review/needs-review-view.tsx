@@ -626,7 +626,7 @@ export function NeedsReviewView({
             {pendingRecharges.map((r) => {
               const checked = rechargeSelected == null || rechargeSelected.has(r.id);
               return (
-                <li key={r.id} className="flex items-center gap-3 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
                   <input
                     type="checkbox"
                     checked={checked}
@@ -643,10 +643,10 @@ export function NeedsReviewView({
                     className="size-4 shrink-0 cursor-pointer accent-clear-ink"
                   />
                   <span className="shrink-0 text-clear-ink-2 tabular-nums">{dayFmt.format(date(r.date))}</span>
-                  <span className="min-w-0 flex-1 truncate font-semibold" title={r.description}>
+                  <span className="min-w-0 flex-[1_1_8rem] truncate font-semibold" title={r.description}>
                     {r.description}
                   </span>
-                  <Amount value={r.amount} sign="always" splitCents={false} className="shrink-0 text-sm" />
+                  <Amount value={r.amount} sign="always" splitCents={false} className="ml-auto shrink-0 text-sm" />
                 </li>
               );
             })}
@@ -733,7 +733,7 @@ export function NeedsReviewView({
             {pendingHolderOut.map((r) => {
               const checked = holderSelected == null || holderSelected.has(r.id);
               return (
-                <li key={r.id} className="flex items-center gap-3 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
                   <input
                     type="checkbox"
                     checked={checked}
@@ -750,10 +750,10 @@ export function NeedsReviewView({
                     className="size-4 shrink-0 cursor-pointer accent-clear-ink"
                   />
                   <span className="shrink-0 text-clear-ink-2 tabular-nums">{dayFmt.format(date(r.date))}</span>
-                  <span className="min-w-0 flex-1 truncate font-semibold" title={r.description}>
+                  <span className="min-w-0 flex-[1_1_8rem] truncate font-semibold" title={r.description}>
                     {r.description}
                   </span>
-                  <Amount value={-Math.abs(r.amount)} sign="always" splitCents={false} className="shrink-0 text-sm" />
+                  <Amount value={-Math.abs(r.amount)} sign="always" splitCents={false} className="ml-auto shrink-0 text-sm" />
                 </li>
               );
             })}
@@ -1237,6 +1237,7 @@ export function NeedsReviewView({
       {current && !selectMode && viewMode === "single" && (
         <div
           data-hide-under-sheet=""
+          data-replaces-tab-bar=""
           className="fixed inset-x-4 z-[55] flex gap-2 rounded-full bg-clear-card p-2 shadow-clear-float lg:hidden"
           style={{ bottom: "var(--bottom-bar-offset)" }}
         >
@@ -1250,11 +1251,11 @@ export function NeedsReviewView({
             <IconListDetails aria-hidden />
           </button>
           {queue.length > 1 && (
-            <button type="button" onClick={skip} disabled={busy} className={cn(clearButtonVariants({ variant: "secondary" }), "h-11 flex-1 px-3")}>
+            <button type="button" onClick={skip} disabled={busy} className={cn(clearButtonVariants({ variant: "secondary" }), "h-11 min-w-0 flex-1 px-3")}>
               {t("skip")}
             </button>
           )}
-          <button type="button" onClick={save} disabled={!canSave} className={cn(clearButtonVariants(), "h-11 flex-[2] px-3")}>
+          <button type="button" onClick={save} disabled={!canSave} className={cn(clearButtonVariants(), "h-auto min-h-11 min-w-0 flex-[2] px-3 leading-tight whitespace-normal")}>
             {busy ? t("saving") : t("save")}
             <IconArrowRight aria-hidden />
           </button>
