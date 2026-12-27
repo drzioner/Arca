@@ -83,12 +83,14 @@ export function AboutPanel({
     { key: "push", state: status.pushDevices > 0 ? "on" : "off" },
   ];
 
-  // The AI tile tells what the chosen provider means: Google, OpenCode Go or your local server.
+  // The AI tile tells what the chosen provider means: Google, OpenCode Go, Cloudflare or your local server.
   const itemKey = (key: Connection["key"]) =>
     key === "ai" && status.aiProvider === "local"
       ? "aiLocal"
       : key === "ai" && status.aiProvider === "opencode"
         ? "aiOpencode"
+        : key === "ai" && status.aiProvider === "cloudflare"
+          ? "aiCloudflare"
         : key === "ocr" && status.receiptScan
           ? "ocrLocal"
           : key;

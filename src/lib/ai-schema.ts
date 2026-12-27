@@ -10,6 +10,7 @@ export type AiError =
   | "invalidKey"
   | "rateLimited"
   | "dailyLimit"
+  | "cloudflareDailyLimit"
   | "noFreeTier"
   | "modelUnavailable"
   | "timeout"

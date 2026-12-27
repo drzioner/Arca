@@ -17,6 +17,8 @@ import { listModels } from "@/lib/gemini";
 import { listLocalModels, normalizeBaseUrl } from "@/lib/openai-compatible";
 import {
   AI_FEATURE_KEYS,
+  cloudflareModel,
+  isCloudflareAccountId,
   OPENCODE_GO_DEFAULT_MODEL,
   type AiFeatureKey,
   type AiProvider,
@@ -31,11 +33,11 @@ import type { MonthlyReviewPreview, MonthlyReviewView } from "@/lib/monthly-revi
 // Server actions behind Settings › AI, Needs review's "Ask AI", the Insights summary,
 // and the opt-in monthly AI review. API keys only ever travel from the browser to here
 // (when typed), never back.
-// Settings › AI is app-wide and makes the server call out (Google, OpenCode Go, or the
-// address typed), so changing, listing and testing it is admin-only; everyone may read
+// Settings › AI is app-wide and makes the server call out (Google, OpenCode Go,
+// Cloudflare, or the address typed), so changing, listing and testing it is admin-only; everyone may read
 // it and use the features it switches on.
 
-type Failure = { error: AiError | "signedOut" | "badAddress" | "denied" };
+type Failure = { error: AiError | "signedOut" | "badAddress" | "badAccountId" | "denied" };
 
 async function adminOnly(): Promise<Failure | null> {
   const user = await getCurrentUser();
@@ -49,6 +51,7 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 function parseProvider(value: unknown): AiProvider {
   if (value === "local") return "local";
   if (value === "opencode") return "opencode";
+  if (value === "cloudflare") return "cloudflare";
   return "gemini";
 }
 
@@ -85,6 +88,13 @@ export async function saveAiSettingsAction(input: SaveAiSettingsInput): Promise<
       ? {
           apiKey: key(input.opencode.apiKey),
           model: text(input.opencode.model) ?? OPENCODE_GO_DEFAULT_MODEL,
+        }
+      : undefined,
+    cloudflare: input?.cloudflare
+      ? {
+          apiKey: key(input.cloudflare.apiKey),
+          accountId: key(input.cloudflare.accountId),
+          model: text(input.cloudflare.model),
         }
       : undefined,
     features,
@@ -130,13 +140,14 @@ export async function listAiModelsAction(input: ListModelsInput): Promise<{ mode
 export type TestConnectionInput =
   | { provider: "gemini"; apiKey?: string; model: string | null }
   | { provider: "local"; baseUrl?: string; apiKey?: string; model: string | null }
-  | { provider: "opencode"; apiKey?: string; model: string | null };
+  | { provider: "opencode"; apiKey?: string; model: string | null }
+  | { provider: "cloudflare"; accountId?: string; apiKey?: string; model: string | null };
 
 const TEST_PROMPT = { system: "Answer with the JSON asked for.", user: 'Reply with {"ok": true}.' };
 const TEST_SCHEMA: AiSchema = { type: "OBJECT", properties: { ok: { type: "BOOLEAN" } }, required: ["ok"] };
 
 /**
- * Proves the typed (or saved) settings work. Gemini and OpenCode Go: one tiny request.
+ * Proves the typed (or saved) settings work. Gemini and the cloud presets: one tiny request.
  * Local server: the model list, then — when a model is chosen — one tiny request to it as well.
  */
 export async function testAiConnectionAction(input: TestConnectionInput): Promise<{ ok: true; model: string | null; modelCount?: number } | Failure> {
@@ -160,6 +171,17 @@ export async function testAiConnectionAction(input: TestConnectionInput): Promis
     const model = text(input.model)?.trim() || saved.model || OPENCODE_GO_DEFAULT_MODEL;
     const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "opencode", apiKey, model });
     return result.ok ? { ok: true, model: result.model ?? model } : { error: result.error };
+  }
+
+  if (input?.provider === "cloudflare") {
+    const saved = (await getAiSettings()).cloudflare;
+    const accountId = text(input.accountId)?.trim() || saved.accountId;
+    const apiKey = text(input.apiKey)?.trim() || saved.apiKey;
+    if (!accountId || !apiKey) return { error: "notConfigured" };
+    if (!isCloudflareAccountId(accountId)) return { error: "badAccountId" };
+    const model = cloudflareModel(text(input.model) || saved.model);
+    const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "cloudflare", accountId, apiKey, model });
+    return result.ok ? { ok: true, model } : { error: result.error };
   }
 
   const apiKey = text(input?.apiKey)?.trim() || (await getAiSettings()).gemini.apiKey;

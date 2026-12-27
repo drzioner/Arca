@@ -4287,7 +4287,8 @@
         "badResponse": "La IA respondió de una forma que Arca no pudo leer. Intenta de nuevo.",
         "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
-        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
+        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA.",
+        "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
       }
     },
     "monthlyReview": {
@@ -4333,7 +4334,8 @@
         "badResponse": "La IA respondió en un formato que Arca no pudo leer ni validar. Intenta de nuevo.",
         "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
-        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
+        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA.",
+        "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
       }
     },
     "people": {
@@ -6008,7 +6010,8 @@
         "badResponse": "La IA respondió de una forma que Arca no pudo leer. Intenta de nuevo.",
         "dailyLimit": "El límite gratuito de hoy ya se usó. Se reinicia mañana.",
         "noFreeTier": "El modelo elegido no está en el plan gratuito. Elige otro en Ajustes › IA.",
-        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA."
+        "modelUnavailable": "El modelo elegido no está disponible. Elige otro en Ajustes › IA.",
+        "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
       }
     },
     "teach": {
@@ -6106,14 +6109,16 @@
       "noFreeTier": "Este modelo no está en el nivel gratuito de tu clave. Elige Automático u otro modelo Flash.",
       "modelUnavailable": "Este modelo no está disponible para tu clave. Elige Automático u otro modelo.",
       "badAddress": "Eso no es una dirección web. Usa algo como http://192.168.1.10:11434.",
-      "denied": "Solo un administrador puede cambiar los ajustes de IA."
+      "denied": "Solo un administrador puede cambiar los ajustes de IA.",
+      "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
     },
     "testOkModel": "Conectado. {model} respondió.",
     "provider": "Proveedor de IA",
     "providers": {
       "gemini": "Google Gemini",
       "opencode": "OpenCode Go",
-      "local": "Servidor local"
+      "local": "Servidor local",
+      "cloudflare": "Cloudflare Workers AI"
     },
     "receiptsOnLocal": "El escaneo de recibos siempre usa un servidor local: define su dirección y un modelo de visión en Servidor local, incluso cuando un proveedor en la nube escribe el texto.",
     "opencode": {
@@ -6192,7 +6197,35 @@
         "rateLimited": "El servidor está ocupado. Inténtalo en un momento."
       }
     },
-    "adminOnly": "Solo un administrador puede cambiar los ajustes de IA. Se aplican a todos en este servidor."
+    "adminOnly": "Solo un administrador puede cambiar los ajustes de IA. Se aplican a todos en este servidor.",
+    "cloudflare": {
+      "accountId": "Account ID",
+      "accountIdHint": "32 caracteres (0-9, a-f), en tu panel de Cloudflare.",
+      "endpoint": "Punto de conexión",
+      "endpointHint": "URL base de Workers AI compatible con OpenAI para tu cuenta.",
+      "key": "Token de API",
+      "keyHint": "En el panel de Cloudflare: Workers AI › Use REST API. Dale al token solo el permiso de Workers AI (Read y Edit). Se queda en este servidor.",
+      "dashboard": "Abrir Workers AI",
+      "keyPlaceholder": "Pega tu token de Workers AI",
+      "keyRemoved": "Token de Cloudflare quitado e IA apagada.",
+      "enableNeedsKey": "Primero agrega tu Account ID y tu token de API.",
+      "models": {
+        "gptOss": "gpt-oss-120b (predeterminado)",
+        "llama": "llama-3.3-70b (alternativa)"
+      },
+      "privacy": "Los datos salen de este servidor y se envían a Cloudflare Workers AI, un servicio en la nube. Cloudflare dice que no entrena con el contenido, y el plan gratuito permite 10.000 neurons al día. Las funciones que envían nombres de comercios empiezan apagadas aquí; los números de cuenta nunca salen de la app.",
+      "errors": {
+        "notConfigured": "Primero agrega tu Account ID y tu token de API.",
+        "badAccountId": "El Account ID debe tener 32 caracteres, 0-9 y a-f.",
+        "invalidKey": "Cloudflare no aceptó el token. Revisa el token, su permiso de Workers AI y el Account ID.",
+        "rateLimited": "Cloudflare está ocupado o limitando solicitudes. Intenta de nuevo en un minuto.",
+        "timeout": "Cloudflare tardó demasiado en responder. Inténtalo de nuevo.",
+        "unavailable": "No se pudo contactar a Cloudflare. Revisa tu conexión e inténtalo de nuevo.",
+        "modelUnavailable": "Esta cuenta no puede usar este modelo. Elige el otro.",
+        "badResponse": "Cloudflare respondió en un formato que Arca no pudo validar. Inténtalo de nuevo.",
+        "cloudflareDailyLimit": "Se agotó la cuota gratis diaria de Cloudflare (10.000 neurons). Se renueva a las 00:00 UTC."
+      }
+    }
   },
   "bankConnection": {
     "loading": "Cargando…",
@@ -6377,6 +6410,10 @@
         "push": {
           "title": "Notificaciones push",
           "body": "Solo cuando las activas para un dispositivo. El texto de una notificación pasa por el servicio push de tu navegador (Apple, Google o Mozilla), cifrado para que no puedan leerlo. Nada más."
+        },
+        "aiCloudflare": {
+          "title": "IA (Cloudflare Workers AI)",
+          "body": "Los datos salen de este servidor hacia Cloudflare Workers AI (api.cloudflare.com) con tu propio token. Las funciones que envían comercios empiezan apagadas; la revisión mensual solo envía agregados."
         }
       },
       "nothingElse": "Sin telemetría, sin análisis, sin reportes de fallos. Sin verificación de actualizaciones ni push a menos que los actives. Esta página no hizo ninguna solicitud para mostrarte esto."

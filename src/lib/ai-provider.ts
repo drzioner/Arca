@@ -9,6 +9,9 @@ import {
   OPENCODE_GO_BASE_URL,
   OPENCODE_GO_DEFAULT_MODEL,
   aiFeatureSettingKey,
+  cloudflareBaseUrl,
+  cloudflareModel,
+  isCloudflareAccountId,
   isRemoteHostUrl,
   isRemoteProvider,
   resolveAiFeatureEnabled,
@@ -23,13 +26,13 @@ export type { AiError, AiResult, AiSchema } from "@/lib/ai-schema";
 
 // The one seam every AI feature goes through. Settings › AI picks ONE provider for the
 // whole app: Google Gemini (lib/gemini.ts), a local server that speaks the OpenAI API
-// (lib/openai-compatible.ts), or OpenCode Go (a remote cloud preset over the same
-// OpenAI-compatible client). Server only: keys and the OpenCode session id live in
+// (lib/openai-compatible.ts), or OpenCode Go and Cloudflare Workers AI (remote cloud
+// presets over the same OpenAI-compatible client). Server only: keys and the OpenCode session id live in
 // app_settings and never reach the browser — Settings › AI only learns whether a key is
 // saved (toAiSettingsView).
 //
 // Receipt scanning always uses the local server's vision model, whichever provider writes
-// the text: photos never go to Gemini or OpenCode Go.
+// the text: photos never go to a cloud provider.
 
 const KEYS = {
   enabled: "ai_enabled",
@@ -43,6 +46,9 @@ const KEYS = {
   opencodeKey: "ai_opencode_api_key",
   opencodeModel: "ai_opencode_model",
   opencodeSessionId: "ai_opencode_session_id",
+  cloudflareAccountId: "ai_cloudflare_account_id",
+  cloudflareKey: "ai_cloudflare_api_token",
+  cloudflareModel: "ai_cloudflare_model",
 } as const;
 
 const ALL_KEYS = [...Object.values(KEYS), ...AI_FEATURE_KEYS.map(aiFeatureSettingKey)];
@@ -60,12 +66,19 @@ export interface OpenCodeAiSettings {
   sessionId: string | null;
 }
 
+export interface CloudflareAiSettings {
+  accountId: string | null;
+  apiKey: string | null;
+  model: string;
+}
+
 export interface AiSettings {
   provider: AiProvider;
   enabled: boolean;
   gemini: { apiKey: string | null; model: string | null };
   local: LocalAiSettings;
   opencode: OpenCodeAiSettings;
+  cloudflare: CloudflareAiSettings;
   /** Stored per-feature switch values (`true` = "1", `false` = "0", `null` = unset/default). */
   featureOverrides: Record<AiFeatureKey, boolean | null>;
 }
@@ -85,6 +98,7 @@ function envDefaults(): { baseUrl: string | null; visionModel: string | null } {
 function parseProvider(raw: string | null): AiProvider {
   if (raw === "local") return "local";
   if (raw === "opencode") return "opencode";
+  if (raw === "cloudflare") return "cloudflare";
   return "gemini";
 }
 
@@ -138,13 +152,19 @@ export async function getAiSettings(): Promise<AiSettings> {
       model: value(KEYS.opencodeModel) ?? OPENCODE_GO_DEFAULT_MODEL,
       sessionId: value(KEYS.opencodeSessionId),
     },
+    cloudflare: {
+      accountId: value(KEYS.cloudflareAccountId),
+      apiKey: value(KEYS.cloudflareKey),
+      model: cloudflareModel(value(KEYS.cloudflareModel)),
+    },
     featureOverrides,
   };
 }
 
 /** The provider has what it needs to answer: Gemini a key, OpenCode Go a key and model,
- *  the local server an address and a model. */
-export function isProviderConfigured(settings: Pick<AiSettings, "provider" | "gemini" | "local" | "opencode">): boolean {
+ *  Cloudflare an account ID and token, the local server an address and a model. */
+export function isProviderConfigured(settings: Pick<AiSettings, "provider" | "gemini" | "local" | "opencode" | "cloudflare">): boolean {
+  if (settings.provider === "cloudflare") return !!settings.cloudflare.accountId && !!settings.cloudflare.apiKey;
   if (settings.provider === "local") return !!settings.local.baseUrl && !!settings.local.model;
   if (settings.provider === "opencode") return !!settings.opencode.apiKey && !!settings.opencode.model;
   return !!settings.gemini.apiKey;
@@ -167,6 +187,12 @@ export function toAiSettingsView(settings: AiSettings): AiSettingsView {
       hasKey: !!settings.opencode.apiKey,
       keyHint: hint(settings.opencode.apiKey),
       model: settings.opencode.model,
+    },
+    cloudflare: {
+      hasKey: !!settings.cloudflare.apiKey,
+      keyHint: hint(settings.cloudflare.apiKey),
+      accountId: settings.cloudflare.accountId,
+      model: settings.cloudflare.model,
     },
     featureOverrides: { ...settings.featureOverrides },
     features: effectiveFeatures(settings),
@@ -224,16 +250,20 @@ async function setSetting(key: string, value: string | null) {
  * isn't an http(s) address is refused. AI only stays switched on when the chosen
  * provider is set up.
  */
-export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: true } | { ok: false; error: "badAddress" }> {
+export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: true } | { ok: false; error: "badAddress" | "badAccountId" }> {
   const typedUrl = input.local.baseUrl?.trim() ?? "";
   const baseUrl = typedUrl ? normalizeBaseUrl(typedUrl) : null;
   if (typedUrl && !baseUrl) return { ok: false, error: "badAddress" };
+  const accountId = input.cloudflare?.accountId?.trim();
+  if (accountId && !isCloudflareAccountId(accountId)) return { ok: false, error: "badAccountId" };
 
   const previous = await getAiSettings();
   const wasRemote = isRemoteAiSettings(previous);
   const provider: AiProvider = parseProvider(input.provider);
   const nextRemote = isRemoteProvider(provider) || (provider === "local" && isRemoteHostUrl(baseUrl));
   const localToRemote = !wasRemote && nextRemote;
+  // Consent given to another cloud provider doesn't carry over to Cloudflare.
+  const toCloudflare = provider === "cloudflare" && previous.provider !== "cloudflare";
 
   await setSetting(KEYS.provider, provider);
   if (input.gemini.apiKey !== undefined) await setSetting(KEYS.geminiKey, input.gemini.apiKey?.trim() || null);
@@ -251,8 +281,15 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
     }
   }
 
+  if (input.cloudflare) {
+    const { apiKey, model } = input.cloudflare;
+    if (input.cloudflare.accountId !== undefined) await setSetting(KEYS.cloudflareAccountId, accountId || null);
+    if (apiKey !== undefined) await setSetting(KEYS.cloudflareKey, apiKey?.trim() || null);
+    if (model !== undefined) await setSetting(KEYS.cloudflareModel, cloudflareModel(model));
+  }
+
   for (const key of AI_FEATURE_KEYS) {
-    if (localToRemote && AI_FEATURE_META[key].sendsMerchantNames) {
+    if ((localToRemote || toCloudflare) && AI_FEATURE_META[key].sendsMerchantNames) {
       // Clear overrides so features sending merchant names revert to OFF until re-enabled on the remote provider.
       await setSetting(aiFeatureSettingKey(key), null);
       continue;
@@ -272,7 +309,16 @@ export async function saveAiSettings(input: SaveAiSettingsInput): Promise<{ ok: 
 export type AiOverride =
   | { provider: "gemini"; apiKey: string; model: string | null }
   | { provider: "local"; baseUrl: string; model: string; apiKey: string | null }
-  | { provider: "opencode"; apiKey: string; model: string };
+  | { provider: "opencode"; apiKey: string; model: string }
+  | { provider: "cloudflare"; accountId: string; apiKey: string; model: string };
+
+function generateCloudflareJson<T>(
+  { accountId, apiKey, model }: { accountId: string; apiKey: string; model: string },
+  prompt: { system: string; user: string },
+  schema: AiSchema,
+) {
+  return generateLocalJson<T>({ baseUrl: cloudflareBaseUrl(accountId), model, apiKey }, prompt, schema);
+}
 
 /**
  * One request that must answer with JSON matching `schema` (written in Gemini's OpenAPI
@@ -300,8 +346,14 @@ export async function generateJson<T>(
     );
   }
 
+  if (override?.provider === "cloudflare") return generateCloudflareJson<T>(override, prompt, schema);
+
   const settings = await getAiSettings();
   if (!settings.enabled || !isProviderConfigured(settings)) return { ok: false, error: "notConfigured" };
+  if (settings.provider === "cloudflare") {
+    const { accountId, apiKey, model } = settings.cloudflare;
+    return generateCloudflareJson<T>({ accountId: accountId!, apiKey: apiKey!, model }, prompt, schema);
+  }
   if (settings.provider === "local") {
     const { baseUrl, model, apiKey } = settings.local;
     const normalized = normalizeBaseUrl(baseUrl!) ?? baseUrl!;

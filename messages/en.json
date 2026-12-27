@@ -4287,7 +4287,8 @@
         "badResponse": "The AI answered in a way Arca couldn't read. Try again.",
         "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
-        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
+        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI.",
+        "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
       }
     },
     "monthlyReview": {
@@ -4333,7 +4334,8 @@
         "badResponse": "The AI answered in a way Arca couldn't read or validate. Try again.",
         "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
-        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
+        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI.",
+        "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
       }
     },
     "people": {
@@ -6008,7 +6010,8 @@
         "badResponse": "The AI answered in a way Arca couldn't read. Try again.",
         "dailyLimit": "Today's free-tier limit is used up. It resets tomorrow.",
         "noFreeTier": "The chosen model isn't on the free tier. Pick another one in Settings › AI.",
-        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI."
+        "modelUnavailable": "The chosen model isn't available. Pick another one in Settings › AI.",
+        "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
       }
     },
     "teach": {
@@ -6106,14 +6109,16 @@
       "noFreeTier": "This model isn't on the free tier for your key. Choose Automatic or another Flash model.",
       "modelUnavailable": "This model isn't available for your key. Choose Automatic or another model.",
       "badAddress": "That isn't a web address. Use something like http://192.168.1.10:11434.",
-      "denied": "Only an admin can change the AI settings."
+      "denied": "Only an admin can change the AI settings.",
+      "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
     },
     "testOkModel": "Connected. {model} answered.",
     "provider": "AI provider",
     "providers": {
       "gemini": "Google Gemini",
       "opencode": "OpenCode Go",
-      "local": "Local server"
+      "local": "Local server",
+      "cloudflare": "Cloudflare Workers AI"
     },
     "receiptsOnLocal": "Receipt scanning always runs on a local server: set its address and a vision model under Local server, even when a cloud provider writes the text.",
     "opencode": {
@@ -6192,7 +6197,35 @@
         "rateLimited": "The server is busy. Try again in a moment."
       }
     },
-    "adminOnly": "Only an admin can change the AI settings. They apply to everyone on this server."
+    "adminOnly": "Only an admin can change the AI settings. They apply to everyone on this server.",
+    "cloudflare": {
+      "accountId": "Account ID",
+      "accountIdHint": "32 characters (0-9, a-f), from your Cloudflare dashboard.",
+      "endpoint": "Endpoint",
+      "endpointHint": "Workers AI's OpenAI-compatible base URL for your account.",
+      "key": "API token",
+      "keyHint": "In the Cloudflare dashboard: Workers AI › Use REST API. Give the token Workers AI permission only (Read and Edit). It stays on this server.",
+      "dashboard": "Open Workers AI",
+      "keyPlaceholder": "Paste your Workers AI token",
+      "keyRemoved": "Cloudflare token removed and AI switched off.",
+      "enableNeedsKey": "Add your Account ID and API token first.",
+      "models": {
+        "gptOss": "gpt-oss-120b (default)",
+        "llama": "llama-3.3-70b (alternative)"
+      },
+      "privacy": "Data leaves this server and is sent to Cloudflare Workers AI, a cloud service. Cloudflare says it does not train on the content, and the free plan allows 10,000 neurons a day. Features that send merchant names are off by default here; account numbers never leave the app.",
+      "errors": {
+        "notConfigured": "Add your Account ID and API token first.",
+        "badAccountId": "The Account ID must be 32 characters, 0-9 and a-f.",
+        "invalidKey": "Cloudflare didn't accept the token. Check the token, its Workers AI permission and the Account ID.",
+        "rateLimited": "Cloudflare is busy or limiting requests. Try again in a minute.",
+        "timeout": "Cloudflare took too long to answer. Try again.",
+        "unavailable": "Couldn't reach Cloudflare. Check your connection and try again.",
+        "modelUnavailable": "This account can't use this model. Choose the other one.",
+        "badResponse": "Cloudflare answered in a way Arca couldn't validate. Try again.",
+        "cloudflareDailyLimit": "Cloudflare's free daily allocation (10,000 neurons) is used up. It resets at 00:00 UTC."
+      }
+    }
   },
   "bankConnection": {
     "loading": "Loading…",
@@ -6377,6 +6410,10 @@
         "push": {
           "title": "Push notifications",
           "body": "Only when you turn it on for a device. The text of a notification goes through your browser's push service (Apple, Google or Mozilla), encrypted so they can't read it. Nothing else."
+        },
+        "aiCloudflare": {
+          "title": "AI (Cloudflare Workers AI)",
+          "body": "Data leaves this server and goes to Cloudflare Workers AI (api.cloudflare.com) with your own token. Merchant-sending features start off by default; the monthly review sends aggregates only."
         }
       },
       "nothingElse": "No telemetry, no analytics, no crash reports. No update check or push unless you turn it on. This page made no request to show you this."

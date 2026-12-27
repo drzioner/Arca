@@ -5,12 +5,13 @@ Planned AI features for Centje, in build order. One feature per session/commit.
 ## What already exists (October 2026)
 
 - **Provider seam** — `src/lib/ai-provider.ts`: settings (`ai_enabled`, `ai_provider`
-  gemini|opencode|local, `ai_gemini_key`, `ai_model`, `ai_local_base_url`, `ai_local_model`,
+  gemini|opencode|cloudflare|local, `ai_gemini_key`, `ai_model`, `ai_local_base_url`, `ai_local_model`,
   `ai_local_vision_model`, `ai_local_api_key`, `ai_opencode_api_key`, `ai_opencode_model`,
-  `ai_opencode_session_id`, and per-feature switches `ai_feature_<key>` in `app_settings`) and
+  `ai_opencode_session_id`, `ai_cloudflare_account_id`, `ai_cloudflare_api_token`,
+  `ai_cloudflare_model`, and per-feature switches `ai_feature_<key>` in `app_settings`) and
   `generateJson(prompt, schema)`, which sends the request to the one provider chosen in
   Settings › AI. Keys and session ids never leave the server. Features that send merchant names
-  (`categories`, `summary`) default to OFF on remote cloud providers (`gemini`, `opencode`, or
+  (`categories`, `summary`) default to OFF on remote cloud providers (`gemini`, `opencode`, `cloudflare`, or
   a `local` URL pointing to a public host); `isAiFeatureOn(key)` gates every surface.
 - **Gemini** — `src/lib/gemini.ts`: `listModels`, JSON output, automatic model fallback past
   paid-only models, quota-error reading (`readQuotaError`).
@@ -22,6 +23,13 @@ Planned AI features for Centje, in build order. One feature per session/commit.
   `glm-5.3-flash`, `deepseek-v4.1-flash`); answers are parsed, validated against the schema
   (`src/lib/ai-schema.ts`) and retried once with the problem. Receipt scanning always uses the
   local server's vision model, whichever provider writes text.
+- **Cloudflare Workers AI** — a preset over the same client
+  (`https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1`, Bearer API token, account ID
+  of 32 hex characters): `@cf/openai/gpt-oss-120b` (default) and
+  `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Sends `max_tokens` 4096, retries without
+  `response_format` when a model rejects it, and reports the daily free allocation (10,000
+  neurons, error 3036, reset at 00:00 UTC) as `cloudflareDailyLimit`; capacity errors (3040) stay
+  `rateLimited`. Switching to it from any other provider turns merchant-sending features off.
 - **Shared** — `src/lib/ai-schema.ts`: `AiError`/`AiResult` (including `timeout` and
   `featureDisabled`), `redactForAi()` to strip IBANs, card numbers and long references, the
   schema converter and validator. A new feature writes its schema once (Gemini's OpenAPI
