@@ -103,13 +103,40 @@ export const isBankWord = (word: string) => NEUTRAL.has(compact(word));
 /** Whether the text is about a fee, insurance, interest or money given back. */
 export const isChargeText = (leg: OwnMoneyLeg) => hasAny(readText(leg).tokens, CHARGE_WORDS);
 
+/** Matches a masked-digits alias such as "*1234", "****1234", "••1234" or "XXXX1234". */
+const MASKED_ALIAS = /^(?:[*•●·#…]+|X+)\s*(\d{4,})$/i;
+/** Matches masked digits in text (e.g. "*1234", "••1234", "* 1234", "XXXX1234"), never plain "1234". */
+const MASKED_NUMBER_IN_TEXT = /(?<![A-Z0-9])(?:[*•●·#…]+|X+)\s*(\d{4,})(?![A-Z0-9])/gi;
+
+/** Return the digit strings that appear masked in `text` (e.g. "1234" for "*1234" or "••1234"). */
+export function extractMaskedNumberDigits(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const folded = fold(text);
+  const digits: string[] = [];
+  for (const match of folded.matchAll(MASKED_NUMBER_IN_TEXT)) {
+    digits.push(match[1]);
+  }
+  return digits;
+}
+
+function maskedAliasDigits(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const match = fold(name).trim().match(MASKED_ALIAS);
+  return match ? match[1] : null;
+}
+
 /**
  * Whether a text names an account by `name` (its display name or one of its other names):
  * as whole words, however they are spaced ("TradeRepublic", "Trade Republic"), never
- * inside another word ("TELEVISA"). A name made only of words every bank uses or of a
- * card network ("Visa", "Ahorros") names none.
+ * inside another word ("TELEVISA"). A masked alias ("*1234", "••1234") matches only
+ * when those exact digits appear masked in the text — never plain "TIENDA 1234" or a year.
+ * A name made only of words every bank uses or of a card network ("Visa", "Ahorros") names none.
  */
 export function namesAccount(text: string | null | undefined, name: string | null | undefined): boolean {
+  const aliasDigits = maskedAliasDigits(name);
+  if (aliasDigits) {
+    return extractMaskedNumberDigits(text).includes(aliasDigits);
+  }
   const wanted = compact(name);
   if (wanted.length < MIN_MATCH_NAME_LENGTH || tokensOf(name).every((t) => NEUTRAL.has(t) || UNNAMING.has(t))) return false;
   const tokens = tokensOf(text);
@@ -150,6 +177,11 @@ function isNumberOf(printed: string, account: OwnAccount): boolean {
   // Too few digits say nothing about whose it is.
   if (last.length < (masked ? 3 : 4)) return false;
   return [account.accountNumber ?? "", ...accountNames(account)].some((value) => {
+    // A "*NNNN" alias only matches when the printed number itself is masked.
+    const aliasDigits = maskedAliasDigits(value);
+    if (aliasDigits) {
+      return masked && last === aliasDigits;
+    }
     // The app's own placeholder for an account without a number.
     const own = /^CUSTOM-\d+$/.test(value) ? "" : digitsOf(value);
     if (own.length < 3) return false;
@@ -218,6 +250,17 @@ export function namesOtherAccount(leg: OwnMoneyLeg, household: Household, { card
 }
 
 /**
+ * Incoming wallet recharge naming a bank ("RECARGA DESDE BANCOLOMBIA"). Somebody else
+ * can also send from that bank, so it is never assumed to be own money on text alone:
+ * transfer-pairs.ts pairs it once a matching outgoing movement exists (±1 day, 1-to-1).
+ */
+export function isWalletRechargeFromBank(leg: OwnMoneyLeg): boolean {
+  if (leg.direction !== "income") return false;
+  const tokens = readText(leg).tokens;
+  return tokens.some((t) => /^RECARGAS?$/.test(t)) && tokens.includes("DESDE") && hasAny(tokens, ISSUERS);
+}
+
+/**
  * What a row says about own money on its own, or null when it doesn't, when it may be
  * somebody else's, or when the household has no account the money could have gone to.
  */
@@ -228,6 +271,8 @@ export function ownMoneyKind(leg: OwnMoneyLeg, household: Household): OwnMoneyKi
   if (tokens.length === 0 || tokens.includes("CHEQUE")) return null;
   // Fees, interest and money given back are what they are, whatever they are about.
   if (has(CHARGE_WORDS)) return null;
+  // A recharge from a bank may have come from somebody else's account there: confirm by match.
+  if (isWalletRechargeFromBank(leg)) return null;
 
   const self = household.accounts.find((a) => isSelf(a, leg));
   const income = leg.direction === "income";
@@ -280,6 +325,7 @@ export function deniesOwnMoney(leg: OwnMoneyLeg, household: Household): boolean 
   if (household.accounts.some(isCounterOf(leg))) return false;
   const { tokens } = readText(leg);
   if (hasAny(tokens, CHARGE_WORDS)) return true;
+  if (isWalletRechargeFromBank(leg)) return true;
   if (!isColombianText(tokens, household) || ownMoneyKind(leg, household)) return false;
   const pays = hasAny(tokens, SPEND_WORDS) || (hasAny(tokens, PAY_VERBS) && !hasAny(tokens, TRANSFER_VERBS));
   return pays || compact(leg.counterAccount) !== "" || isThirdPersonTransfer(leg, household) || !namesOtherAccount(leg, household, { cards: true });

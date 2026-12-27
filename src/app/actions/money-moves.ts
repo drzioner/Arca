@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { reclassifyOwnMoney } from "@/lib/own-money-reclassify";
-import { resolveMovement, type MovementDecision, type MovementDecisionError } from "@/lib/resolve-movement";
+import { resolveMovement, resolvePendingRechargesBulk, type MovementDecision, type MovementDecisionError, type PendingRechargeDecision } from "@/lib/resolve-movement";
 import { linkManualTransferCounterpart, type CounterpartLinkResult } from "@/lib/manual-transfer-counterpart";
 import { isMonthClosedError } from "@/lib/month-closed";
 import { scheduleNotificationChecks } from "@/lib/notifications";
@@ -22,6 +22,27 @@ export async function resolveMovementAction(input: MovementDecision): Promise<{ 
     return result;
   } catch (error) {
     if (isMonthClosedError(error)) return { error: "month_closed" };
+    throw error;
+  }
+}
+
+/** Needs review: bulk decision for unmatched incoming recharges. */
+export async function resolvePendingRechargesBulkAction(input: {
+  ids: number[];
+  decision: PendingRechargeDecision;
+  categoryId?: number | null;
+  note?: string | null;
+}): Promise<{ updated: number; skippedLocked: number; error?: MovementDecisionError | "signedOut" | "month_closed" }> {
+  if (!(await getCurrentUser())) return { updated: 0, skippedLocked: 0, error: "signedOut" };
+  try {
+    const result = await resolvePendingRechargesBulk(input);
+    if (result.updated > 0) {
+      revalidatePath("/", "layout");
+      scheduleNotificationChecks();
+    }
+    return result;
+  } catch (error) {
+    if (isMonthClosedError(error)) return { updated: 0, skippedLocked: 0, error: "month_closed" };
     throw error;
   }
 }

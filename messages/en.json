@@ -2214,7 +2214,8 @@
         "debitsMismatch": "Debits add up to {actual}, but TOTAL CARGOS says {expected}.",
         "closingMismatch": "Opening balance + credits − debits gives {expected}, but SALDO ACTUAL says {actual}.",
         "runningBalanceMismatch": "The balance on {date} doesn't add up: the running sum gives {expected} and the statement says {actual}.",
-        "summaryMissing": "Missing from the summary: {fields}."
+        "summaryMissing": "Missing from the summary: {fields}.",
+        "unparsedRow": "Could not read a movement line on {date}: {text}"
       },
       "summaryFields": {
         "openingBalance": "SALDO ANTERIOR",
@@ -2230,7 +2231,8 @@
       },
       "status": {
         "matched": "Already recorded",
-        "new": "New"
+        "new": "New",
+        "toConfirm": "To confirm"
       },
       "matchedTo": "matches the one recorded on {date}",
       "noDescription": "(no description)",
@@ -2240,7 +2242,13 @@
       "cancel": "Cancel",
       "confirm": "Add {count, plural, one {# movement} other {# movements}}",
       "confirmNone": "Nothing to add",
-      "importing": "Adding…"
+      "importing": "Adding…",
+      "nequi": {
+        "recognised": "Nequi statement",
+        "lastFourLabel": "Mobile number / last 4 digits (optional)",
+        "lastFourHint": "Saved with its *last4 form in this account’s match names so Bancolombia transfers recognise it",
+        "numberMismatch": "This statement’s number (ending in {digits}) differs from the number or mobile saved on this account. Check that you picked the right account; the number will not be overwritten."
+      }
     },
     "batch": {
       "title": "Selected statements",
@@ -2664,7 +2672,11 @@
       "owedHint": "Typed as a positive amount. Changing it corrects the card's balance.",
       "holder": "Holder",
       "holderJoint": "Joint account",
-      "holderHint": "Informational only: it changes no permissions or accounts."
+      "holderHint": "Informational only: it changes no permissions or accounts.",
+      "phoneLabel": "Mobile number",
+      "phoneHint": "Digits only. Used as the full number and *last4 so transfers recognise this account, and shown masked in lists.",
+      "phonePlaceholder": "3000000000",
+      "phoneClear": "Remove mobile number"
     },
     "asset": {
       "addTitle": "Add an account kept by hand",
@@ -6021,7 +6033,33 @@
       "submit": "Use this rule"
     },
     "monthClosed": "That month is closed. Reopen it in Month close.",
-    "forLabel": "For (optional)"
+    "forLabel": "For (optional)",
+    "recharges": {
+      "title": "{count, plural, one {# pending recharge from Bancolombia} other {# pending recharges from Bancolombia}}",
+      "impact": "Neutral for now: not counted as income or spending until you decide. Your account balance is already correct.",
+      "selectAll": "Select all",
+      "clearAll": "Clear selection",
+      "ownBancolombia": "It’s my money, from my Bancolombia",
+      "otherPerson": "Sent by someone else",
+      "refundOrLoan": "Refund or loan",
+      "reimbursement": "It’s a refund",
+      "loanReceived": "It’s a loan"
+    },
+    "holderMoves": {
+      "title": "{count, plural, one {# outgoing move in your name to confirm} other {# outgoing moves in your name to confirm}}",
+      "impact": "Neutral for now: not counted as spending or income until you decide. Your account balance is already correct.",
+      "ownMoney": "It’s my money",
+      "otherPerson": "Sent to someone else"
+    },
+    "viewMode": {
+      "label": "Review layout",
+      "single": "One by one",
+      "grouped": "By recipient ({count})"
+    },
+    "grouped": {
+      "title": "Grouped by recipient",
+      "hint": "Pick a category or “For” tag once for every waiting movement with the same recipient."
+    }
   },
   "categoryList": {
     "title": "Spending by category",

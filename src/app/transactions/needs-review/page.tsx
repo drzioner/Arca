@@ -1,3 +1,4 @@
+import type Database from "better-sqlite3";
 import { db } from "@/db";
 import { banks, categories, debts, goals } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { getCategoryTransactionCounts } from "@/lib/category-counts";
 import { isAiFeatureOn } from "@/lib/ai-provider";
 import { shiftDate } from "@/lib/date-range";
 import { listSpendTags } from "@/lib/spend-tags";
+import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { todayStr } from "../periods";
 import { NeedsReviewView } from "./needs-review-view";
 
@@ -28,6 +30,10 @@ export default async function NeedsReviewPage() {
     listSpendTags(),
   ]);
 
+  const holderNames = Object.fromEntries(
+    loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client),
+  );
+
   return (
     <NeedsReviewView
       rows={rows}
@@ -38,6 +44,7 @@ export default async function NeedsReviewPage() {
       debts={debtRows}
       accounts={accountRows.filter((b): b is { accountNumber: string; displayName: string | null; cardType: string | null } => !!b.accountNumber)}
       spendTags={spendTagRows.map(({ id, name, color, position }) => ({ id, name, color, position }))}
+      holderNames={holderNames}
     />
   );
 }

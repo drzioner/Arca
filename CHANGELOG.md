@@ -4,6 +4,18 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.42.0 — 2026-12-26
+Importación de extractos de Nequi
+
+Ahora puedes subir tus extractos mensuales PDF de Nequi (protegidos con contraseña o no, uno o varios a la vez) en la misma pantalla de Importar, con el mismo historial de archivos originales, detección de duplicados y deshacer.
+
+### ✨ Novedades
+- **Extractos de Nequi en Importar:** lee el resumen (saldo anterior, abonos, cargos y saldo actual), detecta el orden de los movimientos por el saldo corrido (más antiguos o más recientes primero), maneja cabeceras repetidas y descripciones largas en varias líneas, avisa sin descartar filas si algo no cuadra y guarda el saldo actual como saldo informado por el banco.
+- **Cruce prudente de recargas desde Bancolombia:** una «Recarga desde Bancolombia» (o una fila con el nombre del titular) solo se toma como movimiento propio cuando coincide con una salida en una cuenta Bancolombia del hogar (mismo monto, dentro de 10 minutos si ambos lados traen hora o ±1 día si solo traen fecha, dando prioridad al número de cuenta o a los últimos cuatro dígitos guardados en «Otros nombres», y dejando los empates sin decidir).
+- **Decisión rápida y en bloque:** las recargas sin pareja no cuentan como ingreso ni como gasto hasta que decidas (el saldo ya queda bien). En Revisar puedes seleccionarlas todas o por separado y elegir «Es mi plata, desde mi Bancolombia», «Me la envió otra persona» o «Es una devolución o préstamo». Si después llega un extracto o alerta que coincide con una recarga aún sin decidir, se emparejan solos sin tocar lo que ya decidiste.
+- **Dos cuentas Nequi sin mezclar:** una transferencia de Bancolombia que nombra la cuenta Nequi de otra persona del hogar no se empareja con las recargas de esta cuenta. Al importar un extracto de Nequi cuya cuenta aún no tiene otros nombres, puedes escribir sus últimos cuatro dígitos para guardarlos allí.
+- **Comercios limpios y vista por destinatario:** los envíos, pagos QR Bre-B, compras y recibos toman al destinatario como comercio para recordar categoría y etiqueta «Para». En Revisar tienes la vista «Por destinatario» para clasificar y etiquetar varios movimientos juntos en un toque. Los envíos sin patrón que coinciden en monto y fecha con un recibo recurrente se enlazan solos; los retiros en cajero siguen tratándose como gasto normal y los intereses como ingreso.
+
 ## 1.41.1 — 2026-12-26
 Etiquetas mejor repartidas y gráfica sin saltos
 

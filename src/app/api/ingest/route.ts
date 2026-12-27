@@ -133,7 +133,8 @@ export async function POST(req: NextRequest) {
 
   const merchant = b.merchant.trim();
   const row: ParsedRow = {
-    date: (b.occurredAt as string).slice(0, 10), // transactions carry a date, not a time
+    date: (b.occurredAt as string).slice(0, 10),
+    occurredAt: b.occurredAt as string,
     name: merchant,
     account: filedUnder,
     counterAccount: "",

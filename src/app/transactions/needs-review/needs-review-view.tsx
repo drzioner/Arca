@@ -18,9 +18,13 @@ import { MoneyText } from "@/components/clear/money";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { ClearSelect } from "@/components/settings/accounts/clear-select";
 import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
-import { resolveMovementAction } from "@/app/actions/money-moves";
+import { resolveMovementAction, resolvePendingRechargesBulkAction } from "@/app/actions/money-moves";
 import { budgetFeedbackAction } from "@/app/actions/budget-feedback";
 import { showBudgetFeedback } from "@/components/budget-feedback-toast";
+import { isWalletRechargeFromBank } from "@/lib/own-money";
+import { isNequiHolderTransfer } from "@/lib/nequi-statement";
+import { Segmented } from "@/components/clear/segmented";
+import type { PendingRechargeDecision } from "@/lib/resolve-movement";
 import { MOVEMENT_NOTE_MAX, choiceTakesDebt, moneyChoicesFor, type MoneyChoice } from "@/lib/money-choices";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { containsRuleFields, useSaveRule } from "@/components/rule-actions";
@@ -95,6 +99,7 @@ export function NeedsReviewView({
   debts,
   accounts,
   spendTags = [],
+  holderNames = {},
 }: {
   rows: TransactionDetail[];
   categories: Category[];
@@ -109,6 +114,8 @@ export function NeedsReviewView({
   accounts: { accountNumber: string; displayName: string | null; cardType: string | null }[];
   /** Household-editable "For" tags (optional chips, never required). */
   spendTags?: SpendTagLite[];
+  /** Remembered Nequi holder names by normalized account number. */
+  holderNames?: Record<string, string>;
 }) {
   const t = useTranslations("needsReview");
   const tMoves = useTranslations("moneyMoves");
@@ -154,6 +161,14 @@ export function NeedsReviewView({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const selectMode = selected !== null;
+  const [viewMode, setViewMode] = useState<"single" | "grouped">("single");
+  const [groupPicker, setGroupPicker] = useState<{ name: string; rows: TransactionDetail[] } | null>(null);
+  const [groupPickerOpen, setGroupPickerOpen] = useState(false);
+  const [rechargeSelected, setRechargeSelected] = useState<Set<number> | null>(null);
+  const [rechargeBusy, setRechargeBusy] = useState(false);
+  const [rechargeSubOpen, setRechargeSubOpen] = useState(false);
+  const [holderSelected, setHolderSelected] = useState<Set<number> | null>(null);
+  const [holderBusy, setHolderBusy] = useState(false);
   // The AI's picks, by transaction id. One "Ask AI" covers the current row and the next
   // ones in the queue, so moving on shows their picks without another request.
   const [aiPicks, setAiPicks] = useState<Record<number, number>>({});
@@ -417,6 +432,120 @@ export function NeedsReviewView({
   const longFmt = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
   const date = (d: string) => new Date(`${d}T12:00:00`);
 
+  // Unmatched incoming bank recharges ("Recarga desde Bancolombia"): neutral until decided.
+  const pendingRecharges = queue.filter(
+    (r) =>
+      r.direction === "income" &&
+      !r.isInternalTransfer &&
+      !r.isReimbursement &&
+      !r.notTransfer &&
+      isWalletRechargeFromBank({ direction: r.direction, account: r.account ?? null, description: r.description, rawDescription: r.rawDescription }),
+  );
+  const pendingRechargeIds = pendingRecharges.map((r) => r.id);
+  const activeRechargeIds =
+    rechargeSelected == null
+      ? pendingRechargeIds
+      : pendingRechargeIds.filter((id) => rechargeSelected.has(id));
+  const pendingRechargeTotal = pendingRecharges.reduce((sum, r) => sum + Math.abs(r.amount), 0);
+
+  // Unmatched outgoing rows named like the account holder: neutral until decided.
+  const normAccount = (value: string | null | undefined) => value?.replace(/\s+/g, "").trim().toUpperCase() ?? "";
+  const pendingHolderOut = queue.filter((r) => {
+    if (r.direction !== "expense" || r.isInternalTransfer || r.isReimbursement || r.notTransfer || r.manuallyCategorized || r.recurringItemId != null) {
+      return false;
+    }
+    const holder = holderNames[normAccount(r.account)];
+    return !!(
+      holder &&
+      (isNequiHolderTransfer(r.description, holder) ||
+        (r.rawDescription && isNequiHolderTransfer(r.rawDescription, holder)))
+    );
+  });
+  const pendingHolderIds = pendingHolderOut.map((r) => r.id);
+  const activeHolderIds =
+    holderSelected == null
+      ? pendingHolderIds
+      : pendingHolderIds.filter((id) => holderSelected.has(id));
+  const pendingHolderTotal = pendingHolderOut.reduce((sum, r) => sum + Math.abs(r.amount), 0);
+
+  async function decideHolderMoves(decision: "own_bancolombia" | "other_person", ids: number[]) {
+    if (ids.length === 0 || holderBusy) return;
+    setHolderBusy(true);
+    setFailed(null);
+    try {
+      const result = await resolvePendingRechargesBulkAction({ ids, decision });
+      if (result.error) {
+        setFailed(result.error === "month_closed" ? "month_closed" : "failed");
+        return;
+      }
+      if (result.updated > 0) {
+        markSorted(ids);
+        setHolderSelected(null);
+        void refresh();
+      }
+      if (result.skippedLocked > 0) setFailed("month_closed");
+    } catch {
+      setFailed("failed");
+    } finally {
+      setHolderBusy(false);
+    }
+  }
+
+  async function decideRecharges(decision: PendingRechargeDecision, ids: number[]) {
+    if (ids.length === 0 || rechargeBusy) return;
+    setRechargeBusy(true);
+    setFailed(null);
+    try {
+      const result = await resolvePendingRechargesBulkAction({ ids, decision });
+      if (result.error) {
+        setFailed(result.error === "month_closed" ? "month_closed" : "failed");
+        return;
+      }
+      if (result.updated > 0) {
+        markSorted(ids);
+        setRechargeSelected(null);
+        setRechargeSubOpen(false);
+        void refresh();
+      }
+      if (result.skippedLocked > 0) setFailed("month_closed");
+    } catch {
+      setFailed("failed");
+    } finally {
+      setRechargeBusy(false);
+    }
+  }
+
+  // Group all queued items by recipient/merchant for quick categorisation after import.
+  const recipientGroupsMap = new Map<string, { key: string; name: string; rows: TransactionDetail[]; total: number; expenseOnly: boolean }>();
+  for (const r of queue) {
+    const name = r.merchantName ?? resolveDisplayName(r);
+    const key = r.merchantId != null ? `m:${r.merchantId}` : `d:${r.direction}:${name.trim().toLowerCase()}`;
+    const existing = recipientGroupsMap.get(key) ?? { key, name, rows: [], total: 0, expenseOnly: true };
+    existing.rows.push(r);
+    existing.total += Math.abs(r.correctedAmount ?? r.amount);
+    if (r.direction !== "expense" || r.isReimbursement || r.isInternalTransfer) existing.expenseOnly = false;
+    recipientGroupsMap.set(key, existing);
+  }
+  const recipientGroups = [...recipientGroupsMap.values()].sort((a, b) => b.rows.length - a.rows.length || b.total - a.total);
+
+  async function setGroupSpendTag(groupRows: TransactionDetail[], tagId: number) {
+    const ids = groupRows.map((r) => r.id);
+    const prev: Record<number, number | null> = {};
+    for (const r of groupRows) prev[r.id] = tagOverrides[r.id] !== undefined ? tagOverrides[r.id] : (r.spendTagId ?? null);
+    setTagOverrides((currentMap) => {
+      const next = { ...currentMap };
+      for (const id of ids) next[id] = tagId;
+      return next;
+    });
+    try {
+      await send("/api/transactions", "PATCH", { ids, spendTagId: tagId });
+      void refresh();
+    } catch {
+      setTagOverrides((currentMap) => ({ ...currentMap, ...prev }));
+      setFailed("failed");
+    }
+  }
+
   async function setRowSpendTag(txId: number, tagId: number | null) {
     const previous = tagOverrides[txId] !== undefined ? tagOverrides[txId] : (rows.find((r) => r.id === txId)?.spendTagId ?? null);
     setTagOverrides((prev) => ({ ...prev, [txId]: tagId }));
@@ -465,6 +594,191 @@ export function NeedsReviewView({
 
       {teach && <TeachRuleStrip teach={teach} categories={categories} onClose={() => setTeach(null)} onRuleCreated={() => void refresh()} />}
 
+      {pendingRecharges.length > 0 && (
+        <section aria-labelledby="pending-recharges-title" className="flex flex-col gap-3.5 rounded-clear-card bg-clear-card p-5 lg:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="pending-recharges-title" className="m-0 text-base font-bold">
+                  {t("recharges.title", { count: pendingRecharges.length })}
+                </h2>
+                <ClearChip tone="butter" className="h-6 px-2.5 text-xs">
+                  <MoneyText>{formatEur(pendingRechargeTotal)}</MoneyText>
+                </ClearChip>
+              </div>
+              <p className="m-0 text-[13px] text-clear-muted">{t("recharges.impact")}</p>
+            </div>
+            {pendingRecharges.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setRechargeSelected((prev) =>
+                    prev == null || prev.size === pendingRechargeIds.length ? new Set() : new Set(pendingRechargeIds),
+                  )
+                }
+                className={clearButtonVariants({ variant: "ghost", size: "sm" })}
+              >
+                {activeRechargeIds.length === pendingRechargeIds.length ? t("recharges.clearAll") : t("recharges.selectAll")}
+              </button>
+            )}
+          </div>
+          <ul className="m-0 flex max-h-60 list-none flex-col gap-1.5 overflow-y-auto p-0">
+            {pendingRecharges.map((r) => {
+              const checked = rechargeSelected == null || rechargeSelected.has(r.id);
+              return (
+                <li key={r.id} className="flex items-center gap-3 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={rechargeBusy}
+                    aria-label={`${r.description} ${dayFmt.format(date(r.date))}`}
+                    onChange={() =>
+                      setRechargeSelected((prev) => {
+                        const next = new Set(prev ?? pendingRechargeIds);
+                        if (next.has(r.id)) next.delete(r.id);
+                        else next.add(r.id);
+                        return next;
+                      })
+                    }
+                    className="size-4 shrink-0 cursor-pointer accent-clear-ink"
+                  />
+                  <span className="shrink-0 text-clear-ink-2 tabular-nums">{dayFmt.format(date(r.date))}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold" title={r.description}>
+                    {r.description}
+                  </span>
+                  <Amount value={r.amount} sign="always" splitCents={false} className="shrink-0 text-sm" />
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={rechargeBusy || activeRechargeIds.length === 0}
+              onClick={() => void decideRecharges("own_bancolombia", activeRechargeIds)}
+              className={clearButtonVariants({ size: "sm" })}
+            >
+              {t("recharges.ownBancolombia")}
+            </button>
+            <button
+              type="button"
+              disabled={rechargeBusy || activeRechargeIds.length === 0}
+              onClick={() => void decideRecharges("other_person", activeRechargeIds)}
+              className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+            >
+              {t("recharges.otherPerson")}
+            </button>
+            <button
+              type="button"
+              disabled={rechargeBusy || activeRechargeIds.length === 0}
+              aria-expanded={rechargeSubOpen}
+              onClick={() => setRechargeSubOpen((open) => !open)}
+              className={clearButtonVariants({ variant: "surface", size: "sm" })}
+            >
+              {t("recharges.refundOrLoan")}
+            </button>
+            {rechargeSubOpen && (
+              <>
+                <button
+                  type="button"
+                  disabled={rechargeBusy || activeRechargeIds.length === 0}
+                  onClick={() => void decideRecharges("reimbursement", activeRechargeIds)}
+                  className={clearButtonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t("recharges.reimbursement")}
+                </button>
+                <button
+                  type="button"
+                  disabled={rechargeBusy || activeRechargeIds.length === 0}
+                  onClick={() => void decideRecharges("loan_received", activeRechargeIds)}
+                  className={clearButtonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t("recharges.loanReceived")}
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {pendingHolderOut.length > 0 && (
+        <section aria-labelledby="pending-holder-title" className="flex flex-col gap-3.5 rounded-clear-card bg-clear-card p-5 lg:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="pending-holder-title" className="m-0 text-base font-bold">
+                  {t("holderMoves.title", { count: pendingHolderOut.length })}
+                </h2>
+                <ClearChip tone="butter" className="h-6 px-2.5 text-xs">
+                  <MoneyText>{formatEur(pendingHolderTotal)}</MoneyText>
+                </ClearChip>
+              </div>
+              <p className="m-0 text-[13px] text-clear-muted">{t("holderMoves.impact")}</p>
+            </div>
+            {pendingHolderOut.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setHolderSelected((prev) =>
+                    prev == null || prev.size === pendingHolderIds.length ? new Set() : new Set(pendingHolderIds),
+                  )
+                }
+                className={clearButtonVariants({ variant: "ghost", size: "sm" })}
+              >
+                {activeHolderIds.length === pendingHolderIds.length ? t("recharges.clearAll") : t("recharges.selectAll")}
+              </button>
+            )}
+          </div>
+          <ul className="m-0 flex max-h-60 list-none flex-col gap-1.5 overflow-y-auto p-0">
+            {pendingHolderOut.map((r) => {
+              const checked = holderSelected == null || holderSelected.has(r.id);
+              return (
+                <li key={r.id} className="flex items-center gap-3 rounded-clear-row bg-clear-tile px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={holderBusy}
+                    aria-label={`${r.description} ${dayFmt.format(date(r.date))}`}
+                    onChange={() =>
+                      setHolderSelected((prev) => {
+                        const next = new Set(prev ?? pendingHolderIds);
+                        if (next.has(r.id)) next.delete(r.id);
+                        else next.add(r.id);
+                        return next;
+                      })
+                    }
+                    className="size-4 shrink-0 cursor-pointer accent-clear-ink"
+                  />
+                  <span className="shrink-0 text-clear-ink-2 tabular-nums">{dayFmt.format(date(r.date))}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold" title={r.description}>
+                    {r.description}
+                  </span>
+                  <Amount value={-Math.abs(r.amount)} sign="always" splitCents={false} className="shrink-0 text-sm" />
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={holderBusy || activeHolderIds.length === 0}
+              onClick={() => void decideHolderMoves("own_bancolombia", activeHolderIds)}
+              className={clearButtonVariants({ size: "sm" })}
+            >
+              {t("holderMoves.ownMoney")}
+            </button>
+            <button
+              type="button"
+              disabled={holderBusy || activeHolderIds.length === 0}
+              onClick={() => void decideHolderMoves("other_person", activeHolderIds)}
+              className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+            >
+              {t("holderMoves.otherPerson")}
+            </button>
+          </div>
+        </section>
+      )}
+
       {!teach && worthTeaching.length > 0 && (
         <section data-tip-anchor="reviewTeach" aria-labelledby="review-teach-title" className="flex flex-col gap-3.5 rounded-clear-card bg-clear-card p-5 lg:px-6">
           <div className="flex flex-col gap-1">
@@ -501,10 +815,79 @@ export function NeedsReviewView({
         </section>
       )}
 
-      {/* One column up to xl (the transaction, then the queue, each full width); from xl
+      {/* Switch between one-by-one review and recipient groups for quick post-import sorting. */}
+      {queue.length > 0 && (
+        <Segmented
+          label={t("viewMode.label")}
+          value={viewMode}
+          onChange={setViewMode}
+          items={[
+            { value: "single", label: t("viewMode.single") },
+            { value: "grouped", label: t("viewMode.grouped", { count: recipientGroups.length }) },
+          ]}
+          className="self-start"
+        />
+      )}
+
+      {viewMode === "grouped" && queue.length > 0 ? (
+        <section aria-label={t("grouped.title")} className="flex flex-col gap-3">
+          <p className="m-0 text-[13px] text-clear-muted">{t("grouped.hint")}</p>
+          <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 lg:grid-cols-2 xl:grid-cols-3">
+            {recipientGroups.map((group) => {
+              const first = group.rows[0];
+              return (
+                <li key={group.key} className="flex min-w-0 flex-col">
+                  <ClearCard className="flex-1 gap-3 p-4">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Icon iconKey={first.merchantIcon ?? null} color={first.merchantColor ?? null} soft size="sm" />
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{group.name}</span>
+                      <span className="shrink-0 font-extrabold tabular-nums">
+                        <MoneyText>{formatEur(group.total)}</MoneyText>
+                      </span>
+                    </div>
+                    <span className="text-[13px] text-clear-muted">{t("teach.waiting", { count: group.rows.length })}</span>
+                    {group.expenseOnly && spendTags.length > 0 && (
+                      <div role="group" aria-label={t("forLabel")} className="flex flex-wrap gap-1.5">
+                        {spendTags.map((tag) => {
+                          const allOn = group.rows.every((r) => (tagOverrides[r.id] !== undefined ? tagOverrides[r.id] : r.spendTagId) === tag.id);
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              aria-pressed={allOn}
+                              onClick={() => void setGroupSpendTag(group.rows, tag.id)}
+                              className={cn(
+                                "inline-flex h-8 cursor-pointer items-center rounded-full transition-colors",
+                                allOn ? "ring-2 ring-clear-ink ring-offset-2 ring-offset-clear-card" : "opacity-80 hover:opacity-100",
+                              )}
+                            >
+                              <SpendTagChip name={tag.name} color={tag.color} className="h-8 px-3 text-xs" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGroupPicker({ name: group.name, rows: group.rows });
+                        setGroupPickerOpen(true);
+                      }}
+                      className={cn(clearButtonVariants({ size: "sm" }), "mt-auto self-start")}
+                    >
+                      {t("teach.file")}
+                    </button>
+                  </ClearCard>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : (
+      /* One column up to xl (the transaction, then the queue, each full width); from xl
           the transaction takes two thirds and the queue column one third. `items-start`
           keeps the transaction card at its own height instead of stretching to the
-          queue's and showing empty space under its footer. */}
+          queue's and showing empty space under its footer. */
       <div className="grid gap-5 xl:grid-cols-3 xl:items-start">
         {!current ? (
           <EmptyCard />
@@ -847,10 +1230,11 @@ export function NeedsReviewView({
           </section>
         </div>
       </div>
+      )}
 
       {/* Phones: Details, Skip and Save and next docked above the tab bar, always in
-          reach however long the card gets. Steps aside for the bulk bar. */}
-      {current && !selectMode && (
+          reach however long the card gets. Steps aside for the bulk bar or grouped view. */}
+      {current && !selectMode && viewMode === "single" && (
         <div
           data-hide-under-sheet=""
           className="fixed inset-x-4 z-[55] flex gap-2 rounded-full bg-clear-card p-2 shadow-clear-float lg:hidden"
@@ -920,6 +1304,28 @@ export function NeedsReviewView({
             }}
           />
         </>
+      )}
+
+      {groupPicker && (
+        <CategoryPickerSheet
+          categories={categories}
+          open={groupPickerOpen}
+          onOpenChange={setGroupPickerOpen}
+          title={t("teach.pickTitle", { name: groupPicker.name })}
+          apply={{
+            ids: groupPicker.rows.map((r) => r.id),
+            names: [groupPicker.name],
+            onApplied: (categoryId, ids, ruleCreated) => {
+              if (categoryId != null) {
+                const first = groupPicker.rows[0];
+                setTeach(ruleCreated || !first ? null : { transactionId: first.id, categoryId, merchantName: first.merchantName ?? groupPicker.name });
+                markSorted(ids);
+              }
+              setGroupPickerOpen(false);
+              void refresh();
+            },
+          }}
+        />
       )}
 
       {/* "Worth teaching": files the merchant's newest transaction, then the teach strip

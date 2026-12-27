@@ -1,3 +1,4 @@
+import type Database from "better-sqlite3";
 import { and, asc, eq, gte, inArray, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, merchants, recurringItems, spendTags, transactionSplits, transactions } from "@/db/schema";
@@ -5,6 +6,8 @@ import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
 import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
+import { isNequiHolderRow } from "@/lib/nequi-statement";
+import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { isSalaryLikeIncome } from "@/lib/income-basis";
 import { reimbursedAmountExpr, transactionIdRef } from "@/lib/reimbursed-amount";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
@@ -141,12 +144,15 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       budgetTypeOverride: transactions.budgetTypeOverride,
       account: transactions.account,
       description: transactions.description,
+      rawDescription: transactions.rawDescription,
       customName: transactions.customName,
       merchantId: transactions.merchantId,
       merchantName: merchants.name,
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
       isReimbursement: transactions.isReimbursement,
+      notTransfer: transactions.notTransfer,
+      manuallyCategorized: transactions.manuallyCategorized,
       outOfReports: outOfReportsExpr,
       savedTransfer: savedTransferExpr,
       recurringItemId: transactions.recurringItemId,
@@ -173,6 +179,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     db.select({ id: categories.id, budgetType: categories.budgetType, configKey: categories.configKey }).from(categories),
     db.select({ id: spendTags.id, name: spendTags.name, color: spendTags.color }).from(spendTags),
   ]);
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
   const splitMap = groupTransactionSplits(splitRows);
   const budgetTypeOf = new Map(categoryRows.map((c) => [c.id, c.budgetType]));
   const categoryConfigKeyById = new Map(categoryRows.map((c) => [c.id, c.configKey]));
@@ -188,6 +195,17 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
     const split = splitMap.get(a.transactionId)?.[part];
     // A split's parts take their own categories' budget types; the override is the whole row's.
     const override = splitMap.has(a.transactionId) ? null : row.budgetTypeOverride;
+    // An undecided outgoing transfer to the statement's holder name stays neutral
+    // (neither spent nor income) until it pairs or the user decides in Needs review.
+    const pendingOwnMove =
+      a.direction === "expense" &&
+      !row.notTransfer &&
+      !a.outOfReports &&
+      !a.isReimbursement &&
+      !row.manuallyCategorized &&
+      a.categoryId == null &&
+      row.recurringItemId == null &&
+      isNequiHolderRow(row, holderNames);
     const kind = moneyKind({
       direction: a.direction,
       categoryId: a.categoryId,
@@ -197,6 +215,7 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       outOfReports: !!a.outOfReports,
       savedTransfer: !!row.savedTransfer,
       knownIncome: !!row.knownIncome,
+      pendingOwnMove,
     });
     const fundsMonth = kind === "income" ? (row.fundsMonth ?? null) : null;
     const periodDate = fundsPeriodDate(a.date, fundsMonth, financialMonth);

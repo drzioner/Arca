@@ -264,14 +264,19 @@ export function useCsvImport() {
   }, []);
 
   const confirmStatement = useCallback(
-    async (bankId: number) => {
+    async (bankId: number, lastFourOrPhone?: string) => {
       if (phase.step !== "checkStatement" || phase.importing || phase.matching) return;
       setPhase((p) => (p.step === "checkStatement" ? { ...p, importing: true } : p));
       try {
+        const digits = (lastFourOrPhone ?? "").replace(/\D/g, "");
+        const extra = digits.length >= 7 ? { phoneNumber: digits } : digits.length === 4 ? { lastFourDigits: digits } : {};
         const res = await fetch("/api/import/confirm", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rawId: phase.preview.rawId, statement: { bankId } }),
+          body: JSON.stringify({
+            rawId: phase.preview.rawId,
+            statement: { bankId, ...extra },
+          }),
         });
         const data = await res.json();
         if (!res.ok) return fail(data.error);
@@ -639,7 +644,7 @@ export function ImportFlow({ importer, variant = "page" }: { importer: CsvImport
               variant={variant}
               onPickAccount={(bankId) => void importer.matchStatement(phase.preview.rawId, bankId)}
               onCancel={importer.reset}
-              onConfirm={(bankId) => void importer.confirmStatement(bankId)}
+              onConfirm={(bankId, lastFourDigits) => void importer.confirmStatement(bankId, lastFourDigits)}
             />
           )}
           {phase.step === "done" && <DoneCard importer={importer} result={phase.result} variant={variant} />}

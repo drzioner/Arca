@@ -43,6 +43,7 @@ export async function getNeedsReviewTransactions() {
       manuallyCategorized: transactions.manuallyCategorized,
       debtId: transactions.debtId,
       isReimbursement: transactions.isReimbursement,
+      notTransfer: transactions.notTransfer,
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,
       goalId: transactions.goalId,

@@ -30,7 +30,7 @@ import type { BankBalance, BalancePoint } from "@/lib/account-balances";
 import type { OverdraftMode } from "@/lib/app-settings";
 import type { AccountSuggestion } from "@/lib/account-suggestions";
 import type { ComparedBalance } from "@/lib/reported-balances";
-import { hasNoBalance, BANK_GROUPS, bankGroupOf, owesOnCard, totalOfAccounts } from "@/lib/account-names";
+import { hasNoBalance, BANK_GROUPS, bankGroupOf, extractPhoneFromMatchNames, owesOnCard, parseMatchNames, totalOfAccounts } from "@/lib/account-names";
 import { SetBalancesDialog } from "@/components/settings/accounts/set-balances-dialog";
 import { MoneyText } from "@/components/clear/money";
 import { OverdraftModeSwitch } from "@/components/settings/accounts/overdraft-mode-switch";
@@ -203,7 +203,13 @@ export function AccountsOverviewClient({ banks: initialBanks, assets: initialAss
           meta={[
             labels.bankType(b.cardType),
             holderLabel(b),
-            tail(b.accountNumber),
+            tail(b.accountNumber) ??
+              (b.cardType === "low_deposit"
+                ? (() => {
+                    const phone = extractPhoneFromMatchNames(parseMatchNames(b.matchNames));
+                    return phone.length >= 4 ? `••${phone.slice(-4)}` : null;
+                  })()
+                : null),
             imported ? t("panel.imported") : t("panel.fromTransactions"),
             owesOnCard(b) ? t("panel.owed", { amount: formatEur(-b.balance) }) : null,
             b.startingBalance == null ? t("panel.unconfirmed") : null,

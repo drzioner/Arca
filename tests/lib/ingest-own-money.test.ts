@@ -88,12 +88,12 @@ describe("own money through /api/ingest", () => {
     }
   });
 
-  it("a card payment, an advance or a top-up is known before its other leg arrives", async () => {
+  it("a card payment or an advance is known before its other leg arrives; a bank recharge waits for a match", async () => {
     await alert(...legs.payment[0]);
     await alert(...legs.advance[0]);
     await alert(...legs.topUp[1]);
     const stored = await rows();
-    expect(stored.map((r) => !!r.out)).toEqual([true, true, true]);
+    expect(stored.map((r) => !!r.out)).toEqual([true, true, false]);
     expect(stored.map((r) => r.transferType)).toEqual(["credit_card_payment", "cash_advance", null]);
   });
 

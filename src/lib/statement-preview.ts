@@ -28,12 +28,15 @@ import {
   isSavingsStatement,
   serializeSavingsStatement,
   type SavingsStatement,
+  type SavingsStatementFormat,
   type SavingsWarning,
 } from "@/lib/savings-statement";
 import { cacheRawImport, peekRawStatementEntry, type RawImportSource } from "@/lib/import-raw-cache";
 import type Database from "better-sqlite3";
 import { loadHousehold } from "@/lib/household";
-import { deniesOwnMoney, ownMoneyKind } from "@/lib/own-money";
+import { deniesOwnMoney, isWalletRechargeFromBank, ownMoneyKind } from "@/lib/own-money";
+import { isNequiHolderTransfer } from "@/lib/nequi-statement";
+import { findTransferPairs, loadBancolombiaAccounts, type PairRow } from "@/lib/transfer-pairs";
 import { BILL_DAYS, billAnswers, type RecordedBill } from "@/lib/recorded-alerts";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
@@ -42,10 +45,15 @@ import { payslipIncomeWindow } from "@/lib/payslip-dates";
 
 export type ParsedStatement = CardStatement | SavingsStatement;
 
+import { extractPhoneFromMatchNames, normalizePhoneDigits, parseMatchNames } from "@/lib/account-names";
+
 export interface StatementPreviewAccount {
   id: number;
   label: string;
   cardType: string | null;
+  hasMatchNames?: boolean;
+  /** True when the Nequi statement's number differs from the account's number or stored phone. */
+  numberMismatch?: boolean;
 }
 
 export interface StatementPreviewRow {
@@ -68,6 +76,8 @@ export interface StatementPreviewRow {
   matchedId: number | null;
   /** Its date, so the review screen can show which one it matched. */
   matchedDate: string | null;
+  /** True for a Nequi recharge or holder-named row with no matching opposite leg yet. */
+  needsConfirmation?: boolean;
 }
 
 export interface StatementRecordedRow {
@@ -78,9 +88,11 @@ export interface StatementRecordedRow {
 }
 
 export interface StatementPreview {
-  /** Card PDF statements set this; savings XLSX statements set savingsStatement. */
+  /** Card PDF statements set this; savings XLSX/PDF (including Nequi) set savingsStatement. */
   cardStatement?: true;
   savingsStatement?: true;
+  /** Optional bank format for savings statements ("bancolombia" | "nequi"). */
+  statementFormat?: SavingsStatementFormat;
   rawId: string;
   cardDigits: string | null;
   /** Savings statements: the account number printed in the header block. */
@@ -137,13 +149,26 @@ export async function rememberSavingsAccount(accountNumber: string | null, bankI
   await rememberAccount(normalizeAccountNumber(accountNumber), SAVINGS_REMEMBER_PREFIX, bankId);
 }
 
-async function listAccounts(): Promise<StatementPreviewAccount[]> {
+async function listAccounts(nequiStatementNumber?: string | null): Promise<StatementPreviewAccount[]> {
   const rows = await db.select().from(banks).orderBy(banks.displayName);
-  return rows.map((b) => ({
-    id: b.id,
-    label: b.displayName?.trim() || b.accountNumber || String(b.id),
-    cardType: b.cardType,
-  }));
+  const statementDigits = normalizePhoneDigits(nequiStatementNumber);
+  return rows.map((b) => {
+    const aliases = parseMatchNames(b.matchNames);
+    const storedPhone = extractPhoneFromMatchNames(aliases);
+    const bankNum = normalizeAccountNumber(b.accountNumber);
+    const realBankDigits = bankNum && !/^CUSTOM-\d+$/.test(bankNum) ? normalizePhoneDigits(bankNum) : "";
+    const numberMismatch =
+      statementDigits.length >= 4 &&
+      ((storedPhone.length >= 4 && storedPhone !== statementDigits) ||
+        (realBankDigits.length >= 4 && realBankDigits !== statementDigits));
+    return {
+      id: b.id,
+      label: b.displayName?.trim() || b.accountNumber || String(b.id),
+      cardType: b.cardType,
+      hasMatchNames: aliases.length > 0,
+      ...(numberMismatch ? { numberMismatch: true } : { numberMismatch: false }),
+    };
+  });
 }
 
 async function suggestedSavingsBankId(accountNumber: string | null, accounts: StatementPreviewAccount[]): Promise<number | null> {
@@ -438,12 +463,13 @@ export async function buildSavingsStatementPreview(
   existingRawId?: string,
   source?: RawImportSource,
 ): Promise<StatementPreview> {
-  const accounts = await listAccounts();
+  const accounts = await listAccounts(statement.statementFormat === "nequi" ? statement.accountNumber : null);
   const suggestedBankId = await suggestedSavingsBankId(statement.accountNumber, accounts);
   const rawId = existingRawId ?? cacheRawImport(serializeSavingsStatement(statement), "savingsStatement", source);
 
   const base: StatementPreview = {
     savingsStatement: true,
+    ...(statement.statementFormat ? { statementFormat: statement.statementFormat } : {}),
     rawId,
     cardDigits: null,
     accountNumber: statement.accountNumber,
@@ -481,6 +507,7 @@ function previewRow(
     status: "matched" | "new";
     kind?: StatementRowKind;
     hash: string;
+    needsConfirmation?: boolean;
   },
 ): StatementPreviewRow {
   return {
@@ -495,24 +522,115 @@ function previewRow(
     status: extra.status,
     matchedId: extra.matchedId,
     matchedDate: extra.matchedDate,
+    ...(extra.needsConfirmation ? { needsConfirmation: true } : {}),
   };
+}
+
+/**
+ * For a Nequi statement preview, check which recharge / holder-named rows match an
+ * unpaired opposite-direction movement on another household account (±1 day, 1-to-1).
+ * Returns row indices that match (confirmed transfer) vs remain unmatched (to confirm).
+ */
+async function nequiConfirmationState(
+  classification: StatementClassification,
+): Promise<{ paired: Set<number>; pending: Set<number> }> {
+  const paired = new Set<number>();
+  const pending = new Set<number>();
+  const statement = classification.statement;
+  if (!isSavingsStatement(statement) || statement.statementFormat !== "nequi" || !classification.accountNumber) {
+    return { paired, pending };
+  }
+  const holderName = statement.holderName ?? null;
+  const candidateRows: PairRow[] = [];
+  const rowIndexByFakeId = new Map<number, number>();
+  let nextFakeId = -1;
+  statement.rows.forEach((row, index) => {
+    const leg = { direction: row.amount < 0 ? "expense" : "income", account: classification.accountNumber, description: row.name };
+    const isRecharge = isWalletRechargeFromBank(leg);
+    const isHolder = isNequiHolderTransfer(row.name, holderName);
+    if (!isRecharge && !isHolder) return;
+    if (classification.matchMap.has(index) || classification.hashToId.has(classification.rowsMeta[index].parsed.hash)) return;
+    const fakeId = nextFakeId--;
+    rowIndexByFakeId.set(fakeId, index);
+    candidateRows.push({
+      id: fakeId,
+      date: row.date,
+      direction: leg.direction,
+      amount: Math.abs(row.amount),
+      account: classification.accountNumber,
+      counterAccount: null,
+      description: row.name,
+      rawDescription: row.name,
+    });
+  });
+  if (candidateRows.length === 0 || !statement.from || !statement.to) return { paired, pending };
+
+  const otherRows = await db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      occurredAt: transactions.occurredAt,
+      direction: transactions.direction,
+      amount: transactions.amount,
+      account: transactions.account,
+      counterAccount: transactions.counterAccount,
+      description: transactions.description,
+      rawDescription: transactions.rawDescription,
+      isManualTransfer: transactions.isManualTransfer,
+      transferType: transactions.transferType,
+    })
+    .from(transactions)
+    .where(
+      and(
+        isNull(transactions.transferPairId),
+        ne(transactions.account, classification.accountNumber),
+        eq(transactions.notTransfer, false),
+        eq(transactions.isReimbursement, false),
+        eq(transactions.excludeFromReports, false),
+        isNull(transactions.goalId),
+        isNull(transactions.debtId),
+        or(eq(transactions.manuallyCategorized, false), eq(transactions.isManualTransfer, true)),
+        gte(transactions.date, shiftDays(statement.from, -2)),
+        lte(transactions.date, shiftDays(statement.to, 2)),
+      ),
+    );
+  const bankRows = await db
+    .select({ accountNumber: banks.accountNumber, displayName: banks.displayName, matchNames: banks.matchNames, cardType: banks.cardType })
+    .from(banks);
+  const sqlite = (db as unknown as { $client: Database.Database }).$client;
+  const household = loadHousehold(sqlite);
+  const holderNames = holderName ? new Map([[classification.accountNumber, holderName]]) : new Map<string, string>();
+  const pairs = findTransferPairs([...candidateRows, ...otherRows], bankRows, household, holderNames, {
+    bancolombiaAccounts: loadBancolombiaAccounts(sqlite),
+  });
+  for (const [outId, inId] of pairs) {
+    if (rowIndexByFakeId.has(outId)) paired.add(rowIndexByFakeId.get(outId)!);
+    if (rowIndexByFakeId.has(inId)) paired.add(rowIndexByFakeId.get(inId)!);
+  }
+  for (const [, index] of rowIndexByFakeId) {
+    if (!paired.has(index)) pending.add(index);
+  }
+  return { paired, pending };
 }
 
 /** Fill an already-built preview with one account's matching results. */
 async function fillMatching(base: StatementPreview, classification: StatementClassification): Promise<StatementPreview> {
   const dateById = new Map(classification.candidates.map((c) => [c.id, c.date]));
+  const confirmation = await nequiConfirmationState(classification);
   let newCount = 0;
   const rows = classification.statement.rows.map((row, index) => {
     const knownId = classification.hashToId.get(classification.rowsMeta[index].parsed.hash) ?? null;
     const matchedId = classification.matchMap.get(index) ?? knownId;
     const status: "matched" | "new" = matchedId != null ? "matched" : "new";
     if (status === "new") newCount++;
+    const kind = confirmation.paired.has(index) ? "transfer" : classification.rowsMeta[index].kind;
     return previewRow(row, index, {
       matchedId,
       matchedDate: matchedId != null ? dateById.get(matchedId) ?? null : null,
       status,
-      kind: classification.rowsMeta[index].kind,
+      kind,
       hash: classification.rowsMeta[index].parsed.hash,
+      needsConfirmation: confirmation.pending.has(index),
     });
   });
 

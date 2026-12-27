@@ -30,6 +30,8 @@ export interface MoneyFacts {
   savedTransfer?: boolean;
   /** Matched to a recurring income: a salary or benefit, whatever its category. */
   knownIncome?: boolean;
+  /** Outgoing transfer to the holder's own name waiting for a pair or user decision. */
+  pendingOwnMove?: boolean;
 }
 
 export function isSpendingKind(kind: MoneyKind | undefined): kind is SpendingKind {
@@ -51,6 +53,7 @@ export function moneyKind(m: MoneyFacts): MoneyKind {
   if (m.isReimbursement) return m.direction === "income" && !m.outOfReports ? "paidBack" : null;
   if (m.savedTransfer) return "saved";
   if (m.outOfReports) return null;
+  if (m.pendingOwnMove) return null;
   if (m.categoryGroup === "savings") return "saved";
   if (m.direction !== "income") return spendingKind(m.budgetType);
   return m.categoryId != null || m.knownIncome ? "income" : "unresolved";

@@ -640,6 +640,11 @@ export function createSchema(sqlite: Database.Database): void {
   try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN alert_fingerprint TEXT`);
   } catch { /* column already exists */ }
+  // Optional time of day (YYYY-MM-DDTHH:MM) supplied by bank alerts or future phone
+  // notifications, used by lib/transfer-pairs.ts to match within a few minutes.
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN occurred_at TEXT`);
+  } catch { /* column already exists */ }
   // Foreign-currency alert conversion (lib/fx-trm.ts): original amount/currency and the
   // TRM that produced `amount`. Nullable; domestic rows keep NULL.
   try {

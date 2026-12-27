@@ -727,6 +727,7 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   addColumnIfMissing("transactions", "transfer_pair_id", "INTEGER REFERENCES transactions(id) ON DELETE SET NULL");
   addColumnIfMissing("transactions", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL");
   addColumnIfMissing("transactions", "alert_fingerprint", "TEXT");
+  addColumnIfMissing("transactions", "occurred_at", "TEXT");
   // Foreign-currency alert conversion (lib/fx-trm.ts), added before the month-lock
   // triggers below are ensured so a closed month and these columns coexist on upgrade.
   addColumnIfMissing("transactions", "original_amount", "REAL");

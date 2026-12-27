@@ -1,8 +1,11 @@
+import type Database from "better-sqlite3";
 import { db } from "@/db";
 import { banks, categories, categoryRules, merchants, recurringItems, transactions, transactionSplits } from "@/db/schema";
 import { eq, inArray, like, or } from "drizzle-orm";
 import type { Bank } from "@/db/schema";
 import { matchRules } from "@/lib/apply-rules";
+import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
+import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { guessMerchant } from "@/lib/recurring-prefill";
 import { resolveDisplayName } from "@/lib/friendly-names";
 
@@ -112,10 +115,12 @@ export async function getCategorySuggestions(ids: number[]): Promise<CategorySug
   const empty: CategorySuggestions = { suggested: [], names: [], total: 0, patterns: [], direction: null, similarIds: [], categorizedIds: [], merchantName: null, aiPick: null, rules: [] };
   if (ids.length === 0) return empty;
 
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
   const picked = await db
     .select({
       id: transactions.id,
       description: transactions.description,
+      rawDescription: transactions.rawDescription,
       customName: transactions.customName,
       amount: transactions.amount,
       direction: transactions.direction,
@@ -130,6 +135,13 @@ export async function getCategorySuggestions(ids: number[]): Promise<CategorySug
     .leftJoin(recurringItems, eq(transactions.recurringItemId, recurringItems.id))
     .where(inArray(transactions.id, ids));
   if (picked.length === 0) return empty;
+  if (picked.every((row) => isPendingOwnMoneyRow(row, holderNames))) {
+    return {
+      ...empty,
+      names: [...new Set(picked.map((r) => resolveDisplayName(r).trim()).filter(Boolean))],
+      total: picked.reduce((sum, r) => sum + (r.direction === "expense" ? -r.amount : r.amount), 0),
+    };
+  }
 
   const [rules, allBanks, allCategories] = await Promise.all([
     db.select().from(categoryRules),

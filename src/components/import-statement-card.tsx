@@ -43,7 +43,7 @@ interface Props {
   onPickAccount: (bankId: number) => void;
   onCancel: () => void;
   /** Confirm: only the "new" rows are written, nothing else. */
-  onConfirm: (bankId: number) => void;
+  onConfirm: (bankId: number, lastFourOrPhone?: string) => void;
 }
 
 const COLUMNS = "grid grid-cols-[104px_minmax(200px,2fr)_110px_minmax(150px,1fr)] items-center gap-3 px-3.5";
@@ -57,7 +57,14 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
   const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
   const [bankId, setBankId] = useState<string>(() => (preview.suggestedBankId != null ? String(preview.suggestedBankId) : ""));
+  const [phoneInput, setPhoneInput] = useState<string>(() =>
+    preview.statementFormat === "nequi" && preview.accountNumber ? preview.accountNumber.replace(/\D/g, "").slice(0, 15) : "",
+  );
   const isSavings = preview.savingsStatement === true;
+  const isNequi = preview.statementFormat === "nequi";
+  const selectedAccount = preview.accounts.find((account) => String(account.id) === bankId) ?? null;
+  const numberMismatch = isNequi && selectedAccount?.numberMismatch === true;
+  const askPhone = isNequi && selectedAccount != null && selectedAccount.hasMatchNames === false && !numberMismatch;
 
   const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const shortFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
@@ -104,6 +111,11 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
         return t("warnings.summaryMissing", {
           fields: (warning.missing ?? []).map((field) => t(`summaryFields.${field}`)).join(", "),
         });
+      case "unparsedRow":
+        return t("warnings.unparsedRow", {
+          date: warning.date ? short(warning.date) : "—",
+          text: warning.rawText ?? "",
+        });
     }
   };
 
@@ -126,7 +138,7 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
           <span className="flex flex-wrap items-center gap-2.5">
             <span className="min-w-0 truncate text-[15px] font-bold">{fileName}</span>
             <ClearChip tone="mint" icon={<IconCheck stroke={3} aria-hidden />}>
-              {isSavings ? t("savings.recognised") : t("recognised")}
+              {isNequi ? t("nequi.recognised") : isSavings ? t("savings.recognised") : t("recognised")}
             </ClearChip>
           </span>
           <span className="text-[13px] text-clear-ink-2">{meta}</span>
@@ -164,6 +176,35 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
           <IconChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-clear-muted" stroke={2.2} aria-hidden />
         </div>
       </ClearField>
+
+      {numberMismatch && (
+        <div role="alert" className="flex items-start gap-3 rounded-clear-tile bg-clear-butter p-4 text-clear-butter-ink">
+          <IconAlertTriangle className="mt-0.5 size-[18px] shrink-0" stroke={2.2} aria-hidden />
+          <p className="m-0 text-[13px] font-semibold leading-[1.45]">
+            {t("nequi.numberMismatch", { digits: (preview.accountNumber ?? "").slice(-4) })}
+          </p>
+        </div>
+      )}
+
+      {askPhone && (
+        <ClearField
+          label={t("nequi.lastFourLabel")}
+          htmlFor="import-nequi-phone"
+          hint={t("nequi.lastFourHint")}
+        >
+          <input
+            id="import-nequi-phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={15}
+            placeholder="3000000000"
+            value={phoneInput}
+            onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 15))}
+            className="h-12 w-full rounded-clear-row border-[1.5px] border-transparent bg-clear-tile px-4 font-clear text-[15px] font-semibold tracking-wider text-clear-ink tabular-nums outline-none focus:border-clear-ink sm:w-56"
+          />
+        </ClearField>
+      )}
 
       {matching ? (
         <div className="flex items-center gap-2 text-sm text-clear-muted" aria-live="polite">
@@ -212,7 +253,7 @@ export function ImportStatementCard({ preview, fileName, importing, matching, va
         </button>
         <button
           type="button"
-          onClick={() => onConfirm(Number(bankId))}
+          onClick={() => onConfirm(Number(bankId), askPhone && phoneInput.length >= 4 ? phoneInput : undefined)}
           disabled={importing || matching || !bankId || fresh.length === 0}
           className={clearButtonVariants()}
         >
@@ -266,8 +307,11 @@ function StatementGroup({
                 <Amount value={row.amount} sign="always" splitCents={false} className={cn("text-sm", row.amount > 0 && "text-clear-positive")} />
               </span>
               <span role="cell">
-                <ClearChip tone={row.status === "matched" ? "butter" : "mint"} className="h-[26px] px-2.5 text-xs">
-                  {t(`status.${row.status}`)}
+                <ClearChip
+                  tone={row.status === "matched" || row.needsConfirmation ? "butter" : "mint"}
+                  className="h-[26px] px-2.5 text-xs"
+                >
+                  {row.needsConfirmation ? t("status.toConfirm") : t(`status.${row.status}`)}
                 </ClearChip>
               </span>
             </div>

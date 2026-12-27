@@ -146,7 +146,56 @@ export function owesOnCard(account: { cardType: string | null; balance: number }
   return account.cardType === "creditcard" && account.balance < 0;
 }
 
-/** "No balance yet": a hand-kept account whose value was never entered. */
+/** A "No balance yet" hand-kept account whose value was never entered. */
 export function hasNoBalance(account: { value: number; lastUpdated: string | null }) {
   return account.value === 0 && !account.lastUpdated;
+}
+
+/** Keep digits only for a low-deposit mobile number (Nequi / Daviplata). */
+export function normalizePhoneDigits(raw: string | null | undefined): string {
+  return (raw ?? "").replace(/\D/g, "").slice(0, 15);
+}
+
+/** True when a matchNames entry is a full mobile phone number (7–15 digits, optional leading +). */
+export function isPhoneMatchEntry(value: string): boolean {
+  return /^\+?\d{7,15}$/.test(value.replace(/\s+/g, ""));
+}
+
+/** The mobile number stored in an account's matchNames, or "" when none is set. */
+export function extractPhoneFromMatchNames(names: readonly string[]): string {
+  const found = names.find((entry) => isPhoneMatchEntry(entry));
+  return found ? normalizePhoneDigits(found) : "";
+}
+
+/** True when an entry is the "*last4" alias generated for `phone`. */
+function isLastFourAliasFor(entry: string, phone: string): boolean {
+  if (phone.length < 4) return false;
+  return entry.trim() === `*${phone.slice(-4)}`;
+}
+
+/**
+ * Sync a low-deposit account's mobile number (and its "*last4" form) inside `matchNames`
+ * without touching unrelated aliases or changing `banks.accountNumber`.
+ */
+export function syncPhoneInMatchNames(
+  names: readonly string[],
+  phone: string,
+  previousPhone?: string,
+): string[] {
+  const prev = normalizePhoneDigits(previousPhone);
+  const next = normalizePhoneDigits(phone);
+  const kept = names.filter((entry) => {
+    const trimmed = entry.trim();
+    if (!trimmed) return false;
+    if (prev && (normalizePhoneDigits(trimmed) === prev && isPhoneMatchEntry(trimmed))) return false;
+    if (prev && isLastFourAliasFor(trimmed, prev)) return false;
+    if (next && (normalizePhoneDigits(trimmed) === next && isPhoneMatchEntry(trimmed))) return false;
+    if (next && isLastFourAliasFor(trimmed, next)) return false;
+    return true;
+  });
+  if (next.length >= 4) {
+    kept.push(next);
+    kept.push(`*${next.slice(-4)}`);
+  }
+  return kept;
 }

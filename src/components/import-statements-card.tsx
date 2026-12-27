@@ -187,6 +187,11 @@ export function ImportStatementsCard({
         return tStatement("warnings.summaryMissing", {
           fields: (warning.missing ?? []).map((field) => tStatement(`summaryFields.${field}`)).join(", "),
         });
+      case "unparsedRow":
+        return tStatement("warnings.unparsedRow", {
+          date: warning.date ? short(warning.date) : "—",
+          text: warning.rawText ?? "",
+        });
     }
   };
 

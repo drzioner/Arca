@@ -153,6 +153,10 @@ export const transactions = sqliteTable("transactions", {
   // payment on it. A record for the debt's money trail (src/lib/debt-trail.ts); it never
   // changes the debt's balance.
   debtId: integer("debt_id").references((): AnySQLiteColumn => debts.id, { onDelete: "set null" }),
+  // Date the bank booked it (YYYY-MM-DD); `occurredAt` keeps the time when an alert or
+  // phone notification supplies one (YYYY-MM-DDTHH:MM), so transfer pairing can match
+  // within a few minutes instead of falling back to ±1 day.
+  occurredAt: text("occurred_at"),
   // The fingerprint of a bank alert (POST /api/ingest) about money that was recorded
   // already, by a statement or by hand: the alert counts as seen and adds no second row.
   alertFingerprint: text("alert_fingerprint"),

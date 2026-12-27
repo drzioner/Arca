@@ -69,6 +69,11 @@ export interface StatementRow {
   reference?: string | null;
   /** Savings statements: the running balance after this movement (SALDO). */
   balance?: number | null;
+  /** Statement-derived merchant/recipient name; `undefined` uses deriveMerchantName. */
+  merchantName?: string | null;
+  /** True when the statement format itself proved this row is an own-money transfer
+   *  (e.g. Nequi recharge from Bancolombia or row to the holder's own name). */
+  statementTransfer?: boolean;
 }
 
 export interface CardStatement {
@@ -391,6 +396,8 @@ export interface StatementParsedRow {
   parsed: ParsedRow;
   kind: StatementRowKind;
   notes: string | null;
+  /** True when the statement format itself proved this row is an own-money transfer. */
+  statementTransfer?: boolean;
 }
 
 /**
@@ -424,9 +431,11 @@ export function buildStatementParsedRows(rows: StatementRow[], accountNumber: st
         reportedBalance: row.balance ?? null,
         originalAmount: row.originalAmount ?? null,
         originalCurrency: row.originalCurrency ?? null,
+        ...(row.merchantName !== undefined ? { merchantName: row.merchantName } : {}),
       },
       kind: row.kind,
       notes: row.notes,
+      ...(row.statementTransfer ? { statementTransfer: true } : {}),
     };
   });
 }

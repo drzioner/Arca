@@ -2214,7 +2214,8 @@
         "debitsMismatch": "Los cargos suman {actual}, pero TOTAL CARGOS dice {expected}.",
         "closingMismatch": "SALDO ANTERIOR + abonos − cargos da {expected}, pero SALDO ACTUAL dice {actual}.",
         "runningBalanceMismatch": "El saldo del {date} no cuadra: la suma da {expected} y el extracto dice {actual}.",
-        "summaryMissing": "Falta en el resumen: {fields}."
+        "summaryMissing": "Falta en el resumen: {fields}.",
+        "unparsedRow": "No se pudo leer una línea del {date}: {text}"
       },
       "summaryFields": {
         "openingBalance": "SALDO ANTERIOR",
@@ -2230,7 +2231,8 @@
       },
       "status": {
         "matched": "Ya registrada",
-        "new": "Nueva"
+        "new": "Nueva",
+        "toConfirm": "Por confirmar"
       },
       "matchedTo": "coincide con la registrada el {date}",
       "noDescription": "(sin descripción)",
@@ -2240,7 +2242,13 @@
       "cancel": "Cancelar",
       "confirm": "Añadir {count, plural, one {# movimiento} other {# movimientos}}",
       "confirmNone": "Nada que añadir",
-      "importing": "Añadiendo…"
+      "importing": "Añadiendo…",
+      "nequi": {
+        "recognised": "Extracto Nequi",
+        "lastFourLabel": "Número de celular o últimos 4 dígitos (opcional)",
+        "lastFourHint": "Se guarda con su forma *últimos4 en los otros nombres de la cuenta para que las salidas de Bancolombia lo reconozcan",
+        "numberMismatch": "El número de este extracto (termina en {digits}) no coincide con el número o celular guardado en esta cuenta. Revisa si elegiste la cuenta correcta; no se guardará el número automáticamente."
+      }
     },
     "batch": {
       "title": "Extractos seleccionados",
@@ -2664,7 +2672,11 @@
       "owedHint": "En positivo. Si lo cambias se corrige el saldo de la tarjeta.",
       "holder": "Titular",
       "holderJoint": "Cuenta conjunta",
-      "holderHint": "Solo informativo: no cambia permisos ni cuentas."
+      "holderHint": "Solo informativo: no cambia permisos ni cuentas.",
+      "phoneLabel": "Número de celular",
+      "phoneHint": "Solo dígitos. Se reconoce completo y como *últimos4 para detectar transferencias, y se muestra oculto en las listas.",
+      "phonePlaceholder": "3000000000",
+      "phoneClear": "Quitar número de celular"
     },
     "asset": {
       "addTitle": "Agregar una cuenta que llevas a mano",
@@ -6021,7 +6033,33 @@
       "submit": "Usar esta regla"
     },
     "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
-    "forLabel": "Para (opcional)"
+    "forLabel": "Para (opcional)",
+    "recharges": {
+      "title": "{count, plural, one {# recarga desde Bancolombia por confirmar} other {# recargas desde Bancolombia por confirmar}}",
+      "impact": "Neutras por ahora: no suman como ingreso ni como gasto hasta que decidas. El saldo de la cuenta ya es correcto.",
+      "selectAll": "Seleccionar todas",
+      "clearAll": "Quitar selección",
+      "ownBancolombia": "Es mi plata, desde mi Bancolombia",
+      "otherPerson": "Me la envió otra persona",
+      "refundOrLoan": "Es una devolución o préstamo",
+      "reimbursement": "Es una devolución",
+      "loanReceived": "Es un préstamo"
+    },
+    "holderMoves": {
+      "title": "{count, plural, one {# envío a tu nombre por confirmar} other {# envíos a tu nombre por confirmar}}",
+      "impact": "Neutro por ahora: no suma como gasto ni como ingreso hasta que decidas. El saldo de la cuenta ya es correcto.",
+      "ownMoney": "Es mi plata",
+      "otherPerson": "Se lo envié a otra persona"
+    },
+    "viewMode": {
+      "label": "Vista de revisión",
+      "single": "Uno por uno",
+      "grouped": "Por destinatario ({count})"
+    },
+    "grouped": {
+      "title": "Agrupados por destinatario",
+      "hint": "Elige la categoría o la etiqueta «Para» una sola vez para todos los movimientos pendientes de cada destinatario."
+    }
   },
   "categoryList": {
     "title": "Gastos por categoría",

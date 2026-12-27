@@ -65,7 +65,9 @@ function passwordExceptionCode(error: unknown): number | null {
 export async function extractPdfText(data: Uint8Array, password?: string): Promise<string> {
   let pdf;
   try {
-    pdf = await getDocumentProxy(data, password ? { password } : undefined);
+    // Copy before passing to pdf.js: it transfers/detaches the underlying ArrayBuffer,
+    // which would otherwise empty the caller's bytes before saving the original PDF.
+    pdf = await getDocumentProxy(data.slice(), password ? { password } : undefined);
   } catch (error) {
     const code = passwordExceptionCode(error);
     if (code === 1) throw new PdfPasswordError("needsPassword");

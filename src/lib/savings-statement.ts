@@ -33,7 +33,8 @@ export type SavingsWarningCode =
   | "creditsMismatch"
   | "debitsMismatch"
   | "closingMismatch"
-  | "runningBalanceMismatch";
+  | "runningBalanceMismatch"
+  | "unparsedRow";
 
 export interface SavingsWarning {
   code: SavingsWarningCode;
@@ -46,10 +47,18 @@ export interface SavingsWarning {
   /** 0-based row index and date, for a running-balance mismatch. */
   rowIndex?: number;
   date?: string;
+  /** Snippet of a movement line that could not be parsed, for "unparsedRow". */
+  rawText?: string;
 }
+
+export type SavingsStatementFormat = "bancolombia" | "nequi";
 
 export interface SavingsStatement {
   statementType: "savings";
+  /** Which bank layout produced this statement (defaults to "bancolombia"). */
+  statementFormat?: SavingsStatementFormat;
+  /** Account holder's printed name (when the layout prints one, e.g. Nequi). */
+  holderName?: string | null;
   accountNumber: string | null;
   /** Header period (DESDE/HASTA), else the movements' own range. */
   from: string | null;
@@ -92,15 +101,21 @@ function cell(row: string[] | undefined, index: number | null | undefined): stri
   return (row[index] ?? "").trim();
 }
 
-/** Parse a US-formatted amount ("-1,234.56", "$ 1,234.56", ".99") to cents. */
+/** Parse a US-formatted amount ("-1,234.56", "$-1,234.56", "-$1,234.56", "$ 1,234.50", ".99") to cents. */
 export function parseUsAmount(raw: string | null | undefined): number | null {
   if (raw == null) return null;
   let s = raw.trim().replace(/\s+/g, "");
   if (!s) return null;
   const opened = s.startsWith("(") && s.endsWith(")");
   if (opened) s = s.slice(1, -1);
-  s = s.replace(/^(?:US)?\$/i, "");
   let negative = opened;
+  if (s.startsWith("-")) {
+    negative = true;
+    s = s.slice(1);
+  } else if (s.startsWith("+")) {
+    s = s.slice(1);
+  }
+  s = s.replace(/^(?:US)?\$/i, "");
   if (s.startsWith("-")) {
     negative = true;
     s = s.slice(1);
@@ -249,21 +264,24 @@ function rowKind(name: string, amount: number): StatementRowKind {
   return "movement";
 }
 
-/** Shared ending for the XLSX and PDF readers: dates, summary checks and running balance. */
-function finishSavingsStatement(input: {
+/** Shared ending for savings statement readers: dates, summary checks and running balance. */
+export function finishSavingsStatement(input: {
   accountNumber: string | null;
   periodFrom: string | null;
   periodTo: string | null;
   summary: SavingsSummary;
   rows: StatementRow[];
+  statementFormat?: SavingsStatementFormat;
+  holderName?: string | null;
+  extraWarnings?: SavingsWarning[];
 }): SavingsStatement {
-  const { accountNumber, periodFrom, periodTo, summary, rows } = input;
-  const movementFrom = rows.reduce((min, row) => (row.date < min ? row.date : min), rows[0].date);
-  const movementTo = rows.reduce((max, row) => (row.date > max ? row.date : max), rows[0].date);
+  const { accountNumber, periodFrom, periodTo, summary, rows, statementFormat, holderName, extraWarnings = [] } = input;
+  const movementFrom = rows.length > 0 ? rows.reduce((min, row) => (row.date < min ? row.date : min), rows[0].date) : null;
+  const movementTo = rows.length > 0 ? rows.reduce((max, row) => (row.date > max ? row.date : max), rows[0].date) : null;
   const from = periodFrom ?? movementFrom;
   const to = periodTo ?? movementTo;
 
-  const warnings: SavingsWarning[] = [];
+  const warnings: SavingsWarning[] = [...extraWarnings];
   const missing: string[] = [];
   for (const field of ["openingBalance", "totalCredits", "totalDebits", "closingBalance"] as const) {
     if (summary[field] == null) missing.push(field);
@@ -281,6 +299,11 @@ function finishSavingsStatement(input: {
   }
   if (summary.openingBalance != null && summary.totalCredits != null && summary.totalDebits != null && summary.closingBalance != null) {
     const expectedClosing = roundToCents(summary.openingBalance + summary.totalCredits - summary.totalDebits);
+    if (!moneyEqual(expectedClosing, summary.closingBalance)) {
+      warnings.push({ code: "closingMismatch", expected: expectedClosing, actual: summary.closingBalance });
+    }
+  } else if (summary.openingBalance != null && summary.closingBalance != null) {
+    const expectedClosing = roundToCents(summary.openingBalance + movementCredits - movementDebits);
     if (!moneyEqual(expectedClosing, summary.closingBalance)) {
       warnings.push({ code: "closingMismatch", expected: expectedClosing, actual: summary.closingBalance });
     }
@@ -303,6 +326,8 @@ function finishSavingsStatement(input: {
 
   return {
     statementType: "savings",
+    ...(statementFormat ? { statementFormat } : {}),
+    ...(holderName !== undefined ? { holderName } : {}),
     accountNumber,
     from,
     to,

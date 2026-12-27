@@ -8,19 +8,35 @@
 //    comes from the positive VALOR) and gets an income category when one matches.
 // Everything is recomputed here, never trusted from the client.
 
-import { eq, inArray, and, sql } from "drizzle-orm";
+import type Database from "better-sqlite3";
+import { eq, inArray, and, between, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { banks, categories, transactions, vermogenAccounts } from "@/db/schema";
+import { appSettings, banks, categories, recurringItems, transactions, vermogenAccounts } from "@/db/schema";
 import type { StatementParsedRow } from "@/lib/card-statement";
 import { classifyStatement, rememberSavingsAccount } from "@/lib/statement-preview";
 import { importParsedRows, type ImportResult } from "@/lib/import-rows";
 import { interestIncomeCategoryId } from "@/lib/known-income";
 import { explainMatchedRows } from "@/lib/statement-own-money";
-import { findOwnAccountTransfer, isHandKeptTransferTarget, normalizeAccountNumber } from "@/lib/internal-transfers";
+import {
+  findOwnAccountTransfer,
+  isHandKeptTransferTarget,
+  normalizeAccountNumber,
+  notInternalTransferCondition,
+  pairNewTransfers,
+} from "@/lib/internal-transfers";
 import { BANK_CARD_TRANSFER_KIND, HAND_KEPT_TRANSFER_KIND } from "@/lib/account-names";
 import { isValidISODate } from "@/lib/date-valid";
+import { shiftDate } from "@/lib/date-range";
+import { hasNoDueDates } from "@/lib/bill-match";
+import { occurrencesBetween } from "@/lib/recurring-occurrence";
+import { recurringItemPatterns } from "@/lib/recurring-patterns";
+import { amountSatisfiesRecurringItem } from "@/lib/recurring-match";
+import { BILL_DAYS } from "@/lib/recorded-alerts";
+import { autoTagSpendFor } from "@/lib/spend-tags";
 import { recordReportedBalance } from "@/lib/reported-balances";
+import { isPendingOwnMoneyRow, NEQUI_HOLDER_SETTING_PREFIX } from "@/lib/nequi-statement";
 import { parseSavingsStatementFromXlsx, type SavingsStatement } from "@/lib/savings-statement";
+import { loadNequiHolderNames, SAVINGS_FORMAT_SETTING_PREFIX } from "@/lib/transfer-pairs";
 
 export type SavingsImportResult = ImportResult;
 
@@ -42,8 +58,22 @@ export async function importSavingsStatement(statement: SavingsStatement, bankId
       !classification.hashToId.has(meta.parsed.hash),
   );
 
+  if (statement.statementFormat === "nequi" && statement.holderName) {
+    await db
+      .insert(appSettings)
+      .values({ key: NEQUI_HOLDER_SETTING_PREFIX + accountNumber, value: statement.holderName.trim() })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value: statement.holderName.trim() } });
+  }
+  await db
+    .insert(appSettings)
+    .values({ key: SAVINGS_FORMAT_SETTING_PREFIX + bankId, value: statement.statementFormat ?? "bancolombia" })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: statement.statementFormat ?? "bancolombia" } });
   const result = await importParsedRows(fresh.map((meta) => meta.parsed), { source: "csv_import" });
-  await patchInsertedRows(fresh, result.insertedIds);
+  const markedTransfer = await patchInsertedRows(fresh, result.insertedIds);
+  if (markedTransfer || statement.statementFormat === "nequi") pairNewTransfers();
+  if (statement.statementFormat === "nequi" && result.insertedIds.length > 0) {
+    await linkNequiRecurringBills(result.insertedIds);
+  }
   await explainMatchedRows(classification);
   if (statement.summary.closingBalance != null && statement.to) await recordReportedBalance(bankId, statement.to, statement.summary.closingBalance);
   await rememberSavingsAccount(statement.accountNumber, bankId);
@@ -65,8 +95,8 @@ const fold = (value: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: number[]): Promise<void> {
-  if (fresh.length === 0 || insertedIds.length === 0) return;
+async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: number[]): Promise<boolean> {
+  if (fresh.length === 0 || insertedIds.length === 0) return false;
 
   const hashes = fresh.map((meta) => meta.parsed.hash);
   const inserted = await db
@@ -100,6 +130,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
     .where(eq(vermogenAccounts.active, true));
   const handKept = handKeptRows.filter((account) => isHandKeptTransferTarget(account.type));
 
+  let markedTransfer = false;
   for (const meta of fresh) {
     const row = byHash.get(meta.parsed.hash);
     if (!row || !freshIds.has(row.id)) continue;
@@ -130,6 +161,7 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
         patch.categoryId = null;
         patch.merchantId = null;
         patch.spendTagId = null;
+        markedTransfer = true;
         // What the text itself said (a card payment, an advance, a loan) stays.
         if (matched && row.transferType == null) {
           const transferType =
@@ -138,6 +170,11 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
                 (matched.account.cardType ? BANK_CARD_TRANSFER_KIND[matched.account.cardType] ?? null : null)
               : HAND_KEPT_TRANSFER_KIND[matched.account.type as keyof typeof HAND_KEPT_TRANSFER_KIND] ?? null;
           if (transferType) patch.transferType = transferType;
+        } else if (!matched && row.transferType == null && meta.statementTransfer) {
+          // A statement-verified own-money transfer (e.g. Nequi recharge or holder name)
+          // stores "other" so transfer-pairs.ts can pair it without tripping the
+          // third-person name guard on the holder's printed name.
+          patch.transferType = "other";
         }
         break;
       }
@@ -166,6 +203,98 @@ async function patchInsertedRows(fresh: StatementParsedRow[], insertedIds: numbe
       await db.update(transactions).set({ ...patch }).where(eq(transactions.id, row.id));
     }
   }
+  return markedTransfer;
+}
+
+/**
+ * Links newly inserted Nequi expense rows (sends and bills) to active unpatterned
+ * recurring bills when amount and date (±5 days of a due date) match unambiguously.
+ */
+async function linkNequiRecurringBills(insertedIds: number[]): Promise<void> {
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
+  const newRows = (
+    await db
+      .select({
+        id: transactions.id,
+        date: transactions.date,
+        amount: transactions.amount,
+        direction: transactions.direction,
+        account: transactions.account,
+        description: transactions.description,
+        rawDescription: transactions.rawDescription,
+        categoryId: transactions.categoryId,
+        manuallyCategorized: transactions.manuallyCategorized,
+        isManualTransfer: transactions.isManualTransfer,
+        isReimbursement: transactions.isReimbursement,
+        recurringItemId: transactions.recurringItemId,
+      })
+      .from(transactions)
+      .where(
+        and(
+          inArray(transactions.id, insertedIds),
+          eq(transactions.direction, "expense"),
+          notInternalTransferCondition,
+          eq(transactions.isReimbursement, false),
+          isNull(transactions.recurringItemId),
+        ),
+      )
+  ).filter((row) => !isPendingOwnMoneyRow(row, holderNames));
+  if (newRows.length === 0) return;
+
+  const items = (
+    await db
+      .select()
+      .from(recurringItems)
+      .where(and(eq(recurringItems.active, true), ne(recurringItems.type, "income")))
+  ).filter((item) => recurringItemPatterns(item).length === 0 && !hasNoDueDates(item));
+  if (items.length === 0) return;
+
+  const fitsAmount = (row: (typeof newRows)[number], item: (typeof items)[number]) => {
+    if (item.matchAmount != null || item.matchAmountMin != null || item.matchAmountMax != null) {
+      return amountSatisfiesRecurringItem(row.amount, item);
+    }
+    return item.amount != null && Math.abs(Math.abs(row.amount) - Math.abs(item.amount)) <= 0.01;
+  };
+
+  const candidates = newRows.map((row) => ({
+    row,
+    due: items.flatMap((item) =>
+      fitsAmount(row, item)
+        ? occurrencesBetween(item, shiftDate(row.date, -BILL_DAYS), shiftDate(row.date, BILL_DAYS)).map((date) => ({ item, date }))
+        : [],
+    ),
+  }));
+
+  const linkedIds: number[] = [];
+  for (const { row, due } of candidates) {
+    if (due.length !== 1) continue;
+    const [{ item, date }] = due;
+    const sameDueCount = candidates.filter((other) =>
+      other.due.some((d) => d.item.id === item.id && d.date === date),
+    ).length;
+    if (sameDueCount !== 1) continue;
+    const [already] = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.recurringItemId, item.id),
+          between(transactions.date, shiftDate(date, -BILL_DAYS), shiftDate(date, BILL_DAYS)),
+        ),
+      )
+      .limit(1);
+    if (already) continue;
+    const setCategory = item.categoryId != null && !row.manuallyCategorized;
+    await db
+      .update(transactions)
+      .set({
+        recurringItemId: item.id,
+        ...(setCategory ? { categoryId: item.categoryId } : {}),
+      })
+      .where(eq(transactions.id, row.id));
+    linkedIds.push(row.id);
+  }
+  if (linkedIds.length > 0) await autoTagSpendFor(linkedIds);
 }
 
 function findInterestExpenseCategory(rows: CategoryRow[]): number | null {

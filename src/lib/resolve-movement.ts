@@ -94,3 +94,113 @@ export async function resolveMovement(input: MovementDecision): Promise<{ error?
   }
   return {};
 }
+
+export type PendingRechargeDecision = "own_bancolombia" | "other_person" | "reimbursement" | "loan_received";
+
+/** The household's default "Other Income" category (renamed or not), else any income category. */
+async function otherIncomeCategoryId(): Promise<number | null> {
+  const rows = await db.select({ id: categories.id, group: categories.group, isGroup: categories.isGroup, configKey: categories.configKey }).from(categories);
+  const byKey = rows.find((row) => !row.isGroup && row.configKey === "Other Income");
+  if (byKey) return byKey.id;
+  return rows.find((row) => !row.isGroup && row.group === "income")?.id ?? null;
+}
+
+/**
+ * Bulk decision for unmatched incoming recharges (e.g. "Recarga desde Bancolombia"):
+ *   - "own_bancolombia": own-money transfer (never income/spending; may still pair later);
+ *   - "other_person": income from somebody else (`notTransfer = true`, never paired later);
+ *   - "reimbursement": paid back (`isReimbursement = true, notTransfer = true`, never income, never paired);
+ *   - "loan_received": borrowed (`isManualTransfer = true, transferType = 'loan_received'`, never income, never paired).
+ */
+export async function resolvePendingRechargesBulk(input: {
+  ids: number[];
+  decision: PendingRechargeDecision;
+  categoryId?: number | null;
+  note?: string | null;
+}): Promise<{ updated: number; skippedLocked: number; error?: MovementDecisionError }> {
+  const validIds = [...new Set(input.ids.filter((id) => Number.isInteger(id) && id > 0))];
+  if (validIds.length === 0) return { updated: 0, skippedLocked: 0, error: "invalid" };
+  const note = input.note === undefined ? undefined : input.note?.trim().slice(0, MOVEMENT_NOTE_MAX) || null;
+  const incomeCategory =
+    input.decision === "other_person"
+      ? (input.categoryId ?? (await otherIncomeCategoryId()))
+      : null;
+
+  let updated = 0;
+  let skippedLocked = 0;
+  for (const id of validIds) {
+    const [row] = await db
+      .select({ id: transactions.id, direction: transactions.direction })
+      .from(transactions)
+      .where(eq(transactions.id, id));
+    if (!row) continue;
+    if (await isTransactionMonthClosed(id)) {
+      skippedLocked++;
+      continue;
+    }
+
+    if (input.decision === "own_bancolombia") {
+      const res = await resolveMovement({ id, choice: "own_account", ...(note !== undefined ? { note } : {}) });
+      if (!res.error) updated++;
+    } else if (input.decision === "other_person" && row.direction === "expense") {
+      // Outgoing holder-named move sent to someone else: counts as spending without
+      // assigning an income category.
+      await removeCounterpartForOriginal(id);
+      breakTransferPair(id);
+      await db
+        .update(transactions)
+        .set({
+          isManualTransfer: false,
+          notTransfer: true,
+          transferType: null,
+          isReimbursement: false,
+          categoryId: input.categoryId ?? null,
+          manuallyCategorized: true,
+          aiSuggestedCategoryId: null,
+          ...(note !== undefined ? { notes: note } : {}),
+        })
+        .where(eq(transactions.id, id));
+      updated++;
+    } else if (row.direction !== "income") {
+      continue;
+    } else if (input.decision === "loan_received") {
+      const res = await resolveMovement({ id, choice: "loan_received", ...(note !== undefined ? { note } : {}) });
+      if (!res.error) updated++;
+    } else if (input.decision === "reimbursement") {
+      await removeCounterpartForOriginal(id);
+      breakTransferPair(id);
+      await db
+        .update(transactions)
+        .set({
+          isManualTransfer: false,
+          notTransfer: true,
+          transferType: null,
+          isReimbursement: true,
+          categoryId: null,
+          manuallyCategorized: true,
+          aiSuggestedCategoryId: null,
+          ...(note !== undefined ? { notes: note } : {}),
+        })
+        .where(eq(transactions.id, id));
+      updated++;
+    } else if (input.decision === "other_person") {
+      await removeCounterpartForOriginal(id);
+      breakTransferPair(id);
+      await db
+        .update(transactions)
+        .set({
+          isManualTransfer: false,
+          notTransfer: true,
+          transferType: null,
+          isReimbursement: false,
+          categoryId: incomeCategory,
+          manuallyCategorized: true,
+          aiSuggestedCategoryId: null,
+          ...(note !== undefined ? { notes: note } : {}),
+        })
+        .where(eq(transactions.id, id));
+      updated++;
+    }
+  }
+  return { updated, skippedLocked };
+}

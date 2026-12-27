@@ -25,6 +25,12 @@ export interface ParsedRow {
   originalCurrency?: string | null;
   fxRate?: number | null;
   fxRateDate?: string | null;
+  /** Optional timestamp (YYYY-MM-DDTHH:MM) from a bank alert or phone notification. */
+  occurredAt?: string | null;
+  /** Statement-derived merchant/recipient name (e.g. Nequi PDFs strip "Para ", "De ",
+   *  "PAGO EN QR BRE-B:"). `undefined` falls back to deriveMerchantName; `null` forces
+   *  no merchant profile (e.g. an empty QR payee or an ATM withdrawal). */
+  merchantName?: string | null;
 }
 
 export interface BankParser {

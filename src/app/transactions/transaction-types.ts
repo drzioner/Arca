@@ -101,6 +101,8 @@ export type TransactionDetail = {
   bankCardType: string | null;
   notes?: string | null;
   isReimbursement?: boolean | number;
+  notTransfer?: boolean | number;
+  manuallyCategorized?: boolean | number;
   isInternalTransfer?: boolean | number;
   transferType?: string | null;
   isSplit?: boolean | number;

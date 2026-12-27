@@ -1,9 +1,12 @@
+import type Database from "better-sqlite3";
 import { db } from "@/db";
 import { merchantPatterns, merchants, transactions } from "@/db/schema";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { deriveMerchantName, normalizeMerchantKey } from "@/lib/merchant-name";
 import { detectBrandIcon } from "@/lib/auto-brand";
 import { notInternalTransferCondition } from "@/lib/internal-transfers";
+import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
+import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { loadMovements } from "@/lib/money-flow";
 import { isSpendingKind } from "@/lib/money-kind";
 import { roundToCents } from "@/lib/transaction-splits";
@@ -148,13 +151,22 @@ export async function setMerchantPatterns(merchantId: number, patterns: { patter
   if (kept.length === 0) return 0;
   await db.insert(merchantPatterns).values(kept.map((p) => ({ merchantId, ...p })));
 
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
   const rows = await db
-    .select({ id: transactions.id, description: transactions.description, rawDescription: transactions.rawDescription, merchantId: transactions.merchantId })
+    .select({
+      id: transactions.id,
+      direction: transactions.direction,
+      account: transactions.account,
+      description: transactions.description,
+      rawDescription: transactions.rawDescription,
+      merchantId: transactions.merchantId,
+    })
     .from(transactions)
     .where(notInternalTransferCondition);
   let linked = 0;
   for (const row of rows) {
     if (row.merchantId === merchantId) continue;
+    if (isPendingOwnMoneyRow(row, holderNames)) continue;
     const hit = kept.some(
       (p) => descriptionMatches(row.description, p.pattern, p.matchType) || (!!row.rawDescription && descriptionMatches(row.rawDescription, p.pattern, p.matchType)),
     );
@@ -168,12 +180,15 @@ export async function setMerchantPatterns(merchantId: number, patterns: { patter
 /** Assigns merchants to transactions that don't have one yet — the backfill for rows
  * imported before this feature existed, and the safety net for any insert path that
  * forgot to set one. Safe to call repeatedly: it only touches merchant_id IS NULL rows
- * and never overwrites a manual assignment. Internal transfers are skipped — a transfer
- * between your own accounts has no merchant by definition. */
+ * and never overwrites a manual assignment. Internal transfers, wallet recharges from
+ * a bank and holder-named rows are skipped — they have no shop profile. */
 export async function assignMissingMerchants(limit = 5000): Promise<number> {
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
   const rows = await db
     .select({
       id: transactions.id,
+      direction: transactions.direction,
+      account: transactions.account,
       description: transactions.description,
       rawDescription: transactions.rawDescription,
     })
@@ -184,6 +199,7 @@ export async function assignMissingMerchants(limit = 5000): Promise<number> {
 
   let assigned = 0;
   for (const row of rows) {
+    if (isPendingOwnMoneyRow(row, holderNames)) continue;
     const merchantId = await resolveMerchantIdFor(row);
     if (merchantId == null) continue;
     await db.update(transactions).set({ merchantId }).where(eq(transactions.id, row.id));

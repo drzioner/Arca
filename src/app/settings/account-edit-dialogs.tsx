@@ -36,7 +36,19 @@ import { parseMoneyInput } from "@/lib/money-input";
 import { formatEur, getCurrentCurrency } from "@/lib/format";
 import { roundToCents } from "@/lib/transaction-splits";
 import { TRANSFER_TYPES } from "@/lib/transfer-types";
-import { MIN_MATCH_NAME_LENGTH, BANK_CARD_TYPES, hasNoBalance, isBankCardType, ledgerBalance, parseMatchNames, type HandKeptType } from "@/lib/account-names";
+import {
+  MIN_MATCH_NAME_LENGTH,
+  BANK_CARD_TYPES,
+  extractPhoneFromMatchNames,
+  hasNoBalance,
+  isBankCardType,
+  isPhoneMatchEntry,
+  ledgerBalance,
+  normalizePhoneDigits,
+  parseMatchNames,
+  syncPhoneInMatchNames,
+  type HandKeptType,
+} from "@/lib/account-names";
 import { cn } from "@/lib/utils";
 import type { Bank, VermogenAccount } from "@/db/schema";
 import { MoneyText } from "@/components/clear/money";
@@ -482,7 +494,15 @@ function BankFormBody({
   const limits = isCard
     ? { creditLimit: parseMoneyInput(creditLimitExpr), statementDay: statementDay || null, paymentDueDay: paymentDueDay || null }
     : { overdraftLimit: parseMoneyInput(overdraftExpr) };
-  const [matchNames, setMatchNames] = useState(() => parseMatchNames(bank?.matchNames));
+  const initialMatchNames = parseMatchNames(bank?.matchNames);
+  const initialPhone = extractPhoneFromMatchNames(initialMatchNames);
+  const [phone, setPhone] = useState(initialPhone);
+  const [matchNames, setMatchNames] = useState(() =>
+    initialPhone
+      ? initialMatchNames.filter((entry) => !isPhoneMatchEntry(entry) && entry.trim() !== `*${initialPhone.slice(-4)}`)
+      : initialMatchNames,
+  );
+  const isLowDeposit = cardType === "low_deposit";
   // Edited here for a savings account only (asksSetAside); the whole list when adding.
   const [transferKind, setTransferKind] = useState(bank?.transferKind ?? "");
   // A savings account may be the everyday one: only its owner knows if money is set aside in it.
@@ -558,7 +578,7 @@ function BankFormBody({
           ...(asksSetAside ? { transferKind: transferKind || null } : {}),
           includeInNetWorth,
           ...limits,
-          matchNames,
+          matchNames: isLowDeposit || initialPhone ? syncPhoneInMatchNames(matchNames, phone, initialPhone) : matchNames,
         }),
       });
       onSaved(await res.json());
@@ -580,7 +600,7 @@ function BankFormBody({
           transferKind: transferKind || null,
           includeInNetWorth,
           ...limits,
-          matchNames,
+          matchNames: isLowDeposit ? syncPhoneInMatchNames(matchNames, phone) : matchNames,
         }),
       });
       onSaved(await res.json());
@@ -652,6 +672,38 @@ function BankFormBody({
             autoComplete="off"
             className="font-bold tracking-[0.02em] tabular-nums"
           />
+        </ClearField>
+      )}
+
+      {isLowDeposit && (
+        <ClearField
+          label={t("bank.phoneLabel")}
+          htmlFor={`${ids}-phone`}
+          hint={t("bank.phoneHint")}
+        >
+          <div className={cn(FIELD_BOX, "pr-1.5")}>
+            <input
+              id={`${ids}-phone`}
+              type="tel"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={15}
+              value={phone}
+              onChange={(e) => setPhone(normalizePhoneDigits(e.target.value))}
+              placeholder={t("bank.phonePlaceholder")}
+              className="min-w-0 flex-1 border-none bg-transparent p-0 font-clear text-[15px] font-bold tracking-[0.02em] text-clear-ink tabular-nums outline-none placeholder:font-semibold placeholder:text-clear-placeholder"
+            />
+            {phone && (
+              <button
+                type="button"
+                onClick={() => setPhone("")}
+                aria-label={t("bank.phoneClear")}
+                className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }), "size-9 text-clear-muted hover:bg-clear-line hover:text-clear-ink")}
+              >
+                <IconX aria-hidden />
+              </button>
+            )}
+          </div>
         </ClearField>
       )}
 

@@ -2214,7 +2214,8 @@
         "debitsMismatch": "De afschrijvingen tellen op tot {actual}, maar TOTAL CARGOS zegt {expected}.",
         "closingMismatch": "Beginsaldo + bijschrijvingen − afschrijvingen geeft {expected}, maar SALDO ACTUAL zegt {actual}.",
         "runningBalanceMismatch": "Het saldo op {date} klopt niet: de doorlopende som geeft {expected} en het afschrift zegt {actual}.",
-        "summaryMissing": "Ontbreekt in het overzicht: {fields}."
+        "summaryMissing": "Ontbreekt in het overzicht: {fields}.",
+        "unparsedRow": "Kon een regel op {date} niet lezen: {text}"
       },
       "summaryFields": {
         "openingBalance": "SALDO ANTERIOR",
@@ -2230,7 +2231,8 @@
       },
       "status": {
         "matched": "Al opgeschreven",
-        "new": "Nieuw"
+        "new": "Nieuw",
+        "toConfirm": "Nog te bevestigen"
       },
       "matchedTo": "komt overeen met die van {date}",
       "noDescription": "(geen omschrijving)",
@@ -2240,7 +2242,13 @@
       "cancel": "Annuleren",
       "confirm": "{count, plural, one {# beweging toevoegen} other {# bewegingen toevoegen}}",
       "confirmNone": "Niets toe te voegen",
-      "importing": "Toevoegen…"
+      "importing": "Toevoegen…",
+      "nequi": {
+        "recognised": "Nequi-afschrift",
+        "lastFourLabel": "Mobiel nummer of laatste 4 cijfers (optioneel)",
+        "lastFourHint": "Opgeslagen met *laatste4 bij de andere namen van deze rekening zodat Bancolombia-overboekingen deze herkennen",
+        "numberMismatch": "Het nummer van dit afschrift (eindigend op {digits}) wijkt af van het nummer of mobiele nummer op deze rekening. Controleer of je de juiste rekening koos; het nummer wordt niet overschreven."
+      }
     },
     "batch": {
       "title": "Geselecteerde afschriften",
@@ -2664,7 +2672,11 @@
       "owedHint": "Als positief bedrag. Wijzigen corrigeert het saldo van de kaart.",
       "holder": "Houder",
       "holderJoint": "Gezamenlijke rekening",
-      "holderHint": "Alleen ter informatie: het verandert geen rechten of rekeningen."
+      "holderHint": "Alleen ter informatie: het verandert geen rechten of rekeningen.",
+      "phoneLabel": "Mobiel nummer",
+      "phoneHint": "Alleen cijfers. Herkend als volledig nummer en als *laatste4 voor overboekingen, gemaskeerd getoond in lijsten.",
+      "phonePlaceholder": "3000000000",
+      "phoneClear": "Mobiel nummer verwijderen"
     },
     "asset": {
       "addTitle": "Zelf bijgehouden rekening toevoegen",
@@ -6021,7 +6033,33 @@
       "submit": "Deze regel gebruiken"
     },
     "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
-    "forLabel": "Voor (optioneel)"
+    "forLabel": "Voor (optioneel)",
+    "recharges": {
+      "title": "{count, plural, one {# openstaande opwaardering van Bancolombia} other {# openstaande opwaarderingen van Bancolombia}}",
+      "impact": "Voorlopig neutraal: telt niet mee als inkomen of uitgave totdat je kiest. Het rekeningsaldo klopt al.",
+      "selectAll": "Alles selecteren",
+      "clearAll": "Selectie wissen",
+      "ownBancolombia": "Eigen geld, van mijn Bancolombia",
+      "otherPerson": "Van iemand anders gekregen",
+      "refundOrLoan": "Terugbetaling of lening",
+      "reimbursement": "Het is een terugbetaling",
+      "loanReceived": "Het is een lening"
+    },
+    "holderMoves": {
+      "title": "{count, plural, one {# uitgaande overboeking op jouw naam te bevestigen} other {# uitgaande overboekingen op jouw naam te bevestigen}}",
+      "impact": "Voorlopig neutraal: telt niet mee als uitgave of inkomen totdat je kiest. Het rekeningsaldo klopt al.",
+      "ownMoney": "Het is mijn geld",
+      "otherPerson": "Naar iemand anders gestuurd"
+    },
+    "viewMode": {
+      "label": "Overzichtsweergave",
+      "single": "Één voor één",
+      "grouped": "Per ontvanger ({count})"
+    },
+    "grouped": {
+      "title": "Gegroepeerd per ontvanger",
+      "hint": "Kies een categorie of “Voor”-label één keer voor alle openstaande bewegingen van dezelfde ontvanger."
+    }
   },
   "categoryList": {
     "title": "Uitgaven per categorie",

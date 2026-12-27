@@ -4,6 +4,7 @@ import { findMatchingProfile } from "@/lib/import-profiles";
 import { buildStatementPreviewForRawId, buildStatementPreview, buildSavingsStatementPreview } from "@/lib/statement-preview";
 import { extractPdfText, PdfPasswordError } from "@/lib/pdf-text";
 import { isCardStatementText } from "@/lib/card-statement";
+import { parseNequiStatementPdf } from "@/lib/nequi-statement";
 import { parseSavingsStatementFromXlsx, parseSavingsStatementPdf } from "@/lib/savings-statement";
 import { MAX_XLSX_BYTES, XlsxError } from "@/lib/xlsx";
 import { requireAuth } from "@/lib/auth";
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
     }
     const cardPreview = isCardStatementText(text) ? await buildStatementPreview(text, null, undefined, source) : null;
     if (cardPreview) return NextResponse.json(cardPreview);
+    const nequiStatement = parseNequiStatementPdf(text);
+    if (nequiStatement) return NextResponse.json(await buildSavingsStatementPreview(nequiStatement, null, undefined, source));
     const savingsStatement = parseSavingsStatementPdf(text);
     if (savingsStatement) return NextResponse.json(await buildSavingsStatementPreview(savingsStatement, null, undefined, source));
     return NextResponse.json({ error: "pdfUnrecognised" }, { status: 422 });

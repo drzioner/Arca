@@ -8,6 +8,8 @@ import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match
 import { isHandKeptTransferTarget, isOwnAccountTransfer, normalizeAccountNumber, pairNewTransfers } from "@/lib/internal-transfers";
 import { loadHousehold, ownMoneyPatch } from "@/lib/household";
 import { deniesOwnMoney, isThirdPersonTransfer, ownMoneyKind } from "@/lib/own-money";
+import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
+import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { knownIncomeCategoryId } from "@/lib/known-income";
 import { claimRecorded } from "@/lib/recorded-alerts";
 import { markJointPaybacks } from "@/lib/joint-accounts";
@@ -67,6 +69,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   const handKept = await db.select().from(vermogenAccounts).where(eq(vermogenAccounts.active, true));
   const handKeptTargets = handKept.filter((v) => isHandKeptTransferTarget(v.type));
   const household = loadHousehold((db as unknown as { $client: Database.Database }).$client);
+  const holderNames = loadNequiHolderNames((db as unknown as { $client: Database.Database }).$client);
 
   // Build banksByAccountNumber map for matchRules
   const banksByAccountNumber = new Map(
@@ -75,7 +78,14 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
 
   // 2. Build a "memory" map: description → categoryId from previously categorised transactions.
   const learned = await db
-    .select({ id: transactions.id, description: transactions.description, direction: transactions.direction, categoryId: transactions.categoryId })
+    .select({
+      id: transactions.id,
+      description: transactions.description,
+      rawDescription: transactions.rawDescription,
+      direction: transactions.direction,
+      account: transactions.account,
+      categoryId: transactions.categoryId,
+    })
     .from(transactions)
     .where(isNotNull(transactions.categoryId))
     .orderBy(sql`${transactions.date} desc`);
@@ -83,10 +93,12 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   const splitTransactionIds = new Set(splitRows.map((row) => row.transactionId));
 
   // Per direction: what a transfer to somebody was for says nothing about money from them.
+  // Recharges from a bank and holder-named rows never teach other rows with the same text.
   const learnedMap = new Map<string, number>();
   const learnedKey = (name: string, direction: string) => `${direction}|${name.toLowerCase()}`;
   for (const row of learned) {
     if (splitTransactionIds.has(row.id)) continue;
+    if (isPendingOwnMoneyRow(row, holderNames)) continue;
     const key = learnedKey(row.description, row.direction);
     if (!learnedMap.has(key)) learnedMap.set(key, row.categoryId!);
   }
@@ -133,6 +145,9 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   // Ids of the rows this import inserted — the auto-categorised count is read back from
   // them after the closing rule pass, so it reports what actually stayed categorised.
   const insertedIds: number[] = [];
+  // Rows whose statement parser explicitly forced no merchant (ATM withdrawals, empty QR
+  // payees, pending recharges, holder-named rows): never fabricate a shop profile for them.
+  const keepMerchantNullIds = new Set<number>();
 
   for (const row of rows) {
     // transactions.date has no CHECK constraint, and the insert below is wrapped in a
@@ -150,9 +165,17 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       continue;
     }
 
+    // A wallet recharge from a bank or a row named like the account holder must never
+    // inherit a previous decision, match a category/recurring rule or get a merchant.
+    const rowAccount = normalizeAccountNumber(row.account);
+    const pendingOwnMove = isPendingOwnMoneyRow(
+      { direction: row.direction, account: rowAccount, description: row.name, rawDescription: row.description },
+      holderNames,
+    );
+
     // A matching recurring item (specific pattern + optional amount) sets both the
     // category and the recurringItemId link, taking priority over generic guessing.
-    const recurringMatch = matchRecurringItem(row.name, row.amount, recurringMatchers);
+    const recurringMatch = pendingOwnMove ? null : matchRecurringItem(row.name, row.amount, recurringMatchers);
 
     // Detect incoming Tikkies (reimbursements) — "Tikkie" in name or description + income
     // direction — plus the standing paybacks of a shared bill, flagged on their recurring
@@ -160,10 +183,10 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // the shared bill's own outgoing charge must never be flagged.
     const isTikkie = (row.name + " " + row.description).toLowerCase().includes("tikkie");
     const isReimbursement =
-      row.direction === "income" && (isTikkie || recurringMatch?.isReimbursement === true);
+      !pendingOwnMove && row.direction === "income" && (isTikkie || recurringMatch?.isReimbursement === true);
     // Own money by the bank's own words (a card payment, an advance, a top-up), known
     // before the other leg arrives. A recurring income is a salary whatever its text says.
-    const leg = { direction: row.direction, account: normalizeAccountNumber(row.account), counterAccount: normalizeAccountNumber(row.counterAccount), description: row.name, rawDescription: row.description };
+    const leg = { direction: row.direction, account: rowAccount, counterAccount: normalizeAccountNumber(row.counterAccount), description: row.name, rawDescription: row.description };
     const knownIncome = recurringMatch?.type === "income" && row.direction === "income";
     const ownMoney = knownIncome ? null : ownMoneyKind(leg, household);
     const namesOwnAccount = isOwnAccountTransfer(
@@ -182,8 +205,10 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     const isInternalTransfer = ownMoney != null || (namesOwnAccount && !salary && !deniesOwnMoney(leg, household));
     const notTransfer = namesOwnAccount && !isInternalTransfer && (salary || isThirdPersonTransfer(leg, household));
 
-    let categoryId = recurringMatch?.categoryId
-      ?? guessCategory(row.name, row.description, row.amount, row.direction, normalizeAccountNumber(row.account));
+    let categoryId = pendingOwnMove
+      ? null
+      : (recurringMatch?.categoryId
+          ?? guessCategory(row.name, row.description, row.amount, row.direction, rowAccount));
     if (isInternalTransfer) categoryId = null;
     // Force "Tikkies Inkomst" for auto-detected reimbursements if available — but not when
     // a recurring item matched, since its own category is the more deliberate choice.
@@ -192,14 +217,19 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // unless a rule of the household (a category rule or a recurring income item) already
     // gives it another one — counting as income is the point, and the funds-month rule
     // follows the category. Learned and keyword guesses never outrank it.
-    if (row.salaryAlert && !isInternalTransfer && !isReimbursement && recurringMatch?.categoryId == null) {
-      const ruled = matchRules(row.name, row.amount, row.direction, normalizeAccountNumber(row.account), rules, banksByAccountNumber);
+    if (row.salaryAlert && !pendingOwnMove && !isInternalTransfer && !isReimbursement && recurringMatch?.categoryId == null) {
+      const ruled = matchRules(row.name, row.amount, row.direction, rowAccount, rules, banksByAccountNumber);
       if (ruled == null) categoryId = salaryAlertCategoryId ?? categoryId;
     }
 
     // Merchant profile for this row. Internal transfers are between your own accounts,
-    // so they never get one — the counterparty there is you, not a shop.
-    const merchantName = isInternalTransfer ? null : deriveMerchantName({ description: row.name, rawDescription: row.description });
+    // so they never get one — the counterparty there is you, not a shop. Statement
+    // formats that already extracted a clean recipient name (e.g. Nequi) pass it directly.
+    const merchantName = isInternalTransfer || pendingOwnMove
+      ? null
+      : row.merchantName !== undefined
+        ? row.merchantName
+        : deriveMerchantName({ description: row.name, rawDescription: row.description });
     const merchantId = merchantName ? await getOrCreateMerchantId(merchantName) : null;
 
     if (alert && (await claimRecorded(row, leg.account, { recurringItemId: recurringMatch?.id ?? null, ownMoney: isInternalTransfer }))) {
@@ -236,11 +266,14 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
         originalCurrency: row.originalCurrency ?? null,
         fxRate: row.fxRate ?? null,
         fxRateDate: row.fxRateDate ?? null,
+        // Optional timestamp (YYYY-MM-DDTHH:MM) from bank alerts / phone notifications.
+        occurredAt: row.occurredAt ?? null,
         notTransfer,
         ...(ownMoney ? ownMoneyPatch(ownMoney) : {}),
       }).returning({ id: transactions.id });
       imported++;
       insertedIds.push(inserted.id);
+      if (row.merchantName === null || pendingOwnMove) keepMerchantNullIds.add(inserted.id);
       // The real leg of a transfer whose other side was picked by hand replaces the
       // generated counterpart and pairs with the original, so the money counts once.
       await mergeManualCounterpart({
@@ -328,6 +361,12 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   // Safety net for rows that slipped through without a merchant (e.g. duplicates whose
   // bank metadata was backfilled above). No-op when everything already has one.
   await assignMissingMerchants();
+  if (keepMerchantNullIds.size > 0) {
+    const idsToClear = [...keepMerchantNullIds];
+    for (let i = 0; i < idsToClear.length; i += 500) {
+      await db.update(transactions).set({ merchantId: null }).where(inArray(transactions.id, idsToClear.slice(i, i + 500)));
+    }
+  }
 
   // Moves between two imported accounts (a top-up and the card payment that paid for it)
   // are only visible once both legs are in.

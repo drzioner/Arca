@@ -64,7 +64,8 @@ Anything else may be somebody else:
 | `AVANCE …` | card, money out | cash advance |
 | `ABONO COMPRA DE CARTERA` | card, money in | loan received: another lender paid it off |
 | `TRANSFERENCIA A NEQUI`, with an own Nequi account | savings | own accounts |
-| `RECARGA DESDE BANCOLOMBIA` | wallet, money in | own accounts |
+| `RECARGA DESDE BANCOLOMBIA` | wallet, money in | unresolved until matched (±10 min with times, ±1 day date-only, 1-to-1) to a Bancolombia outgoing movement (by name or evidenced savings/checking account) or decided by the owner; never inherits decisions via learning, rules or merchant assignment |
+| Outgoing move named like the account holder | wallet, money out | neutral (neither spending nor income) until matched (±10 min with times, ±1 day date-only, 1-to-1) or decided by the owner in Needs review; never inherits decisions via learning, rules or merchant assignment |
 | `DESEMBOLSO CREDITO …` | savings, money in | loan received |
 | `TRANSFERENCIA A NEQUI <a name or a number>` | savings | somebody else |
 | `PAGO A NEQUI …`, `QR NEQUI <shop>`, `COMPRA …` | savings | spent: paying is not moving |

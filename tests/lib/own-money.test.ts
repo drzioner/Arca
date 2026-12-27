@@ -30,7 +30,8 @@ describe("ownMoneyKind", () => {
     [SAVINGS, "income", "ABONO AVANCE TC", "cash_advance"],
     [SAVINGS, "expense", "TRANSFERENCIA A NEQUI", "own_account"],
     [SAVINGS, "expense", "Recarga Nequi", "own_account"],
-    [WALLET, "income", "RECARGA DESDE BANCOLOMBIA", "own_account"],
+    // Recharges from a bank are NOT assumed own money without a matching outgoing leg.
+    [WALLET, "income", "RECARGA DESDE BANCOLOMBIA", null],
     [SAVINGS, "income", "TRANSFERENCIA DESDE NEQUI", "own_account"],
     [SAVINGS, "expense", "TRASLADO ENTRE CUENTAS PROPIAS", "own_account"],
     [SAVINGS, "income", "DESEMBOLSO CREDITO CONSUMO", "loan_received"],
@@ -145,7 +146,8 @@ describe("in doubt, never own money", () => {
   it("a bank word is own once the household has that kind of account there", () => {
     const home: Household = { accounts: [...ACCOUNTS, other("Tarjeta Nubank", "creditcard"), other("Davivienda Ahorros", "savings", "00000000088")] };
     expect(kind(SAVINGS, "expense", "PAGO TARJETA NUBANK", home)).toBe("credit_card_payment");
-    expect(kind(WALLET, "income", "RECARGA DESDE DAVIVIENDA", home)).toBe("own_account");
+    // A wallet recharge still requires a matching outgoing movement on that bank.
+    expect(kind(WALLET, "income", "RECARGA DESDE DAVIVIENDA", home)).toBeNull();
   });
 });
 
