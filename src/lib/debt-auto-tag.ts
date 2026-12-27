@@ -2,6 +2,7 @@
 // debt's instalment (±1), it is dated inside the early-payment window of its due date and
 // the description names the lender. Two debts that qualify mean no tag. The owner sees
 // and removes the link in the movement detail.
+import { getPersonalLoans } from "@/lib/personal-loans";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, categories, debtPayments, debtRecurring, debts, transactions, type Debt } from "@/db/schema";
@@ -30,16 +31,17 @@ export function namesLender(description: string, debtName: string): boolean {
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 async function loadOweDebts() {
-  const [rows, links, payments] = await Promise.all([
+  const [rows, links, payments, loans] = await Promise.all([
     db.select().from(debts),
     db.select().from(debtRecurring),
     db.select().from(debtPayments),
+    getPersonalLoans(),
   ]);
   const extras = payments.filter((p) => p.kind === "extra");
   return rows
     .filter((d: Debt) => (d.direction ?? "owe") === "owe" && d.minimumPayment > 0)
     .map((debt) => {
-      const computed = computeDebt(debt, null, extras.filter((e) => e.debtId === debt.id));
+      const computed = computeDebt(loans.debtFor(debt), null, [...extras.filter((e) => e.debtId === debt.id), ...loans.repaymentsFor(debt.id)]);
       const schedule = new Map(
         computeDebtPayoffSchedule(debt, computed.currentBalance, computed.lastRecordedMonth).map((e) => [monthOf(e.date), e.amount]),
       );

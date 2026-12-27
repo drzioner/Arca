@@ -614,6 +614,35 @@ export const EVERYDAY_DEFAULT_CATEGORIES: DefaultCategory[] = [
 ];
 
 /**
+ * Default categories for money given to or received from friends and family (never
+ * mixed with salary or loans). No matching patterns: bank text rarely tells a gift
+ * apart from a loan or a shared expense, so the owner chooses.
+ */
+export const PEOPLE_MONEY_DEFAULT_CATEGORIES: DefaultCategory[] = [
+  {
+    key: "Support for friends",
+    name: "Support for friends",
+    nameNl: "Steun aan vrienden",
+    nameEs: "Apoyo a amigos",
+    budgetType: "Wants",
+    color: "#e58a3c",
+    icon: "IconUsers",
+    parentKey: "Family support",
+  },
+  {
+    key: "Gifts & support received",
+    name: "Gifts & support received",
+    nameNl: "Ontvangen cadeaus en steun",
+    nameEs: "Regalos y apoyo recibidos",
+    budgetType: "Wants",
+    color: "#15cf85",
+    icon: "IconGiftFilled",
+    parentKey: "Income",
+    kind: "income",
+  },
+];
+
+/**
  * What existing databases gain after their first seed, one time per batch: once its `flag`
  * is an app setting, a batch never runs again, so an entry the user deletes stays deleted.
  * A later release adds a new batch with its own flag; never extend one that shipped.
@@ -622,6 +651,7 @@ export const DEFAULT_CATEGORY_BATCHES: { flag: string; entries: DefaultCategory[
   { flag: "colombia_categories_added", entries: COLOMBIA_DEFAULT_CATEGORIES },
   { flag: "budget_group_categories_added", entries: BUDGET_GROUP_CATEGORIES },
   { flag: "everyday_categories_added", entries: EVERYDAY_DEFAULT_CATEGORIES },
+  { flag: "people_money_categories_added", entries: PEOPLE_MONEY_DEFAULT_CATEGORIES },
 ];
 
 export const DEFAULT_CATEGORIES: DefaultCategory[] = [
@@ -1771,6 +1801,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
   ...COLOMBIA_DEFAULT_CATEGORIES,
   ...BUDGET_GROUP_CATEGORIES,
   ...EVERYDAY_DEFAULT_CATEGORIES,
+  ...PEOPLE_MONEY_DEFAULT_CATEGORIES,
 ];
 
 /**

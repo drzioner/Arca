@@ -8,6 +8,7 @@ import { shiftDate, todayStr } from "@/lib/date-range";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { ownMoneyKind } from "@/lib/own-money";
 import { PAIR_WINDOW_DAYS } from "@/lib/transfer-pairs";
+import { isPersonalLoanTransferType } from "@/lib/transfer-types";
 
 export interface ImportedOwnCandidate {
   id: number;
@@ -22,6 +23,7 @@ export interface ImportedOwnCandidate {
   counterAccount: string | null;
   bankName: string | null;
   pairId: number | null;
+  transferType?: string | null;
   manuallyCategorized: boolean;
   isInternalTransfer: number | boolean;
 }
@@ -42,6 +44,7 @@ export async function loadImportedOwnCandidates(range: { from: string; to?: stri
       counterAccount: transactions.counterAccount,
       bankName: banks.displayName,
       pairId: transactions.transferPairId,
+      transferType: transactions.transferType,
       manuallyCategorized: transactions.manuallyCategorized,
       isInternalTransfer: isInternalTransferExpr,
     })
@@ -71,12 +74,18 @@ export function withOwnMoneyKind<T extends ImportedOwnCandidate>(rows: readonly 
 
 /**
  * The unpaired legs of a move between own accounts: an imported row read as own money,
- * without a pair, not a lender's payout, and old enough that the other leg is no longer
+ * without a pair, not a lender's or personal loan's move, and old enough that the other leg is no longer
  * expected to arrive in the automatic pairing window.
  */
 export function isUnpairedOwnMoney(
-  row: { isInternalTransfer: number | boolean; pairId: number | null; kind: string; date: string },
+  row: { isInternalTransfer: number | boolean; pairId: number | null; kind: string; transferType?: string | null; date: string },
   today: string = todayStr(),
 ): boolean {
-  return Boolean(row.isInternalTransfer) && row.pairId == null && row.kind !== "loan_received" && row.date < shiftDate(today, -PAIR_WINDOW_DAYS);
+  return (
+    Boolean(row.isInternalTransfer) &&
+    row.pairId == null &&
+    row.kind !== "loan_received" &&
+    !isPersonalLoanTransferType(row.transferType) &&
+    row.date < shiftDate(today, -PAIR_WINDOW_DAYS)
+  );
 }

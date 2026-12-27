@@ -40,8 +40,10 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
-import { setTransferAccountAction } from "@/app/actions/money-moves";
+import { revertInternalTransferAction, setTransferAccountAction } from "@/app/actions/money-moves";
 import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
+import { PeopleMoneyDialog } from "@/components/people-money-dialog";
+import { isCashWithdrawalText } from "@/lib/money-choices";
 import { Icon } from "@/components/icon";
 import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Amount } from "@/components/clear/amount";
@@ -73,7 +75,7 @@ import { isValidISODate } from "@/lib/date-valid";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { getMatchedTransactionInfoFields } from "@/lib/transaction-info-fields";
-import { TRANSFER_TYPES, isTransferType } from "@/lib/transfer-types";
+import { TRANSFER_TYPES, isPersonalLoanTransferType, isTransferType } from "@/lib/transfer-types";
 import { getTransactionSplitTotal } from "@/lib/transaction-splits";
 import { nextOccurrence, skipSettled } from "@/lib/recurring-occurrence";
 import { cn } from "@/lib/utils";
@@ -186,6 +188,7 @@ export function TransactionDetailPanel({
   const tTags = useTranslations("activity.tags");
   const tFreq = useTranslations("activity.frequency");
   const tTypes = useTranslations("moneyMoves.types");
+  const tMoves = useTranslations("moneyMoves");
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -284,6 +287,7 @@ export function TransactionDetailPanel({
   const [budgetTypeOpen, setBudgetTypeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [otherAccountOpen, setOtherAccountOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [debtOpen, setDebtOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
@@ -518,11 +522,34 @@ export function TransactionDetailPanel({
     router.refresh();
   }
 
-  // A transfer (by hand or found automatically) becomes "not a transfer", which also
-  // overrides an own-account match or a pair; anything else is marked by hand.
-  async function toggleTransfer() {
-    const transfer = !!row.isInternalTransfer;
-    if (!(await patch({ id: row.id, isManualTransfer: !transfer, notTransfer: transfer }))) return;
+  const rowIsCashWithdrawal =
+    row.direction === "expense" &&
+    (transferType === "cash_withdrawal" || isCashWithdrawalText(row.description, row.rawDescription));
+  const rowIsPersonalLoan = isPersonalLoanTransferType(transferType);
+
+  // A transfer (by hand or found automatically) is reverted through revertInternalTransferAction,
+  // which removes a generated counterpart, breaks any real pair, and clears transferType/debtId.
+  async function toggleTransfer(openPeopleAfter = false) {
+    if (row.isInternalTransfer) {
+      setActionError(null);
+      const res = await revertInternalTransferAction(row.id).catch(() => ({ error: "failed" as const }));
+      if (res.error) {
+        setActionError(res.error === "month_closed" ? "month_closed" : "failed");
+        return;
+      }
+      setTransferType(null);
+      setDebtId(null);
+      await refreshLayoutAction();
+      if (res.deletedCounterpart) {
+        onDeleted();
+        router.refresh();
+        return;
+      }
+      if (openPeopleAfter) setPeopleOpen(true);
+      router.refresh();
+      return;
+    }
+    if (!(await patch({ id: row.id, isManualTransfer: true, notTransfer: false }))) return;
     await refreshLayoutAction();
     router.refresh();
   }
@@ -655,7 +682,7 @@ export function TransactionDetailPanel({
           <IconReceiptRefund className="size-4" />
           {row.isReimbursement ? t("menu.unmarkReimbursement") : t("menu.markReimbursement")}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={toggleTransfer}>
+        <DropdownMenuItem onClick={() => void toggleTransfer(false)}>
           <IconArrowsLeftRight className="size-4" />
           {row.isInternalTransfer ? t("menu.notTransfer") : t("menu.markTransfer")}
         </DropdownMenuItem>
@@ -777,7 +804,10 @@ export function TransactionDetailPanel({
         {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange) && (
           <div className={cn("flex flex-wrap gap-2", layout === "card" && "justify-center")}>
             {!!row.isInternalTransfer && (
-              <ClearChip icon={<IconTransfer aria-hidden />}>{isTransferType(transferType) ? tTypes(transferType) : t("internalTransfer")}</ClearChip>
+              <ClearChip icon={<IconTransfer aria-hidden />}>
+                {isTransferType(transferType) ? tTypes(transferType) : t("internalTransfer")}
+                {rowIsPersonalLoan && debt ? ` · ${debt.name}` : ""}
+              </ClearChip>
             )}
             {uncategorised && <ClearChip tone="peach">{t("needsCategory")}</ClearChip>}
             {row.isSplit && (
@@ -894,6 +924,33 @@ export function TransactionDetailPanel({
             </button>
           )}
         </div>
+
+        {row.isInternalTransfer ? (
+          <div className="flex flex-col gap-2 rounded-clear-tile bg-clear-card px-3 py-2.5">
+            {rowIsCashWithdrawal && (
+              <span className="text-[13px] text-clear-ink-2">{tMoves("cash.revertHint")}</span>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void toggleTransfer(true)}
+                className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "min-h-10")}
+              >
+                <IconArrowsLeftRight size={15} aria-hidden />
+                {tMoves(rowIsPersonalLoan ? "changeWhat" : "revertAndCategorise")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPeopleOpen(true)}
+            className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-clear-row bg-clear-card px-3 text-left text-[13px] font-bold text-clear-ink transition-colors hover:bg-clear-line/60"
+          >
+            <span>{rowIsCashWithdrawal ? tMoves("cash.openAction") : tMoves("detailAction")}</span>
+            <IconChevronRight className="size-4 shrink-0 text-clear-muted" stroke={2.2} aria-hidden />
+          </button>
+        )}
 
         {teach && (
           <TeachRuleStrip
@@ -1294,7 +1351,7 @@ export function TransactionDetailPanel({
         <ChoiceRow active={transferType == null} onClick={() => saveTransferType(null)}>
           {t("transferAuto")}
         </ChoiceRow>
-        {TRANSFER_TYPES.map((x) => (
+        {TRANSFER_TYPES.filter((x) => !isPersonalLoanTransferType(x.value)).map((x) => (
           <ChoiceRow key={x.value} active={transferType === x.value} onClick={() => saveTransferType(x.value)}>
             {tTypes(x.value)}
           </ChoiceRow>
@@ -1320,6 +1377,30 @@ export function TransactionDetailPanel({
           </ChoiceRow>
         ))}
       </ChoiceDialog>
+
+      <PeopleMoneyDialog
+        key={`people-${row.id}-${row.direction}`}
+        open={peopleOpen}
+        onOpenChange={setPeopleOpen}
+        title={tMoves("peopleTitle")}
+        subtitle={txSubtitle}
+        ids={[row.id]}
+        direction={row.direction === "income" ? "income" : "expense"}
+        categories={categories}
+        debts={debts}
+        accounts={otherAccounts}
+        isCashWithdrawal={rowIsCashWithdrawal}
+        initialNote={notes ?? ""}
+        sheetClassName="z-[90]"
+        overlayClassName="z-[88] backdrop-blur-lg bg-clear-primary/20"
+        onPickCategory={() => setPickerOpen(true)}
+        onOpenSplit={row.direction === "expense" ? () => setSplitOpen(true) : undefined}
+        onDone={({ debtId: nextDebtId }) => {
+          if (nextDebtId !== undefined) setDebtId(nextDebtId);
+          void refreshLayoutAction();
+          router.refresh();
+        }}
+      />
 
       <NoteDialog
         open={noteOpen}

@@ -14,6 +14,7 @@ import {
   type Household,
 } from "@/lib/own-money";
 import { isNequiHolderTransfer, NEQUI_HOLDER_SETTING_PREFIX } from "@/lib/nequi-statement";
+import { isPersonalLoanTransferType } from "@/lib/transfer-types";
 import { parseOccurredAtMinutes } from "@/lib/transaction-time";
 import { NOT_CLAIMED, READING_NOT_UNDONE } from "@/lib/undecided-rows";
 
@@ -91,8 +92,9 @@ function storedPointsAtOther(type: string | null, self: PairAccount | undefined,
   const oneCard = (self?.cardType === "creditcard") !== (other?.cardType === "creditcard");
   if (type === "credit_card_payment" || type === "cash_advance") return oneCard ? 2 : 0;
   if (type === "cash_withdrawal") return self?.cardType === "cash" || other?.cardType === "cash" ? 2 : 0;
-  // A lender's money has no other leg here.
-  return type === "loan_received" ? 0 : 2;
+  // Loans with another person or a lender have no other own-account leg here.
+  if (isPersonalLoanTransferType(type)) return 0;
+  return 2;
 }
 
 /**

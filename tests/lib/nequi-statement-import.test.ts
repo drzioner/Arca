@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 import { parseNequiStatementPdf } from "@/lib/nequi-statement";
 
@@ -143,6 +143,40 @@ describe("Nequi statement PDF routes", () => {
       )
     ).json();
     expect(againConfirm.imported).toBe(0);
+  });
+
+  it("saves the mobile number when several statements are confirmed at once, unless it conflicts", async () => {
+    const { POST: preview } = await import("@/app/api/import/preview/route");
+    const { POST: confirm } = await import("@/app/api/import/confirm/route");
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const wallet = async (accountNumber: string, matchNames: string[] | null) =>
+      (
+        await db
+          .insert(s.banks)
+          .values({ accountNumber, displayName: accountNumber, cardType: "low_deposit", matchNames: matchNames && JSON.stringify(matchNames) })
+          .returning()
+      )[0].id;
+    const empty = await wallet("CUSTOM-61", null);
+    const other = await wallet("CUSTOM-62", ["3007776666", "*6666"]);
+    const matchNames = async (id: number) => (await db.select().from(s.banks).where(eq(s.banks.id, id)))[0].matchNames;
+
+    for (const bankId of [empty, other]) {
+      const { rawId } = (await (await preview(previewRequest(plainPdf(), "nequi-nov.pdf"))).json()) as { rawId: string };
+      const res = await confirm(
+        new NextRequest("http://arca.test/api/import/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ statements: [{ rawId, bankId }] }),
+        }),
+      );
+      expect(res.status).toBe(200);
+    }
+    expect(JSON.parse((await matchNames(empty))!)).toContain(NEQUI_A);
+    expect(JSON.parse((await matchNames(other))!)).toEqual(["3007776666", "*6666"]);
+    await db.delete(s.transactions).where(inArray(s.transactions.account, ["CUSTOM-61", "CUSTOM-62"]));
+    await db.delete(s.statementFiles);
+    await db.delete(s.banks).where(inArray(s.banks.id, [empty, other]));
   });
 });
 

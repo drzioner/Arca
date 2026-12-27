@@ -200,6 +200,7 @@ describe("one source", () => {
       "src/app/api/reimbursements/route.ts": "what was linked to an expense",
       "src/app/api/reimbursements/suggestions/route.ts": "what was linked to an expense",
       "src/lib/open-advances.ts": "what was linked to an expense",
+      "src/lib/personal-loans.ts": "what a person's debt was lent and paid back",
       "src/app/api/search/overview/route.ts": "an account's balance",
       "src/app/net-worth/load-net-worth.ts": "an account's balance",
       "src/app/transactions/add/page.tsx": "an account's balance",

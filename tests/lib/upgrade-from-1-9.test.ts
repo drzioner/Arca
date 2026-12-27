@@ -127,7 +127,7 @@ describe("the new default categories", () => {
     for (const key of ["Loans", "Mortgage payment", "Credit cards", "Interest"]) {
       expect(byKey(sqlite, key), key).toMatchObject({ group_key: "Debts", budget_type: "schulden", is_group: 0 });
     }
-    expect(all(sqlite, "SELECT c.name FROM categories c JOIN categories g ON g.id = c.parent_category_id WHERE g.config_key = 'Family support'")).toEqual([{ name: "Otro apoyo familiar" }]);
+    expect(all(sqlite, "SELECT c.name FROM categories c JOIN categories g ON g.id = c.parent_category_id WHERE g.config_key = 'Family support'")).toEqual([{ name: "Otro apoyo familiar" }, { name: "Apoyo a amigos" }]);
     expect(byKey(sqlite, "Personal money 1")?.name).toBe("Dinero personal 1");
 
     const { DEFAULT_CATEGORIES } = await import("@/config/categories");

@@ -217,7 +217,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
   const bankEstimate = await getBankEstimator();
   const balanceOn = (debt: (typeof debtsData.computed)[number]["debt"]) =>
     allDates.map((d) => {
-      const capital = Math.max(0, debtBalance(debt, links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance);
+      const capital = Math.max(0, debtBalance(links.debtFor(debt, d), links.paidFor(debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(debt.id)).currentBalance);
       return bankEstimate(debt, capital, d)?.amount ?? capital;
     });
   for (const c of debtsData.computedOwed) {
@@ -284,7 +284,7 @@ export async function loadNetWorth(range: NetWorthRange, financialMonth: Financi
     const c = computedById.get(Number(a.key.slice("debt-".length)));
     if (!c) return [{ key: a.key, group: a.group, start: a.monthStart, end: a.end, owed: true }];
     const capitalAt = (d: string) =>
-      Math.max(0, debtBalance(c.debt, links.paidFor(c.debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(c.debt.id)).currentBalance);
+      Math.max(0, debtBalance(links.debtFor(c.debt, d), links.paidFor(c.debt, financialMonthForDate(d, financialMonth)), new Date(`${d}T12:00:00`), links.extrasFor(c.debt.id)).currentBalance);
     const capitalStart = capitalAt(monthBase);
     const capitalEnd = capitalAt(today);
     const bankStart = bankEstimate(c.debt, capitalStart, monthBase)?.amount ?? null;

@@ -25,7 +25,12 @@ balance, a debt) is listed there with what it is.
 | Money in with no category | **unresolved**: shown apart, never income |
 | Purchase, bill, fee, tax | spent (needs or wants, by its category) |
 | Money out with no category | spent (wants) until somebody files it |
-| Interest, a loan instalment, money paid back to a person | spent, under **commitments** |
+| Interest, a formal loan instalment (`debt_repayment`) | spent, under **commitments** |
+| Money lent to someone (`loan_given`), received back (`loan_repayment_received`), borrowed (`loan_received`), or principal repaid to a person (`loan_repayment_paid`) | nothing: keeps account balances right, updates the person's pending debt in **Deudas** (`owed` / `owe`), never income or spent |
+| Gift or support sent (e.g. `Other family support`, `Support for friends`, `Gifts`) | spent (needs or wants, by its category) |
+| Gift or support received (`Gifts & support received`) | income (its own category, separate from salary; never salary-like for ratios or `funds_month`) |
+| Cash withdrawal moved to a cash account (`cash_withdrawal`) | nothing: moves from bank to the `cash` account; what the cash buys is recorded as normal spending |
+| Cash withdrawal given a category or split | spent (in its chosen category or categories) |
 | Between own accounts, a wallet top-up | nothing |
 | Paying the household's own credit card | nothing: the purchases already counted |
 | Principal of a cash advance, on the card and where it lands | nothing: it is borrowed |
@@ -133,18 +138,70 @@ a link the owner removes (movement detail, "Debt") is not put back.
 
 ## What the owner decides
 
-Needs review offers a category, or one of these (`src/lib/resolve-movement.ts`):
+Needs review, grouped recipient decisions and the detail panel offer plain-language choices adapted to the movement's direction (`src/lib/resolve-movement.ts`):
 
-| Choice | Stored as |
-|---|---|
-| Between my own accounts | `is_manual_transfer` |
-| Card payment | `is_manual_transfer`, `transfer_type = credit_card_payment` |
-| Loan received | `is_manual_transfer`, `transfer_type = loan_received`, optional `debt_id` |
-| Debt repayment | the Loans category, `budget_type_override = schulden`, optional `debt_id` |
+| Choice | Stored as | Effect |
+|---|---|---|
+| Gasto / Ingreso | category (`notTransfer = true`, `isManualTransfer = false`) | Normal spending or income |
+| Regalo o apoyo a alguien | gift/family/friends category (`notTransfer = true`) | Spending in that category; group decisions may remember it per recipient (`merchants.defaultCategoryId`) |
+| Me lo regalaron o enviaron | `Gifts & support received` (`notTransfer = true`) | Income separate from salary; never salary-like; group decisions may remember it per recipient |
+| Se lo presté a alguien | `is_manual_transfer = true`, `transfer_type = loan_given`, `debt_id` (`direction = 'owed'`) | Never spending or income; creates/updates the person's **Me deben** debt and history; never remembered per recipient |
+| Me devolvieron un préstamo | `is_manual_transfer = true`, `transfer_type = loan_repayment_received`, `debt_id` (`direction = 'owed'`) | Never income; reduces the person's **Me deben** debt and adds to history; never remembered per recipient |
+| Me prestaron | `is_manual_transfer = true`, `transfer_type = loan_received`, `debt_id` (`direction = 'owe'`) | Never income; creates/updates the person's **Debo** debt and history; never remembered per recipient |
+| Estoy pagando lo que debía | `is_manual_transfer = true`, `transfer_type = loan_repayment_paid`, `debt_id` (`direction = 'owe'`) | Never spending; reduces the person's **Debo** debt and adds to history; never remembered per recipient |
+| Me devolvieron su parte de un gasto | `is_reimbursement = true`, `notTransfer = true` | Paid back, never income |
+| Solo cambió de cuenta | `is_manual_transfer = true` (or `credit_card_payment` when the other account is a credit card) | Neither income nor spending; optional paired counterpart |
+| Lo tengo en efectivo (cash withdrawals) | `is_manual_transfer = true`, `transfer_type = cash_withdrawal`, paired to a `cash` account (created in one tap if missing) | Neither income nor spending until purchases from the cash account are recorded |
+| Debt repayment (`debt_repayment`, formal instalments) | the Loans category, `budget_type_override = schulden`, optional `debt_id` | Spending under commitments (unchanged for existing bank/card instalments) |
 
-`notes` keeps "What was it for?". `debt_id` is a record: the debt lists the money received
-and the payments (`src/lib/debt-trail.ts`), and its balance doesn't change with the link.
-Log a payment on the debt, or link its bill, to bring the balance down.
+`notes` keeps "What was it for?". A group decision (Needs review, "By recipient") applies the
+same choice to every movement of the group; a group only holds one direction. A gift or
+support group may remember the recipient, and only when the switch is turned on (off by
+default: the next transfer to the same person may be a loan). Single decisions and loans
+never remember.
+
+### Money with a person
+
+Lending or borrowing picks the person's entry in **Deudas** by name, or creates it with just
+that name (`debts.from_movements = 1`). The figures are derived from the linked movements
+every time (`src/lib/personal-loans.ts`) and nothing is written onto the debt row, so changing
+or reverting a movement undoes its effect:
+
+- pending = what was lent or borrowed − what was paid back, never below zero. An entry made
+  from movements gives the same figure whatever order they are filed in; money paid back
+  before the loan is filed reads as returned until the loan is filed;
+- a balance typed by hand holds everything up to its own date: a movement lent or borrowed on
+  or before that day doesn't add to it, and a repayment dated before it doesn't lower it.
+  Both still show in the debt's history. Debts with no such movement are untouched;
+- settling an entry, or typing a balance on it, turns it into an ordinary debt;
+- an entry made from movements that holds nothing any more (they were reverted or filed as
+  something else) is removed;
+- a repayment linked to a debt that also has a recurring bill counts once.
+
+Account balances only follow the movements. Net worth adds what is owed to the household and
+takes away what it owes, so lending and borrowing leave it unchanged; past points count each
+loan from its date.
+
+### Cash withdrawals
+
+A withdrawal is recognised by the words banks use (`isCashWithdrawalText`). "En qué lo gasté"
+files a category, or splits it, and it counts as spending. "Lo tengo en efectivo" moves it to a
+cash account (the household's first one, else a new "Efectivo" created in one tap, starting at
+zero): neither spending nor income, and what the cash buys is recorded from that account.
+
+### Undo
+
+Any movement marked internal (including a cash withdrawal moved between accounts) is reverted
+from the movement detail ("No fue entre mis cuentas", or "Cambiar qué fue" for a loan): it
+clears `is_manual_transfer`, `transfer_type` and `debt_id`, sets `notTransfer = true`, breaks
+any transfer pair, deletes a generated counterpart (also when reverted from the counterpart
+itself), and the movement waits for a category again. A closed month refuses it.
+
+**Libre**, **Budgets**, **Reports** and **By person** read `loadMovements` / `getMoneyTotals`
+(`src/lib/money-flow.ts`). Gifts sent count in their spending category and can carry a "For"
+tag; gifts received are income that is not salary; loans, repayments and cash-account moves are
+neither spending nor income and cannot be tagged. **Libre** still moves by what really left or
+reached the accounts.
 
 ## A foreign-currency alert (USD into COP)
 

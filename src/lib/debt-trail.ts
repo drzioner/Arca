@@ -64,9 +64,15 @@ export async function getDebtTrails(): Promise<Map<number, DebtTrailEntry[]>> {
     const targets = r.debtId != null ? [r.debtId] : (debtsByItem.get(r.recurringItemId ?? -1) ?? []);
     for (const debtId of targets) {
       const owed = directionOf.get(debtId) === "owed";
-      // Money I owe comes in and is paid out; money owed to me goes out and is paid back in.
+      // Personal loans carry their exact leg meaning in transfer_type. For older links:
+      // money I owe comes in and is paid out; money owed to me goes out and is paid back in.
       // A balance transfer is borrowed on the card, where it reads as money out.
-      const received = (r.direction === "income") !== owed || BORROWED_TRANSFER_TYPES.some((t) => t === r.transferType);
+      const received =
+        r.transferType === "loan_given" || r.transferType === "loan_received"
+          ? true
+          : r.transferType === "loan_repayment_received" || r.transferType === "loan_repayment_paid"
+            ? false
+            : (r.direction === "income") !== owed || BORROWED_TRANSFER_TYPES.some((t) => t === r.transferType);
       if (r.debtId == null && received) continue;
       add(debtId, {
         key: `tx-${r.id}`,

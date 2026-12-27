@@ -708,6 +708,7 @@ export function addDebtTermAndCardColumns(sqlite: Database.Database): void {
     add("debts", "rate_type", "TEXT NOT NULL DEFAULT 'fixed'");
     add("debts", "rate_history", "TEXT");
     add("debts", "instalment_type", "TEXT NOT NULL DEFAULT 'fixed'");
+add("debts", "from_movements", "INTEGER NOT NULL DEFAULT 0");
     add("banks", "statement_day", "INTEGER");
     add("banks", "payment_due_day", "INTEGER");
     if (add("banks", "credit_limit", "REAL")) {

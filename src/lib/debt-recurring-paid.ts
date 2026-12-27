@@ -18,6 +18,8 @@ import { loadRecurringEstimates, withEstimates } from "@/lib/recurring-estimate"
 import { recurringItemPatterns } from "@/lib/recurring-patterns";
 import { eq, sql } from "drizzle-orm";
 import { isInternalTransferExpr } from "@/lib/internal-transfers";
+import { getPersonalLoans, type PersonalLoans } from "@/lib/personal-loans";
+import { isPersonalLoanTransferType } from "@/lib/transfer-types";
 import { debtBalanceDate, type DebtExtraPayment, type DebtProgress } from "@/app/debts/debt-shared";
 import {
   currentFinancialMonth,
@@ -76,9 +78,11 @@ export type DebtRecurringLinks = {
     },
     endMonth?: string,
   ) => DebtProgress | null;
-  /** The extra and lump-sum payments logged on a debt (debt_payments, kind "extra"),
-   *  oldest first. Pass them to computeDebt / debtBalance with the progress. */
+  /** The extra and lump-sum payments logged on a debt (debt_payments, kind "extra")
+   *  plus linked personal-loan repayments, oldest first. Pass them to computeDebt / debtBalance. */
   extrasFor: (debtId: number) => DebtExtraPayment[];
+  /** The debt with its personal-loan movements counted (lib/personal-loans.ts). */
+  debtFor: PersonalLoans["debtFor"];
 };
 
 /** Re-exported so callers don't need both modules for the one type. */
@@ -97,13 +101,14 @@ const maxDate = (a: string, b: string) => (a > b ? a : b);
 export async function getDebtRecurringLinks(
   financialMonth: FinancialMonthConfig,
 ): Promise<DebtRecurringLinks> {
-  const [links, extraRows] = await Promise.all([
+  const [links, extraRows, loans] = await Promise.all([
     db.select().from(debtRecurring),
     db
       .select({ debtId: debtPayments.debtId, date: debtPayments.date, amount: debtPayments.amount })
       .from(debtPayments)
       .where(eq(debtPayments.kind, "extra"))
       .orderBy(debtPayments.date),
+    getPersonalLoans(),
   ]);
   const extrasByDebt = new Map<number, DebtExtraPayment[]>();
   for (const row of extraRows) {
@@ -111,7 +116,9 @@ export async function getDebtRecurringLinks(
     list.push({ date: row.date, amount: row.amount });
     extrasByDebt.set(row.debtId, list);
   }
-  const extrasFor = (debtId: number) => extrasByDebt.get(debtId) ?? [];
+  const extrasFor = (debtId: number) =>
+    [...(extrasByDebt.get(debtId) ?? []), ...loans.repaymentsFor(debtId)].sort((a, b) => a.date.localeCompare(b.date));
+  const { debtFor } = loans;
 
   const linkMap = new Map<number, number[]>();
   for (const row of links) {
@@ -121,7 +128,7 @@ export async function getDebtRecurringLinks(
   }
 
   if (links.length === 0) {
-    return { linkMap, itemsById: new Map(), paidFor: () => null, extrasFor };
+    return { linkMap, itemsById: new Map(), paidFor: () => null, extrasFor, debtFor };
   }
 
   const linkedIds = new Set(links.map((l) => l.recurringItemId));
@@ -142,11 +149,15 @@ export async function getDebtRecurringLinks(
       description: transactions.description,
       rawDescription: transactions.rawDescription,
       recurringItemId: transactions.recurringItemId,
+      transferType: transactions.transferType,
+      debtId: transactions.debtId,
       notIncome: sql<number>`(${isInternalTransferExpr} OR ${transactions.isReimbursement})`,
     }).from(transactions),
     loadRecurringEstimates(financialMonth),
   ]);
   const items = withEstimates(storedItems, estimates);
+  // A repayment linked to a person's debt already counts as one of its extras.
+  const billTx = allTx.filter((t) => !(t.debtId != null && isPersonalLoanTransferType(t.transferType)));
 
   const itemsById = new Map(items.filter((i) => linkedIds.has(i.id)).map((i) => [i.id, i]));
   const firstTxDate = allTx.reduce<string | null>((min, t) => (min == null || t.date < min ? t.date : min), null);
@@ -167,7 +178,7 @@ export async function getDebtRecurringLinks(
   function matchesFor(owed: boolean): BillPaymentMatches {
     let matches = matchesByDirection.get(owed);
     if (!matches) {
-      matches = matchBillPayments(competitors, allTx, historyFrom, historyTo, directionOf(owed));
+      matches = matchBillPayments(competitors, billTx, historyFrom, historyTo, directionOf(owed));
       matchesByDirection.set(owed, matches);
     }
     return matches;
@@ -184,7 +195,7 @@ export async function getDebtRecurringLinks(
   ) {
     const matches = matchesFor(owed);
     if (hasNoDueDates(item)) {
-      const tx = allTx.find(
+      const tx = billTx.find(
         (t) =>
           t.date >= range.scheduleFrom && t.date <= range.to && (after == null || t.date > after) &&
           !matches.used.has(t.id) && paymentFitsItem(t, item, directionOf(owed)),
@@ -285,5 +296,5 @@ export async function getDebtRecurringLinks(
     return { total, byMonth, lastPaidDate };
   }
 
-  return { linkMap, itemsById, paidFor, extrasFor };
+  return { linkMap, itemsById, paidFor, extrasFor, debtFor };
 }

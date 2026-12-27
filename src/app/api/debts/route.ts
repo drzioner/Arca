@@ -23,15 +23,16 @@ async function settleDebt(id: number) {
   const [debt] = await db.select().from(debts).where(eq(debts.id, id));
   if (!debt) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const { linkMap, paidFor, extrasFor } = await getDebtRecurringLinks(await getFinancialMonthConfig());
-  const { amountPaid, currentBalance } = computeDebt(debt, paidFor(debt), extrasFor(debt.id));
-  const received = Math.max(0, Math.round(debtEffectivePaid(debt, amountPaid, currentBalance) * 100) / 100);
+  const { linkMap, paidFor, extrasFor, debtFor } = await getDebtRecurringLinks(await getFinancialMonthConfig());
+  const effective = debtFor(debt);
+  const { amountPaid, currentBalance } = computeDebt(effective, paidFor(effective), extrasFor(debt.id));
+  const received = Math.max(0, Math.round(debtEffectivePaid(effective, amountPaid, currentBalance) * 100) / 100);
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   const [row] = await db
     .update(debts)
-    .set({ startingBalance: 0, originalAmount: received > 0 ? received : null, balanceDate: today })
+    .set({ startingBalance: 0, originalAmount: received > 0 ? received : null, balanceDate: today, fromMovements: false })
     .where(eq(debts.id, id))
     .returning();
   const billIds = linkMap.get(id) ?? [];
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
   const problem = debtTermsProblem(data);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   delete data.rateHistory;
+  delete data.fromMovements;
   const [row] = await db.insert(debts).values(data).returning();
 
   const linkIds: number[] = Array.isArray(recurringIds) ? [...recurringIds] : [];
@@ -115,6 +117,8 @@ export async function PATCH(req: NextRequest) {
   const problem = debtTermsProblem(data);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   delete data.rateHistory;
+  delete data.fromMovements;
+  if (Number(data.startingBalance) > 0) data.fromMovements = false;
   const [before] = await db.select().from(debts).where(eq(debts.id, id));
   if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 });
   // A new rate on a debt whose rate moves applies from this month; the months before it

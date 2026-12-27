@@ -52,6 +52,7 @@ function debt(overrides: Partial<Debt>): Debt {
     icon: null,
     notes: null,
     bankId: null,
+    fromMovements: false,
     ...overrides,
   };
 }

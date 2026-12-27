@@ -1,3 +1,4 @@
+import { getPersonalLoans } from "@/lib/personal-loans";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { transactions, recurringItems, debts, categories } from "@/db/schema";
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
       .limit(3),
 
     db
-      .select({ id: debts.id, name: debts.name, startingBalance: debts.startingBalance })
+      .select()
       .from(debts)
       .where(like(debts.name, pattern))
       .limit(3),
@@ -41,5 +42,6 @@ export async function GET(req: NextRequest) {
       .limit(3),
   ]);
 
-  return NextResponse.json({ transactions: txns, recurring: recurring.length > 0 ? withEstimates(recurring, await loadRecurringEstimates()) : [], debts: debtResults, categories: catResults });
+  const loans = await getPersonalLoans();
+  return NextResponse.json({ transactions: txns, recurring: recurring.length > 0 ? withEstimates(recurring, await loadRecurringEstimates()) : [], debts: debtResults.map((d) => ({ id: d.id, name: d.name, startingBalance: loans.debtFor(d).startingBalance })), categories: catResults });
 }

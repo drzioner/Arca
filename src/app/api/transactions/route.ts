@@ -1,3 +1,5 @@
+import { pruneEmptyPersonDebts } from "@/lib/personal-loans";
+import { isPersonalLoanTransferType } from "@/lib/transfer-types";
 import { autoTagDebtPayments } from "@/lib/debt-auto-tag";
 import { autoTagSpendFor, spendTagExists } from "@/lib/spend-tags";
 import { isTaggableExpense } from "@/lib/spend-tag-shared";
@@ -462,6 +464,8 @@ async function handlePatch(req: NextRequest) {
   const [existing] = await db
     .select({
       goalId: transactions.goalId,
+      debtId: transactions.debtId,
+      transferType: transactions.transferType,
       amount: transactions.amount,
       correctedAmount: transactions.correctedAmount,
       direction: transactions.direction,
@@ -519,9 +523,28 @@ async function handlePatch(req: NextRequest) {
     }
   }
 
+  if (data.notTransfer === true && data.isManualTransfer === false) {
+    if (data.transferType === undefined) data.transferType = null;
+    if (data.debtId === undefined) data.debtId = null;
+  }
+  // A loan given another transfer type no longer belongs to the person's debt.
+  if (data.transferType !== undefined && data.debtId === undefined && isPersonalLoanTransferType(existing?.transferType)) data.debtId = null;
+  // If reverting a generated counterpart row directly, unlink the original and delete the counterpart.
+  if (data.notTransfer === true) {
+    const [target] = await db.select({ id: transactions.id, source: transactions.source, transferPairId: transactions.transferPairId }).from(transactions).where(eq(transactions.id, id)).limit(1);
+    if (target?.source === "manual_counterpart") {
+      if (target.transferPairId != null) {
+        await db.update(transactions).set({ transferPairId: null, isManualTransfer: false, notTransfer: true, transferType: null, debtId: null }).where(eq(transactions.id, target.transferPairId));
+      }
+      await db.delete(transactions).where(eq(transactions.id, id));
+      scheduleNotificationChecks();
+      return NextResponse.json({ id, deleted: true, revertedOriginalId: target.transferPairId ?? null });
+    }
+  }
   const [row] = await db.update(transactions).set({ ...data, ...clearAiPick(data.categoryId) }).where(eq(transactions.id, id)).returning();
   if (!row) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
   if (retags(data)) await autoTagSpendFor([id]);
+  if (data.debtId !== undefined) await pruneEmptyPersonDebts([existing?.debtId ?? null]);
   // A date, category or recurring link change recalculates the automatic funds month;
   // a manual "Disponible en" pick is stored as-is and never touched again.
   if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths([id]);

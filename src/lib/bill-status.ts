@@ -1,3 +1,4 @@
+import { getPersonalLoans } from "@/lib/personal-loans";
 import { and, desc, eq, gte, isNotNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, billPayments, billSkips, cardStatements, categories, debtPayments, debtRecurring, debts, recurringItems, transactions } from "@/db/schema";
@@ -436,13 +437,14 @@ export async function getBillStatuses(
   // its card emitted an obligation for this period.
   const debtStatuses: BillStatus[] = [];
   if (types.includes("debt")) {
+    const loans = await getPersonalLoans();
     for (const debt of debtRows) {
       if ((debt.direction ?? "owe") !== "owe") continue;
       if (linkedDebtIds.has(debt.id)) continue;
       const linkedCard = cardOfDebt(debt, cardAccounts);
       if (once.skipDebts.has(debt.id) && linkedCard != null && cardsWithObligation.has(linkedCard.id)) continue;
       if (!(debt.minimumPayment > 0)) continue;
-      const computed = computeDebt(debt, null, extrasByDebt.get(debt.id) ?? []);
+      const computed = computeDebt(loans.debtFor(debt), null, [...(extrasByDebt.get(debt.id) ?? []), ...loans.repaymentsFor(debt.id)]);
       if (computed.currentBalance <= 0) continue;
       const firstDate = debt.firstPaymentMonth ? `${debt.firstPaymentMonth}-01` : null;
       // Without a first payment month, the month after the balance date: whatever fell due

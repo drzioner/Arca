@@ -25,7 +25,7 @@ export default async function NeedsReviewPage() {
     db.select().from(goals).where(and(eq(goals.goalType, "savings"), eq(goals.active, true))).orderBy(asc(goals.name)),
     isAiFeatureOn("categories"),
     getCategoryTransactionCounts({ since: shiftDate(todayStr(), -MOST_USED_DAYS), skipGroups: true }),
-    db.select({ id: debts.id, name: debts.name }).from(debts).where(eq(debts.direction, "owe")).orderBy(asc(debts.name)),
+    db.select({ id: debts.id, name: debts.name, direction: debts.direction }).from(debts).orderBy(asc(debts.name)),
     db.select({ accountNumber: banks.accountNumber, displayName: banks.displayName, cardType: banks.cardType }).from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
     listSpendTags(),
   ]);

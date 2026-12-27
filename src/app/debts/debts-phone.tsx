@@ -93,9 +93,11 @@ export function PhoneDebtList({
       {computed.map((c, i) => {
         const done = c.owedBalance === 0;
         const months = payoffMonths.get(c.debt.id);
-        const pct = debtPaidPct(c.debt, c.amountPaid, c.currentBalance);
+        const pct = debtPaidPct(c.balanceDebt, c.amountPaid, c.currentBalance);
         const status = done
           ? t("done")
+          : c.debt.fromMovements
+          ? t("noDate")
           : months === null || (months === undefined && c.neverPaysOff)
             ? t("never")
             : months !== undefined
@@ -111,7 +113,7 @@ export function PhoneDebtList({
               <DebtIcon icon={c.debt.icon ?? c.linkedBills[0]?.icon} color={c.debt.color} />
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-[15px] font-bold">{c.debt.name}</span>
+                  <span className="min-w-0 break-words text-[15px] font-bold">{c.debt.name}</span>
                   <span className="shrink-0 text-[15px]">
                     {c.bank && "≈ "}
                     <Amount value={c.owedBalance} whole splitCents={false} sign="none" className="text-[15px]" />

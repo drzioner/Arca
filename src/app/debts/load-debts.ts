@@ -61,7 +61,7 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
 
   // Payoff progress comes from the paid-months history of each debt's linked
   // recurring bills (see lib/debt-recurring-paid.ts).
-  const { linkMap, paidFor, extrasFor } = await getDebtRecurringLinks(financialMonth);
+  const { linkMap, paidFor, extrasFor, debtFor } = await getDebtRecurringLinks(financialMonth);
   const billMap = new Map(bills.map((b) => [b.id, b]));
 
   // One card debt, counted once (lib/card-debts): the account balance wins while set;
@@ -109,9 +109,10 @@ export async function loadDebtsData(): Promise<DebtsPageData> {
     .map((debt) => {
       const linkedBillIds = linkMap.get(debt.id) ?? [];
       const linkedBills = linkedBillIds.map((id) => billMap.get(id)).filter((b): b is RecurringItem => !!b);
-      const computed = computeDebt(debt, paidFor(debt), extrasFor(debt.id));
-      const bank = bankEstimate(debt, computed.currentBalance);
-      return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computed, bank, owedBalance: bank?.amount ?? computed.currentBalance };
+      const effective = debtFor(debt);
+      const computed = computeDebt(effective, paidFor(effective), extrasFor(debt.id));
+      const bank = bankEstimate(effective, computed.currentBalance);
+      return { debt, linkedBills, linkedBillIds, trail: trails.get(debt.id) ?? [], ...computed, bank, owedBalance: bank?.amount ?? computed.currentBalance, balanceDebt: effective };
     })
     .sort((a, b) => b.currentBalance - a.currentBalance);
 

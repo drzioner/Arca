@@ -88,7 +88,9 @@ export const ASSET_TYPE_STYLE: Record<AssetType, { icon: typeof IconWallet; tone
   bezitting: { icon: IconHome, tone: "butter" },
 };
 
-const TRANSFER_KINDS = TRANSFER_TYPES.map((t) => t.value).filter((v) => v !== "other" && v !== "cash_advance" && v !== "loan_received");
+const TRANSFER_KINDS = TRANSFER_TYPES.map((t) => t.value).filter(
+  (v) => v !== "other" && v !== "cash_advance" && v !== "loan_received" && v !== "loan_given" && v !== "loan_repayment_received" && v !== "loan_repayment_paid",
+);
 
 export const DEFAULT_BANK_COLOR = "#2f7bf6";
 export const DEFAULT_ASSET_COLOR = "#0f9d8c";

@@ -22,7 +22,7 @@ function debt(overrides: Partial<Debt> = {}): Debt {
     startMonth: "2026-12", startDate: "2026-12-15", balanceDate: "2026-12-22", endMonth: null,
     termMonths: null, monthlyCharges: 0, reportedPayment: null,
     firstPaymentMonth: null, rateType: "fixed", rateHistory: null, instalmentType: "fixed",
-    color: null, icon: null, notes: null, bankId: null, ...overrides,
+    color: null, icon: null, notes: null, bankId: null, fromMovements: false, ...overrides,
   };
 }
 const months = (d: Debt) => computeDebtPayoffSchedule(d, d.startingBalance).map((e) => `${e.date.getFullYear()}-${String(e.date.getMonth() + 1).padStart(2, "0")}`);

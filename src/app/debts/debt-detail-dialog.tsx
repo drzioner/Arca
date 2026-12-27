@@ -206,9 +206,9 @@ function PhoneBody({ computed, onClose }: { computed: ComputedDebt; onClose: () 
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, monthsRemaining } = computed;
   const owed = debt.direction === "owed";
   const done = computed.owedBalance === 0;
-  const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
-  const total = debtEffectiveTotal(debt);
-  const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
+  const pct = Math.round(debtPaidPct(computed.balanceDebt, amountPaid, currentBalance));
+  const total = debtEffectiveTotal(computed.balanceDebt);
+  const paid = debtEffectivePaid(computed.balanceDebt, amountPaid, currentBalance);
   const rate = debt.interestRate ?? 0;
   const bill = linkedBills[0] ?? null;
   const billName = bill ? (bill.friendlyName ?? bill.name) : null;
@@ -306,9 +306,9 @@ function DetailBody({ computed, onClose }: { computed: ComputedDebt; onClose: ()
   const { debt, linkedBills, amountPaid, currentBalance, lastPaymentDate, neverPaysOff, remainingInterest, lastRecordedMonth } = computed;
   const owed = debt.direction === "owed";
   const done = computed.owedBalance === 0;
-  const pct = Math.round(debtPaidPct(debt, amountPaid, currentBalance));
-  const total = debtEffectiveTotal(debt);
-  const paid = debtEffectivePaid(debt, amountPaid, currentBalance);
+  const pct = Math.round(debtPaidPct(computed.balanceDebt, amountPaid, currentBalance));
+  const total = debtEffectiveTotal(computed.balanceDebt);
+  const paid = debtEffectivePaid(computed.balanceDebt, amountPaid, currentBalance);
   const schedule = computeDebtPayoffSchedule(debt, currentBalance, lastRecordedMonth);
   const scheduleTotal = schedule.reduce((s, e) => s + e.amount, 0);
   const startDate = debt.startDate ?? `${debt.startMonth}-01`;

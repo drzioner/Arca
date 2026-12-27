@@ -4,6 +4,24 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.43.0 — 2026-12-27
+Dinero con personas, préstamos y retiros en efectivo
+
+Ahora puedes decir en palabras claras qué pasó con la plata que enviaste o recibiste de amigos y familia, llevar préstamos sin ensuciar tus gastos ni ingresos, y no perder de vista lo que sacas del cajero.
+
+### ✨ Novedades
+- **Opciones claras según si entra o sale plata**, en Revisar, en «Por destinatario» y en el detalle de cada movimiento:
+  - Si sale: *Gasto* · *Regalo o apoyo a alguien* · *Se lo presté a alguien* · *Estoy pagando lo que debía* · *Solo cambió de cuenta*.
+  - Si entra: *Ingreso* · *Me lo regalaron o enviaron* · *Me devolvieron un préstamo* · *Me prestaron* · *Me devolvieron su parte de un gasto* · *Solo cambió de cuenta*.
+- **Préstamos con personas en Deudas:** basta escribir el nombre. La persona queda en *Te deben* o en tus deudas, con lo que falta y el historial, y cada devolución baja el saldo. No cuentan como gasto ni como ingreso.
+- **Regalos y apoyo aparte del sueldo:** categorías nuevas *Apoyo a amigos* (gasto) y *Regalos y apoyo recibidos* (ingreso que no es sueldo). En «Por destinatario» puedes pedir que se recuerde para esa persona; viene apagado y nunca aplica a préstamos.
+- **Retiros en efectivo:** elige *En qué lo gasté* (una categoría o varias) o *Lo tengo en efectivo*, que lo pasa a tu cuenta de efectivo y la crea si no existe.
+- **Deshacer:** desde el detalle, *No fue entre mis cuentas* (o *Cambiar qué fue*) revierte la marca, borra la contrapartida creada y deja el movimiento listo para clasificar.
+
+### 🐛 Correcciones
+- Al importar varios extractos de Nequi a la vez también se guarda el número de celular en la cuenta, si no tiene ninguno y no choca con otro dato.
+- En pantallas pequeñas, *Te deben* ya muestra el nombre de la persona.
+
 ## 1.42.0 — 2026-12-26
 Importación de extractos de Nequi
 

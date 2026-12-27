@@ -112,6 +112,14 @@ export async function POST(req: NextRequest) {
       if (outcome.insertedIds.length > 0) anyInserted = true;
       const bankId = bankByRawId.get(outcome.rawId) ?? 0;
       if (bankId > 0) {
+        const entry = peekRawStatementEntry(outcome.rawId);
+        if (entry?.kind === "savingsStatement") {
+          const savedStatement = deserializeSavingsStatement(entry.text);
+          if (savedStatement?.statementFormat === "nequi") {
+            // No form field in a batch: the statement's own number is the one to keep.
+            await savePhoneOrLastFour(bankId, savedStatement.accountNumber, null, savedStatement.accountNumber);
+          }
+        }
         await saveOriginal(outcome.rawId, () =>
           saveStatementOriginalForRaw({ userId: user?.id ?? null, rawId: outcome.rawId, bankId, addedCount: outcome.result.imported }),
         );

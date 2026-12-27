@@ -690,9 +690,9 @@ function DebtTile({
   const notice = usePaymentNotice();
   const { debt, currentBalance } = c;
   const done = c.owedBalance === 0;
-  const pct = Math.round(debtPaidPct(debt, c.amountPaid, currentBalance));
-  const total = debtEffectiveTotal(debt);
-  const paid = debtEffectivePaid(debt, c.amountPaid, currentBalance);
+  const pct = Math.round(debtPaidPct(c.balanceDebt, c.amountPaid, currentBalance));
+  const total = debtEffectiveTotal(c.balanceDebt);
+  const paid = debtEffectivePaid(c.balanceDebt, c.amountPaid, currentBalance);
   const bill = c.linkedBills[0] ?? null;
   const meta = bill
     ? bill.dueDay
@@ -702,6 +702,9 @@ function DebtTile({
   // The payoff month follows the simulator's extra (the minimums when it is 0).
   const status = done
     ? { tone: "mint" as const, text: t("done") }
+    : debt.fromMovements
+      // Money with a person has no schedule to fall behind.
+      ? { tone: "neutral" as const, text: t("noDate") }
     : months === null || (months === undefined && c.neverPaysOff)
       ? { tone: "rose" as const, text: t("never") }
       : months !== undefined
@@ -878,9 +881,9 @@ function OwedCard({
       />
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
         {owed.map((c) => {
-          const total = debtEffectiveTotal(c.debt);
-          const back = debtEffectivePaid(c.debt, c.amountPaid, c.currentBalance);
-          const pct = Math.round(debtPaidPct(c.debt, c.amountPaid, c.currentBalance));
+          const total = debtEffectiveTotal(c.balanceDebt);
+          const back = debtEffectivePaid(c.balanceDebt, c.amountPaid, c.currentBalance);
+          const pct = Math.round(debtPaidPct(c.balanceDebt, c.amountPaid, c.currentBalance));
           return (
             <li key={`d${c.debt.id}`} className={cn(tile, "transition-shadow hover:ring-2 hover:ring-clear-ink/10")}>
               <OwedHead
@@ -889,12 +892,12 @@ function OwedCard({
                   <button
                     type="button"
                     onClick={() => onOpen(c.debt.id)}
-                    className="cursor-pointer truncate text-left text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
+                    className="cursor-pointer break-words text-left text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-clear-tile focus-visible:after:ring-3 focus-visible:after:ring-clear-ember/50"
                   >
                     {c.debt.name}
                   </button>
                 }
-                sub={t("debtSub", { amount: formatEurWhole(c.instalment) })}
+                sub={c.debt.fromMovements ? t("personSub") : t("debtSub", { amount: formatEurWhole(c.instalment) })}
                 amount={c.currentBalance}
                 of={total}
               />
@@ -955,13 +958,14 @@ function OwedCard({
 function OwedHead({ avatar, name, sub, amount, of }: { avatar: React.ReactNode; name: React.ReactNode; sub: string; amount: number; of: number }) {
   const t = useTranslations("plan.debts.owed");
   return (
-    <div className="flex items-center gap-3">
+    // The amount drops to its own line on a narrow screen: the name is never squeezed out.
+    <div className="flex flex-wrap items-center gap-3">
       {avatar}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-28 flex-1 flex-col gap-0.5">
         {name}
         <span className="truncate text-[13px] text-clear-muted"><MoneyText>{sub}</MoneyText></span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
+      <span className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
         <Amount value={amount} sign="none" splitCents={false} className="text-lg font-bold!" />
         <span className="text-xs text-clear-muted max-lg:text-[13px]"><MoneyText>{t("leftOf", { amount: formatEurWhole(of) })}</MoneyText></span>
       </span>

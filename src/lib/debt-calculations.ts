@@ -27,14 +27,15 @@ export async function getDebtSummary(): Promise<DebtSummary | null> {
 
   // Progress comes from the paid-months history of each debt's linked recurring bills;
   // debts with no links fall back to the linear minimumPayment × monthsElapsed model.
-  const { paidFor, extrasFor } = await getDebtRecurringLinks(financialMonth);
+  const { paidFor, extrasFor, debtFor } = await getDebtRecurringLinks(financialMonth);
 
   // Same maths as the debts page (interest included when the debt carries a rate) —
   // net worth and the debts page must never disagree about what a debt is worth.
   const bankEstimate = await getBankEstimator();
   const computed = debtRows.map((debt: Debt) => {
-    const balance = debtBalance(debt, paidFor(debt), new Date(), extrasFor(debt.id));
-    return { debt, ...balance, owedBalance: bankEstimate(debt, balance.currentBalance)?.amount ?? balance.currentBalance };
+    const effective = debtFor(debt);
+    const balance = debtBalance(effective, paidFor(effective), new Date(), extrasFor(debt.id));
+    return { debt: effective, ...balance, owedBalance: bankEstimate(effective, balance.currentBalance)?.amount ?? balance.currentBalance };
   });
 
   // Split by direction: money you owe is a liability (totalBalance), money owed to you

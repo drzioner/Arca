@@ -139,22 +139,30 @@ export async function linkManualTransferCounterpart(input: {
   return { counterpartId: synthetic.id, created: true };
 }
 
-/** Removes the generated counterpart of one leg, if it has one (leaving real pairs alone). */
+/** Removes the generated counterpart of one leg (or deletes the counterpart itself and unlinks its original), leaving real pairs alone. */
 export async function removeCounterpartForOriginal(transactionId: number): Promise<boolean> {
   return db.transaction((tx) => {
-    const [original] = tx
-      .select({ id: transactions.id, transferPairId: transactions.transferPairId })
+    const [row] = tx
+      .select({ id: transactions.id, source: transactions.source, transferPairId: transactions.transferPairId })
       .from(transactions)
       .where(eq(transactions.id, transactionId))
       .all();
-    if (!original?.transferPairId) return false;
+    if (!row) return false;
+    if (row.source === COUNTERPART_SOURCE) {
+      if (row.transferPairId != null) {
+        tx.update(transactions).set({ transferPairId: null }).where(eq(transactions.id, row.transferPairId)).run();
+      }
+      tx.delete(transactions).where(eq(transactions.id, row.id)).run();
+      return true;
+    }
+    if (!row.transferPairId) return false;
     const [pair] = tx
       .select({ id: transactions.id, source: transactions.source })
       .from(transactions)
-      .where(eq(transactions.id, original.transferPairId))
+      .where(eq(transactions.id, row.transferPairId))
       .all();
     if (pair?.source !== COUNTERPART_SOURCE) return false;
-    tx.update(transactions).set({ transferPairId: null }).where(eq(transactions.id, original.id)).run();
+    tx.update(transactions).set({ transferPairId: null }).where(eq(transactions.id, row.id)).run();
     tx.delete(transactions).where(eq(transactions.id, pair.id)).run();
     return true;
   });

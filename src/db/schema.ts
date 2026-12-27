@@ -484,6 +484,10 @@ export const debts = sqliteTable("debts", {
   color: text("color"),
   icon: text("icon"),
   notes: text("notes"),
+  // A person entry created by saying "I lent it" or "they lent it to me": everything it
+  // holds comes from its movements (lib/personal-loans.ts). Settling it, or typing a
+  // balance on it, turns it into an ordinary debt.
+  fromMovements: integer("from_movements", { mode: "boolean" }).notNull().default(false),
 });
 
 // ─── Debt ↔ Category (many-to-many) ─────────────────────────────────────────

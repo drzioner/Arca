@@ -20,7 +20,7 @@ export async function getActivityContext(financialMonth: FinancialMonthConfig, r
     getBudgetOverview(financialMonth),
     ids.length > 0 ? db.select().from(recurringItems).where(inArray(recurringItems.id, ids)) : Promise.resolve([]),
     loadRecurringEstimates(financialMonth),
-    db.select({ id: debts.id, name: debts.name }).from(debts).orderBy(asc(debts.name)),
+    db.select({ id: debts.id, name: debts.name, direction: debts.direction }).from(debts).orderBy(asc(debts.name)),
     db.select({ accountNumber: banks.accountNumber, displayName: banks.displayName, cardType: banks.cardType }).from(banks).orderBy(asc(banks.displayName), asc(banks.accountNumber)),
     listSpendTags(),
   ]);

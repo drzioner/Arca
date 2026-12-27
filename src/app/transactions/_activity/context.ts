@@ -16,7 +16,7 @@ export interface ActivityContext {
   budgetPeriod?: { from: string; to: string; daysLeft: number };
   recurring: Record<number, RecurringItem>;
   /** Every debt, for the movement's link to one. */
-  debts?: { id: number; name: string }[];
+  debts?: { id: number; name: string; direction?: string }[];
   /** Accounts that can be the other side of an internal transfer. */
   accounts?: { accountNumber: string; displayName: string | null; cardType: string | null }[];
   /** Household-editable "For" tags (Settings › For tags). */

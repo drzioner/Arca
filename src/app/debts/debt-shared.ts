@@ -493,6 +493,9 @@ export type ComputedDebt = {
   currentBalance: number;
   /** What is shown as owed today: the bank's figure rolled forward, else the capital. */
   owedBalance: number;
+  /** The debt with its personal-loan movements counted: what progress is measured
+   *  against. `debt` stays the stored row, the one the form edits. */
+  balanceDebt: Debt;
   bank: BankEstimate | null;
   monthsRemaining: number | null;
   // Date of the final payment (last payment month), or null when already settled.
