@@ -1,3 +1,4 @@
+import { keptUntilDataChanges } from "@/lib/data-cache";
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { anomalyDismissals, banks, categories, merchants, notifications, recurringItems, transactionSplits, transactions } from "@/db/schema";
@@ -27,6 +28,10 @@ const ANOMALY_NOTICE_KINDS = ["possibleDoubleCharge", "unusualAmount", "recurrin
 
 /** Loads eligible expenses, recurring metadata, and dismissed keys, then runs the pure rules. */
 export async function getActiveAnomalies(opts: { today?: string; windowDays?: number } = {}): Promise<AnomalyFinding[]> {
+  return keptUntilDataChanges(`anomalies:${JSON.stringify(opts)}`, () => findActiveAnomalies(opts));
+}
+
+async function findActiveAnomalies(opts: { today?: string; windowDays?: number }): Promise<AnomalyFinding[]> {
   const today = opts.today ?? todayStr();
   const windowDays = opts.windowDays ?? ANOMALY_WINDOW_DAYS;
   const historyFrom = shiftDate(today, -Math.max(HISTORY_LOOKBACK_DAYS, windowDays + 2));

@@ -1,3 +1,4 @@
+import { keptUntilDataChanges } from "@/lib/data-cache";
 import { db } from "@/db";
 import { banks, transactions, vermogenAccounts, vermogenAccountValues } from "@/db/schema";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
@@ -106,6 +107,10 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
  * budget month started, the hand-kept values and where the total is heading.
  */
 export async function loadNetWorth(range: NetWorthRange, financialMonth: FinancialMonthConfig) {
+  return keptUntilDataChanges(`netWorth:${range}:${JSON.stringify(financialMonth)}`, () => computeNetWorthView(range, financialMonth));
+}
+
+async function computeNetWorthView(range: NetWorthRange, financialMonth: FinancialMonthConfig) {
   const today = todayStr();
   const start = monthsBack(today, rangeMonthCount(range));
   const dates = sampleDates(start, today, 13);

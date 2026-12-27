@@ -17,9 +17,7 @@ import { billsDueTotal } from "@/lib/bill-amounts";
 import { expectedFlowByDay } from "@/lib/expected-flow";
 import { getCurrentUser, toClientUser } from "@/lib/auth";
 import { accountNumberSuffix, formatEur, isInternalAccountNumber, setCurrentCurrency } from "@/lib/format";
-import { getSettingsPanelContent } from "@/app/settings-panel-content";
 import { DashboardReadySignal } from "@/components/dashboard-ready-signal";
-import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { getHomeData } from "@/app/_home/load-home";
 import { HomeHero } from "@/app/_home/home-hero";
 import {
@@ -50,6 +48,30 @@ import { buildPayYourselfFirstConcept, compactConcepts } from "@/lib/money-conce
 import { formatConceptItem } from "@/lib/money-concepts-copy";
 
 export const dynamic = "force-dynamic";
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+/** The account's picture, or its initials. */
+function Avatar({ user, size }: { user: { name: string; avatarUrl: string | null }; size: number }) {
+  if (user.avatarUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={user.avatarUrl} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-clear-peach font-clear font-extrabold text-clear-peach-ink"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.34) }}
+    >
+      {initials(user.name)}
+    </span>
+  );
+}
 
 /**
  * Home, on the Clear design. Desktop: the page heading, then Safe to spend, this
@@ -92,6 +114,7 @@ export default async function HomePage({
   const tForms = await getTranslations("accountForms");
   const bankTypeLabel = (v: string | null) => (isBankCardType(v) ? tForms(`bankTypes.${v}`) : tForms("bankTypes.untyped"));
   const tNav = await getTranslations("nav");
+  const tSettings = await getTranslations("settings");
   const today = todayStr();
   const shortDate = (date: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
 
@@ -251,15 +274,14 @@ export default async function HomePage({
       {/* Phone header — the avatar opens Settings; the bell (Notifications) sits on the right. */}
       <div className="flex items-center justify-between gap-3 lg:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
-          <SettingsDialog
-            build={getBuildInfo()}
-            user={toClientUser(user)}
-            panels={getSettingsPanelContent(user)}
-            financialMonth={financialMonth}
-            budgetRecurringMode={budgetRecurringMode}
-            sharedCostMode={sharedCostMode}
-            iconOnly
-          />
+          {/* A link: the settings page loads only the panel that is opened. */}
+          <Link
+            href="/settings"
+            aria-label={tSettings("open")}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-clear-card outline-none transition-transform focus-visible:ring-3 focus-visible:ring-clear-ember/50 active:scale-[0.97]"
+          >
+            <Avatar user={toClientUser(user)} size={44} />
+          </Link>
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="text-[13px] text-clear-ink-2">{t(`greetingShort.${greetingKey}`)}</span>
             <span className="truncate text-lg font-extrabold tracking-[-0.02em]">{firstName}</span>

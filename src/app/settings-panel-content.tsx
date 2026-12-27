@@ -42,15 +42,13 @@ import { getDefaultCurrency } from "@/lib/app-settings";
 import { isRateReferenceDisabled } from "@/lib/rate-reference-store";
 import { getBuildInfo } from "@/lib/build-info";
 import { loadBetaChanges } from "@/lib/beta-changes";
-import { HEAVY_PANELS, type HeavyPanelKey } from "@/components/settings/settings-sections";
+import type { HeavyPanelKey } from "@/components/settings/settings-sections";
 import { NotificationsPanel } from "@/components/settings/notifications-panel";
 import { getDisabledKinds } from "@/lib/notifications";
 import { countPushDevices, listPushDevices } from "@/lib/push";
 
-// Server-rendered content for the data-heavy settings panels. Two hosts:
-//   • the phone SettingsDialog (opened from the Home avatar) gets every panel at once
-//     (getSettingsPanelContent) and reveals one at a time;
-//   • the /settings page renders only the open panel (getSettingsPanel).
+// Server-rendered content for the data-heavy settings panels. The /settings page renders
+// only the open one.
 // Each panel is its own async server component wrapped in <Suspense> so its query
 // streams and never blocks the host page's initial response. The panels draw their
 // own header through PanelHeader (settings-panel-chrome.tsx), which adapts to the host.
@@ -224,13 +222,3 @@ export function getSettingsPanel(key: HeavyPanelKey, currentUser: { id: number; 
         : null;
   }
 }
-
-/** Every heavy panel, for the phone SettingsDialog (which can open any of them). Users
- *  is only fetched/embedded for admins — its row is admin-gated too, so non-admins
- *  never get the user list in props. */
-export function getSettingsPanelContent(currentUser: { id: number; isAdmin: boolean }): SettingsPanelContent {
-  const keys = HEAVY_PANELS.filter((key) => key !== "users" || currentUser.isAdmin);
-  return Object.fromEntries(keys.map((key) => [key, getSettingsPanel(key, currentUser)]));
-}
-
-export type SettingsPanelContent = Partial<Record<HeavyPanelKey, React.ReactNode>>;

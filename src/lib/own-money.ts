@@ -143,6 +143,20 @@ function maskedAliasDigits(name: string | null | undefined): string | null {
  * A name made only of words every bank uses or of a card network ("Visa", "Ahorros") names none.
  */
 export function namesAccount(text: string | null | undefined, name: string | null | undefined): boolean {
+  // Asked for the same pairs again and again while every movement is classified.
+  const key = `${text ?? ""}\u0000${name ?? ""}`;
+  let known = named.get(key);
+  if (known === undefined) {
+    known = textNames(text, name);
+    if (named.size >= 50_000) named.clear();
+    named.set(key, known);
+  }
+  return known;
+}
+
+const named = new Map<string, boolean>();
+
+function textNames(text: string | null | undefined, name: string | null | undefined): boolean {
   const aliasDigits = maskedAliasDigits(name);
   if (aliasDigits) {
     return extractMaskedNumberDigits(text).includes(aliasDigits);

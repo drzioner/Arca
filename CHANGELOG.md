@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.7 — 2026-12-27
+Inicio más ligero
+
+### 🐛 Correcciones
+- **Inicio:** ya no descarga todos los Ajustes por adelantado; tu foto abre la pantalla de Ajustes.
+- **Velocidad:** las alertas, el patrimonio y la clasificación de movimientos se calculan menos veces.
+
 ## 1.47.6 — 2026-12-27
 Navegar entre pantallas, sin esperas
 
