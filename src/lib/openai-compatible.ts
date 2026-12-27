@@ -3,8 +3,8 @@ import { APP_VERSION } from "@/lib/app-version";
 import { parseJsonAnswer, toJsonSchema, validateAgainstSchema, type AiError, type AiResult, type AiSchema } from "@/lib/ai-schema";
 
 // The OpenAI-compatible AI client: serves both the "Local server" provider (Ollama, LM
-// Studio, llama.cpp, vLLM, LocalAI, Open WebUI) and the "OpenCode Go" cloud preset
-// (https://opencode.ai/zen/go/v1). Server only, free of the database so it can be tested
+// Studio, llama.cpp, vLLM, LocalAI, Open WebUI) and the "OpenCode Go"
+// (https://opencode.ai/zen/go/v1) and "Cloudflare Workers AI" cloud presets. Server only, free of the database so it can be tested
 // against a fake fetch: the caller passes the settings in.
 //
 // A model may follow a JSON format loosely, so every answer is checked here: fences and
@@ -43,6 +43,59 @@ export function isOpenCodeUrl(urlStr: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** True only for Workers AI's API over HTTPS. */
+function isCloudflareAiUrl(urlStr: string): boolean {
+  try {
+    const url = new URL(urlStr);
+    return url.protocol === "https:" && url.hostname === "api.cloudflare.com" && url.pathname.includes("/ai/");
+  } catch {
+    return false;
+  }
+}
+
+/** Workers AI cuts answers short by default, and a reasoning model spends part of them thinking. */
+const CLOUDFLARE_MAX_TOKENS = 4096;
+
+/**
+ * Workers AI's own error codes: 3036 is the daily free allocation (10,000 neurons, reset at
+ * 00:00 UTC), 3040 is "no capacity right now", 30xx/50xx listed here mean this account can't
+ * run the model. Any other 429 is taken as the allocation.
+ */
+function cloudflareErrorFor(status: number, code: number | null, message: string): AiError {
+  if (code === 3040 || /capacity temporarily/i.test(message)) return "rateLimited";
+  if (code === 3036 || status === 429 || /neurons/i.test(message)) return "cloudflareDailyLimit";
+  if (status === 410 || (code != null && [3041, 5016, 5018, 5028, 5035].includes(code))) return "modelUnavailable";
+  return errorFor(status, message);
+}
+
+/** A refusal that may be about `response_format`, so the request is worth sending without it. */
+function refusesFormat(cloudflare: boolean, status: number | undefined, message: string): boolean {
+  if (status === 400) return true;
+  return cloudflare && (status === 422 || /json mode|response_format|json_schema/i.test(message));
+}
+
+interface ChatAnswer {
+  content?: unknown;
+  reasoning_content?: unknown;
+  reasoning?: unknown;
+}
+
+/**
+ * The text of an answer. `content` is a string, a list of text parts or (JSON mode on some
+ * models) the object itself; a reasoning model may leave it empty and answer in its
+ * reasoning, which the schema check then has to accept.
+ */
+function answerText(message: ChatAnswer | undefined): string {
+  const content = message?.content;
+  let text = "";
+  if (typeof content === "string") text = content;
+  else if (Array.isArray(content)) text = content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
+  else if (content && typeof content === "object") text = JSON.stringify(content);
+  if (text.trim()) return text;
+  const reasoning = message?.reasoning_content ?? message?.reasoning;
+  return typeof reasoning === "string" ? reasoning : "";
 }
 
 /** Generates a random OpenCode session identifier (`ses_arca_<24 hex>`). */
@@ -126,8 +179,8 @@ export type ChatContent = string | ({ type: "text"; text: string } | { type: "im
 type ChatResult = { ok: true; text: string } | { ok: false; error: AiError };
 
 /**
- * One chat-completions request. When the server refuses the request (400) and a
- * `response_format` was sent, it is sent once more without one: older servers don't know
+ * One chat-completions request. When the server refuses the request (400; Cloudflare also
+ * 422 or a JSON mode error) and a `response_format` was sent, it is sent once more without one: older servers don't know
  * structured output, and the prompt asks for JSON anyway.
  */
 export async function chatCompletion(
@@ -138,6 +191,8 @@ export async function chatCompletion(
   options: { maxTokens?: number } = {},
 ): Promise<ChatResult> {
   const endpoint = `${apiBase(config.baseUrl)}/chat/completions`;
+  const cloudflare = isCloudflareAiUrl(endpoint);
+  const maxTokens = options.maxTokens ?? (cloudflare ? CLOUDFLARE_MAX_TOKENS : undefined);
   const send = async (format: Record<string, unknown> | null): Promise<ChatResult & { status?: number; message?: string }> => {
     let res: Response;
     try {
@@ -151,7 +206,7 @@ export async function chatCompletion(
           temperature: 0,
           stream: false,
           ...(format ? { response_format: format } : {}),
-          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+          ...(maxTokens ? { max_tokens: maxTokens } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -159,20 +214,24 @@ export async function chatCompletion(
       return { ok: false, error: isTimeoutError(err) ? "timeout" : "unavailable" };
     }
     const data = (await res.json().catch(() => null)) as {
-      choices?: { message?: { content?: string | null } }[];
-      error?: { message?: string } | string;
+      choices?: { message?: ChatAnswer }[];
+      error?: { message?: string; code?: unknown } | string;
+      // Cloudflare's own envelope.
+      errors?: { message?: string; code?: unknown }[];
     } | null;
     if (!res.ok) {
-      const message = typeof data?.error === "string" ? data.error : (data?.error?.message ?? "");
+      const detail = typeof data?.error === "object" ? data.error : data?.errors?.[0];
+      const message = typeof data?.error === "string" ? data.error : (detail?.message ?? "");
       // The server's own words, for the server log — never the key.
       console.warn(`[local-ai] ${config.model}: HTTP ${res.status} ${message}`.trim());
-      return { ok: false, error: errorFor(res.status, message), status: res.status, message };
+      const error = cloudflare ? cloudflareErrorFor(res.status, Number(detail?.code) || null, message) : errorFor(res.status, message);
+      return { ok: false, error, status: res.status, message };
     }
-    return { ok: true, text: data?.choices?.[0]?.message?.content ?? "" };
+    return { ok: true, text: answerText(data?.choices?.[0]?.message) };
   };
 
   const first = await send(responseFormat);
-  if (!first.ok && responseFormat && first.status === 400) {
+  if (!first.ok && responseFormat && refusesFormat(cloudflare, first.status, first.message ?? "")) {
     const plain = await send(null);
     return plain.ok ? plain : { ok: false, error: plain.error };
   }

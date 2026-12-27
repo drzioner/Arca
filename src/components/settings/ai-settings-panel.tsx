@@ -26,6 +26,10 @@ import {
 import {
   AI_FEATURE_KEYS,
   AI_FEATURE_META,
+  CLOUDFLARE_DEFAULT_MODEL,
+  CLOUDFLARE_MODELS,
+  cloudflareBaseUrl,
+  isCloudflareAccountId,
   OPENCODE_GO_BASE_URL,
   OPENCODE_GO_DEFAULT_MODEL,
   OPENCODE_GO_ZDR_MODEL_IDS,
@@ -49,7 +53,7 @@ const FEATURE_ICON: Record<AiFeatureKey, React.ComponentType<{ stroke?: number }
 /**
  * Settings › AI: pick ONE provider for the whole app — Google Gemini (a free API key from
  * Google AI Studio), OpenCode Go (remote cloud preset using only zero-data-retention
- * models), or a local server that speaks the OpenAI API (Ollama, LM Studio, …) — switch
+ * models), Cloudflare Workers AI (account ID and API token), or a local server that speaks the OpenAI API (Ollama, LM Studio, …) — switch
  * the AI features on individually, and test the connection. Saved keys never come back
  * to the browser, only their last four characters. Receipt scanning always uses the local
  * server's vision model, so photos never leave the server.
@@ -69,6 +73,10 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
   // OpenCode Go
   const [opencodeKeyInput, setOpencodeKeyInput] = useState("");
   const [opencodeModel, setOpencodeModel] = useState<string>(OPENCODE_GO_DEFAULT_MODEL);
+  // Cloudflare Workers AI
+  const [accountId, setAccountId] = useState("");
+  const [cloudflareKeyInput, setCloudflareKeyInput] = useState("");
+  const [cloudflareModelId, setCloudflareModelId] = useState(CLOUDFLARE_DEFAULT_MODEL);
   // Local server
   const [baseUrl, setBaseUrl] = useState("");
   const [localModel, setLocalModel] = useState("");
@@ -87,6 +95,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
 
   const errorText = (error: string, on: AiProvider = provider) => {
     if (on === "opencode" && t.has(`opencode.errors.${error}`)) return t(`opencode.errors.${error}`);
+    if (on === "cloudflare" && t.has(`cloudflare.errors.${error}`)) return t(`cloudflare.errors.${error}`);
     if (on === "local" && t.has(`local.errors.${error}`)) return t(`local.errors.${error}`);
     return t.has(`errors.${error}`) ? t(`errors.${error}`) : t("errors.unavailable");
   };
@@ -126,6 +135,8 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
       setLocalModel(view.local.model ?? "");
       setVisionModel(view.local.visionModel ?? "");
       setOpencodeModel(view.opencode.model || OPENCODE_GO_DEFAULT_MODEL);
+      setAccountId(view.cloudflare.accountId ?? "");
+      setCloudflareModelId(view.cloudflare.model);
       setFeatureOverrides(view.featureOverrides);
       // Listing models calls out, which only an admin may make the server do.
       if (!canManage) return;
@@ -141,8 +152,12 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
   const typedOpencodeKey = opencodeKeyInput.trim();
   const hasKey = !!typedKey || !!saved?.gemini.hasKey;
   const hasOpencodeKey = !!typedOpencodeKey || !!saved?.opencode.hasKey;
+  const typedCloudflareKey = cloudflareKeyInput.trim();
+  const typedAccountId = accountId.trim();
+  const badAccountId = !!typedAccountId && !isCloudflareAccountId(typedAccountId);
+  const cloudflareReady = isCloudflareAccountId(typedAccountId) && (!!typedCloudflareKey || !!saved?.cloudflare.hasKey);
   const localReady = !!baseUrl.trim() && !!localModel.trim();
-  const ready = provider === "local" ? localReady : provider === "opencode" ? hasOpencodeKey && !!opencodeModel.trim() : hasKey;
+  const ready = provider === "local" ? localReady : provider === "opencode" ? hasOpencodeKey && !!opencodeModel.trim() : provider === "cloudflare" ? cloudflareReady : hasKey;
   const isRemote = isRemoteProvider(provider) || (provider === "local" && isRemoteHostUrl(baseUrl.trim()));
   // The current form, for "Load models" and "Test connection" before it is saved.
   const localInput = { baseUrl: baseUrl.trim(), apiKey: typedLocalKey };
@@ -155,7 +170,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
 
   function switchProvider(next: AiProvider) {
     const nextRemote = isRemoteProvider(next) || (next === "local" && isRemoteHostUrl(baseUrl.trim()));
-    if (!isRemote && nextRemote) {
+    if ((!isRemote && nextRemote) || (next === "cloudflare" && saved?.provider !== "cloudflare")) {
       setFeatureOverrides((prev) => {
         const updated = { ...prev };
         for (const key of AI_FEATURE_KEYS) {
@@ -176,9 +191,10 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     const removeGemini = next?.removeKey === "gemini";
     const removeLocal = next?.removeKey === "local";
     const removeOpencode = next?.removeKey === "opencode";
+    const removeCloudflare = next?.removeKey === "cloudflare";
     const result = await saveAiSettingsAction({
       provider,
-      enabled: enabled && !(removeGemini && provider === "gemini") && !(removeOpencode && provider === "opencode") && ready,
+      enabled: enabled && !(removeGemini && provider === "gemini") && !(removeOpencode && provider === "opencode") && !(removeCloudflare && provider === "cloudflare") && ready,
       gemini: { apiKey: removeGemini ? null : typedKey || undefined, model: model || null },
       local: {
         baseUrl: baseUrl.trim() || null,
@@ -189,6 +205,12 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
       opencode: {
         apiKey: removeOpencode ? null : typedOpencodeKey || undefined,
         model: opencodeModel || OPENCODE_GO_DEFAULT_MODEL,
+      },
+      cloudflare: {
+        // Saving another provider must not trip over a half-typed account ID.
+        accountId: badAccountId && provider !== "cloudflare" ? undefined : typedAccountId || null,
+        apiKey: removeCloudflare ? null : typedCloudflareKey || undefined,
+        model: cloudflareModelId,
       },
       features: featureOverrides,
     }).catch(() => ({ error: "unavailable" as const }));
@@ -202,13 +224,16 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     setBaseUrl(result.local.baseUrl ?? "");
     setOpencodeModel(result.opencode.model || OPENCODE_GO_DEFAULT_MODEL);
     setFeatureOverrides(result.featureOverrides);
+    setAccountId(result.cloudflare.accountId ?? "");
+    setCloudflareModelId(result.cloudflare.model);
+    setCloudflareKeyInput("");
     setKeyInput("");
     setLocalKeyInput("");
     setOpencodeKeyInput("");
     if (removeGemini) setModels([]);
     setStatus({
       tone: "success",
-      text: removeGemini ? t("keyRemoved") : removeLocal ? t("local.keyRemoved") : removeOpencode ? t("opencode.keyRemoved") : t("saved"),
+      text: removeGemini ? t("keyRemoved") : removeLocal ? t("local.keyRemoved") : removeOpencode ? t("opencode.keyRemoved") : removeCloudflare ? t("cloudflare.keyRemoved") : t("saved"),
     });
   }
 
@@ -220,7 +245,9 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
         ? { provider: "local", ...localInput, model: localModel.trim() || null }
         : provider === "opencode"
           ? { provider: "opencode", apiKey: typedOpencodeKey || undefined, model: opencodeModel || OPENCODE_GO_DEFAULT_MODEL }
-          : { provider: "gemini", apiKey: typedKey || undefined, model: model || null },
+          : provider === "cloudflare"
+            ? { provider: "cloudflare", accountId: typedAccountId || undefined, apiKey: typedCloudflareKey || undefined, model: cloudflareModelId }
+            : { provider: "gemini", apiKey: typedKey || undefined, model: model || null },
     ).catch(() => ({ error: "unavailable" as const }));
     setBusy(null);
     if (!("ok" in result)) {
@@ -273,7 +300,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     </div>
   );
 
-  const canTest = provider === "local" ? !!baseUrl.trim() : provider === "opencode" ? hasOpencodeKey : hasKey;
+  const canTest = provider === "local" ? !!baseUrl.trim() : provider === "opencode" ? hasOpencodeKey : provider === "cloudflare" ? cloudflareReady : hasKey;
   const opencodeOptions = [
     ...(opencodeModel && !OPENCODE_GO_ZDR_MODEL_IDS.includes(opencodeModel)
       ? [{ value: opencodeModel, label: t("opencode.customSavedModel", { model: opencodeModel }) }]
@@ -289,11 +316,13 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
         <Segmented<AiProvider>
           label={t("provider")}
           surface="tile"
+          className="flex-wrap rounded-clear-tile"
           value={provider}
           onChange={switchProvider}
           items={[
             { value: "gemini", label: t("providers.gemini") },
             { value: "opencode", label: t("providers.opencode") },
+            { value: "cloudflare", label: t("providers.cloudflare") },
             { value: "local", label: t("providers.local") },
           ]}
         />
@@ -310,7 +339,9 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
               ? t("local.enableNeedsServer")
               : provider === "opencode"
                 ? t("opencode.enableNeedsKey")
-                : t("enableNeedsKey")
+                : provider === "cloudflare"
+                  ? t("cloudflare.enableNeedsKey")
+                  : t("enableNeedsKey")
         }
         checked={enabled && ready}
         onCheckedChange={setEnabled}
@@ -412,6 +443,81 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
           </div>
 
           <SettingsNotice tone="warning">{t("opencode.privacy")}</SettingsNotice>
+          <p className="m-0 text-[13px] text-clear-muted">{t("receiptsOnLocal")}</p>
+        </>
+      )}
+
+      {provider === "cloudflare" && (
+        <>
+          <ClearField
+            label={t("cloudflare.accountId")}
+            htmlFor={`${ids}-cloudflare-account`}
+            hint={badAccountId ? <span role="alert" className="text-clear-negative">{t("cloudflare.errors.badAccountId")}</span> : t("cloudflare.accountIdHint")}
+          >
+            <ClearInput
+              id={`${ids}-cloudflare-account`}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={32}
+              aria-invalid={badAccountId}
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="font-mono text-[13px] font-semibold"
+            />
+          </ClearField>
+
+          <ClearField
+            label={t("cloudflare.key")}
+            htmlFor={`${ids}-cloudflare-key`}
+            hint={
+              <>
+                {t("cloudflare.keyHint")}{" "}
+                <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-clear-ink-2 underline">
+                  {t("cloudflare.dashboard")}
+                  <IconExternalLink aria-hidden size={14} stroke={2} />
+                </a>
+              </>
+            }
+          >
+            <div className="flex gap-2">
+              <ClearInput
+                id={`${ids}-cloudflare-key`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={cloudflareKeyInput}
+                onChange={(e) => setCloudflareKeyInput(e.target.value)}
+                placeholder={saved.cloudflare.hasKey ? t("keySaved", { last: saved.cloudflare.keyHint ?? "" }) : t("cloudflare.keyPlaceholder")}
+                className="min-w-0 flex-1 font-semibold"
+              />
+              {saved.cloudflare.hasKey && !typedCloudflareKey && (
+                <button type="button" onClick={() => void save({ removeKey: "cloudflare" })} disabled={busy != null} className={clearButtonVariants({ variant: "secondary", size: "lg" })}>
+                  {t("removeKey")}
+                </button>
+              )}
+            </div>
+          </ClearField>
+
+          <ClearField label={t("cloudflare.endpoint")} htmlFor={`${ids}-cloudflare-url`} hint={t("cloudflare.endpointHint")}>
+            <ClearInput
+              id={`${ids}-cloudflare-url`}
+              readOnly
+              value={cloudflareBaseUrl(isCloudflareAccountId(typedAccountId) ? typedAccountId : "{accountId}")}
+              className="font-mono text-[13px] font-semibold text-clear-ink-2"
+            />
+          </ClearField>
+
+          <div className="flex flex-col gap-1.5">
+            <span id={`${ids}-cloudflare-model`} className="text-[13px] font-bold text-clear-ink-2">{t("model")}</span>
+            <ClearSelect
+              value={cloudflareModelId}
+              onChange={setCloudflareModelId}
+              ariaLabelledBy={`${ids}-cloudflare-model`}
+              options={CLOUDFLARE_MODELS.map((m) => ({ value: m.id, label: t(`cloudflare.models.${m.noteKey}`) }))}
+            />
+          </div>
+
+          <SettingsNotice tone="warning">{t("cloudflare.privacy")}</SettingsNotice>
           <p className="m-0 text-[13px] text-clear-muted">{t("receiptsOnLocal")}</p>
         </>
       )}

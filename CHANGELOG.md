@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.44.0 — 2026-12-27
+Cloudflare Workers AI como proveedor de IA
+
+Ahora puedes usar Cloudflare Workers AI en Ajustes › IA, con tu propia cuenta: escribes el Account ID y un token de API, eliges el modelo y pruebas la conexión.
+
+### ✨ Novedades
+- **Nuevo proveedor:** dos modelos para elegir, gpt-oss-120b (el predeterminado) y llama-3.3-70b. El token se guarda en tu servidor y no vuelve al navegador.
+- **Privacidad:** es un servicio en la nube, así que las funciones que envían nombres de comercios empiezan apagadas, también si vienes de otro proveedor. Cloudflare declara que no entrena con tu contenido.
+- **Cuota gratis:** el plan gratuito permite 10.000 neurons al día. Si se agotan, Arca te lo dice y te indica que se renuevan a las 00:00 UTC.
+
 ## 1.43.0 — 2026-12-27
 Dinero con personas, préstamos y retiros en efectivo
 

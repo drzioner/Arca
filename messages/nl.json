@@ -4287,7 +4287,8 @@
         "badResponse": "De AI gaf een antwoord dat Arca niet kon lezen. Probeer het opnieuw.",
         "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
-        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
+        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI.",
+        "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
       }
     },
     "monthlyReview": {
@@ -4333,7 +4334,8 @@
         "badResponse": "De AI antwoordde in een formaat dat Arca niet kon lezen of valideren. Probeer het opnieuw.",
         "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
-        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
+        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI.",
+        "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
       }
     },
     "people": {
@@ -6010,7 +6012,8 @@
         "badResponse": "De AI gaf een antwoord dat Arca niet kon lezen. Probeer het opnieuw.",
         "dailyLimit": "De gratis daglimiet is op. Morgen kan het weer.",
         "noFreeTier": "Het gekozen model valt niet onder de gratis versie. Kies een ander bij Instellingen › AI.",
-        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI."
+        "modelUnavailable": "Het gekozen model is niet beschikbaar. Kies een ander bij Instellingen › AI.",
+        "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
       }
     },
     "teach": {
@@ -6108,14 +6111,16 @@
       "noFreeTier": "Dit model valt voor jouw sleutel niet onder de gratis versie. Kies Automatisch of een ander Flash-model.",
       "modelUnavailable": "Dit model is niet beschikbaar voor jouw sleutel. Kies Automatisch of een ander model.",
       "badAddress": "Dit is geen webadres. Gebruik iets als http://192.168.1.10:11434.",
-      "denied": "Alleen een beheerder kan de AI-instellingen wijzigen."
+      "denied": "Alleen een beheerder kan de AI-instellingen wijzigen.",
+      "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
     },
     "testOkModel": "Verbonden. {model} gaf antwoord.",
     "provider": "AI-dienst",
     "providers": {
       "gemini": "Google Gemini",
       "opencode": "OpenCode Go",
-      "local": "Eigen server"
+      "local": "Eigen server",
+      "cloudflare": "Cloudflare Workers AI"
     },
     "receiptsOnLocal": "Bonnen scannen loopt altijd via een eigen server: vul het adres en een beeldmodel in bij Eigen server, ook als een clouddienst de teksten schrijft.",
     "opencode": {
@@ -6194,7 +6199,35 @@
         "rateLimited": "De server heeft het druk. Probeer het zo opnieuw."
       }
     },
-    "adminOnly": "Alleen een beheerder kan de AI-instellingen wijzigen. Ze gelden voor iedereen op deze server."
+    "adminOnly": "Alleen een beheerder kan de AI-instellingen wijzigen. Ze gelden voor iedereen op deze server.",
+    "cloudflare": {
+      "accountId": "Account ID",
+      "accountIdHint": "32 tekens (0-9, a-f), uit je Cloudflare-dashboard.",
+      "endpoint": "Endpoint",
+      "endpointHint": "De OpenAI-compatibele basis-URL van Workers AI voor je account.",
+      "key": "API-token",
+      "keyHint": "In het Cloudflare-dashboard: Workers AI › Use REST API. Geef het token alleen Workers AI-rechten (Read en Edit). Het blijft op deze server.",
+      "dashboard": "Workers AI openen",
+      "keyPlaceholder": "Plak je Workers AI-token",
+      "keyRemoved": "Cloudflare-token verwijderd en AI uitgezet.",
+      "enableNeedsKey": "Voeg eerst je Account ID en API-token toe.",
+      "models": {
+        "gptOss": "gpt-oss-120b (standaard)",
+        "llama": "llama-3.3-70b (alternatief)"
+      },
+      "privacy": "Gegevens verlaten deze server en worden naar Cloudflare Workers AI gestuurd, een clouddienst. Cloudflare zegt niet op de inhoud te trainen, en de gratis versie staat 10.000 neurons per dag toe. Functies die winkelnamen sturen staan hier standaard uit; rekeningnummers verlaten de app nooit.",
+      "errors": {
+        "notConfigured": "Voeg eerst je Account ID en API-token toe.",
+        "badAccountId": "Het Account ID moet 32 tekens zijn, 0-9 en a-f.",
+        "invalidKey": "Cloudflare accepteerde het token niet. Controleer het token, de Workers AI-rechten en het Account ID.",
+        "rateLimited": "Cloudflare is druk of beperkt het aantal verzoeken. Probeer het over een minuut opnieuw.",
+        "timeout": "Cloudflare deed er te lang over om te antwoorden. Probeer het opnieuw.",
+        "unavailable": "Cloudflare is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+        "modelUnavailable": "Dit account kan dit model niet gebruiken. Kies het andere.",
+        "badResponse": "Cloudflare gaf een antwoord dat Arca niet kon valideren. Probeer het opnieuw.",
+        "cloudflareDailyLimit": "De gratis daglimiet van Cloudflare (10.000 neurons) is op. Die wordt om 00:00 UTC vernieuwd."
+      }
+    }
   },
   "bankConnection": {
     "loading": "Laden…",
@@ -6379,6 +6412,10 @@
         "push": {
           "title": "Pushmeldingen",
           "body": "Alleen als je het aanzet voor een apparaat. De tekst van een melding gaat via de pushdienst van je browser (Apple, Google of Mozilla), versleuteld zodat zij hem niet kunnen lezen. Verder niets."
+        },
+        "aiCloudflare": {
+          "title": "AI (Cloudflare Workers AI)",
+          "body": "Gegevens verlaten deze server naar Cloudflare Workers AI (api.cloudflare.com) met je eigen token. Functies met winkelnamen staan standaard uit; de maandelijkse evaluatie stuurt alleen totalen."
         }
       },
       "nothingElse": "Geen telemetrie, geen analytics, geen foutrapporten. Geen updatecontrole of push tenzij jij die aanzet. Deze pagina deed geen enkel verzoek om dit te tonen."

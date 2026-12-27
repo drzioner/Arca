@@ -6,7 +6,7 @@
 export const AI_CATEGORY_BATCH = 30;
 
 /** Which AI service answers, for the whole app. */
-export type AiProvider = "gemini" | "local" | "opencode";
+export type AiProvider = "gemini" | "local" | "opencode" | "cloudflare";
 
 /** OpenCode Go's OpenAI-compatible endpoint (chat completions). */
 export const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
@@ -24,6 +24,29 @@ export const OPENCODE_GO_ZDR_MODELS = [
 ] as const;
 
 export const OPENCODE_GO_ZDR_MODEL_IDS: readonly string[] = OPENCODE_GO_ZDR_MODELS.map((m) => m.id);
+
+/** Workers AI models offered by the Cloudflare preset; the first one is the default. */
+export const CLOUDFLARE_MODELS = [
+  { id: "@cf/openai/gpt-oss-120b", noteKey: "gptOss" },
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", noteKey: "llama" },
+] as const;
+
+export const CLOUDFLARE_DEFAULT_MODEL: string = CLOUDFLARE_MODELS[0].id;
+
+/** The given model when the preset offers it, else the default. */
+export function cloudflareModel(model: string | null | undefined): string {
+  return CLOUDFLARE_MODELS.find((m) => m.id === model?.trim())?.id ?? CLOUDFLARE_DEFAULT_MODEL;
+}
+
+/** A Cloudflare account ID: 32 hex characters. It goes into the URL, so nothing else passes. */
+export function isCloudflareAccountId(value: string): boolean {
+  return /^[0-9a-f]{32}$/i.test(value);
+}
+
+/** Workers AI's OpenAI-compatible base URL for one account (chat completions). */
+export function cloudflareBaseUrl(accountId: string): string {
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`;
+}
 
 /** Every opt-in AI feature with its own `ai_feature_<key>` switch in app_settings. */
 export const AI_FEATURE_KEYS = ["categories", "summary", "monthlyReview"] as const;
@@ -55,7 +78,7 @@ export function resolveAiFeatureEnabled(key: AiFeatureKey, storedValue: string |
 
 /** True when `provider` is a remote cloud service (data leaves the server). */
 export function isRemoteProvider(provider: AiProvider): boolean {
-  return provider === "gemini" || provider === "opencode";
+  return provider === "gemini" || provider === "opencode" || provider === "cloudflare";
 }
 
 /** True when an IPv6 literal is loopback (::1), unique local (fc00::/7), or link-local (fe80::/10). */
@@ -144,6 +167,7 @@ export interface AiSettingsView {
   gemini: { hasKey: boolean; keyHint: string | null; model: string | null };
   local: { baseUrl: string | null; model: string | null; visionModel: string | null; hasKey: boolean; keyHint: string | null };
   opencode: { hasKey: boolean; keyHint: string | null; model: string };
+  cloudflare: { hasKey: boolean; keyHint: string | null; accountId: string | null; model: string };
   /** Explicit saved overrides ("true" / "false" / null when following the provider default). */
   featureOverrides: Record<AiFeatureKey, boolean | null>;
   /** Effective state for each feature with the currently saved provider. */
@@ -159,5 +183,6 @@ export interface SaveAiSettingsInput {
   gemini: { apiKey?: string | null; model: string | null };
   local: { baseUrl: string | null; model: string | null; visionModel: string | null; apiKey?: string | null };
   opencode?: { apiKey?: string | null; model?: string | null };
+  cloudflare?: { apiKey?: string | null; accountId?: string | null; model?: string | null };
   features?: Partial<Record<AiFeatureKey, boolean | null>>;
 }
