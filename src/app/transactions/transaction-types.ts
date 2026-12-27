@@ -120,6 +120,8 @@ export type TransactionDetail = {
   spendTagManual?: boolean | number;
   spendTagName?: string | null;
   spendTagColor?: string | null;
+  /** The financial month an income counts in, when not the one it arrived in. */
+  fundsMonth?: string | null;
   originalAmount: number | null;
   originalCurrency: string | null;
   fxRate: number | null;

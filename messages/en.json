@@ -1181,7 +1181,9 @@
         "chartLabel": "Projection: from {balance} today, at {amount} {period, select, weekly {a week} yearly {a year} other {a month}} you reach the {target} target in {date}.",
         "alreadySaved": "<b>{amount}</b> of {target} already saved · {pct}%",
         "savedBand": "Already saved"
-      }
+      },
+      "missingSavings": "To save, enter a name and an amount.",
+      "missingBudget": "To save, enter a name, amount and category."
     },
     "detail": {
       "title": "Savings goal",
@@ -2070,7 +2072,10 @@
     "previewBackground": "Preview with this background colour",
     "defaultBackground": "Default (white) background",
     "defaultColor": "Default colour (no colour set)",
-    "brandKeepsColor": "Brand icons keep their own colours"
+    "brandKeepsColor": "Brand icons keep their own colours",
+    "title": "Choose a colour",
+    "reset": "Default",
+    "save": "Save"
   },
   "globalSearch": {
     "title": "Search",
@@ -4557,7 +4562,8 @@
         "transfer": "Internal transfer",
         "paidBack": "Paid back",
         "booked": "Booked"
-      }
+      },
+      "countsIn": "for {month}"
     },
     "accounts": {
       "title": "Account balances",
@@ -7069,7 +7075,8 @@
   },
   "budgetFeedback": {
     "left": "{amount} of the {category} budget is unspent; {days, plural, =0 {the period ends today} one {# day of the period left} other {# days of the period left}}.",
-    "over": "{amount} over in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}."
+    "over": "{amount} over in {category}; {days, plural, =0 {the period ends today} one {# day left in the period} other {# days left in the period}}.",
+    "saved": "Saved."
   },
   "concepts": {
     "kicker": "What does this mean?",
@@ -7291,5 +7298,14 @@
     "missing": "{account} is missing movements in {months}.",
     "effect": "Averages and trends are off without them.",
     "import": "Upload statements"
+  },
+  "recurringPicker": {
+    "title": "Linked recurring bills",
+    "confirm": "Confirm",
+    "search": "Search bill",
+    "selectAll": "Select all",
+    "deselectAll": "Deselect all",
+    "none": "No recurring bills yet.",
+    "noMatch": "No bill matches."
   }
 }

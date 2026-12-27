@@ -67,6 +67,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
         spendTagColor: spendTags.color,
         merchantIcon: merchants.icon,
         merchantColor: merchants.color,
+        fundsMonth: transactions.fundsMonth,
       })
       .from(transactions)
       .leftJoin(categories, eq(transactions.categoryId, categories.id))

@@ -1181,7 +1181,9 @@
         "chartLabel": "Proyección: desde {balance} hoy, a {amount} {period, select, weekly {a la semana} yearly {al año} other {al mes}} llegas al objetivo de {target} en {date}.",
         "alreadySaved": "<b>{amount}</b> de {target} ya ahorrados · {pct}%",
         "savedBand": "Ya ahorrado"
-      }
+      },
+      "missingSavings": "Para guardar, escribe un nombre y un monto.",
+      "missingBudget": "Para guardar, escribe nombre, monto y categoría."
     },
     "detail": {
       "title": "Meta de ahorro",
@@ -2070,7 +2072,10 @@
     "previewBackground": "Vista previa con este fondo",
     "defaultBackground": "Fondo por defecto (blanco)",
     "defaultColor": "Color por defecto (sin color puesto)",
-    "brandKeepsColor": "Los iconos de marca conservan sus propios colores"
+    "brandKeepsColor": "Los iconos de marca conservan sus propios colores",
+    "title": "Elegir color",
+    "reset": "Predeterminado",
+    "save": "Guardar"
   },
   "globalSearch": {
     "title": "Buscar",
@@ -2875,7 +2880,7 @@
       },
       "rulesLabel": "Requisitos de la contraseña",
       "ruleLength": "8 o más caracteres",
-      "ruleNumber": "Tiene un número",
+      "ruleNumber": "Recomendado: un número",
       "ruleNotEmail": "No es tu correo electrónico",
       "met": "cumplido",
       "notMet": "pendiente",
@@ -2965,7 +2970,7 @@
     },
     "bill": {
       "title": "Agrega un recibo recurrente",
-      "subtitle": "Alquiler, una suscripción, un seguro… {app} lo esperará cada mes. Puedes saltarte esto.",
+      "subtitle": "Arriendo, una suscripción, un seguro… {app} lo esperará cada mes. Puedes saltarte esto.",
       "quickPick": "Elegir rápido",
       "picks": {
         "rent": "Arriendo",
@@ -2999,7 +3004,7 @@
       "title": "Importa tus movimientos",
       "subtitle": "Sube el CSV exportado de tu banco, o sáltalo y hazlo después.",
       "choose": "Elige un archivo CSV",
-      "chooseHint": "Suéltalo aquí o haz clic para buscar. ING, Rabobank, ABN AMRO, bunq, Revolut y KNAB se reconocen automáticamente; para cualquier otro banco señalas las columnas una vez.",
+      "chooseHint": "Suéltalo aquí o haz clic para buscar. Los extractos de Bancolombia y Nequi se reconocen solos; para otros bancos señalas las columnas una vez.",
       "subtitleCop": "El extracto de la tarjeta en PDF, el extracto de ahorros en XLSX y la captura automática de correos traen tus movimientos — los configuras después en Ajustes › Importar.",
       "chooseHintCop": "Suéltalo aquí o haz clic para buscar. Funciona el CSV de cualquier banco — señalas las columnas una vez.",
       "importing": "Importando {file}…",
@@ -4557,7 +4562,8 @@
         "transfer": "Transferencia interna",
         "paidBack": "Devuelto",
         "booked": "Registrado"
-      }
+      },
+      "countsIn": "para {month}"
     },
     "accounts": {
       "title": "Saldos de cuentas",
@@ -4942,7 +4948,7 @@
     },
     "searchPlaceholder": "Buscar movimientos",
     "tiles": {
-      "upcoming": "{count} próximos",
+      "upcoming": "{count, plural, one {# próximo} other {# próximos}}",
       "upcomingSub": "{amount} antes del {date}",
       "needsReview": "{count, plural, one {# necesita una categoría} other {# necesitan una categoría}}",
       "needsReviewSub": "Quedan fuera de los presupuestos hasta ordenarlos",
@@ -7069,7 +7075,8 @@
   },
   "budgetFeedback": {
     "left": "Del presupuesto de {category} quedan {amount} sin gastar; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
-    "over": "Te pasaste por {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}."
+    "over": "Te pasaste por {amount} en {category}; {days, plural, =0 {el periodo termina hoy} one {queda # día del periodo} other {quedan # días del periodo}}.",
+    "saved": "Guardado."
   },
   "concepts": {
     "kicker": "¿Qué significa esto?",
@@ -7291,5 +7298,14 @@
     "missing": "Faltan movimientos de {account} en {months}.",
     "effect": "Los promedios y las tendencias salen mal sin ellos.",
     "import": "Subir extractos"
+  },
+  "recurringPicker": {
+    "title": "Recibos vinculados",
+    "confirm": "Confirmar",
+    "search": "Buscar recibo",
+    "selectAll": "Todos",
+    "deselectAll": "Ninguno",
+    "none": "Aún no hay recibos.",
+    "noMatch": "Ningún recibo coincide."
   }
 }

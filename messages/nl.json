@@ -1181,7 +1181,9 @@
         "chartLabel": "Verwachting: vanaf {balance} vandaag bereik je met {amount} {period, select, weekly {per week} yearly {per jaar} other {per maand}} het doel van {target} in {date}.",
         "alreadySaved": "<b>{amount}</b> van {target} al gespaard · {pct}%",
         "savedBand": "Al gespaard"
-      }
+      },
+      "missingSavings": "Vul een naam en bedrag in om op te slaan.",
+      "missingBudget": "Vul naam, bedrag en categorie in om op te slaan."
     },
     "detail": {
       "title": "Spaardoel",
@@ -2070,7 +2072,10 @@
     "previewBackground": "Voorbeeld met deze achtergrondkleur",
     "defaultBackground": "Standaard (witte) achtergrond",
     "defaultColor": "Standaardkleur (geen kleur ingesteld)",
-    "brandKeepsColor": "Merkiconen houden hun eigen kleuren"
+    "brandKeepsColor": "Merkiconen houden hun eigen kleuren",
+    "title": "Kleur kiezen",
+    "reset": "Standaard",
+    "save": "Opslaan"
   },
   "globalSearch": {
     "title": "Zoeken",
@@ -4557,7 +4562,8 @@
         "transfer": "Interne overboeking",
         "paidBack": "Terugbetaald",
         "booked": "Geboekt"
-      }
+      },
+      "countsIn": "voor {month}"
     },
     "accounts": {
       "title": "Rekeningstanden",
@@ -7069,7 +7075,8 @@
   },
   "budgetFeedback": {
     "left": "Van het budget {category} is {amount} niet uitgegeven; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag van de periode} other {nog # dagen van de periode}}.",
-    "over": "Je zit {amount} over in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}."
+    "over": "Je zit {amount} over in {category}; {days, plural, =0 {de periode eindigt vandaag} one {nog # dag in de periode} other {nog # dagen in de periode}}.",
+    "saved": "Opgeslagen."
   },
   "concepts": {
     "kicker": "Wat betekent dit?",
@@ -7291,5 +7298,14 @@
     "missing": "Bij {account} ontbreken mutaties in {months}.",
     "effect": "Zonder die kloppen gemiddelden en trends niet.",
     "import": "Afschriften uploaden"
+  },
+  "recurringPicker": {
+    "title": "Gekoppelde vaste lasten",
+    "confirm": "Bevestigen",
+    "search": "Vaste last zoeken",
+    "selectAll": "Alles",
+    "deselectAll": "Niets",
+    "none": "Nog geen vaste lasten.",
+    "noMatch": "Geen vaste last gevonden."
   }
 }

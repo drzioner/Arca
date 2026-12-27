@@ -202,7 +202,7 @@ export function PeopleChart({
                         x={centerX}
                         y={height - 10}
                         textAnchor="middle"
-                        className={cn("text-[12px] font-semibold capitalize", isHover ? "fill-clear-ink" : "fill-clear-muted")}
+                        className={cn("text-[12px] font-semibold first-letter:uppercase", isHover ? "fill-clear-ink" : "fill-clear-muted")}
                       >
                         {shortMonth(m)}
                       </text>
@@ -220,7 +220,7 @@ export function PeopleChart({
             className="pointer-events-none absolute top-0 left-1/2 z-10 flex min-w-[180px] -translate-x-1/2 flex-col gap-1.5 rounded-clear-tile bg-clear-card p-3 shadow-clear-dialog ring-1 ring-clear-line sm:left-auto sm:right-2 sm:translate-x-0"
           >
             <div className="flex items-baseline justify-between gap-4 border-b border-clear-line pb-1.5">
-              <span className="text-xs font-extrabold capitalize text-clear-ink">{longMonth(active)}</span>
+              <span className="text-xs font-extrabold first-letter:uppercase text-clear-ink">{longMonth(active)}</span>
               <span className="text-xs font-extrabold tabular-nums text-clear-ink">
                 <MoneyText>{formatEurWhole(active.total)}</MoneyText>
               </span>

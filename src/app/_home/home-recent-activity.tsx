@@ -117,6 +117,9 @@ export function HomeRecentActivity({
                       <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{displayCase(resolveDisplayName(row))}</span>
                       <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                         <span className="@[40rem]:hidden">{category} · {shortDate(row.date)}</span>
+                        {income && row.fundsMonth && (
+                          <span className="font-bold text-clear-butter-ink"> · {t("countsIn", { month: new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${row.fundsMonth}-01T12:00:00`)) })}</span>
+                        )}
                         <span className="hidden @[40rem]:inline">{row.bankName ?? ""}</span>
                       </span>
                     </span>

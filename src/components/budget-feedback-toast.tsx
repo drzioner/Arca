@@ -28,13 +28,19 @@ export function showBudgetFeedback(feedback: BudgetFeedback) {
   window.dispatchEvent(new CustomEvent(BUDGET_FEEDBACK_EVENT, { detail: { ...feedback, seq: feedbackSeq } }));
 }
 
+/** The same toast when there is nothing to say about a budget: the movement was saved. */
+export function showSavedNotice() {
+  feedbackSeq += 1;
+  window.dispatchEvent(new CustomEvent(BUDGET_FEEDBACK_EVENT, { detail: { saved: true, over: 0, left: 0, days: 0, name: "", categoryId: 0, seq: feedbackSeq } }));
+}
+
 export function BudgetFeedbackToast() {
   const t = useTranslations("budgetFeedback");
-  const [feedback, setFeedback] = useState<(BudgetFeedback & { seq: number }) | null>(null);
+  const [feedback, setFeedback] = useState<(BudgetFeedback & { seq: number; saved?: boolean }) | null>(null);
 
   useEffect(() => {
     function onFeedback(e: Event) {
-      const detail = (e as CustomEvent<BudgetFeedback & { seq: number }>).detail;
+      const detail = (e as CustomEvent<BudgetFeedback & { seq: number; saved?: boolean }>).detail;
       // Out-of-order answers (two expenses saved quickly) only ever move forward: an
       // older seq never replaces what a newer one already said.
       setFeedback((prev) => (prev && prev.seq > detail.seq ? prev : detail));
@@ -53,7 +59,9 @@ export function BudgetFeedbackToast() {
   // never runs on the server.
   if (!feedback) return null;
 
-  const body = feedback.over > 0
+  const body = feedback.saved
+    ? t("saved")
+    : feedback.over > 0
     ? t("over", { category: feedback.name, amount: formatEur(feedback.over), days: feedback.days })
     : t("left", { category: feedback.name, amount: formatEur(feedback.left), days: feedback.days });
 

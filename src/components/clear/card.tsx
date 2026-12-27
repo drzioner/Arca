@@ -55,7 +55,7 @@ export function ClearCardHeader({
 /** The orange text link used as a card action ("Open Plan", "View all"). */
 export function ClearCardLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (
-    <Link href={href} className={cn("text-sm font-bold text-clear-ember-text no-underline hover:underline", className)}>
+    <Link href={href} className={cn("relative text-sm font-bold text-clear-ember-text no-underline after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:underline", className)}>
       {children}
     </Link>
   );

@@ -260,15 +260,15 @@ export function ColorPicker({ value, onChange, previewIcon, previewAsBackground 
         <DialogContent sheetClassName="z-[60]" overlayClassName="z-[55] backdrop-blur-lg bg-foreground/20">
           <DialogHeader>
             <div className="flex items-center gap-3">
-              <DialogTitle>Color kiezen</DialogTitle>
+              <DialogTitle>{t("title")}</DialogTitle>
               <button
                 type="button"
                 onClick={() => onChange("")}
                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                title="Default color"
+                title={t("defaultColor")}
               >
                 <RotateCcw className="size-3.5" />
-                Standaard
+                {t("reset")}
               </button>
             </div>
           </DialogHeader>
@@ -295,7 +295,7 @@ export function ColorPicker({ value, onChange, previewIcon, previewAsBackground 
             )}
 
             <Button className="w-full" onClick={() => setOpen(false)}>
-              Save
+              {t("save")}
             </Button>
           </div>
         </DialogContent>

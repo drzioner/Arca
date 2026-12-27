@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.4 — 2026-12-27
+Claridad en el móvil
+
+### 🐛 Correcciones
+- **Sueldo de fin de mes:** en el móvil, los movimientos dicen para qué mes cuentan.
+- **Guardar:** al guardar un movimiento aparece «Guardado», y una meta incompleta dice qué falta.
+- **Textos:** traducidas dos ventanas que salían en inglés o neerlandés; «Arriendo», bancos colombianos en Importación y plurales correctos.
+- **Móvil:** enlaces más fáciles de tocar y la clave de autenticación se ve entera.
+- **Registro:** un recibo nuevo no aparece vencido y la regla del número se muestra como recomendación.
+
 ## 1.47.3 — 2026-12-27
 Correcciones de una revisión independiente
 

@@ -23,7 +23,7 @@ import {
 } from "@tabler/icons-react";
 import { refreshLayoutAction } from "@/app/actions/refresh-layout";
 import { budgetFeedbackAction } from "@/app/actions/budget-feedback";
-import { showBudgetFeedback } from "@/components/budget-feedback-toast";
+import { showBudgetFeedback, showSavedNotice } from "@/components/budget-feedback-toast";
 import { CategoryPickerSheet } from "@/components/category-picker";
 import { DatePicker } from "@/components/date-picker";
 import { Icon } from "@/components/icon";
@@ -387,8 +387,10 @@ export function AddTransactionClient({
     // outlives this dialog closing.
     if (!queued && mode === "expense" && categoryId) {
       void budgetFeedbackAction({ categoryId: parseInt(categoryId, 10), date })
-        .then((feedback) => feedback && showBudgetFeedback(feedback))
-        .catch(() => {});
+        .then((feedback) => (feedback ? showBudgetFeedback(feedback) : showSavedNotice()))
+        .catch(() => showSavedNotice());
+    } else if (!queued) {
+      showSavedNotice();
     }
     if (queued) {
       // No router.refresh() here: offline it falls back to a full navigation, which

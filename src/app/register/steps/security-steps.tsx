@@ -133,7 +133,7 @@ export function TwoFactorStep({
             <div className="flex items-center gap-2.5 rounded-clear-tile bg-clear-tile py-3 pr-3 pl-3.5">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span id="ob-totp-key" className="text-xs font-bold text-clear-muted">{t("keyLabel")}</span>
-                <span aria-labelledby="ob-totp-key" className="truncate text-[15px] font-extrabold tracking-[0.04em] tabular-nums">
+                <span aria-labelledby="ob-totp-key" className="text-[15px] font-extrabold tracking-[0.04em] tabular-nums break-all">
                   {enrollment ? groupKey(enrollment.secret) : "…"}
                 </span>
               </span>

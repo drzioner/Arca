@@ -1,5 +1,6 @@
 "use client";
 
+import { todayStr } from "@/lib/date-range";
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -165,6 +166,7 @@ export function BillStep({
           budgetType: defaultRecurringPart(type),
           dueDay: day,
           matchPattern: name.trim(),
+          startDate: todayStr(),
         }),
       });
       if (!res.ok) throw new Error();

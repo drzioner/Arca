@@ -124,6 +124,7 @@ function ActivityRow({
   const { longPressProps, consumeClick } = useLongPress(onStartSelect, !selectMode);
   const value = signedValue(row);
   const tags = rowTags(row, tr, locale);
+  const fundsTag = tags.find((tag) => tag.key === "fundsMonth");
   const spendTagName = isTaggableExpense(row) ? row.spendTagName : null;
   const name = displayCase(resolveDisplayName(row));
   // Under the name: the time of day when the bank gave one, else the account (and the
@@ -181,12 +182,14 @@ function ActivityRow({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-2 text-[15px] leading-snug font-bold break-words text-clear-ink">{name}</span>
-          {(sub || spendTagName) && (
-            <span className="flex min-w-0 items-center gap-1.5">
+          {(sub || spendTagName || fundsTag) && (
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
               {spendTagName && (
                 <SpendTagChip name={spendTagName} color={row.spendTagColor} className="h-[20px] px-2 text-[11px] sm:hidden" />
               )}
+              {/* Without it a salary seems missing from this month's totals. */}
+              {fundsTag && <span className={cn("inline-flex h-[20px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-bold sm:hidden", fundsTag.tone)}>{fundsTag.label}</span>}
             </span>
           )}
         </span>

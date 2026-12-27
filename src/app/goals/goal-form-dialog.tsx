@@ -327,6 +327,7 @@ export function GoalFormDialog({
             >
               {t("cancel")}
             </button>
+            {!canSave && !loading && <span className="w-full text-[13px] text-clear-muted">{t(isSavings ? "form.missingSavings" : "form.missingBudget")}</span>}
             <button type="submit" form={`${ids}-form`} disabled={!canSave} data-tip-anchor="savingSave" className={clearButtonVariants()}>
               {loading ? t("saving") : t("form.save")}
             </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { IconCheck as Check, IconSearch as Search } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -25,6 +26,7 @@ export function RecurringMultiPicker({
   onOpenChange: (v: boolean) => void;
   onApply: (ids: number[]) => void;
 }) {
+  const t = useTranslations("recurringPicker");
   const [staged, setStaged] = useState<number[]>(selected);
   const [search, setSearch] = useState("");
 
@@ -61,12 +63,12 @@ export function RecurringMultiPicker({
       <DialogContent
         fullHeight
         hideHandle
-        title="Linked recurring bills"
+        title={t("title")}
         headerAction={
           <button
             type="button"
             onClick={confirm}
-            aria-label="Confirm"
+            aria-label={t("confirm")}
             className="size-11 rounded-full bg-foreground text-background flex items-center justify-center"
           >
             <Check className="size-5" />
@@ -78,7 +80,7 @@ export function RecurringMultiPicker({
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-foreground/40 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search recurring bill"
+                placeholder={t("search")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full h-11 text-sm rounded-full pl-10 pr-4 bg-black/7 dark:bg-white/7 focus:outline-none"
@@ -89,7 +91,7 @@ export function RecurringMultiPicker({
               onClick={toggleAll}
               className="shrink-0 h-11 rounded-full bg-foreground/5 px-4 text-sm font-semibold text-foreground"
             >
-              {allSelected ? "Deselect All" : "Select All"}
+              {allSelected ? t("deselectAll") : t("selectAll")}
             </button>
           </div>
         }
@@ -125,7 +127,7 @@ export function RecurringMultiPicker({
           })}
           {filtered.length === 0 && (
             <p className="text-sm text-foreground/40 text-center py-6">
-              {bills.length === 0 ? "No recurring bills yet." : "No recurring bills found"}
+              {bills.length === 0 ? t("none") : t("noMatch")}
             </p>
           )}
         </div>
