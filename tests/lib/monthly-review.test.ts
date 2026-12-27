@@ -90,6 +90,26 @@ describe("monthly-review pure helpers", () => {
     expect(restored.concept.explanation).toBe("Review Hobbies.");
   });
 
+  it("shows debt names instead of their labels, however the model wrote them", () => {
+    const restored = restoreMonthlyReviewPlaceholders(
+      {
+        overview: "La deuda 1 cuesta. Deuda 10 no existe.",
+        observations: ["Deuda 2 (tarjeta de crédito) y deuda 1 (préstamo)."],
+        actions: ["Paga la cuota de Deuda 1 (préstamo)."],
+        concept: { title: "Interés", explanation: "Deuda 1 es la mayor." },
+      },
+      {},
+      [
+        { label: "Deuda 1 (préstamo)", name: "Car loan" },
+        { label: "Deuda 2 (tarjeta de crédito)", name: "Gold card" },
+      ],
+    );
+    expect(restored.overview).toBe("La deuda «Car loan» cuesta. Deuda 10 no existe.");
+    expect(restored.observations[0]).toBe("«Gold card» y «Car loan».");
+    expect(restored.actions[0]).toBe("Paga la cuota de «Car loan».");
+    expect(restored.concept.explanation).toBe("Deuda «Car loan» es la mayor.");
+  });
+
   it("validates model answers strictly against the schema shape", () => {
     expect(
       toMonthlyReviewContent({

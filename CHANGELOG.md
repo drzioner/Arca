@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.45.2 — 2026-12-27
+Tus deudas con su nombre en la revisión mensual
+
+La revisión muestra el nombre de cada deuda en tu pantalla, aunque a la IA solo le llega «Deuda 1».
+
+### 🐛 Correcciones
+- **Nombres a la vista:** donde decía «Deuda 1» ahora aparece el nombre que le pusiste. El nombre sigue sin salir del servidor.
+- **Menos repetición:** si tienes un préstamo, el concepto del mes explica cuánto cuestan sus intereses en vez de repetir lo que falta.
+
 ## 1.45.1 — 2026-12-27
 La revisión mensual responde en segundos
 

@@ -78,7 +78,7 @@ export function MonthlyReviewCard({
   const { payload, localMeta } = preview;
   const { figures, libre } = localMeta;
   const restored = review
-    ? { ...review, ...restoreMonthlyReviewPlaceholders(review, review.categoryPlaceholderMap) }
+    ? { ...review, ...restoreMonthlyReviewPlaceholders(review, review.categoryPlaceholderMap, review.debts) }
     : null;
   const dataChanged = review != null && review.payloadHash !== preview.payloadHash;
   const legendDebts = restored ? restored.debts : localMeta.debts;

@@ -325,11 +325,10 @@ function planMonth(input: {
 
   const loan = byRate.find((d) => d.interest != null);
   const biggest = categories.find((c) => c.spent > 0);
-  const concept =
-    libre?.status === "short"
-      ? { topic: phrases.cashFlowTopic, meaning: phrases.cashFlowMeaning, example: phrases.cashFlowExample(money(libre.amount), until) }
-      : loan
-        ? { topic: phrases.interestTopic, meaning: phrases.interestMeaning, example: phrases.interestExample(loan.label, money(loan.balance), money(loan.interest!)) }
+  const concept = loan
+      ? { topic: phrases.interestTopic, meaning: phrases.interestMeaning, example: phrases.interestExample(loan.label, money(loan.balance), money(loan.interest!)) }
+      : libre?.status === "short"
+        ? { topic: phrases.cashFlowTopic, meaning: phrases.cashFlowMeaning, example: phrases.cashFlowExample(money(libre.amount), until) }
         : cushion.monthsCovered != null && !sparse
           ? { topic: phrases.cushionTopic, meaning: phrases.cushionMeaning, example: phrases.cushionExample(monthsText(locale, cushion.monthsCovered), monthsText(locale, cushion.targetMonths)) }
           : { topic: phrases.budgetTopic, meaning: phrases.budgetMeaning, example: biggest ? phrases.budgetExample(biggest.label, money(biggest.spent)) : phrases.budgetNoDataExample };
@@ -554,18 +553,38 @@ export function restorePlaceholdersInText(text: string, placeholderMap: Record<s
   return text.replace(pattern, (match) => placeholderMap[match] ?? match);
 }
 
-/** Restores category placeholders across every text field of a monthly review for local display. */
+/** What to show instead of each way a model writes a debt label: "Debt 1 (loan)" becomes the
+ *  debt's name, and a bare "debt 1" keeps the word in front of it. */
+function debtPlaceholders(debts: readonly Pick<MonthlyReviewLocalDebt, "label" | "name">[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const { label, name } of debts) {
+    const short = label.replace(/ \(.*\)$/, "");
+    const word = short.split(" ")[0];
+    for (const [key, value] of [
+      [label, `«${name}»`],
+      [short, `${word} «${name}»`],
+    ]) {
+      map[key] = value;
+      map[key.toLowerCase()] = value.startsWith(word) ? `${word.toLowerCase()} «${name}»` : value;
+    }
+  }
+  return map;
+}
+
+/** Restores category and debt placeholders across every text field of a monthly review for local display. */
 export function restoreMonthlyReviewPlaceholders(
   content: MonthlyReviewContent,
   placeholderMap: Record<string, string>,
+  debts: readonly Pick<MonthlyReviewLocalDebt, "label" | "name">[] = [],
 ): MonthlyReviewContent {
+  const map = { ...debtPlaceholders(debts), ...placeholderMap };
   return {
-    overview: restorePlaceholdersInText(content.overview, placeholderMap),
-    observations: content.observations.map((item) => restorePlaceholdersInText(item, placeholderMap)),
-    actions: content.actions.map((item) => restorePlaceholdersInText(item, placeholderMap)),
+    overview: restorePlaceholdersInText(content.overview, map),
+    observations: content.observations.map((item) => restorePlaceholdersInText(item, map)),
+    actions: content.actions.map((item) => restorePlaceholdersInText(item, map)),
     concept: {
-      title: restorePlaceholdersInText(content.concept.title, placeholderMap),
-      explanation: restorePlaceholdersInText(content.concept.explanation, placeholderMap),
+      title: restorePlaceholdersInText(content.concept.title, map),
+      explanation: restorePlaceholdersInText(content.concept.explanation, map),
     },
   };
 }
@@ -597,7 +616,7 @@ export function buildMonthlyReviewPrompt(payload: MonthlyReviewPayload, locale: 
       : "- overview: two short sentences: where they stand today, then how the month is going (monthSoFar.result when present, otherwise income and spending). Say each thing once.",
     payload.littleData
       ? "- observations: exactly one sentence saying littleData. There is too little to judge anything: no conclusions, no warnings."
-      : "- observations: one to three full sentences of at most 25 words, each with the figure or words from the data that show it, only about what matters most, in this order: over budget, big changes, what a debt costs, the cushion. Do not restate overview and do not mention a category twice.",
+      : "- observations: one to three full sentences of at most 25 words, each with the figure or words from the data that show it, only about what matters most, in this order: over budget, big changes, what a debt costs, the cushion. Do not restate overview, do not mention a category twice, and leave to concept whatever concept.example says.",
     "- Only say a budget was exceeded when the category has overBudgetBy.",
     "- actions: one per entry of steps, in the same order, keeping every amount, name and date of the step. Start with a verb, at most 30 words each.",
     "- concept: title is concept.topic; explanation is two short sentences: concept.meaning in your own words, then concept.example. Say each only once.",
