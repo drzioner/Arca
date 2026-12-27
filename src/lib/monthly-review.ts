@@ -116,6 +116,8 @@ export interface MonthlyReviewPayload {
   chargesToCheck?: number;
   /** Set when there is too little to say anything about the month. */
   littleData?: string;
+  /** What stands out, most important first: the model says these and nothing else. */
+  notes: string[];
   /** What to do next, most important first. */
   steps: string[];
   concept: { topic: string; meaning: string; example: string };
@@ -247,6 +249,29 @@ export function compareWithUsual(input: {
   return (difference > 0 ? phrases.percentMore : phrases.percentLess)(percentText(locale, pct), money(usual));
 }
 
+/** What stands out: budgets passed, then a change against usual, then the cushion. What
+ *  a debt costs is left to the concept, so nothing is said twice. */
+function monthNotes(input: {
+  phrases: AiPhrases;
+  rows: MonthlyReviewPayloadCategory[];
+  overs: Category[];
+  cushion: MonthlyReviewPayload["savingsCushion"];
+  conceptTopic: string;
+}): string[] {
+  const { phrases, rows, overs, cushion, conceptTopic } = input;
+  const passed = [...overs]
+    .filter((c) => c.over > 0)
+    .sort((a, b) => b.over - a.over)
+    .slice(0, 2)
+    .map((c) => rows.find((r) => r.name === c.label)!);
+  const notes = passed.map((r) => phrases.noteOver(r.name, r.spent, r.overBudgetBy!));
+  const changed = rows.find((r) => r.comparedWithUsual && !passed.includes(r));
+  if (changed) notes.push(phrases.noteCompared(changed.name, changed.comparedWithUsual!));
+  if (cushion && conceptTopic !== phrases.cushionTopic) notes.push(phrases.noteCushion(cushion.covers, cushion.goal));
+  if (notes.length === 0) notes.push(rows.length > 0 ? phrases.noteBiggest(rows[0].name, rows[0].spent) : phrases.littleData);
+  return notes.slice(0, MAX_STEPS);
+}
+
 /** Rounded down to two leading digits: an amount to suggest, not one to account for. */
 function roundDown(value: number): number {
   if (value < 1) return 0;
@@ -271,7 +296,6 @@ interface Plan {
   steps: string[];
   concept: MonthlyReviewPayload["concept"];
   sparse: boolean;
-  taughtInterestOf: string | null;
 }
 
 /** The next steps and the concept of the month, most urgent first: what is missing, then
@@ -334,8 +358,7 @@ function planMonth(input: {
           ? { topic: phrases.cushionTopic, meaning: phrases.cushionMeaning, example: phrases.cushionExample(monthsText(locale, cushion.monthsCovered), monthsText(locale, cushion.targetMonths)) }
           : { topic: phrases.budgetTopic, meaning: phrases.budgetMeaning, example: biggest ? phrases.budgetExample(biggest.label, money(biggest.spent)) : phrases.budgetNoDataExample };
 
-  // The concept tells this loan's interest: no observation needs to tell it too.
-  return { steps: steps.slice(0, MAX_STEPS), concept, sparse, taughtInterestOf: loan?.label ?? null };
+  return { steps: steps.slice(0, MAX_STEPS), concept, sparse };
 }
 
 function monthsText(locale: string, months: number): string {
@@ -467,9 +490,11 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
     if (liquidSavings != null) savingsCushion.savings = money(liquidSavings);
   }
 
-  const { steps, concept, sparse, taughtInterestOf } = planMonth({ build: input, phrases, money, categories, debts: localDebts });
+  const { steps, concept, sparse } = planMonth({ build: input, phrases, money, categories, debts: localDebts });
   const anomalies = Math.max(0, Math.round(input.pendingAnomalies.total));
-  for (const row of payloadDebts) if (row.name === taughtInterestOf) delete row.interestPerMonthAbout;
+  const notes = sparse
+    ? [phrases.littleData]
+    : monthNotes({ phrases, rows: payloadCategories, overs: categories, cushion: savingsCushion, conceptTopic: concept.topic });
 
   const payload: MonthlyReviewPayload = {
     month: new Intl.DateTimeFormat(intlLocale(locale), { month: "long", year: "numeric" }).format(new Date(`${input.month}-01T12:00:00`)),
@@ -484,6 +509,7 @@ export function buildMonthlyReviewPayload(input: MonthlyReviewBuildInput): {
     ...(savingsCushion ? { savingsCushion } : {}),
     ...(anomalies > 0 ? { chargesToCheck: anomalies } : {}),
     ...(sparse ? { littleData: phrases.littleData } : {}),
+    notes,
     steps,
     concept,
   };
@@ -617,9 +643,7 @@ export function buildMonthlyReviewPrompt(payload: MonthlyReviewPayload, locale: 
     payload.littleData
       ? "- overview: one short sentence with monthSoFar.result, nothing else."
       : "- overview: two short sentences: where they stand today, then how the month is going (monthSoFar.result when present, otherwise income and spending). Say each thing once.",
-    payload.littleData
-      ? "- observations: exactly one sentence saying littleData. There is too little to judge anything: no conclusions, no warnings."
-      : "- observations: one to three full sentences of at most 25 words, each with the figure or words from the data that show it, only about what matters most, in this order: over budget, big changes, what a debt costs, the cushion. Do not restate overview, do not mention a category twice, and leave to concept whatever concept.example says.",
+    "- observations: one per entry of notes, in the same order, saying only what the note says and keeping every amount and name. At most 25 words each. Add no other observation and no cause or consequence of your own.",
     "- Only say a budget was exceeded when the category has overBudgetBy.",
     "- actions: one per entry of steps, in the same order, keeping every amount, name and date of the step. Start with a verb, at most 30 words each.",
     "- concept: title is concept.topic; explanation is two short sentences: concept.meaning in your own words, then concept.example. Say each only once.",
@@ -634,7 +658,9 @@ export function checkMonthlyReview(raw: unknown, payload: MonthlyReviewPayload, 
   const checked = checkAnswerFigures(content, collectFigures(payload));
   if (!checked.ok) return checked;
   const saving = payload.today?.status === "short" ? checkNoSaving([checked.value.overview, ...checked.value.actions], locale) : null;
-  return saving ? { ok: false, problem: saving } : checked;
+  if (saving) return { ok: false, problem: saving };
+  // An observation beyond the notes is the model's own: dropped.
+  return { ok: true, value: { ...checked.value, observations: checked.value.observations.slice(0, payload.notes.length) } };
 }
 
 export function monthlyReviewCacheKey(month: string, locale: string, situation: string): string {

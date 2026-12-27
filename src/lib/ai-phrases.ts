@@ -46,6 +46,11 @@ export interface AiPhrases {
   spendPerDay: (perDay: string, days: string) => string;
   categorise: (count: number, amount: string) => string;
   littleData: string;
+  /** Observations: what stands out this month, one sentence each. */
+  noteOver: (category: string, spent: string, over: string) => string;
+  noteCompared: (category: string, comparison: string) => string;
+  noteCushion: (covers: string, goal: string) => string;
+  noteBiggest: (category: string, spent: string) => string;
   /** Concepts: a topic, what it means and an example built from the household's figures. */
   cashFlowTopic: string;
   cashFlowMeaning: string;
@@ -100,6 +105,10 @@ const es: AiPhrases = {
   spendPerDay: (perDay, days) => `Gasta como máximo ${perDay} al día durante los ${days} que quedan`,
   categorise: (n, amount) => `Ponle categoría a ${n === 1 ? "1 movimiento" : `${n} movimientos`} sin categoría, que suman ${amount}, para saber en qué se va`,
   littleData: "Todavía hay muy pocos datos este mes para sacar conclusiones",
+  noteOver: (category, spent, over) => `En ${category} van ${spent}, ${over} por encima del presupuesto`,
+  noteCompared: (category, comparison) => `En ${category}: ${comparison}`,
+  noteCushion: (covers, goal) => `Tus ahorros cubren ${covers} de gastos y la meta es ${goal}`,
+  noteBiggest: (category, spent) => `Donde más plata se ha ido es en ${category}: ${spent}`,
   cashFlowTopic: "Que la plata alcance hasta el próximo pago",
   cashFlowMeaning: "Una cosa es cuánto ganas y otra si el dinero está disponible cuando toca pagar",
   cashFlowExample: (amount, date) => `Hoy faltan ${amount} para llegar al ${date}`,
@@ -153,6 +162,10 @@ const en: AiPhrases = {
   spendPerDay: (perDay, days) => `Spend at most ${perDay} a day for the ${days} left`,
   categorise: (n, amount) => `Give a category to ${n === 1 ? "1 transaction" : `${n} transactions`} without one, ${amount} in total, to see where it goes`,
   littleData: "There is still very little data this month to draw conclusions",
+  noteOver: (category, spent, over) => `${category} is at ${spent}, ${over} over budget`,
+  noteCompared: (category, comparison) => `${category}: ${comparison}`,
+  noteCushion: (covers, goal) => `Your savings cover ${covers} of spending and the goal is ${goal}`,
+  noteBiggest: (category, spent) => `Most money has gone on ${category}: ${spent}`,
   cashFlowTopic: "Making the money last until payday",
   cashFlowMeaning: "Earning enough is one thing, having the money when a payment is due is another",
   cashFlowExample: (amount, date) => `Today ${amount} is missing to reach ${date}`,
@@ -206,6 +219,10 @@ const nl: AiPhrases = {
   spendPerDay: (perDay, days) => `Geef de resterende ${days} hooguit ${perDay} per dag uit`,
   categorise: (n, amount) => `Geef ${n === 1 ? "1 transactie" : `${n} transacties`} zonder categorie (samen ${amount}) een categorie, dan zie je waar het heen gaat`,
   littleData: "Er zijn deze maand nog heel weinig gegevens om conclusies te trekken",
+  noteOver: (category, spent, over) => `${category} staat op ${spent}, ${over} boven het budget`,
+  noteCompared: (category, comparison) => `${category}: ${comparison}`,
+  noteCushion: (covers, goal) => `Je spaargeld dekt ${covers} aan uitgaven en het doel is ${goal}`,
+  noteBiggest: (category, spent) => `Het meeste geld ging naar ${category}: ${spent}`,
   cashFlowTopic: "Uitkomen tot de volgende betaaldag",
   cashFlowMeaning: "Genoeg verdienen is iets anders dan het geld hebben als je moet betalen",
   cashFlowExample: (amount, date) => `Nu komt er ${amount} tekort tot ${date}`,

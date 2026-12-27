@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.45.4 — 2026-12-27
+Observaciones de la revisión sin repeticiones
+
+Las observaciones de la revisión mensual ahora las decide la app, como los pasos: la IA solo las redacta.
+
+### 🐛 Correcciones
+- **Sin repetir:** los intereses del préstamo salen solo en el concepto del mes.
+- **Sin suposiciones:** ya no aparecen observaciones que la IA sacaba por su cuenta.
+
 ## 1.45.3 — 2026-12-27
 Análisis dice lo mismo que Inicio
 
