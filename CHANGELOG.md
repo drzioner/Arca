@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.45.1 — 2026-12-27
+La revisión mensual responde en segundos
+
+Con Cloudflare, el modelo por defecto ahora piensa menos antes de responder y tarda unas tres veces menos.
+
+### 🐛 Correcciones
+- **Menos espera:** el botón avisa de que puede tardar hasta un minuto, y una respuesta lenta que no sirve ya no se pide otra vez.
+- **Fallos visibles:** las esperas agotadas y las respuestas mal formadas quedan en el registro del servidor.
+
 ## 1.45.0 — 2026-12-27
 Respuestas de la IA claras y que no contradicen a Inicio
 

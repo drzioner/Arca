@@ -260,3 +260,15 @@ describe("OpenCode Go headers", () => {
     expect(lookalike["User-Agent"]).toBeUndefined();
   });
 });
+
+describe("reasoning effort", () => {
+  const cloudflare = { baseUrl: "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1", apiKey: "token" };
+
+  it("asks gpt-oss on Cloudflare to think less, and nobody else", async () => {
+    const calls = fakeFetch(answer("ok"));
+    await chatCompletion({ ...cloudflare, model: "@cf/openai/gpt-oss-120b" }, [{ role: "user", content: "hola" }], null);
+    await chatCompletion({ ...cloudflare, model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" }, [{ role: "user", content: "hola" }], null);
+    await chatCompletion(config, [{ role: "user", content: "hola" }], null);
+    expect(calls.map((c) => c.body?.reasoning_effort)).toEqual(["low", undefined, undefined]);
+  });
+});

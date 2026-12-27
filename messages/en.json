@@ -4299,7 +4299,7 @@
       "payloadNote": "This exact JSON is sent only when you press Generate: figures already calculated, what is free or missing until the next payday and the suggested steps. No merchant names, descriptions, notes, account numbers, bank names, people's names, debt names, goal names or custom category names leave the server.",
       "generate": "Generate review",
       "regenerate": "Regenerate",
-      "generating": "Generating…",
+      "generating": "Generating… up to a minute",
       "enableInSettings": "Turn on in Settings › AI",
       "dataChanged": "This month's data changed since this review was generated. Press Regenerate to refresh it.",
       "debtLegend": "Local debt reference (names stay on this server)",

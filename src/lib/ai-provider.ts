@@ -377,6 +377,8 @@ export async function generateJson<T>(
   return generateGeminiJson<T>(prompt, schema, { apiKey: settings.gemini.apiKey!, model: settings.gemini.model });
 }
 
+const RETRY_WINDOW_MS = 45_000;
+
 /**
  * generateJson for text a person will read: `check` returns the answer fit to show, or
  * what is wrong with it. A wrong answer is asked for once more, naming the problem.
@@ -387,7 +389,9 @@ export async function generateCheckedJson<T>(
   check: (answer: unknown) => Checked<T>,
 ): Promise<AiResult<T> & { model?: string }> {
   let user = prompt.user;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const started = Date.now();
+  // A person is waiting: a slow rejected answer is not asked for again.
+  for (let attempt = 0; attempt < 2 && (attempt === 0 || Date.now() - started < RETRY_WINDOW_MS); attempt++) {
     const result = await generateJson<unknown>({ system: prompt.system, user }, schema);
     if (!result.ok) return result;
     const checked = check(result.value);

@@ -207,11 +207,15 @@ export async function chatCompletion(
           stream: false,
           ...(format ? { response_format: format } : {}),
           ...(maxTokens ? { max_tokens: maxTokens } : {}),
+          // gpt-oss at its default effort takes about three times as long for the same answer.
+          ...(cloudflare && config.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      return { ok: false, error: isTimeoutError(err) ? "timeout" : "unavailable" };
+      const error = isTimeoutError(err) ? "timeout" : "unavailable";
+      console.warn(`[local-ai] ${config.model}: ${error}`);
+      return { ok: false, error };
     }
     const data = (await res.json().catch(() => null)) as {
       choices?: { message?: ChatAnswer }[];
@@ -267,6 +271,7 @@ export async function generateLocalJson<T>(
       problem = validateAgainstSchema(schema, value);
       if (!problem) return { ok: true, value: value as T, model: config.model };
     }
+    console.warn(`[local-ai] ${config.model}: answer does not match the schema (${problem})`);
     user = `${prompt.user}\n\nYour previous answer could not be used (${problem}). Answer again with JSON only, matching the schema.`;
   }
   return { ok: false, error: "badResponse" };

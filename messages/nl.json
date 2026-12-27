@@ -4299,7 +4299,7 @@
       "payloadNote": "Precies deze JSON wordt pas verzonden als je op Evaluatie genereren drukt: al berekende bedragen, wat vrij is of ontbreekt tot de volgende betaaldag en de voorgestelde stappen. Namen van winkels, omschrijvingen, notities, rekeningnummers, banken, personen, schulden, doelen en eigen categorienamen verlaten deze server nooit.",
       "generate": "Evaluatie genereren",
       "regenerate": "Opnieuw genereren",
-      "generating": "Genereren…",
+      "generating": "Bezig… tot een minuut",
       "enableInSettings": "Aanzetten bij Instellingen › AI",
       "dataChanged": "De gegevens van deze maand zijn gewijzigd sinds deze evaluatie is gemaakt. Druk op Opnieuw genereren om bij te werken.",
       "debtLegend": "Lokale schuldreferentie (namen blijven op deze server)",

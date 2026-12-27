@@ -4299,7 +4299,7 @@
       "payloadNote": "Este JSON exacto se envía solo cuando pulsas Generar: cifras ya calculadas, lo libre o lo que falta hasta el próximo pago y los pasos sugeridos. No salen del servidor nombres de comercios, descripciones, notas, números de cuenta, bancos, personas, deudas, metas ni categorías propias.",
       "generate": "Generar revisión",
       "regenerate": "Regenerar",
-      "generating": "Generando…",
+      "generating": "Generando… hasta un minuto",
       "enableInSettings": "Activar en Ajustes › IA",
       "dataChanged": "Los datos de este mes cambiaron desde que se generó esta revisión. Pulsa Regenerar para actualizarla.",
       "debtLegend": "Referencia local de deudas (los nombres se quedan en este servidor)",
