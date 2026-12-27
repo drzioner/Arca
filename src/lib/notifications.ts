@@ -1,3 +1,5 @@
+import { getFreeMoneyState } from "@/lib/free-money";
+import { libreNow } from "@/lib/libre-now";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { activityLog, anomalyDismissals, appSettings, banks, notifications, transactions, users, type NotificationRow } from "@/db/schema";
@@ -105,6 +107,9 @@ export async function paydayInput(month: string, financialMonth: FinancialMonthC
     landedOn = landed ?? today;
   }
   if (!landedOn) return { month, landedOn: null, safeToSpend: null };
+
+  const libre = libreNow(await getFreeMoneyState(financialMonth), today);
+  if (libre) return { month, landedOn, safeToSpend: Math.round(libre.amount * 100) / 100, state: libre.status };
 
   const [overview, recurringMode] = await Promise.all([getBudgetOverview(financialMonth), getBudgetRecurringMode()]);
   const figures = safeToSpend(

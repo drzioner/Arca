@@ -1,3 +1,4 @@
+import { LibreShortNotice } from "@/components/libre-short-notice";
 import { getLocale } from "next-intl/server";
 import { getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, financialMonthRangeByMonth, offsetFinancialMonth, todayStr } from "@/lib/date-range";
@@ -171,5 +172,5 @@ export default async function UpcomingTransactionsPage({ searchParams }: { searc
     migration,
   };
 
-  return <UpcomingView data={data} />;
+  return <UpcomingView data={data} notice={<LibreShortNotice />} />;
 }

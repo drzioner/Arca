@@ -71,11 +71,16 @@ export function FreeBreakdown({
               <div key={c.categoryId} className="flex flex-col gap-0.5 rounded-clear-row bg-clear-tile px-2.5 py-2">
                 <div className={row}>
                   <span className="truncate font-bold">{c.categoryName}</span>
-                  <span className="shrink-0 font-bold tabular-nums"><MoneyText>{formatEurWhole(c.left)}</MoneyText></span>
+                  <span className="shrink-0 font-bold tabular-nums"><MoneyText>{formatEurWhole(c.extra)}</MoneyText></span>
                 </div>
                 <span className="text-xs tabular-nums text-clear-ink-2">
                   <MoneyText>{t("categoryLine", { limit: formatEurWhole(c.limit), spent: formatEurWhole(c.spent), left: formatEurWhole(c.left) })}</MoneyText>
                 </span>
+                {c.left - c.extra > 0 && (
+                  <span className="text-xs text-clear-ink-2">
+                    <MoneyText>{t("inBills", { amount: formatEurWhole(c.left - c.extra) })}</MoneyText>
+                  </span>
+                )}
               </div>
             ))}
           </div>

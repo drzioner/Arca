@@ -1,3 +1,4 @@
+import { libreNow } from "@/lib/libre-now";
 import { getLocale } from "next-intl/server";
 import { getBudgetRecurringMode, getFinancialMonthConfig } from "@/lib/app-settings";
 import { currentFinancialMonth, daysInclusive, offsetFinancialMonth, shiftDate, todayStr } from "@/lib/date-range";
@@ -161,6 +162,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     period: overview.budget?.period ?? "monthly",
     hasOverall: (overview.budget?.amount ?? 0) > 0,
     figures,
+    libre: ended ? null : libreNow(freeState, today),
     from: overview.from,
     to: overview.to,
     day,

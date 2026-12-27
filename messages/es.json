@@ -4008,7 +4008,7 @@
         "monthToMonth": "mes a mes"
       },
       "detail": {
-        "savingsRate": "Ahorraste (ingresos menos gastos) {amount} de {income} al mes {count, plural, one {en el último mes} other {en los últimos # meses}}. Llegar a {target} gana los {max} puntos completos.",
+        "savingsRate": "Te sobró (ingresos menos gastos) {amount} de {income} al mes {count, plural, one {en el último mes} other {en los últimos # meses}}. Llegar a {target} gana los {max} puntos completos.",
         "savingsRateNegative": "Gastaste {amount} al mes más de lo que ganaste {count, plural, one {en el último mes} other {en los últimos # meses}}.",
         "emergencyFund": "Tus {amount} en ahorros cubren {months, plural, one {# mes} other {# meses}} de gastos totales. La meta es {target} meses.",
         "budgetAdherenceFull": "Te mantuviste dentro de tu presupuesto en todos los meses cerrados medidos.",
@@ -4092,7 +4092,7 @@
         "warning": "Alerta",
         "critical": "Crítico",
         "empty": "Sin datos",
-        "healthyTitle": "Te mantienes por encima de tu línea de seguridad {range, select, d30 {todo el mes} other {durante tres meses}}",
+        "healthyTitle": "Solo con recibos e ingresos, te mantienes por encima de tu línea de seguridad {range, select, d30 {todo el mes} other {durante tres meses}}",
         "healthyBody": "En el punto más bajo, el {date}, aún tienes <b>{amount}</b>, {diff} más que tu línea de seguridad de {threshold}.",
         "warningTitle": "Bajas de tu línea de seguridad",
         "warningBody": "El {date} bajas a <b>{amount}</b>, {diff} por debajo de tu línea de seguridad de {threshold}.",
@@ -4463,7 +4463,8 @@
         "planReserved": "Apartado en tu plan de pago",
         "categories": "Presupuestos por categoría",
         "categoryLine": "Límite {limit} · Gastado {spent} · Resta {left}",
-        "total": "Libre"
+        "total": "Libre",
+        "inBills": "{amount} ya están en los recibos"
       }
     },
     "payday": {
@@ -4672,7 +4673,7 @@
       "inSub": "{count, plural, one {# ingreso} other {# ingresos}}",
       "outSub": "{amount} de eso son costos fijos",
       "outSubNone": "Sin costos fijos en esta selección",
-      "left": "Lo que queda después de gastar",
+      "left": "Entró menos salió",
       "over": "Sale más de lo que entra",
       "chart": {
         "title": "Gasto por día",
@@ -5007,7 +5008,7 @@
           "fast": "Gastando rápido",
           "over": "Fuera de presupuesto"
         },
-        "leftOf": "quedan de {amount}",
+        "leftOf": "sin gastar de {amount}",
         "overOf": "por encima de un presupuesto de {amount}",
         "underPace": "{amount} por debajo de un ritmo parejo para el día {day}",
         "overPace": "{amount} por encima de un ritmo parejo para el día {day}",
@@ -5026,7 +5027,11 @@
         "endedOver": "Fuera de presupuesto",
         "endedOn": "Terminó el {date}",
         "avgPerDay": "Promedio por día",
-        "overDays": "A lo largo de {count} días"
+        "overDays": "A lo largo de {count} días",
+        "moneyMissing": "Falta plata",
+        "missingUntil": "Te falta hasta el {date}",
+        "freeUntil": "Libre hasta el {date}",
+        "likeHome": "Como en Inicio"
       },
       "empty": {
         "title": "Aún no hay presupuesto",
@@ -5956,7 +5961,7 @@
       "ended": "ya no vence",
       "skips": "se salta",
       "moreRows": "{count} más, igual que en {month}",
-      "leftAfterLabel": "Después de los recibos e ingresos de {month}",
+      "leftAfterLabel": "Después de los recibos e ingresos de {month}, sin el gasto diario",
       "left": "quedan {amount}",
       "short": "faltan {amount}"
     },
@@ -6560,7 +6565,7 @@
       },
       "paydayCheckIn": {
         "title": "Día de pago",
-        "body": "Disponible para gastar este mes: {amount}.",
+        "body": "{state, select, short {Te faltan {amount} para llegar al próximo pago.} free {Libre hasta el próximo pago: {amount}.} other {Disponible para gastar este mes: {amount}.}}",
         "label": "Resumen del día de pago",
         "hint": "El día que llega tu ingreso principal, con tu disponible para gastar."
       },
@@ -7272,5 +7277,9 @@
       "monthClosed": "Este mes está cerrado y no se puede cambiar.",
       "shortfall": "No puedes guardar colchón ni abono extra mientras te falte dinero. Déjalos en cero o ajusta tus presupuestos."
     }
+  },
+  "libreNotice": {
+    "short": "Hoy te faltan {amount} para llegar al {date}. Decide tus gastos con esa cifra.",
+    "home": "Ver en Inicio"
   }
 }

@@ -51,6 +51,8 @@ export function renderNotice(notice: { title: string; body: string; params: stri
     if (scaled !== 500) params.threshold = formatSignedEur(scaled);
   }
   if (stored.estimated) params.amount = t("notifications.estimated" as never, { amount: approx(String(params.amount), true) } as never);
+  // Notices stored before the payday notice told "Libre" apart have no state.
+  params.state ??= "budget";
   const say = (key: string) => {
     try {
       return (t as unknown as (key: string, values: NoticeParams) => string)(key, params);

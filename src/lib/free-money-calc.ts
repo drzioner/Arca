@@ -42,6 +42,8 @@ export interface FreeCategoryRow {
   pendingBills: number;
   /** max(left, pendingBills), the money this category reserves. */
   reserve: number;
+  /** What it takes from Libre on top of the bills, which are subtracted on their own. */
+  extra: number;
 }
 
 export interface FreeBreakdown {
@@ -120,7 +122,8 @@ export function computeFreeBreakdown({ categories, limits, monthLimits, accounts
     // what remains above its pending bills (max(left, pending)).
     const recurringCounts = countsRecurring(cat);
     const reserve = recurringCounts ? Math.max(left, pending) : roundToCents(left + pending);
-    categoryExtra += recurringCounts ? Math.max(0, roundToCents(left - pending)) : left;
+    const extra = recurringCounts ? Math.max(0, roundToCents(left - pending)) : left;
+    categoryExtra += extra;
     rows.push({
       categoryId: cat.categoryId,
       categoryName: cat.categoryName,
@@ -132,6 +135,7 @@ export function computeFreeBreakdown({ categories, limits, monthLimits, accounts
       left,
       pendingBills: roundToCents(pending),
       reserve: roundToCents(reserve),
+      extra,
     });
   }
   const reservedPlan = Math.max(0, roundToCents(planReservation));

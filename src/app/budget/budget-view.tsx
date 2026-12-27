@@ -1,5 +1,6 @@
 "use client";
 
+import type { LibreNow } from "@/lib/libre-now";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -81,6 +82,8 @@ export interface BudgetViewData {
   hasOverall: boolean;
   /** Home's safe-to-spend figures; null without a budget. */
   figures: SafeToSpend | null;
+  /** Home's "Libre" while the period runs: the only figure shown as money to spend. */
+  libre: LibreNow | null;
   from: string;
   to: string;
   /** Today is day `day` of `totalDays` in the budget period. */
@@ -317,6 +320,8 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
   const paceTone = data.ended ? (left >= 0 ? "mint" : "rose") : pace === "onPace" ? "mint" : pace === "fast" ? "butter" : "rose";
   const billsToCome = data.bills.filter((b) => !b.isIncome && !b.paid && b.dueDate != null && b.dueDate >= data.today).length;
   const tile = "fit-container flex min-w-0 flex-col gap-1 rounded-clear-tile px-3.5 py-3";
+  const libre = data.libre;
+  const missing = libre?.status === "short";
 
   return (
     <ClearCard hero aria-labelledby="budget-hero-title" className="gap-5">
@@ -327,6 +332,10 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
         {data.ended ? (
           <ClearChip tone={paceTone} icon={left >= 0 ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
             {left >= 0 ? t("endedUnder") : t("endedOver")}
+          </ClearChip>
+        ) : missing ? (
+          <ClearChip tone="rose" icon={<IconAlertTriangle stroke={2.4} aria-hidden />}>
+            {t("moneyMissing")}
           </ClearChip>
         ) : (
           <ClearChip tone={paceTone} icon={pace === "onPace" ? <IconCheck stroke={3} aria-hidden /> : <IconAlertTriangle stroke={2.4} aria-hidden />}>
@@ -396,11 +405,21 @@ function HeroCard({ data, figures }: { data: BudgetViewData; figures: SafeToSpen
           </div>
         )}
         <div className={cn(tile, "fit-container bg-clear-ember text-clear-ember-ink")}>
+          {libre ? (
+            <>
+              <span className="text-[13px] font-semibold">{t(missing ? "missingUntil" : "freeUntil", { date: short(libre.until) })}</span>
+              <span className="clear-amount text-[15px] font-bold"><MoneyText>{formatEurWhole(libre.amount)}</MoneyText></span>
+              <span className="text-xs leading-tight font-semibold whitespace-normal break-words">{t("likeHome")}</span>
+            </>
+          ) : (
+            <>
           <span className="text-[13px] font-semibold">{data.ended ? t("avgPerDay") : t("perDay")}</span>
           <TileAmount value={data.ended ? spent / data.totalDays : perDay} className="text-[15px] font-bold!" />
           <span className="text-xs leading-tight font-semibold whitespace-normal break-words">
             {data.ended ? t("overDays", { count: data.totalDays }) : t("until", { date: short(figures.resetsOn) })}
           </span>
+            </>
+          )}
         </div>
       </div>
     </ClearCard>

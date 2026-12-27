@@ -4092,7 +4092,7 @@
         "warning": "Warning",
         "critical": "Critical",
         "empty": "No data",
-        "healthyTitle": "You stay above your safety line {range, select, d30 {all month} other {for three months}}",
+        "healthyTitle": "With bills and income only, you stay above your safety line {range, select, d30 {all month} other {for three months}}",
         "healthyBody": "At the lowest point, on {date}, you still have <b>{amount}</b>, {diff} more than your {threshold} safety line.",
         "warningTitle": "You dip below your safety line",
         "warningBody": "On {date} you're down to <b>{amount}</b>, {diff} under your {threshold} safety line.",
@@ -4463,7 +4463,8 @@
         "planReserved": "Set aside in your payday plan",
         "categories": "Category budgets",
         "categoryLine": "Limit {limit} · Spent {spent} · Left {left}",
-        "total": "Free"
+        "total": "Free",
+        "inBills": "{amount} already in the bills"
       }
     },
     "payday": {
@@ -4672,7 +4673,7 @@
       "inSub": "{count, plural, one {# payment in} other {# payments in}}",
       "outSub": "{amount} of it fixed costs",
       "outSubNone": "No fixed costs in this selection",
-      "left": "Left after spending",
+      "left": "In minus out",
       "over": "More out than in",
       "chart": {
         "title": "Spending per day",
@@ -5007,7 +5008,7 @@
           "fast": "Spending fast",
           "over": "Over budget"
         },
-        "leftOf": "left of {amount}",
+        "leftOf": "unspent of {amount}",
         "overOf": "over a budget of {amount}",
         "underPace": "{amount} under an even pace for day {day}",
         "overPace": "{amount} over an even pace for day {day}",
@@ -5026,7 +5027,11 @@
         "endedOver": "Over budget",
         "endedOn": "Ended on {date}",
         "avgPerDay": "Average per day",
-        "overDays": "Over {count} days"
+        "overDays": "Over {count} days",
+        "moneyMissing": "Money missing",
+        "missingUntil": "Short until {date}",
+        "freeUntil": "Free until {date}",
+        "likeHome": "Same as Home"
       },
       "empty": {
         "title": "No budget yet",
@@ -6560,7 +6565,7 @@
       },
       "paydayCheckIn": {
         "title": "Payday",
-        "body": "Available to spend this month: {amount}.",
+        "body": "{state, select, short {You are {amount} short until the next payday.} free {Free until the next payday: {amount}.} other {Safe to spend this month: {amount}.}}",
         "label": "Payday check-in",
         "hint": "The day your main income lands, with your available-to-spend figure."
       },
@@ -7272,5 +7277,9 @@
       "monthClosed": "This month is closed and cannot be changed.",
       "shortfall": "You cannot keep cushion or extra debt set-asides while short. Set them to zero or adjust your budgets."
     }
+  },
+  "libreNotice": {
+    "short": "Today you are {amount} short of reaching {date}. Decide your spending with that figure.",
+    "home": "See Home"
   }
 }

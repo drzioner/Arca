@@ -10,7 +10,7 @@ import { debtBalanceDate, type DebtExtraPayment } from "@/app/debts/debt-shared"
 
 type LoanDebt = Pick<
   Debt,
-  "id" | "direction" | "startingBalance" | "originalAmount" | "balanceDate" | "startDate" | "startMonth" | "fromMovements"
+  "id" | "direction" | "startingBalance" | "originalAmount" | "balanceDate" | "startDate" | "startMonth" | "fromMovements" | "termMonths"
 >;
 
 export interface PersonalLoans {
@@ -52,7 +52,9 @@ export async function getPersonalLoans(): Promise<PersonalLoans> {
 
   function debtFor<T extends LoanDebt>(debt: T, asOf?: string): T {
     const all = (byDebt.get(debt.id) ?? []).filter((r) => belongs(debt.direction, r.type));
-    if (all.length === 0) return debt;
+    // An instalment loan typed by hand has its principal fixed at signing: money arriving
+    // later (the disbursement, the card it paid off) is that same principal.
+    if (all.length === 0 || (!debt.fromMovements && debt.termMonths != null)) return debt;
     const balanceDate = debtBalanceDate(debt);
     const until = all.filter((r) => !asOf || r.date <= asOf);
     const sum = (list: typeof all) => cents(list.reduce((s, r) => s + Math.abs(r.amount), 0));

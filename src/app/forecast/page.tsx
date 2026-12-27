@@ -1,3 +1,4 @@
+import { LibreShortNotice } from "@/components/libre-short-notice";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ClearCard, ClearCardHeader } from "@/components/clear/card";
@@ -42,6 +43,7 @@ export default async function ForecastPage({
   return (
     <>
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <LibreShortNotice className="lg:col-span-2 xl:col-span-3" />
         <CashFlowSection cashFlow={data.cashFlow} today={data.today} />
         <PlanCard data={data} />
         <ComingUpCard events={data.cashFlow.events} today={data.today} comingUp={data.comingUp} />

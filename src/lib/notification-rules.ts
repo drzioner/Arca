@@ -54,6 +54,8 @@ export interface PaydayInput {
   landedOn: string | null;
   /** Safe to spend right now; null without a budget. */
   safeToSpend: number | null;
+  /** Set when the amount is Home's "Libre": free, or missing until the next payday. */
+  state?: "free" | "short";
 }
 
 /** One category's figures for the current budget period, as the Budget page computes
@@ -211,7 +213,7 @@ export function paydayNotice(today: string, payday: PaydayInput | null): NoticeD
   if (!payday?.landedOn || payday.safeToSpend == null) return null;
   const since = daysBetween(payday.landedOn, today);
   if (since < 0 || since > PAYDAY_GRACE_DAYS) return null;
-  return { kind: "paydayCheckIn", subject: payday.month, params: { amount: payday.safeToSpend }, href: "/payday" };
+  return { kind: "paydayCheckIn", subject: payday.month, params: { amount: payday.safeToSpend, ...(payday.state ? { state: payday.state } : {}) }, href: "/payday" };
 }
 
 /**

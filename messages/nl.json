@@ -4092,7 +4092,7 @@
         "warning": "Let op",
         "critical": "Kritiek",
         "empty": "Geen gegevens",
-        "healthyTitle": "Je blijft {range, select, d30 {de hele maand} other {drie maanden lang}} boven je veiligheidsgrens",
+        "healthyTitle": "Alleen met vaste lasten en inkomen blijf je {range, select, d30 {de hele maand} other {drie maanden lang}} boven je veiligheidsgrens",
         "healthyBody": "Op het laagste punt, op {date}, heb je nog <b>{amount}</b>, {diff} meer dan je veiligheidsgrens van {threshold}.",
         "warningTitle": "Je zakt onder je veiligheidsgrens",
         "warningBody": "Op {date} zit je op <b>{amount}</b>, {diff} onder je veiligheidsgrens van {threshold}.",
@@ -4463,7 +4463,8 @@
         "planReserved": "Opzij gezet in je betaaldagplan",
         "categories": "Categoriebudgetten",
         "categoryLine": "Limiet {limit} · Besteed {spent} · Over {left}",
-        "total": "Vrij"
+        "total": "Vrij",
+        "inBills": "{amount} zit al in de vaste lasten"
       }
     },
     "payday": {
@@ -4672,7 +4673,7 @@
       "inSub": "{count, plural, one {# betaling erin} other {# betalingen erin}}",
       "outSub": "waarvan {amount} vaste lasten",
       "outSubNone": "Geen vaste lasten in deze selectie",
-      "left": "Over na uitgaven",
+      "left": "In min uit",
       "over": "Meer eruit dan erin",
       "chart": {
         "title": "Uitgaven per dag",
@@ -5007,7 +5008,7 @@
           "fast": "Gaat snel",
           "over": "Over budget"
         },
-        "leftOf": "over van {amount}",
+        "leftOf": "niet uitgegeven van {amount}",
         "overOf": "boven een budget van {amount}",
         "underPace": "{amount} onder een gelijkmatig tempo voor dag {day}",
         "overPace": "{amount} boven een gelijkmatig tempo voor dag {day}",
@@ -5026,7 +5027,11 @@
         "endedOver": "Over budget",
         "endedOn": "Afgelopen op {date}",
         "avgPerDay": "Gemiddeld per dag",
-        "overDays": "Over {count} dagen"
+        "overDays": "Over {count} dagen",
+        "moneyMissing": "Geld tekort",
+        "missingUntil": "Tekort tot {date}",
+        "freeUntil": "Vrij tot {date}",
+        "likeHome": "Zoals op Home"
       },
       "empty": {
         "title": "Nog geen budget",
@@ -6560,7 +6565,7 @@
       },
       "paydayCheckIn": {
         "title": "Betaaldag",
-        "body": "Beschikbaar om uit te geven deze maand: {amount}.",
+        "body": "{state, select, short {Je komt {amount} tekort tot de volgende betaaldag.} free {Vrij tot de volgende betaaldag: {amount}.} other {Vrij te besteden deze maand: {amount}.}}",
         "label": "Betaaldag",
         "hint": "Op de dag dat je hoofdinkomen binnenkomt, met je beschikbare bedrag om uit te geven."
       },
@@ -7272,5 +7277,9 @@
       "monthClosed": "Deze maand is gesloten en kan niet worden gewijzigd.",
       "shortfall": "Je kunt geen buffer of extra aflossing opslaan terwijl je tekortkomt. Zet ze op nul of pas je budgetten aan."
     }
+  },
+  "libreNotice": {
+    "short": "Je komt vandaag {amount} tekort tot {date}. Ga bij uitgaven van dat bedrag uit.",
+    "home": "Naar Home"
   }
 }

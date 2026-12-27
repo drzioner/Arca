@@ -4,6 +4,20 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.46.0 — 2026-12-27
+Todas las pantallas parten de «Libre»
+
+Cuando falta plata hasta el próximo pago, ninguna pantalla la presenta como disponible.
+
+### ✨ Novedades
+- **Presupuesto:** la casilla naranja muestra «Libre» o lo que falta, como Inicio, y la cifra grande dice «sin gastar».
+- **Avisos en pantalla:** Por venir, Proyección y Salud dicen arriba cuánto falta.
+
+### 🐛 Correcciones
+- **Aviso de día de pago:** usa «Libre».
+- **Desglose de Libre:** las filas suman el total.
+- **Deudas:** el desembolso de un préstamo a cuotas ya no se suma otra vez a lo que debes.
+
 ## 1.45.4 — 2026-12-27
 Observaciones de la revisión sin repeticiones
 

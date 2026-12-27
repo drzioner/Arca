@@ -131,7 +131,7 @@ export interface UpcomingData {
  * beside Still due and next month's preview, which fills the column to the calendar's
  * bottom. Phones: hero, calendar, Still due, preview, running balance.
  */
-export function UpcomingView({ data }: { data: UpcomingData }) {
+export function UpcomingView({ data, notice }: { data: UpcomingData; notice?: React.ReactNode }) {
   const t = useTranslations("upcoming");
   const [day, setDay] = useState<string | null>(null);
   // A card payment or a loan instalment due next month is something to show too.
@@ -173,6 +173,7 @@ export function UpcomingView({ data }: { data: UpcomingData }) {
         }
       />
 
+      {notice}
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <MigrationReview items={data.migration} className="lg:col-span-2 xl:col-span-3" />
         <RecurringSuggestions suggestions={data.suggestions} className="lg:col-span-2 xl:col-span-3" />
