@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.47.2 — 2026-12-27
+Detalles de la revisión
+
+### 🐛 Correcciones
+- **Iconos:** las marcas con dibujo blanco (como Uber) ya se ven.
+- **Deudas:** una cuota pagada antes de su primer vencimiento aparece pagada.
+- **Lectura:** los nombres en MAYÚSCULAS del banco se muestran normales, los montos salen completos en el móvil, Mi nómina pone nombre a sus botones y el plan de la proyección dice que es planeado.
+
 ## 1.47.1 — 2026-12-27
 Errores y textos encontrados en la revisión
 

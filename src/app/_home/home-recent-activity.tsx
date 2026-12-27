@@ -7,6 +7,7 @@ import { ClearCard, ClearCardHeader, ClearCardLink } from "@/components/clear/ca
 import { StatusDot } from "@/components/clear/chip";
 import { Icon } from "@/components/icon";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
+import { displayCase } from "@/lib/display-case";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { isTransferType } from "@/lib/transfer-types";
 import { cn } from "@/lib/utils";
@@ -113,7 +114,7 @@ export function HomeRecentActivity({
                   <span className="flex min-w-0 items-center gap-3">
                     <Icon iconKey={icon.iconKey} color={icon.color} background={icon.background} initials={icon.initials} size="md" soft />
                     <span className="flex min-w-0 flex-col">
-                      <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{resolveDisplayName(row)}</span>
+                      <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{displayCase(resolveDisplayName(row))}</span>
                       <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                         <span className="@[40rem]:hidden">{category} · {shortDate(row.date)}</span>
                         <span className="hidden @[40rem]:inline">{row.bankName ?? ""}</span>

@@ -11,6 +11,7 @@ import { isTaggableExpense, type SpendTagLite } from "@/lib/spend-tag-shared";
 import { formatEur } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
+import { displayCase } from "@/lib/display-case";
 import { resolveDisplayName } from "@/lib/friendly-names";
 import { transactionTime } from "@/lib/transaction-time";
 import { useLongPress } from "@/lib/use-long-press";
@@ -124,7 +125,7 @@ function ActivityRow({
   const value = signedValue(row);
   const tags = rowTags(row, tr, locale);
   const spendTagName = isTaggableExpense(row) ? row.spendTagName : null;
-  const name = resolveDisplayName(row);
+  const name = displayCase(resolveDisplayName(row));
   // Under the name: the time of day when the bank gave one, else the account (and the
   // date first in a flat list).
   const sub = [dateLabel, transactionTime(row.rawDescription) ?? row.bankName].filter(Boolean).join(" · ");

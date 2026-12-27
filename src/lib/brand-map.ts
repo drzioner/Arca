@@ -228,7 +228,13 @@ Object.assign(BRAND_MAP, FALLBACK_BRANDS as unknown as Record<string, BrandEntry
 
 /** An entry's artwork at `size`px: the package SVG, or the lettered disc for a fallback. */
 export function brandEntrySvg(entry: BrandEntry, size: number): string {
-  if (entry.svg) return entry.svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+  if (entry.svg) {
+    const fills = entry.svg.match(/fill="[^"]*"/g) ?? [];
+    // White-only artwork (made for dark backgrounds) would be invisible on the light tile.
+    const whiteOnly = fills.length > 0 && fills.every((f) => /"(#f{3,8}|white)"/i.test(f));
+    const svg = whiteOnly ? entry.svg.replace(/fill="[^"]*"/g, `fill="#${entry.hex}"`) : entry.svg;
+    return svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+  }
   const letter = entry.letter ?? "?";
   const half = size / 2;
   return (

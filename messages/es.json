@@ -3892,7 +3892,7 @@
           "debts": "Deuda pagada",
           "manual": "Mercado y manual",
           "cash": "Efectivo",
-          "revaluation": "Cambio de base (saldo según el banco)"
+          "revaluation": "Ajuste al saldo que dice el banco"
         },
         "metaPaidDown": "{amount} menos de saldo",
         "metaDebtUp": "El saldo subió",
@@ -4147,7 +4147,7 @@
         "emptyAction": "Agregar recurrente"
       },
       "strategy": {
-        "title": "Distribución del presupuesto",
+        "title": "Distribución planeada del presupuesto",
         "setTo": "Tu presupuesto está en <b>{needs} / {commitments} / {wants} / {savings}</b>",
         "change": "Cambiar estrategia",
         "needs": "Necesidades",

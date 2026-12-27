@@ -782,11 +782,11 @@ export function PayslipsView({ views, defaultKey, showSelector, members, rows, y
           {hasOlderYears && (
             <Link
               href="/payslips/historia"
-              className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
+              className={clearButtonVariants({ variant: "surface" })}
               aria-label={t("history.link")}
             >
               <IconHistory aria-hidden />
-              <span className="max-lg:hidden">{t("history.link")}</span>
+              <span>{t("history.link")}</span>
             </Link>
           )}
           {!empty && (
@@ -795,10 +795,10 @@ export function PayslipsView({ views, defaultKey, showSelector, members, rows, y
               onClick={() => setBulkEmployerOpen(true)}
               aria-label={t("fixEmployer")}
               title={t("fixEmployer")}
-              className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
+              className={clearButtonVariants({ variant: "surface" })}
             >
               <IconBuilding aria-hidden />
-              <span className="max-lg:hidden">{t("fixEmployer")}</span>
+              <span>{t("fixEmployer")}</span>
             </button>
           )}
           <button
@@ -815,10 +815,10 @@ export function PayslipsView({ views, defaultKey, showSelector, members, rows, y
             onClick={() => setForm({ edit: null })}
             aria-label={t("manual")}
             title={t("manual")}
-            className={cn(clearButtonVariants({ variant: "surface" }), "max-lg:size-12 max-lg:px-0")}
+            className={clearButtonVariants({ variant: "surface" })}
           >
             <IconPencil aria-hidden />
-            <span className="max-lg:hidden">{t("manual")}</span>
+            <span>{t("manual")}</span>
           </button>
         </div>
       </div>

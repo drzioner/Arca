@@ -209,10 +209,18 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
 
   const payments = open.map((c): DebtMonthPayment => {
     const base = { debtId: c.debt.id, amount: c.instalment, month };
+    // Nothing fell due, yet money went to it this month: say it was paid.
+    const notDue = (billId: number | null): DebtMonthPayment => {
+      const early = debtTx.filter((t) => t.debtId === c.debt.id && t.date >= from).sort((a, b) => b.date.localeCompare(a.date))[0];
+      const none = { ...base, control: null, dueDate: null, dueDay: null, billId, item: null };
+      return early
+        ? { ...none, amount: early.amount, kind: "unlinked", paid: true, paidOn: early.date, source: "match" }
+        : { ...none, kind: "notDue", paid: false, paidOn: null, source: null };
+    };
     if (c.linkedBillIds.length === 0) {
       const first = firstPaymentDate(c.debt);
       if (first != null && first > to) {
-        return { ...base, kind: "notDue", paid: false, paidOn: null, source: null, dueDate: null, dueDay: null, control: null, billId: null, item: null };
+        return notDue(null);
       }
       // The same rule as the obligations list (see debtMonthPaid).
       const logged = extraRows.filter((e) => e.debtId === c.debt.id).map((e) => ({ ...e, kind: "extra" }));
@@ -228,7 +236,7 @@ export async function loadDebtsMonthPayments(computed: readonly ComputedDebt[]):
     // The first linked bill that is due this month.
     const status = statuses.find((s) => s.source === "recurring" && s.recurringItemId != null && c.linkedBillIds.includes(s.recurringItemId));
     if (!status) {
-      return { ...base, kind: "notDue", paid: false, paidOn: null, source: null, dueDate: null, dueDay: null, control: null, billId: c.linkedBillIds[0], item: null };
+      return notDue(c.linkedBillIds[0]);
     }
     const paid = status.paid === true;
     let paidOn: string | null = null;

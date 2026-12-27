@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export function TileAmount({
   value,
   sign = "auto",
-  compact = 7,
+  compact = 11,
   estimated = false,
   className,
   phoneClassName = "text-[17px]",
