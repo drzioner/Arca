@@ -706,7 +706,7 @@ export function PaydayAssistant({ data }: { data: PaydayAssistantData }) {
             )}
 
             {/* Scope toggle: this cycle only vs every month */}
-            <div className="inline-flex w-fit flex-wrap gap-1 rounded-full bg-clear-tile p-1">
+            <div className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-clear-tile bg-clear-tile p-1">
               <button
                 type="button"
                 onClick={() => setBudgetScope("cycle")}

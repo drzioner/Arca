@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.44.1 — 2026-12-27
+Botones y opciones que ya no se cortan
+
+### 🐛 Correcciones
+- En Ajustes › IA los proveedores ya no aparecen cortados ni encimados, también con letra grande.
+- Las esquinas y sombras que una pantalla pide para un componente ahora sí se aplican.
+
 ## 1.44.0 — 2026-12-27
 Cloudflare Workers AI como proveedor de IA
 

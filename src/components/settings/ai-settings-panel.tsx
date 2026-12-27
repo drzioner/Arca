@@ -316,7 +316,8 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
         <Segmented<AiProvider>
           label={t("provider")}
           surface="tile"
-          className="flex-wrap rounded-clear-tile"
+          // Four names never fit one line in the dialog: two by two.
+          className="grid w-full grid-cols-2 rounded-clear-tile [&>*]:h-auto [&>*]:min-h-11 [&>*]:rounded-clear-row [&>*]:px-2 [&>*]:py-1.5 [&>*]:text-center [&>*]:leading-tight [&>*]:min-w-0 [&>*]:whitespace-normal [&>*]:break-words"
           value={provider}
           onChange={switchProvider}
           items={[
