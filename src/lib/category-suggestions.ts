@@ -4,6 +4,7 @@ import { banks, categories, categoryRules, merchants, recurringItems, transactio
 import { eq, inArray, like, or } from "drizzle-orm";
 import type { Bank } from "@/db/schema";
 import { matchRules } from "@/lib/apply-rules";
+import { knownServiceCategory } from "@/lib/known-services";
 import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
 import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { guessMerchant } from "@/lib/recurring-prefill";
@@ -52,6 +53,8 @@ export const SUGGESTION_LIMIT = 3;
 
 /** Weight of a category a rule or recurring item would assign — beats any history. */
 const RULE_WEIGHT = 10;
+/** A service known by name: less than one past choice. */
+const KNOWN_SERVICE_WEIGHT = 0.5;
 
 /**
  * Sums the votes per category and returns the best ones. Ties keep the order the
@@ -146,7 +149,7 @@ export async function getCategorySuggestions(ids: number[]): Promise<CategorySug
   const [rules, allBanks, allCategories] = await Promise.all([
     db.select().from(categoryRules),
     db.select().from(banks),
-    db.select({ id: categories.id, isGroup: categories.isGroup }).from(categories),
+    db.select({ id: categories.id, isGroup: categories.isGroup, configKey: categories.configKey }).from(categories),
   ]);
   // Groups are never suggested: only a category goes on a transaction.
   const validIds = new Set(allCategories.filter((c) => !c.isGroup).map((c) => c.id));
@@ -158,6 +161,10 @@ export async function getCategorySuggestions(ids: number[]): Promise<CategorySug
     if (row.recurringCategoryId != null) votes.push({ categoryId: row.recurringCategoryId, weight: RULE_WEIGHT });
     const ruled = rules.length ? matchRules(row.description, row.amount, row.direction, row.account, rules, banksByAccountNumber) : null;
     if (ruled != null) votes.push({ categoryId: ruled, weight: RULE_WEIGHT });
+    // Below any history: it only leads when nothing is known about the merchant.
+    const key = row.direction === "expense" ? knownServiceCategory(`${row.description} ${row.rawDescription ?? ""}`) : null;
+    const known = key ? allCategories.find((c) => c.configKey === key) : undefined;
+    if (known) votes.push({ categoryId: known.id, weight: KNOWN_SERVICE_WEIGHT });
   }
 
   const names = [...new Set(picked.map((r) => resolveDisplayName(r).trim()).filter(Boolean))];

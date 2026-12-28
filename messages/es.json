@@ -6207,7 +6207,7 @@
       "remoteDefaultOff": "Apagada por defecto con un proveedor remoto.",
       "categories": {
         "label": "Sugerencias de categorías",
-        "sends": "Envía nombres de comercios, descripciones redactadas, montos y nombres de categorías."
+        "sends": "Envía nombres de comercios, descripciones redactadas, montos y nombres de categorías. Además, con OpenCode Go o un servidor local, al llegar una compra con tarjeta de un comercio desconocido envía solo su nombre."
       },
       "summary": {
         "label": "Resumen del periodo",

@@ -6207,7 +6207,7 @@
       "remoteDefaultOff": "Off by default with a remote provider.",
       "categories": {
         "label": "Category suggestions",
-        "sends": "Sends merchant names, redacted descriptions, amounts and category names."
+        "sends": "Sends merchant names, redacted descriptions, amounts and category names. Also, with OpenCode Go or a local server, when a card purchase from an unknown merchant arrives it sends only its name."
       },
       "summary": {
         "label": "Period summary",

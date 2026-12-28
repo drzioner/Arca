@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { suggestCardCategories } from "@/lib/card-category-ai";
 import { revalidatePath } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/db";
@@ -166,6 +167,8 @@ export async function POST(req: NextRequest) {
     if (typeof b.balance === "number") await recordReportedBalance(match!.id, row.date, ledgerBalance(b.balance, match!.cardType), b.occurredAt as string);
     revalidatePath("/", "layout");
     scheduleNotificationChecks();
+    // A suggestion for the category, ready when the row is reviewed; nobody waits for it.
+    void suggestCardCategories();
     return NextResponse.json({ status: "created" });
   }
   if (result.skipped > 0) return NextResponse.json({ status: "duplicate" });

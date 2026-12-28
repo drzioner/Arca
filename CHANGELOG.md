@@ -4,6 +4,13 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.51.0 — 2026-12-28
+Categorías sugeridas para comercios nuevos
+
+### ✨ Novedades
+- **Revisar:** arca reconoce por el nombre servicios conocidos (software, streaming, juegos, domicilios, transporte, gimnasio) y sugiere su categoría.
+- **Ajustes › IA:** con «Sugerencias de categorías» encendida, las compras con tarjeta de comercios desconocidos llegan con una sugerencia; solo se envía el nombre del comercio.
+
 ## 1.50.1 — 2026-12-28
 Ofertas sobre «tu pedido»
 

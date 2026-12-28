@@ -6207,7 +6207,7 @@
       "remoteDefaultOff": "Standaard uit bij een externe dienst.",
       "categories": {
         "label": "Categoriesuggesties",
-        "sends": "Stuurt winkelnamen, opgeschoonde omschrijvingen, bedragen en categorienamen."
+        "sends": "Stuurt winkelnamen, opgeschoonde omschrijvingen, bedragen en categorienamen. Ook wordt, met OpenCode Go of een lokale server, bij een kaartbetaling van een onbekende winkel alleen de naam verstuurd."
       },
       "summary": {
         "label": "Periodesamenvatting",
