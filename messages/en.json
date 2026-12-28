@@ -223,6 +223,10 @@
       "spendTags": {
         "title": "“For” tags",
         "subtitle": "Say who each expense is for"
+      },
+      "phone": {
+        "title": "Phone",
+        "subtitle": "Receives the notifications of your payment apps."
       }
     },
     "inline": {
@@ -735,6 +739,21 @@
       "defaultTitle": "Default tag",
       "defaultHint": "Expenses no other rule covers take this tag. What you pick or clear by hand stays.",
       "defaultNone": "None"
+    },
+    "phone": {
+      "intro": "The Arca Captura app sends here the notifications of the apps you tick. For now they are only kept to learn what each one says: they create no transactions and change no accounts. They are deleted after 90 days.",
+      "paired": "Phone paired",
+      "unpaired": "No phone paired",
+      "lastSeen": "Last delivery: {date}",
+      "neverSeen": "Nothing sent yet.",
+      "pair": "Pair this phone",
+      "pairAgain": "Pair again",
+      "linkHint": "Do this on the phone that has the app installed.",
+      "openApp": "Open the app",
+      "unpair": "Unpair and delete what was received",
+      "received": "{count, plural, =0 {No notifications yet} one {# notification received} other {# notifications received}}",
+      "clear": "Clear the list",
+      "error": "That did not work. Try again."
     }
   },
   "budget": {

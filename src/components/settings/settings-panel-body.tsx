@@ -17,6 +17,7 @@ import { LanguageList } from "@/components/language-switcher";
 import { CurrencyList } from "@/components/currency-switcher";
 import { PrivacyToggle } from "@/components/privacy-toggle";
 import { AiSettingsPanel } from "@/components/settings/ai-settings-panel";
+import { PhonePanel } from "@/components/settings/phone-panel";
 import { GuideSettings } from "@/components/settings/guide-settings";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { IconTile } from "@/components/clear/icon-tile";
@@ -106,6 +107,9 @@ function InlinePanel({ panelKey, user, settings }: { panelKey: SettingsPanelKey;
 
     case "ai":
       return <AiSettingsPanel canManage={user.isAdmin} />;
+
+    case "phone":
+      return <PhonePanel />;
 
     case "financialMonth":
       return (

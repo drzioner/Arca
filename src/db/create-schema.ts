@@ -680,6 +680,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(ANOMALY_DISMISSALS_TABLE_SQL);
   // 1.41.0: confirmed payday assistant plans per cycle (lib/payday-plan.ts).
   sqlite.exec(PAYDAY_PLANS_TABLE_SQL);
+  sqlite.exec(PHONE_CAPTURE_TABLES_SQL);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1088,6 +1089,30 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
     kind         TEXT    NOT NULL,
     dismissed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     dismissed_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+`;
+
+// 1.48.0: phones that forward their payment notifications, and what they sent. Collected
+// only: nothing here is a transaction (lib/phone-capture.ts).
+// Shared with the runtime auto-migrate in src/db/index.ts.
+export const PHONE_CAPTURE_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS capture_devices (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash   TEXT    NOT NULL UNIQUE,
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+    last_seen_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS captured_notifications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id   INTEGER NOT NULL REFERENCES capture_devices(id) ON DELETE CASCADE,
+    app         TEXT    NOT NULL,
+    app_label   TEXT    NOT NULL,
+    title       TEXT    NOT NULL,
+    body        TEXT    NOT NULL,
+    posted_at   TEXT    NOT NULL,
+    received_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    fingerprint TEXT    NOT NULL UNIQUE
   );
 `;
 

@@ -17,6 +17,8 @@ export const PUBLIC_PATHS = [
   "/api/onboarding",
   "/api/bank/cron",
   "/api/ingest",
+  // Notifications from a paired phone; it checks that phone's own token.
+  "/api/capture",
   // Read-only summary; it checks its own ARCA_REVIEW_TOKEN.
   "/api/review",
   "/uploads",

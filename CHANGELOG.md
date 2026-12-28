@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.48.0 — 2026-12-28
+Recibir las notificaciones del teléfono
+
+Primer paso para registrar pagos desde las notificaciones: de momento solo se recogen.
+
+### 🚀 Novedades
+- **Ajustes › Teléfono:** vincula la app Android y revisa lo que envían tus apps de pago. No crea movimientos y se borra a los 90 días.
+
 ## 1.47.8 — 2026-12-27
 Las pantallas visitadas abren al instante
 

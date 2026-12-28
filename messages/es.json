@@ -223,6 +223,10 @@
       "spendTags": {
         "title": "Etiquetas «Para»",
         "subtitle": "Indica para quién es cada gasto"
+      },
+      "phone": {
+        "title": "Teléfono",
+        "subtitle": "Recibe las notificaciones de tus apps de pago."
       }
     },
     "inline": {
@@ -735,6 +739,21 @@
       "defaultTitle": "Etiqueta por defecto",
       "defaultHint": "Los gastos sin otra regla toman esta etiqueta. Lo que elijas o quites a mano no cambia.",
       "defaultNone": "Ninguna"
+    },
+    "phone": {
+      "intro": "La app Arca Captura envía aquí las notificaciones de las apps que marques. Por ahora solo se guardan para aprender qué dice cada una: no crean movimientos ni cambian tus cuentas. Se borran a los 90 días.",
+      "paired": "Teléfono vinculado",
+      "unpaired": "Sin teléfono vinculado",
+      "lastSeen": "Último envío: {date}",
+      "neverSeen": "Todavía no ha enviado nada.",
+      "pair": "Vincular este teléfono",
+      "pairAgain": "Vincular de nuevo",
+      "linkHint": "Hazlo desde el teléfono que tiene la app instalada.",
+      "openApp": "Abrir la app",
+      "unpair": "Desvincular y borrar lo recibido",
+      "received": "{count, plural, =0 {Aún no hay notificaciones} one {# notificación recibida} other {# notificaciones recibidas}}",
+      "clear": "Borrar la lista",
+      "error": "No se pudo completar. Inténtalo de nuevo."
     }
   },
   "budget": {

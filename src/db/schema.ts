@@ -1236,3 +1236,26 @@ export const paydayPlans = sqliteTable("payday_plans", {
 });
 export type PaydayPlan = typeof paydayPlans.$inferSelect;
 export type NewPaydayPlan = typeof paydayPlans.$inferInsert;
+
+// ─── Phone capture ───────────────────────────────────────────────────────────
+// A phone that forwards the notifications of its payment apps, and what it sent. These
+// rows are samples to read: none of them is a transaction.
+export const captureDevices = sqliteTable("capture_devices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  lastSeenAt: text("last_seen_at"),
+});
+
+export const capturedNotifications = sqliteTable("captured_notifications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("device_id").notNull().references(() => captureDevices.id, { onDelete: "cascade" }),
+  app: text("app").notNull(),
+  appLabel: text("app_label").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  postedAt: text("posted_at").notNull(), // ISO 8601, UTC
+  receivedAt: text("received_at").notNull().default(sql`(datetime('now'))`),
+  fingerprint: text("fingerprint").notNull().unique(),
+});

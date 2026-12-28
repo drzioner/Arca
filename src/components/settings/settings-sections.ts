@@ -5,6 +5,7 @@ import {
   IconCalendar,
   IconCoin,
   IconCreditCard,
+  IconDeviceMobile,
   IconFileUpload,
   IconHelpCircle,
   IconInfoCircle,
@@ -32,7 +33,7 @@ export type SettingsPanelKey =
   | "profile" | "security"
   | "accounts" | "categories" | "spendTags" | "recurring" | "merchants"
   | "financialMonth" | "budgetRecurring"
-  | "import" | "importProfiles" | "dataHealth"
+  | "import" | "importProfiles" | "dataHealth" | "phone"
   | "appearance" | "privacy" | "appLock" | "language" | "currency" | "notifications" | "ai"
   | "about" | "help" | "users";
 
@@ -67,6 +68,7 @@ const SECTIONS: SettingsSection[] = [
       { key: "import", icon: IconFileUpload },
       { key: "importProfiles", icon: IconTableOptions },
       { key: "dataHealth", icon: IconStethoscope },
+      { key: "phone", icon: IconDeviceMobile },
     ],
   },
   {

@@ -223,6 +223,10 @@
       "spendTags": {
         "title": "“Voor”-labels",
         "subtitle": "Geef aan voor wie elke uitgave is"
+      },
+      "phone": {
+        "title": "Telefoon",
+        "subtitle": "Ontvangt de meldingen van je betaalapps."
       }
     },
     "inline": {
@@ -735,6 +739,21 @@
       "defaultTitle": "Standaardlabel",
       "defaultHint": "Uitgaven zonder andere regel krijgen dit label. Wat je zelf kiest of wist, blijft.",
       "defaultNone": "Geen"
+    },
+    "phone": {
+      "intro": "De app Arca Captura stuurt hierheen de meldingen van de apps die je aanvinkt. Ze worden voorlopig alleen bewaard om te leren wat elke app zegt: ze maken geen transacties en veranderen geen rekeningen. Na 90 dagen worden ze verwijderd.",
+      "paired": "Telefoon gekoppeld",
+      "unpaired": "Geen telefoon gekoppeld",
+      "lastSeen": "Laatste verzending: {date}",
+      "neverSeen": "Nog niets verstuurd.",
+      "pair": "Deze telefoon koppelen",
+      "pairAgain": "Opnieuw koppelen",
+      "linkHint": "Doe dit op de telefoon waarop de app staat.",
+      "openApp": "Open de app",
+      "unpair": "Ontkoppelen en het ontvangene verwijderen",
+      "received": "{count, plural, =0 {Nog geen meldingen} one {# melding ontvangen} other {# meldingen ontvangen}}",
+      "clear": "Lijst wissen",
+      "error": "Dat is niet gelukt. Probeer het opnieuw."
     }
   },
   "budget": {
