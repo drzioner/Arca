@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.50.1 — 2026-12-28
+Ofertas sobre «tu pedido»
+
+### 🐛 Correcciones
+- **Ajustes › Teléfono:** una oferta que habla de «tu pedido» también se oculta como publicidad.
+
 ## 1.50.0 — 2026-12-28
 La publicidad del teléfono se reconoce mejor
 
