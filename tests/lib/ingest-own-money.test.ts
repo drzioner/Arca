@@ -13,14 +13,14 @@ const CARD = "TC0000004242";
 const WALLET = "3000000001";
 
 let serial = 0;
-type Alert = readonly [account: string, date: string, direction: "income" | "expense", amount: number, merchant: string, fingerprint?: string];
-async function alert(...[account, date, direction, amount, merchant, fingerprint]: Alert) {
+type Alert = readonly [account: string, date: string, direction: "income" | "expense", amount: number, merchant: string, fingerprint?: string, destination?: string];
+async function alert(...[account, date, direction, amount, merchant, fingerprint, destination]: Alert) {
   const { POST } = await import("@/app/api/ingest/route");
   const res = await POST(
     new NextRequest("http://localhost:3000/api/ingest", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ account, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, fingerprint: fingerprint ?? String(++serial).padStart(64, "0") }),
+      body: JSON.stringify({ account, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, destination, fingerprint: fingerprint ?? String(++serial).padStart(64, "0") }),
     }),
   );
   return (await res.json()).status as string;
@@ -60,6 +60,23 @@ beforeEach(async () => {
 });
 
 describe("own money through /api/ingest", () => {
+  it("names the own account a transfer points at by its last digits", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 12000, "Transferencia a cuenta *0001");
+    await alert(SAVINGS, "2026-06-11", "expense", 13000, "Transferencia a cuenta *7777");
+    const [own, other] = await rows();
+    expect([own.counterAccount, Boolean(own.out)]).toEqual([WALLET, true]);
+    expect([other.counterAccount || null, Boolean(other.out)]).toEqual([null, false]);
+  });
+
+  it("lets the full destination decide over the last digits", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 14000, "Transferencia a cuenta *0001", undefined, "3999990001");
+    await alert(SAVINGS, "2026-06-11", "expense", 15000, "Transferencia a cuenta *0001", undefined, "3000000001");
+    const [stranger, own] = await rows();
+    // The last digits are those of an own account, the whole number is not.
+    expect(stranger.counterAccount || null).toBeNull();
+    expect([own.counterAccount, Boolean(own.out)]).toEqual([WALLET, true]);
+  });
+
   const legs: Record<"payment" | "advance" | "topUp", [Alert, Alert]> = {
     payment: [
       [SAVINGS, "2026-06-10", "expense", 900000, "PAGO SUC VIRT TC VISA"],

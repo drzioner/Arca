@@ -19,6 +19,8 @@ export interface ParsedRow {
    *  income item) says otherwise — counting as income is the point, and the funds-month
    *  rule follows the category. Only the ingest route sets it. */
   salaryAlert?: boolean;
+  /** Every digit of a transfer's destination, from a bank alert; never stored. */
+  destination?: string;
   /** A foreign-currency alert converted at ingest (USD into COP at the official TRM):
    *  `amount` is already the household-currency figure; these say what it came from. */
   originalAmount?: number | null;

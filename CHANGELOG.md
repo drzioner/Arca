@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.49.1 — 2026-12-28
+La cuenta de destino de tus transferencias se anota sola
+
+### 🐛 Correcciones
+- **Avisos del banco:** en una transferencia a una de tus cuentas ya no hay que elegir a mano la cuenta de destino. Se compara el número completo cuando el aviso lo trae y, si no, sus últimos dígitos.
+
 ## 1.49.0 — 2026-12-28
 Ordenar las notificaciones del teléfono
 

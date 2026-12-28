@@ -85,6 +85,8 @@ export async function POST(req: NextRequest) {
   }
   if (typeof b.merchant !== "string" || !b.merchant.trim()) return rejected("invalid_merchant");
   if (typeof b.fingerprint !== "string" || !FINGERPRINT.test(b.fingerprint)) return rejected("invalid_fingerprint");
+  // Every digit of a transfer's destination: only compared with the own accounts, never stored.
+  if (b.destination !== undefined && (typeof b.destination !== "string" || !/^\d{4,20}$/.test(b.destination))) return rejected("invalid_destination");
   if (typeof b.currency !== "string") return rejected("invalid_currency");
   if (b.balance !== undefined && (typeof b.balance !== "number" || !Number.isFinite(b.balance))) return rejected("invalid_balance");
 
@@ -145,6 +147,7 @@ export async function POST(req: NextRequest) {
     description: merchant,
     hash: (b.fingerprint as string).toLowerCase(),
     salaryAlert: b.incomeType === "salary",
+    destination: b.destination,
     ...(fx ?? {}),
   };
   let result;

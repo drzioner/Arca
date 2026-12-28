@@ -129,6 +129,33 @@ export function extractMaskedNumberDigits(text: string | null | undefined): stri
   return digits;
 }
 
+/**
+ * The one own account a transfer points at. `destination` is every digit of it as the bank
+ * alert wrote it, and then only that decides; without it, the digits masked in the text
+ * ("*1234"), which the full number never matches. Null when the text is no transfer, or no
+ * account or more than one fits.
+ */
+export function ownAccountByLastDigits(
+  text: string | null | undefined,
+  account: string | null,
+  own: readonly { accountNumber: string | null; matchNames?: string | null }[],
+  destination?: string,
+): string | null {
+  if (!/transfer/i.test(text ?? "")) return null;
+  const digits = destination ? [destination] : extractMaskedNumberDigits(text);
+  // Banks pad a number with zeros, so a long one may also be the end of what they wrote.
+  const fits = (number: string) => digits.some((d) => number.endsWith(d) || (number.length >= 8 && d.endsWith(number)));
+  const matches = new Set<string>();
+  for (const { accountNumber, matchNames } of own) {
+    const number = accountNumber?.replace(/\s+/g, "").toUpperCase() ?? "";
+    if (!number || number === account) continue;
+    // A made-up "CUSTOM-1700000000000" says nothing; another name may hold the real number.
+    const known = [number, ...parseMatchNames(matchNames).map((name) => name.replace(/[\s*•●]/g, ""))];
+    if (known.some((value) => /^\d{4,}$/.test(value) && fits(value))) matches.add(number);
+  }
+  return matches.size === 1 ? [...matches][0] : null;
+}
+
 function maskedAliasDigits(name: string | null | undefined): string | null {
   if (!name) return null;
   const match = fold(name).trim().match(MASKED_ALIAS);
