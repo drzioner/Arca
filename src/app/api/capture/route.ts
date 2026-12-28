@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deviceForToken, saveCaptures } from "@/lib/phone-capture";
+import { deviceForToken, saveCaptures, takeCaptureRequest } from "@/lib/phone-capture";
 
 /**
  * Notifications forwarded by a paired phone. Public in the proxy like /api/ingest: it
@@ -10,6 +10,7 @@ export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
   const deviceId = await deviceForToken(token);
   if (deviceId === null) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!takeCaptureRequest(deviceId)) return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
 
   const MAX_BODY_BYTES = 60_000;
   const tooLarge = () => NextResponse.json({ error: "Payload too large" }, { status: 413 });

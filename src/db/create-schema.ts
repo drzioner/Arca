@@ -1101,7 +1101,9 @@ export const PHONE_CAPTURE_TABLES_SQL = `
     user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_hash   TEXT    NOT NULL UNIQUE,
     created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_seen_at TEXT
+    last_seen_at TEXT,
+    -- Set instead of deleting the row: who paired which phone, and until when.
+    revoked_at   TEXT
   );
   CREATE TABLE IF NOT EXISTS captured_notifications (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

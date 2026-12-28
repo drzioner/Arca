@@ -1246,6 +1246,7 @@ export const captureDevices = sqliteTable("capture_devices", {
   tokenHash: text("token_hash").notNull().unique(),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   lastSeenAt: text("last_seen_at"),
+  revokedAt: text("revoked_at"), // kept as the record of past pairings
 });
 
 export const capturedNotifications = sqliteTable("captured_notifications", {

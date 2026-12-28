@@ -63,4 +63,21 @@ describe("phone capture", () => {
     await unpairDevice(1);
     expect(await phoneState(1)).toMatchObject({ paired: false, total: 0 });
   });
+
+  it("keeps a record of past pairings", async () => {
+    const { pairDevice, unpairDevice } = await import("@/lib/phone-capture");
+    await pairDevice(1);
+    await pairDevice(1);
+    await unpairDevice(1);
+    const { db } = await import("@/db");
+    expect(db.all(sql`SELECT count(*) AS n, count(revoked_at) AS revoked FROM capture_devices`)).toEqual([{ n: 2, revoked: 2 }]);
+  });
+
+  it("limits how often a phone can send", async () => {
+    const { MAX_REQUESTS_PER_MINUTE, takeCaptureRequest } = await import("@/lib/phone-capture");
+    const now = 1_800_000_000_000;
+    for (let i = 0; i < MAX_REQUESTS_PER_MINUTE; i++) expect(takeCaptureRequest(99, now)).toBe(true);
+    expect(takeCaptureRequest(99, now)).toBe(false);
+    expect(takeCaptureRequest(99, now + 60_000)).toBe(true);
+  });
 });
