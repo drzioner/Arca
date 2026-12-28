@@ -4,11 +4,14 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, categories, transactions } from "@/db/schema";
-import { generateJson, getAiSettings, isAiFeatureOn } from "@/lib/ai-provider";
+import { generateJson, getAiSettings, isAiFeatureOn, keepsNothing } from "@/lib/ai-provider";
 import { redactForAi, type AiSchema } from "@/lib/ai-schema";
 import { knownServiceCategory } from "@/lib/known-services";
 
 const BATCH = 10;
+const SCAN = 100;
+// Purchases the service already had no category for; forgotten on restart.
+const asked = new Set<number>();
 
 const SCHEMA: AiSchema = {
   type: "OBJECT",
@@ -28,14 +31,13 @@ let running: Promise<void> | null = null;
 
 async function suggest(): Promise<void> {
   const settings = await getAiSettings();
-  // Only services that keep nothing: OpenCode Go (zero-retention models) or your own server.
-  if (settings.provider !== "opencode" && settings.provider !== "local") return;
+  if (!keepsNothing(settings)) return;
   if (!(await isAiFeatureOn("categories", settings))) return;
   const rows = (
     await db
       .select({ id: transactions.id, description: transactions.description })
       .from(transactions)
-      .innerJoin(banks, eq(banks.accountNumber, transactions.account))
+      .innerJoin(banks, sql`upper(replace(${banks.accountNumber}, ' ', '')) = ${transactions.account}`)
       .where(
         and(
           eq(banks.cardType, "creditcard"),
@@ -46,8 +48,11 @@ async function suggest(): Promise<void> {
         ),
       )
       .orderBy(desc(transactions.id))
-      .limit(BATCH)
-  ).filter((row) => !knownServiceCategory(row.description));
+      .limit(SCAN)
+  )
+    // Filtered before the batch is cut, so known services do not use up its places.
+    .filter((row) => !knownServiceCategory(row.description) && !asked.has(row.id))
+    .slice(0, BATCH);
   if (rows.length === 0) return;
   const cats = (await db.select({ id: categories.id, name: categories.name, group: categories.group, isGroup: categories.isGroup }).from(categories)).filter(
     (c) => !c.isGroup && c.group === "",
@@ -64,10 +69,11 @@ async function suggest(): Promise<void> {
     console.warn(`card categories: the AI service answered ${answer.error}`);
     return;
   }
-  const asked = new Set(rows.map((r) => r.id));
+  const ids = new Set(rows.map((r) => r.id));
+  for (const id of ids) asked.add(id);
   const valid = new Set(cats.map((c) => c.id));
   for (const { id, categoryId } of answer.value.results) {
-    if (asked.has(id) && valid.has(categoryId)) await db.update(transactions).set({ aiSuggestedCategoryId: categoryId }).where(eq(transactions.id, id));
+    if (ids.has(id) && valid.has(categoryId)) await db.update(transactions).set({ aiSuggestedCategoryId: categoryId }).where(eq(transactions.id, id));
   }
 }
 

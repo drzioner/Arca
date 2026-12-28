@@ -19,6 +19,9 @@ describe("isPromotion", () => {
     ["Tu pedido va en camino", "Llega gratis en 20 minutos"],
     ["Visa", "COP 12,000 with Visa"],
     ["Aviso", "Tienes un mensaje nuevo"],
+    ["Tu pedido fue confirmado", "Usaste un cupón con 20% de descuento."],
+    ["Viaje terminado", "Antes $15.000, ahora $11.000."],
+    ["Envío", "Hiciste un envío de $50.000. Aplican TyCs"],
   ])("keeps what may matter: %s", (title, body) => {
     expect(isPromotion(title, body)).toBe(false);
   });

@@ -4,12 +4,13 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { capturedNotifications } from "@/db/schema";
-import { generateJson, getAiSettings, isAiFeatureOn } from "@/lib/ai-provider";
+import { generateJson, getAiSettings, isAiFeatureOn, keepsNothing } from "@/lib/ai-provider";
 import type { AiSchema } from "@/lib/ai-schema";
 import { mayAskModel } from "@/lib/promo-notification";
 
 const BATCH = 20;
-const SCAN = 100;
+// As many as a phone keeps, so rows the model is never asked about block nothing.
+const SCAN = 2000;
 
 const SCHEMA: AiSchema = {
   type: "OBJECT",
@@ -26,13 +27,12 @@ const SYSTEM = `You sort phone notifications of shopping and ride apps. "ad" is 
 
 const hideDigits = (text: string) => text.replace(/\d/g, "#").slice(0, 300);
 
-// One question at a time: deliveries and page loads can ask together.
-let running: Promise<void> | null = null;
+// One question at a time for each phone: deliveries and page loads can ask together.
+const running = new Map<number, Promise<void>>();
 
 async function label(deviceId: number): Promise<void> {
   const settings = await getAiSettings();
-  // Only services that keep nothing: OpenCode Go (zero-retention models) or your own server.
-  if (settings.provider !== "opencode" && settings.provider !== "local") return;
+  if (!keepsNothing(settings)) return;
   if (!(await isAiFeatureOn("phoneAds", settings))) return;
   const rows = await db
     .select()
@@ -48,17 +48,18 @@ async function label(deviceId: number): Promise<void> {
     console.warn(`phone ads: the AI service answered ${answer.error}`);
     return;
   }
-  const known = new Set(asked.map((row) => row.id));
-  for (const { id, ad } of answer.value.results) {
-    if (known.has(id)) await db.update(capturedNotifications).set({ modelAd: ad }).where(eq(capturedNotifications.id, id));
-  }
+  // One it left out is stored as not advertising: it is not asked twice.
+  const ads = new Set(answer.value.results.filter((result) => result.ad).map((result) => result.id));
+  for (const { id } of asked) await db.update(capturedNotifications).set({ modelAd: ads.has(id) }).where(eq(capturedNotifications.id, id));
 }
 
 export function labelPhoneAds(deviceId: number): Promise<void> {
-  running ??= label(deviceId)
-    .catch((error) => console.error("phone ads", error))
-    .finally(() => {
-      running = null;
-    });
-  return running;
+  let current = running.get(deviceId);
+  if (!current) {
+    current = label(deviceId)
+      .catch((error) => console.error("phone ads", error))
+      .finally(() => running.delete(deviceId));
+    running.set(deviceId, current);
+  }
+  return current;
 }

@@ -1098,9 +1098,8 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
 // Shared with the runtime auto-migrate in src/db/index.ts.
 /** 1.50.0: what the model said about a notification; added to tables made before it. */
 export function addPhoneAdColumn(sqlite: Database.Database): void {
-  try {
-    sqlite.exec(`ALTER TABLE captured_notifications ADD COLUMN model_ad INTEGER`);
-  } catch { /* column already exists */ }
+  const columns = sqlite.prepare(`PRAGMA table_info(captured_notifications)`).all() as { name: string }[];
+  if (!columns.some((column) => column.name === "model_ad")) sqlite.exec(`ALTER TABLE captured_notifications ADD COLUMN model_ad INTEGER`);
 }
 
 export const PHONE_CAPTURE_TABLES_SQL = `

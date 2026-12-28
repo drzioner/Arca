@@ -16,6 +16,9 @@ describe("knownServiceCategory", () => {
 
   it("says nothing about the rest", () => {
     expect(knownServiceCategory("TIENDA LA ESQUINA")).toBeNull();
+    expect(knownServiceCategory("RAPPIPAY*RECARGA")).toBeNull();
+    expect(knownServiceCategory("LAVANDERIA STEAM")).toBeNull();
+    expect(knownServiceCategory("UBER *CASH")).toBeNull();
     expect(knownServiceCategory("Transferencia a cuenta *1234")).toBeNull();
   });
 });

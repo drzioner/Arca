@@ -8,6 +8,7 @@ import {
   AI_FEATURE_META,
   OPENCODE_GO_BASE_URL,
   OPENCODE_GO_DEFAULT_MODEL,
+  OPENCODE_GO_ZDR_MODEL_IDS,
   aiFeatureSettingKey,
   cloudflareBaseUrl,
   cloudflareModel,
@@ -400,4 +401,11 @@ export async function generateCheckedJson<T>(
     user = `${prompt.user}\n\nYour previous answer could not be used (${checked.problem}). Answer again.`;
   }
   return { ok: false, error: "badResponse" };
+}
+
+/** True when the saved service is one that keeps nothing: your own server, or an
+ *  OpenCode Go model marked zero-retention. Asked before anything is sent unasked. */
+export function keepsNothing(settings: Pick<AiSettings, "provider" | "local" | "opencode">): boolean {
+  if (settings.provider === "local") return !isRemoteAiSettings(settings);
+  return settings.provider === "opencode" && OPENCODE_GO_ZDR_MODEL_IDS.includes(settings.opencode.model);
 }

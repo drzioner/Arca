@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.51.1 — 2026-12-28
+Correcciones tras una revisión
+
+### 🐛 Correcciones
+- La cuenta de destino solo se anota con el número completo que trae el aviso, nunca con sus últimos dígitos: un pago a otra persona no puede quedar oculto como transferencia propia.
+- **Ajustes › Teléfono:** un recibo de tu pedido o viaje con descuento ya no se oculta como publicidad.
+- La IA solo recibe algo sin que se lo pidas si es tu propio servidor o un modelo que no guarda datos, y no se le pregunta dos veces lo mismo.
+- RappiPay, recargas y nombres parecidos ya no se toman por domicilios, transporte o videojuegos.
+
 ## 1.51.0 — 2026-12-28
 Categorías sugeridas para comercios nuevos
 

@@ -129,29 +129,29 @@ export function extractMaskedNumberDigits(text: string | null | undefined): stri
   return digits;
 }
 
+/** Fewer digits than this can be somebody else's account that merely ends the same. */
+const WHOLE_NUMBER_DIGITS = 8;
+
 /**
- * The one own account a transfer points at. `destination` is every digit of it as the bank
- * alert wrote it, and then only that decides; without it, the digits masked in the text
- * ("*1234"), which the full number never matches. Null when the text is no transfer, or no
- * account or more than one fits.
+ * The one own account a transfer went to, from the whole destination number of a bank
+ * alert. Never from the last digits of a text: that would hide a payment to somebody whose
+ * account ends like one of the household's. Null when no account or more than one fits.
  */
-export function ownAccountByLastDigits(
-  text: string | null | undefined,
+export function ownAccountByDestination(
+  destination: string | undefined,
   account: string | null,
   own: readonly { accountNumber: string | null; matchNames?: string | null }[],
-  destination?: string,
 ): string | null {
-  if (!/transfer/i.test(text ?? "")) return null;
-  const digits = destination ? [destination] : extractMaskedNumberDigits(text);
-  // Banks pad a number with zeros, so a long one may also be the end of what they wrote.
-  const fits = (number: string) => digits.some((d) => number.endsWith(d) || (number.length >= 8 && d.endsWith(number)));
+  if (!destination || destination.length < WHOLE_NUMBER_DIGITS) return null;
+  // Banks pad a number with zeros, so either may be the end of the other.
+  const fits = (number: string) => number.length >= WHOLE_NUMBER_DIGITS && (number.endsWith(destination) || destination.endsWith(number));
   const matches = new Set<string>();
   for (const { accountNumber, matchNames } of own) {
     const number = accountNumber?.replace(/\s+/g, "").toUpperCase() ?? "";
     if (!number || number === account) continue;
     // A made-up "CUSTOM-1700000000000" says nothing; another name may hold the real number.
     const known = [number, ...parseMatchNames(matchNames).map((name) => name.replace(/[\s*•●]/g, ""))];
-    if (known.some((value) => /^\d{4,}$/.test(value) && fits(value))) matches.add(number);
+    if (known.some((value) => /^\d+$/.test(value) && fits(value))) matches.add(number);
   }
   return matches.size === 1 ? [...matches][0] : null;
 }

@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 const ai = vi.hoisted(() => ({ on: true, asked: [] as string[] }));
 vi.mock("@/lib/ai-provider", () => ({
   getAiSettings: async () => ({ provider: "opencode" }),
+  keepsNothing: () => true,
   isAiFeatureOn: async () => ai.on,
   generateJson: async (prompt: { user: string }) => {
     ai.asked.push(prompt.user);

@@ -60,12 +60,10 @@ beforeEach(async () => {
 });
 
 describe("own money through /api/ingest", () => {
-  it("names the own account a transfer points at by its last digits", async () => {
+  it("leaves the destination empty when the alert only has the last digits", async () => {
     await alert(SAVINGS, "2026-06-10", "expense", 12000, "Transferencia a cuenta *0001");
-    await alert(SAVINGS, "2026-06-11", "expense", 13000, "Transferencia a cuenta *7777");
-    const [own, other] = await rows();
-    expect([own.counterAccount, Boolean(own.out)]).toEqual([WALLET, true]);
-    expect([other.counterAccount || null, Boolean(other.out)]).toEqual([null, false]);
+    const [row] = await rows();
+    expect(row.counterAccount || null).toBeNull();
   });
 
   it("lets the full destination decide over the last digits", async () => {

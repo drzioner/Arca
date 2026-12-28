@@ -7,7 +7,7 @@ import { detectRecurringSuggestions } from "@/lib/recurring-suggestions";
 import { loadRecurringMatchers, matchRecurringItem } from "@/lib/recurring-match";
 import { isHandKeptTransferTarget, isOwnAccountTransfer, normalizeAccountNumber, pairNewTransfers } from "@/lib/internal-transfers";
 import { loadHousehold, ownMoneyPatch } from "@/lib/household";
-import { deniesOwnMoney, isThirdPersonTransfer, ownMoneyKind, ownAccountByLastDigits } from "@/lib/own-money";
+import { deniesOwnMoney, isThirdPersonTransfer, ownMoneyKind, ownAccountByDestination } from "@/lib/own-money";
 import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
 import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { knownIncomeCategoryId } from "@/lib/known-income";
@@ -168,8 +168,8 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // A wallet recharge from a bank or a row named like the account holder must never
     // inherit a previous decision, match a category/recurring rule or get a merchant.
     const rowAccount = normalizeAccountNumber(row.account);
-    // The destination a bank alert only hints at by its last digits.
-    if (!row.counterAccount) row.counterAccount = ownAccountByLastDigits(row.name, rowAccount, [...ownBanks, ...handKeptTargets], row.destination) ?? "";
+    // The own account a bank alert names as destination.
+    if (!row.counterAccount) row.counterAccount = ownAccountByDestination(row.destination, rowAccount, [...ownBanks, ...handKeptTargets]) ?? "";
     const pendingOwnMove = isPendingOwnMoneyRow(
       { direction: row.direction, account: rowAccount, description: row.name, rawDescription: row.description },
       holderNames,
