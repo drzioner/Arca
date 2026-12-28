@@ -753,6 +753,12 @@
       "unpair": "Desvincular y borrar lo recibido",
       "received": "{count, plural, =0 {Aún no hay notificaciones} one {# notificación recibida} other {# notificaciones recibidas}}",
       "clear": "Borrar la lista",
+      "filterByApp": "Filtrar por app",
+      "allApps": "Todas",
+      "showPromotions": "Ver publicidad ({count})",
+      "hidePromotions": "Ocultar publicidad",
+      "promotion": "Publicidad",
+      "nothingToShow": "No hay nada que mostrar con este filtro.",
       "error": "No se pudo completar. Inténtalo de nuevo."
     }
   },

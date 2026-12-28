@@ -753,6 +753,12 @@
       "unpair": "Ontkoppelen en het ontvangene verwijderen",
       "received": "{count, plural, =0 {Nog geen meldingen} one {# melding ontvangen} other {# meldingen ontvangen}}",
       "clear": "Lijst wissen",
+      "filterByApp": "Filteren op app",
+      "allApps": "Alles",
+      "showPromotions": "Reclame tonen ({count})",
+      "hidePromotions": "Reclame verbergen",
+      "promotion": "Reclame",
+      "nothingToShow": "Niets te tonen met dit filter.",
       "error": "Dat is niet gelukt. Probeer het opnieuw."
     }
   },

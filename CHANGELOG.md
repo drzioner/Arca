@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.49.0 — 2026-12-28
+Ordenar las notificaciones del teléfono
+
+### ✨ Novedades
+- **Ajustes › Teléfono:** la publicidad queda oculta (se puede ver con un toque) y la lista se puede filtrar por app.
+
 ## 1.48.1 — 2026-12-28
 Límites para el envío del teléfono
 

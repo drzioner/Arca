@@ -753,6 +753,12 @@
       "unpair": "Unpair and delete what was received",
       "received": "{count, plural, =0 {No notifications yet} one {# notification received} other {# notifications received}}",
       "clear": "Clear the list",
+      "filterByApp": "Filter by app",
+      "allApps": "All",
+      "showPromotions": "Show advertising ({count})",
+      "hidePromotions": "Hide advertising",
+      "promotion": "Advertising",
+      "nothingToShow": "Nothing to show with this filter.",
       "error": "That did not work. Try again."
     }
   },

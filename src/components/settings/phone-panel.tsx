@@ -12,6 +12,8 @@ export function PhonePanel() {
   const [state, setState] = useState<PhoneState | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [app, setApp] = useState<string | null>(null);
+  const [showPromotions, setShowPromotions] = useState(false);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/phone", { cache: "no-store" });
@@ -53,6 +55,24 @@ export function PhonePanel() {
 
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 
+  const captures = state?.captures ?? [];
+  const apps = [...new Set(captures.map((capture) => capture.appLabel))].sort((a, b) => a.localeCompare(b));
+  // The list can be emptied or reloaded while an app is chosen.
+  const chosen = app && apps.includes(app) ? app : null;
+  const visible = captures.filter((capture) => (showPromotions || !capture.promo) && (!chosen || capture.appLabel === chosen));
+
+  const chip = (label: string, value: string | null) => (
+    <button
+      key={value ?? ""}
+      type="button"
+      aria-pressed={chosen === value}
+      onClick={() => setApp(value)}
+      className={clearButtonVariants({ variant: chosen === value ? "primary" : "secondary", size: "md" })}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div className="space-y-3 px-4 pt-4 pb-6">
       <p className="px-2 text-sm text-clear-ink-2">{t("intro")}</p>
@@ -83,9 +103,21 @@ export function PhonePanel() {
       {state?.paired && (
         <div className="space-y-2">
           <p className="px-2 text-[15px] font-bold text-clear-ink">{t("received", { count: state.total })}</p>
-          {state.captures.map((capture) => (
+          {apps.length > 1 && (
+            <div role="group" aria-label={t("filterByApp")} className="flex flex-wrap gap-2 px-2">
+              {chip(t("allApps"), null)}
+              {apps.map((name) => chip(name, name))}
+            </div>
+          )}
+          {state.promotions > 0 && (
+            <button type="button" onClick={() => setShowPromotions((shown) => !shown)} className="block min-h-11 px-2 text-sm font-bold text-clear-ink underline">
+              {showPromotions ? t("hidePromotions") : t("showPromotions", { count: state.promotions })}
+            </button>
+          )}
+          {state.total > 0 && visible.length === 0 && <p className="px-2 text-sm text-clear-muted">{t("nothingToShow")}</p>}
+          {visible.map((capture) => (
             <div key={capture.id} className="rounded-clear-tile bg-clear-tile p-4">
-              <p className="text-xs text-clear-muted">{capture.appLabel} · {when(capture.postedAt)}</p>
+              <p className="text-xs text-clear-muted">{capture.appLabel} · {when(capture.postedAt)}{capture.promo && ` · ${t("promotion")}`}</p>
               {capture.title && <p className="text-sm font-bold text-clear-ink break-words">{capture.title}</p>}
               <p className="text-sm text-clear-ink-2 break-words whitespace-pre-line">{capture.body}</p>
             </div>

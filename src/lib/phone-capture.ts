@@ -5,9 +5,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { captureDevices, capturedNotifications } from "@/db/schema";
+import { isPromotion } from "@/lib/promo-notification";
 
 const RETENTION_DAYS = 90;
 const MAX_PER_DEVICE = 2000;
+const SHOWN = 200;
+const SHOWN_PROMOTIONS = 50;
 export const MAX_ITEMS_PER_REQUEST = 20;
 
 /** A phone sends at most 20 items a request, so this empties its whole queue in a minute. */
@@ -112,15 +115,17 @@ export interface PhoneState {
   paired: boolean;
   lastSeenAt: string | null;
   total: number;
-  captures: { id: number; appLabel: string; title: string; body: string; postedAt: string }[];
+  /** Advertising among all that was received, also beyond what `captures` carries. */
+  promotions: number;
+  /** Newest first, with their own limits so advertising cannot push out the rest. */
+  captures: { id: number; appLabel: string; title: string; body: string; postedAt: string; promo: boolean }[];
 }
 
 export async function phoneState(userId: number): Promise<PhoneState> {
   const [device] = await db.select().from(captureDevices).where(activeDeviceOf(userId)).limit(1);
-  if (!device) return { paired: false, lastSeenAt: null, total: 0, captures: [] };
+  if (!device) return { paired: false, lastSeenAt: null, total: 0, promotions: 0, captures: [] };
   const mine = eq(capturedNotifications.deviceId, device.id);
-  const [{ total }] = await db.select({ total: sql<number>`count(*)` }).from(capturedNotifications).where(mine);
-  const captures = await db
+  const rows = await db
     .select({
       id: capturedNotifications.id,
       appLabel: capturedNotifications.appLabel,
@@ -130,9 +135,12 @@ export async function phoneState(userId: number): Promise<PhoneState> {
     })
     .from(capturedNotifications)
     .where(mine)
-    .orderBy(desc(capturedNotifications.postedAt))
-    .limit(50);
-  return { paired: true, lastSeenAt: device.lastSeenAt, total, captures };
+    .orderBy(desc(capturedNotifications.postedAt));
+  const all = rows.map((row) => ({ ...row, promo: isPromotion(row.title, row.body) }));
+  let others = 0;
+  let promotions = 0;
+  const captures = all.filter((capture) => (capture.promo ? promotions++ < SHOWN_PROMOTIONS : others++ < SHOWN));
+  return { paired: true, lastSeenAt: device.lastSeenAt, total: all.length, promotions, captures };
 }
 
 export async function deleteCaptures(userId: number): Promise<void> {
