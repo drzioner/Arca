@@ -1,0 +1,96 @@
+// Holds, final charges and refunds told by alerts, through the ingest route. Every name
+// and amount is made up.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { sql } from "drizzle-orm";
+import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+
+const TOKEN = "provisional-token-0123456789abcdef0123456789";
+const CARD = "TC0000004242";
+let serial = 0;
+
+async function alert(date: string, direction: "income" | "expense", amount: number, merchant: string) {
+  const { POST } = await import("@/app/api/ingest/route");
+  const res = await POST(
+    new NextRequest("http://localhost:3000/api/ingest", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ account: CARD, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, fingerprint: String(++serial).padStart(64, "0") }),
+    }),
+  );
+  return (await res.json()).status as string;
+}
+
+async function rows() {
+  const { db } = await import("@/db");
+  return db.all<{ description: string; excluded: number; waiting: number }>(sql`
+    SELECT t.description, t.exclude_from_reports AS excluded, p.transaction_id IS NOT NULL AS waiting
+    FROM transactions t LEFT JOIN provisional_charges p ON p.transaction_id = t.id ORDER BY t.id`);
+}
+
+beforeAll(async () => {
+  process.env.INGEST_TOKEN = TOKEN;
+  migrateTestDb();
+  await clearFixtures();
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  await db.insert(s.appSettings).values({ key: "default_currency", value: "COP" });
+  await db.insert(s.banks).values({ accountNumber: CARD, displayName: "Card", cardType: "creditcard" });
+});
+
+afterAll(() => {
+  delete process.env.INGEST_TOKEN;
+  removeTestDb();
+});
+
+beforeEach(async () => {
+  const { db } = await import("@/db");
+  for (const table of ["provisional_charges", "transactions"]) await db.run(sql.raw(`DELETE FROM ${table}`));
+});
+
+describe("provisional charges", () => {
+  it("marks a hold and lets the owner say whether it was charged", async () => {
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
+    await alert("2026-06-10", "expense", 70000, "SERVICIO* TEMP AUTH");
+    await alert("2026-06-10", "expense", 5000, "TIENDA");
+    const { listProvisional, answerProvisional } = await import("@/lib/provisional-charges");
+    const waiting = await listProvisional();
+    expect(waiting.map((c) => c.amount).sort()).toEqual([24000, 70000]);
+    expect(await answerProvisional(waiting.find((c) => c.amount === 24000)!.id, true)).toBe(true);
+    expect(await answerProvisional(waiting.find((c) => c.amount === 70000)!.id, false)).toBe(true);
+    expect(await answerProvisional(999999, false)).toBe(false);
+    expect((await rows()).map((r) => [r.description, r.waiting])).toEqual([["PENDING.UBER.CO", 0], ["TIENDA", 0]]);
+  });
+
+  it("counts the final charge of a hold once", async () => {
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
+    expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP")).toBe("duplicate");
+    expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 0 }]);
+  });
+
+  it("keeps two charges of another merchant or amount", async () => {
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
+    await alert("2026-06-10", "expense", 24000, "DIDI");
+    await alert("2026-06-10", "expense", 25000, "UBER TRIP");
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it("takes a charge and its refund out of the reports", async () => {
+    await alert("2026-06-10", "expense", 30000, "PENDING.UBER.CO");
+    await alert("2026-06-10", "expense", 30000, "TIENDA");
+    await alert("2026-06-12", "income", 30000, "REEMBOLSO UBER");
+    expect(await rows()).toEqual([
+      { description: "PENDING.UBER.CO", excluded: 1, waiting: 0 },
+      { description: "TIENDA", excluded: 0, waiting: 0 },
+      { description: "REEMBOLSO UBER", excluded: 1, waiting: 0 },
+    ]);
+  });
+
+  it("does not pair an income that only has the same amount", async () => {
+    await alert("2026-06-10", "expense", 30000, "TIENDA");
+    await alert("2026-06-11", "income", 30000, "ABONO DE ALGUIEN");
+    expect((await rows()).map((r) => r.excluded)).toEqual([0, 0]);
+  });
+});

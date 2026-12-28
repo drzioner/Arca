@@ -19,7 +19,7 @@ import { migrateOwnMoney } from "@/lib/own-money-reclassify";
 import { registerOwnMoneyFunctions } from "@/lib/own-money-sql";
 import { registerSearchFunctions } from "@/lib/search-text";
 import { markJointPaybacks } from "@/lib/joint-accounts";
-import { ACTIVITY_LOG_TABLE_SQL, ANOMALY_DISMISSALS_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYDAY_PLANS_TABLE_SQL, PAYSLIP_TABLES_SQL, PHONE_CAPTURE_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, STATEMENT_FILES_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, addPhoneAdColumn, createSchema } from "./create-schema";
+import { ACTIVITY_LOG_TABLE_SQL, ANOMALY_DISMISSALS_TABLE_SQL, BANK_CONNECTION_TABLES_SQL, CARD_COSTS_TABLE_SQL, CARD_STATEMENTS_TABLE_SQL, DEBT_BANK_VALUES_TABLE_SQL, DEBT_PAYMENTS_TABLE_SQL, IDEMPOTENCY_KEYS_TABLE_SQL, INVITES_TABLE_SQL, NOTIFICATION_TABLES_SQL, PAYDAY_PLANS_TABLE_SQL, PAYSLIP_TABLES_SQL, PHONE_CAPTURE_TABLES_SQL, RECURRING_SUGGESTIONS_TABLE_SQL, STATEMENT_FILES_TABLE_SQL, addBalanceColumns, addDebtLoanColumns, addDebtTermAndCardColumns, addPhoneAdColumn, createSchema, ensureProvisionalCharges } from "./create-schema";
 import { ensureMonthLock } from "@/lib/month-lock-sql";
 import { ensureSpendTags } from "@/lib/spend-tags-sql";
 import { runSpendTagBackfill } from "@/lib/spend-tag-rules";
@@ -788,6 +788,7 @@ addColumnIfMissing("recurring_items", "amount_mode", "TEXT NOT NULL DEFAULT 'fix
   // 1.48.0: phone notification capture (lib/phone-capture.ts).
   sqlite.exec(PHONE_CAPTURE_TABLES_SQL);
   addPhoneAdColumn(sqlite);
+  ensureProvisionalCharges(sqlite);
 
   // 1.39.0: "For" spend tags (table, FK columns, indexes and one-time Household seed).
   // Runs before the month-lock triggers so existing rows stay clean on upgrade.

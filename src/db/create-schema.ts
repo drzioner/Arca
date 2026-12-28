@@ -7,6 +7,7 @@
  * NOTE: separate from the runtime auto-migrate block in src/db/index.ts, which patches
  * existing deployed databases on boot. Any new column MUST be added in BOTH files.
  */
+import { PROVISIONAL_TEXT } from "../lib/provisional-patterns.ts";
 import type Database from "better-sqlite3";
 import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
 import { ensureMonthLock } from "../lib/month-lock-sql.ts";
@@ -682,6 +683,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(PAYDAY_PLANS_TABLE_SQL);
   sqlite.exec(PHONE_CAPTURE_TABLES_SQL);
   addPhoneAdColumn(sqlite);
+  ensureProvisionalCharges(sqlite);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1096,6 +1098,23 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
 // 1.48.0: phones that forward their payment notifications, and what they sent. Collected
 // only: nothing here is a transaction (lib/phone-capture.ts).
 // Shared with the runtime auto-migrate in src/db/index.ts.
+/** 1.52.0: charges not final yet. Created once, marking the recent ones an alert stored. */
+export function ensureProvisionalCharges(sqlite: Database.Database): void {
+  const exists = sqlite.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provisional_charges'`).get();
+  if (exists) return;
+  sqlite.transaction(() => {
+    sqlite.exec(`CREATE TABLE provisional_charges (
+      transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+      created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+    )`);
+    const recent = sqlite
+      .prepare(`SELECT id, description FROM transactions WHERE source = 'bank' AND direction = 'expense' AND date >= date('now', '-30 days')`)
+      .all() as { id: number; description: string }[];
+    const mark = sqlite.prepare(`INSERT INTO provisional_charges (transaction_id) VALUES (?)`);
+    for (const row of recent) if (PROVISIONAL_TEXT.test(row.description)) mark.run(row.id);
+  })();
+}
+
 /** 1.50.0: what the model said about a notification; added to tables made before it. */
 export function addPhoneAdColumn(sqlite: Database.Database): void {
   const columns = sqlite.prepare(`PRAGMA table_info(captured_notifications)`).all() as { name: string }[];

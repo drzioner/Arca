@@ -37,6 +37,7 @@ import { SetSalaryButton } from "@/app/_home/set-salary-button";
 import { HomeTips } from "@/app/_home/home-tips";
 import { HomeReviewCard, type HomeReviewItem } from "@/app/_home/home-review";
 import { PaydayCard } from "@/app/_home/payday-card";
+import { ProvisionalCard } from "@/app/_home/provisional-card";
 import { APP_VERSION } from "@/lib/app-version";
 import { getUpdateCheckState } from "@/lib/update-check";
 import { getBuildInfo } from "@/lib/build-info";
@@ -342,6 +343,7 @@ export default async function HomePage({
             categories: freeState.breakdown.categories,
           } : null}
         />
+        <ProvisionalCard className="col-span-full lg:order-2" />
         {freeState && (
           <PaydayCard
             until={shortDate(freeState.until)}

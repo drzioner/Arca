@@ -7336,5 +7336,12 @@
     "deselectAll": "Ninguno",
     "none": "Aún no hay recibos.",
     "noMatch": "Ningún recibo coincide."
+  },
+  "provisional": {
+    "title": "{count, plural, one {# cargo por confirmar} other {# cargos por confirmar}}",
+    "intro": "El banco avisó de ellos como pendientes. Ya cuentan en el saldo.",
+    "charged": "Sí se cobró",
+    "notCharged": "No, borrar",
+    "error": "No se pudo completar. Inténtalo de nuevo."
   }
 }

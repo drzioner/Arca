@@ -7336,5 +7336,12 @@
     "deselectAll": "Niets",
     "none": "Nog geen vaste lasten.",
     "noMatch": "Geen vaste last gevonden."
+  },
+  "provisional": {
+    "title": "{count, plural, one {# afschrijving te bevestigen} other {# afschrijvingen te bevestigen}}",
+    "intro": "De bank meldde ze als in behandeling. Ze tellen al mee in het saldo.",
+    "charged": "Wel afgeschreven",
+    "notCharged": "Nee, verwijderen",
+    "error": "Dat is niet gelukt. Probeer het opnieuw."
   }
 }

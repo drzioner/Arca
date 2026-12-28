@@ -6,6 +6,7 @@
 // a cash advance as an internal transfer, never an expense. Everything is recomputed
 // here, never trusted from the client.
 
+import { settleProvisional } from "@/lib/provisional-charges";
 import { eq, inArray, isNotNull, and, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, cardStatements, categories, transactions } from "@/db/schema";
@@ -52,6 +53,8 @@ export async function importCardStatement(text: string, bankId: number): Promise
   );
   await patchInsertedRows(fresh, result.insertedIds);
   await explainMatchedRows(classification);
+  // What the statement also lists did happen.
+  await settleProvisional([...classification.matchMap.values()]);
   if (statement.totalToPay != null && statement.to) await recordReportedBalance(bankId, statement.to, ledgerBalance(statement.totalToPay, "creditcard"));
   await storeSummary(statement, bankId);
   // The flow repeats monthly: next statement of this card starts on this account.

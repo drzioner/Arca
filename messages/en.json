@@ -7336,5 +7336,12 @@
     "deselectAll": "Deselect all",
     "none": "No recurring bills yet.",
     "noMatch": "No bill matches."
+  },
+  "provisional": {
+    "title": "{count, plural, one {# charge to confirm} other {# charges to confirm}}",
+    "intro": "The bank reported them as pending. They already count in the balance.",
+    "charged": "It was charged",
+    "notCharged": "No, delete",
+    "error": "That did not work. Try again."
   }
 }

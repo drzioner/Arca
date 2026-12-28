@@ -12,6 +12,7 @@ import { isPendingOwnMoneyRow } from "@/lib/nequi-statement";
 import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { knownIncomeCategoryId } from "@/lib/known-income";
 import { claimRecorded } from "@/lib/recorded-alerts";
+import { afterStored, claimsProvisional, type AlertRow } from "@/lib/provisional-charges";
 import { markJointPaybacks } from "@/lib/joint-accounts";
 import { linkArrivedIncome } from "@/lib/arrived-income";
 import { BANK_CARD_FOR_HAND_KEPT } from "@/lib/account-names";
@@ -239,6 +240,12 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       continue;
     }
 
+    const reported: AlertRow = { date: row.date, account: leg.account, direction: row.direction, amount: row.amount, description: row.name, hash: row.hash };
+    if (alert && (await claimsProvisional(reported))) {
+      skipped++;
+      continue;
+    }
+
     if (await isCounterpartLocked({ date: row.date, direction: row.direction, amount: row.amount, account: normalizeAccountNumber(row.account) })) {
       skipped++;
       locked++;
@@ -275,6 +282,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       }).returning({ id: transactions.id });
       imported++;
       insertedIds.push(inserted.id);
+      await afterStored(reported, inserted.id, alert);
       if (row.merchantName === null || pendingOwnMove) keepMerchantNullIds.add(inserted.id);
       // The real leg of a transfer whose other side was picked by hand replaces the
       // generated counterpart and pairs with the original, so the money counts once.

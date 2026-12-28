@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.52.0 — 2026-12-28
+Cargos por confirmar y reembolsos
+
+### ✨ Novedades
+- **Inicio:** los cargos que el banco avisa como pendientes (TEMP AUTH, PENDING) quedan «por confirmar»: cuentan en el saldo y dices si se cobraron o los borras.
+- El cobro definitivo de un cargo pendiente no se cuenta dos veces, y el extracto de la tarjeta los confirma solo.
+- Un reembolso del mismo comercio y monto saca el cargo y la devolución de los informes.
+
 ## 1.51.1 — 2026-12-28
 Correcciones tras una revisión
 

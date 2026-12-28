@@ -1249,6 +1249,12 @@ export const captureDevices = sqliteTable("capture_devices", {
   revokedAt: text("revoked_at"), // kept as the record of past pairings
 });
 
+/** Charges an alert reported as not final yet (lib/provisional-charges.ts). */
+export const provisionalCharges = sqliteTable("provisional_charges", {
+  transactionId: integer("transaction_id").primaryKey().references(() => transactions.id, { onDelete: "cascade" }),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
 export const capturedNotifications = sqliteTable("captured_notifications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deviceId: integer("device_id").notNull().references(() => captureDevices.id, { onDelete: "cascade" }),
