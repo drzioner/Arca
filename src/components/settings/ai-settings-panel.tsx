@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   IconCalendarStats,
+  IconSpeakerphone,
   IconExternalLink,
   IconList,
   IconPlugConnected,
@@ -48,6 +49,7 @@ const FEATURE_ICON: Record<AiFeatureKey, React.ComponentType<{ stroke?: number }
   categories: IconTag,
   summary: IconReportAnalytics,
   monthlyReview: IconCalendarStats,
+  phoneAds: IconSpeakerphone,
 };
 
 /**
@@ -89,6 +91,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     categories: null,
     summary: null,
     monthlyReview: null,
+    phoneAds: null,
   });
   const [busy, setBusy] = useState<"save" | "test" | "models" | null>(null);
   const [status, setStatus] = useState<Status>(null);

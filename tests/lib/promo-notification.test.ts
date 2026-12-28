@@ -6,6 +6,7 @@ describe("isPromotion", () => {
     ["Eres PRO: hoy pagas 40% menos", "2 bebidas: antes $20,000, ahora $12,000. Sin costo de envío."],
     ["Vuelve a pedir", "Disfrútalos con 35% OFF. Pide un domicilio. Aplican T&C."],
     ["Cupón para ti", "Envío gratis solo por hoy"],
+    ["Tienda", "Recupérate de las fiestas. Pide en la tienda. *Aplican TyCs"],
   ])("hides advertising: %s", (title, body) => {
     expect(isPromotion(title, body)).toBe(true);
   });

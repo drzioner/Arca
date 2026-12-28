@@ -6216,6 +6216,10 @@
       "monthlyReview": {
         "label": "Maandelijkse AI-evaluatie",
         "sends": "Stuurt alleen berekende totalen: bedragen, wat vrij is of ontbreekt tot de volgende betaaldag, standaard- of neutrale categorienamen en schuldmarkeringen (geen winkels, rekeningen, banken, schulden, doelen of namen van personen)."
+      },
+      "phoneAds": {
+        "label": "Reclame in telefoonmeldingen",
+        "sends": "Verstuurt titel en tekst van meldingen van bezorg- en rit-apps (Uber, DiDi, Rappi en dergelijke) die geen betaling noemen, met verborgen cijfers. Meldingen van banken en wallets worden niet verstuurd. Alleen met OpenCode Go of een lokale server."
       }
     },
     "local": {

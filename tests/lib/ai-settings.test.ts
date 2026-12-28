@@ -188,9 +188,9 @@ describe("AI settings", () => {
       effectiveFeatures({
         provider: "local",
         local: { baseUrl: "https://opencode.ai/zen/go/v1", model: "hy4-flash", visionModel: null, apiKey: null },
-        featureOverrides: { categories: null, summary: null, monthlyReview: null },
+        featureOverrides: { categories: null, summary: null, monthlyReview: null, phoneAds: null },
       }),
-    ).toEqual({ categories: false, summary: false, monthlyReview: true });
+    ).toEqual({ categories: false, summary: false, monthlyReview: true, phoneAds: false });
   });
 
   it("resets merchant-sending feature overrides when switching from local to a remote provider", async () => {
@@ -215,7 +215,7 @@ describe("AI settings", () => {
       features: { categories: true, summary: true, monthlyReview: false },
     });
     const afterRemote = await getAiSettings();
-    expect(afterRemote.featureOverrides).toEqual({ categories: null, summary: null, monthlyReview: false });
+    expect(afterRemote.featureOverrides).toEqual({ categories: null, summary: null, monthlyReview: false, phoneAds: null });
     expect(await isAiFeatureOn("categories")).toBe(false);
     expect(await isAiFeatureOn("summary")).toBe(false);
     expect(await isAiFeatureOn("monthlyReview")).toBe(false);

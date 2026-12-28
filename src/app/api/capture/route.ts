@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { labelPhoneAds } from "@/lib/phone-ads";
 import { deviceForToken, saveCaptures, takeCaptureRequest } from "@/lib/phone-capture";
 
 /**
@@ -25,5 +26,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
   if (!Array.isArray(items)) return NextResponse.json({ error: "invalid body" }, { status: 400 });
-  return NextResponse.json({ saved: await saveCaptures(deviceId, items) });
+  const saved = await saveCaptures(deviceId, items);
+  // The phone does not wait for it.
+  if (saved > 0) void labelPhoneAds(deviceId);
+  return NextResponse.json({ saved });
 }

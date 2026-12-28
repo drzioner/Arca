@@ -1257,6 +1257,7 @@ export const capturedNotifications = sqliteTable("captured_notifications", {
   title: text("title").notNull(),
   body: text("body").notNull(),
   postedAt: text("posted_at").notNull(), // ISO 8601, UTC
+  modelAd: integer("model_ad", { mode: "boolean" }), // null = the model was not asked
   receivedAt: text("received_at").notNull().default(sql`(datetime('now'))`),
   fingerprint: text("fingerprint").notNull().unique(),
 });

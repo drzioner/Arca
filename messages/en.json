@@ -6216,6 +6216,10 @@
       "monthlyReview": {
         "label": "Monthly AI review",
         "sends": "Sends only calculated aggregates: totals, what is free or missing until the next payday, default or neutral category names and debt markers (no merchants, accounts, banks, debts, goals or people's names)."
+      },
+      "phoneAds": {
+        "label": "Advertising in phone notifications",
+        "sends": "Sends the title and text of notifications from delivery and ride apps (Uber, DiDi, Rappi and similar) that mention no payment, with numbers hidden. Those of banks and wallets are not sent. Only with OpenCode Go or a local server."
       }
     },
     "local": {

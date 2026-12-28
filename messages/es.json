@@ -6216,6 +6216,10 @@
       "monthlyReview": {
         "label": "Revisión mensual con IA",
         "sends": "Envía solo agregados ya calculados: totales, lo libre o lo que falta hasta el próximo pago, categorías predeterminadas o neutras y marcadores de deuda (sin comercios, cuentas, bancos, deudas, metas ni nombres de personas)."
+      },
+      "phoneAds": {
+        "label": "Publicidad en los avisos del teléfono",
+        "sends": "Envía el título y el texto de los avisos de apps de pedidos y viajes (Uber, DiDi, Rappi y similares) que no hablen de pagos, con los números ocultos. Los de bancos y billeteras no se envían. Solo con OpenCode Go o un servidor local."
       }
     },
     "local": {

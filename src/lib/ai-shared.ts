@@ -49,7 +49,7 @@ export function cloudflareBaseUrl(accountId: string): string {
 }
 
 /** Every opt-in AI feature with its own `ai_feature_<key>` switch in app_settings. */
-export const AI_FEATURE_KEYS = ["categories", "summary", "monthlyReview"] as const;
+export const AI_FEATURE_KEYS = ["categories", "summary", "monthlyReview", "phoneAds"] as const;
 export type AiFeatureKey = (typeof AI_FEATURE_KEYS)[number];
 
 /** Whether a feature sends merchant names (and therefore defaults to OFF on remote providers). */
@@ -57,6 +57,7 @@ export const AI_FEATURE_META: Record<AiFeatureKey, { sendsMerchantNames: boolean
   categories: { sendsMerchantNames: true },
   summary: { sendsMerchantNames: true },
   monthlyReview: { sendsMerchantNames: false },
+  phoneAds: { sendsMerchantNames: true },
 };
 
 /** Stored app_settings key for one feature switch. */

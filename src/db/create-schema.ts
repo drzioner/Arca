@@ -681,6 +681,7 @@ export function createSchema(sqlite: Database.Database): void {
   // 1.41.0: confirmed payday assistant plans per cycle (lib/payday-plan.ts).
   sqlite.exec(PAYDAY_PLANS_TABLE_SQL);
   sqlite.exec(PHONE_CAPTURE_TABLES_SQL);
+  addPhoneAdColumn(sqlite);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1095,6 +1096,13 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
 // 1.48.0: phones that forward their payment notifications, and what they sent. Collected
 // only: nothing here is a transaction (lib/phone-capture.ts).
 // Shared with the runtime auto-migrate in src/db/index.ts.
+/** 1.50.0: what the model said about a notification; added to tables made before it. */
+export function addPhoneAdColumn(sqlite: Database.Database): void {
+  try {
+    sqlite.exec(`ALTER TABLE captured_notifications ADD COLUMN model_ad INTEGER`);
+  } catch { /* column already exists */ }
+}
+
 export const PHONE_CAPTURE_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS capture_devices (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1112,6 +1120,7 @@ export const PHONE_CAPTURE_TABLES_SQL = `
     app_label   TEXT    NOT NULL,
     title       TEXT    NOT NULL,
     body        TEXT    NOT NULL,
+    model_ad    INTEGER,
     posted_at   TEXT    NOT NULL,
     received_at TEXT    NOT NULL DEFAULT (datetime('now')),
     fingerprint TEXT    NOT NULL UNIQUE

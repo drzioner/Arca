@@ -121,6 +121,12 @@ export interface PhoneState {
   captures: { id: number; appLabel: string; title: string; body: string; postedAt: string; promo: boolean }[];
 }
 
+/** The paired phone of a person, if any. */
+export async function activeDeviceId(userId: number): Promise<number | null> {
+  const [device] = await db.select({ id: captureDevices.id }).from(captureDevices).where(activeDeviceOf(userId)).limit(1);
+  return device?.id ?? null;
+}
+
 export async function phoneState(userId: number): Promise<PhoneState> {
   const [device] = await db.select().from(captureDevices).where(activeDeviceOf(userId)).limit(1);
   if (!device) return { paired: false, lastSeenAt: null, total: 0, promotions: 0, captures: [] };
@@ -132,11 +138,12 @@ export async function phoneState(userId: number): Promise<PhoneState> {
       title: capturedNotifications.title,
       body: capturedNotifications.body,
       postedAt: capturedNotifications.postedAt,
+      modelAd: capturedNotifications.modelAd,
     })
     .from(capturedNotifications)
     .where(mine)
     .orderBy(desc(capturedNotifications.postedAt));
-  const all = rows.map((row) => ({ ...row, promo: isPromotion(row.title, row.body) }));
+  const all = rows.map(({ modelAd, ...row }) => ({ ...row, promo: isPromotion(row.title, row.body, modelAd) }));
   let others = 0;
   let promotions = 0;
   const captures = all.filter((capture) => (capture.promo ? promotions++ < SHOWN_PROMOTIONS : others++ < SHOWN));
