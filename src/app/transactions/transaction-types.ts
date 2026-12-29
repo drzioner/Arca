@@ -26,6 +26,8 @@ export type TransactionRow = {
   source: string | null;
   correctedAmount: number | null;
   isReimbursement: boolean;
+  /** A pending charge the bank may still change (lib/provisional-charges). */
+  isProvisional?: boolean | number;
   hasLinkedReimbursement?: boolean | number;
   isManualTransfer: boolean;
   isInternalTransfer: boolean;
@@ -101,6 +103,7 @@ export type TransactionDetail = {
   bankCardType: string | null;
   notes?: string | null;
   isReimbursement?: boolean | number;
+  isProvisional?: boolean | number;
   notTransfer?: boolean | number;
   manuallyCategorized?: boolean | number;
   isInternalTransfer?: boolean | number;

@@ -9,6 +9,7 @@ import { isSpendingKind, moneyTotals } from "@/lib/money-kind";
 import type { SpendEntry } from "@/lib/safe-to-spend";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { getDisplayedTransactionCategory, groupTransactionSplits, roundToCents } from "@/lib/transaction-splits";
+import { isProvisionalExpr } from "@/lib/provisional-charges";
 
 /** How many budget months the income-vs-spending chart shows. */
 const CHART_MONTHS = 6;
@@ -30,6 +31,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
     db
       .select({
         id: transactions.id,
+        isProvisional: isProvisionalExpr,
         date: transactions.date,
         direction: transactions.direction,
         amount: transactions.amount,

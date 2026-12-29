@@ -64,6 +64,16 @@ describe("provisional charges", () => {
     expect((await rows()).map((r) => [r.description, r.waiting])).toEqual([["PENDING.UBER.CO", 0], ["TIENDA", 0]]);
   });
 
+  it("flags the waiting rows of a transactions query", async () => {
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
+    await alert("2026-06-10", "expense", 5000, "TIENDA");
+    const { db } = await import("@/db");
+    const { transactions } = await import("@/db/schema");
+    const { isProvisionalExpr } = await import("@/lib/provisional-charges");
+    const flags = await db.select({ description: transactions.description, isProvisional: isProvisionalExpr }).from(transactions).orderBy(transactions.id);
+    expect(flags.map((r) => r.isProvisional)).toEqual([1, 0]);
+  });
+
   it("counts the final charge of a hold once", async () => {
     await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
     expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP")).toBe("duplicate");

@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.53.0 — 2026-12-29
+Distintivo «Por confirmar»
+
+Los cargos pendientes se reconocen en la propia lista.
+
+### ✨ Novedades
+- **Movimientos e Inicio:** un cargo pendiente lleva el distintivo «Por confirmar» en la lista, en la actividad reciente y en su detalle, hasta que se confirme o se borre.
+
 ## 1.52.0 — 2026-12-28
 Cargos por confirmar y reembolsos
 

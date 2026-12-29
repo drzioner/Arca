@@ -4692,6 +4692,7 @@
     "internalTransfer": "Eigen overboeking",
     "splitParts": "{count, plural, one {# deel} other {# delen}}",
     "tags": {
+      "provisional": "Te bevestigen",
       "paidBack": "Terugbetaald",
       "split": "Gesplitst",
       "recurring": "Vast",

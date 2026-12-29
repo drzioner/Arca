@@ -4692,6 +4692,7 @@
     "internalTransfer": "Internal transfer",
     "splitParts": "{count, plural, one {# part} other {# parts}}",
     "tags": {
+      "provisional": "To confirm",
       "paidBack": "Paid back",
       "split": "Split",
       "recurring": "Recurring",

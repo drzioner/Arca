@@ -53,6 +53,7 @@ export function HomeRecentActivity({
 }) {
   const t = useTranslations("home.activity");
   const tTypes = useTranslations("moneyMoves.types");
+  const tTags = useTranslations("activity.tags");
   const locale = useLocale();
   const [detailRow, setDetailRow] = useState<TransactionDetail | null>(null);
   // Category changes made in the panel show here at once, before the page refreshes.
@@ -117,6 +118,7 @@ export function HomeRecentActivity({
                       <span className="text-[15px] leading-snug font-bold break-words whitespace-normal">{displayCase(resolveDisplayName(row))}</span>
                       <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                         <span className="@[40rem]:hidden">{category} · {shortDate(row.date)}</span>
+                        {!!row.isProvisional && <span className="font-bold text-clear-butter-ink"> · {tTags("provisional")}</span>}
                         {income && row.fundsMonth && (
                           <span className="font-bold text-clear-butter-ink"> · {t("countsIn", { month: new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${row.fundsMonth}-01T12:00:00`)) })}</span>
                         )}

@@ -1,18 +1,22 @@
 // Charges an alert reported that may still change or vanish. They count in the balance,
 // as the bank counts them, until a statement, a final charge, a refund or the owner
 // settles them.
-import { and, between, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, between, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, provisionalCharges, transactions } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isDateMonthClosed } from "@/lib/month-lock";
+import { transactionIdRef } from "@/lib/reimbursed-amount";
 import { PROVISIONAL_TEXT, REVERSAL_TEXT, merchantWords, sameMerchant } from "@/lib/provisional-patterns";
 
 /** A final charge or a statement line follows its hold within these days. */
 const FINAL_DAYS = 3;
 /** A bank can take this long to give money back. */
 const REFUND_DAYS = 15;
+
+/** Column for a transactions query: the row is still waiting to be confirmed. */
+export const isProvisionalExpr = sql<number>`EXISTS (SELECT 1 FROM provisional_charges p WHERE p.transaction_id = ${transactionIdRef})`;
 
 export interface AlertRow {
   date: string;

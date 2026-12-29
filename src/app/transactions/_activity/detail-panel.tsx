@@ -801,7 +801,7 @@ export function TransactionDetailPanel({
             </>
           )}
         </div>
-        {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange) && (
+        {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange || !!row.isProvisional) && (
           <div className={cn("flex flex-wrap gap-2", layout === "card" && "justify-center")}>
             {!!row.isInternalTransfer && (
               <ClearChip icon={<IconTransfer aria-hidden />}>
@@ -825,6 +825,7 @@ export function TransactionDetailPanel({
                 {recurringItem ? frequencyLabel(recurringItem.frequency) : tTags("recurring")}
               </ClearChip>
             )}
+            {!!row.isProvisional && <ClearChip tone="butter">{tTags("provisional")}</ClearChip>}
             {excluded && <ClearChip>{tTags("notInReports")}</ClearChip>}
             {priceChange && (
               <ClearChip

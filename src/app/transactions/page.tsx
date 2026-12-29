@@ -28,6 +28,7 @@ import {
 import { matchesForAndCategory } from "@/lib/spend-tag-shared";
 import { getTransactionSplitRows } from "@/lib/transaction-split-queries";
 import { hasEstimate } from "@/lib/bill-groups";
+import { isProvisionalExpr } from "@/lib/provisional-charges";
 
 type SortField = "date" | "description" | "amount" | "category" | "bank";
 type SortDir = "asc" | "desc";
@@ -114,6 +115,7 @@ async function getTransactions(
       source: transactions.source,
       correctedAmount: transactions.correctedAmount,
       isReimbursement: transactions.isReimbursement,
+      isProvisional: isProvisionalExpr,
       hasLinkedReimbursement: sql<number>`EXISTS (SELECT 1 FROM reimbursements r WHERE r.original_transaction_id = ${transactionIdRef})`,
       isManualTransfer: transactions.isManualTransfer,
       isInternalTransfer: isInternalTransferExpr,

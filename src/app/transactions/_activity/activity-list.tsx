@@ -50,6 +50,7 @@ type Tag = { key: string; label: string; tone: string; dot: string };
 /** The tags a row carries, as pills before the amount: Paid back, Split, Recurring, Not in reports. */
 function rowTags(row: TransactionRow, tr: T, locale: string): Tag[] {
   const tags: Tag[] = [];
+  if (row.isProvisional) tags.push({ key: "provisional", label: tr("tags.provisional"), tone: "bg-clear-butter text-clear-butter-ink", dot: "bg-clear-warning-fill" });
   if (row.isReimbursement) tags.push({ key: "paidBack", label: tr("tags.paidBack"), tone: "bg-clear-mint text-clear-mint-ink", dot: "bg-clear-positive-fill" });
   if (row.isSplit) tags.push({ key: "split", label: tr("tags.split"), tone: "bg-clear-lilac text-clear-lilac-ink", dot: "bg-clear-lilac-ink" });
   if (row.recurringItemId != null) tags.push({ key: "recurring", label: tr("tags.recurring"), tone: "bg-clear-sky text-clear-sky-ink", dot: "bg-clear-info-fill" });
@@ -124,7 +125,8 @@ function ActivityRow({
   const { longPressProps, consumeClick } = useLongPress(onStartSelect, !selectMode);
   const value = signedValue(row);
   const tags = rowTags(row, tr, locale);
-  const fundsTag = tags.find((tag) => tag.key === "fundsMonth");
+  // Tags that also show under the name on phones, where the pills have no room.
+  const phoneTags = tags.filter((tag) => tag.key === "fundsMonth" || tag.key === "provisional");
   const spendTagName = isTaggableExpense(row) ? row.spendTagName : null;
   const name = displayCase(resolveDisplayName(row));
   // Under the name: the time of day when the bank gave one, else the account (and the
@@ -182,14 +184,16 @@ function ActivityRow({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-2 text-[15px] leading-snug font-bold break-words text-clear-ink">{name}</span>
-          {(sub || spendTagName || fundsTag) && (
+          {(sub || spendTagName || phoneTags.length > 0) && (
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {sub && <span className="truncate text-[13px] text-clear-ink-2">{sub}</span>}
               {spendTagName && (
                 <SpendTagChip name={spendTagName} color={row.spendTagColor} className="h-[20px] px-2 text-[11px] sm:hidden" />
               )}
               {/* Without it a salary seems missing from this month's totals. */}
-              {fundsTag && <span className={cn("inline-flex h-[20px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-bold sm:hidden", fundsTag.tone)}>{fundsTag.label}</span>}
+              {phoneTags.map((tag) => (
+                <span key={tag.key} className={cn("inline-flex h-[20px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-bold sm:hidden", tag.tone)}>{tag.label}</span>
+              ))}
             </span>
           )}
         </span>
