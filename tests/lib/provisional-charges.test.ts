@@ -11,13 +11,21 @@ const TOKEN = "provisional-token-0123456789abcdef0123456789";
 const CARD = "TC0000004242";
 let serial = 0;
 
-async function alert(date: string, direction: "income" | "expense", amount: number, merchant: string) {
+async function alert(date: string, direction: "income" | "expense", amount: number, merchant: string, time = "10:00", fingerprint?: string) {
   const { POST } = await import("@/app/api/ingest/route");
   const res = await POST(
     new NextRequest("http://localhost:3000/api/ingest", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ account: CARD, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, fingerprint: String(++serial).padStart(64, "0") }),
+      body: JSON.stringify({
+        account: CARD,
+        occurredAt: `${date}T${time}`,
+        amount,
+        currency: "COP",
+        direction,
+        merchant,
+        fingerprint: fingerprint ?? String(++serial).padStart(64, "0"),
+      }),
     }),
   );
   return (await res.json()).status as string;
@@ -47,7 +55,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   const { db } = await import("@/db");
-  for (const table of ["provisional_charges", "transactions"]) await db.run(sql.raw(`DELETE FROM ${table}`));
+  for (const table of ["alert_claims", "provisional_charges", "transactions"]) await db.run(sql.raw(`DELETE FROM ${table}`));
 });
 
 describe("provisional charges", () => {
@@ -96,6 +104,17 @@ describe("provisional charges", () => {
     expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 0 }]);
   });
 
+  it("records a hold sent by SMS and e-mail once and still claims its final charge", async () => {
+    expect(await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO")).toBe("created");
+    expect(await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO")).toBe("duplicate");
+    const { listProvisional } = await import("@/lib/provisional-charges");
+    expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 1 }]);
+    expect(await listProvisional()).toHaveLength(1);
+    expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP")).toBe("duplicate");
+    expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 0 }]);
+    expect(await listProvisional()).toEqual([]);
+  });
+
   it("keeps two charges of another merchant or amount", async () => {
     await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
     await alert("2026-06-10", "expense", 24000, "DIDI");
@@ -118,5 +137,124 @@ describe("provisional charges", () => {
     await alert("2026-06-10", "expense", 30000, "TIENDA");
     await alert("2026-06-11", "income", 30000, "ABONO DE ALGUIEN");
     expect((await rows()).map((r) => r.excluded)).toEqual([0, 0]);
+  });
+
+  it("leaves both equal charges alone when a refund could undo either", async () => {
+    await alert("2026-06-10", "expense", 30000, "RAPPI");
+    await alert("2026-06-12", "expense", 30000, "RAPPI");
+    await alert("2026-06-15", "income", 30000, "REEMBOLSO RAPPI");
+    expect(await rows()).toEqual([
+      { description: "RAPPI", excluded: 0, waiting: 0 },
+      { description: "RAPPI", excluded: 0, waiting: 0 },
+      { description: "REEMBOLSO RAPPI", excluded: 0, waiting: 0 },
+    ]);
+  });
+
+  it("pairs a refund with the waiting charge when two equal charges exist", async () => {
+    await alert("2026-06-10", "expense", 30000, "RAPPI");
+    await alert("2026-06-12", "expense", 30000, "TEMP AUTH RAPPI");
+    await alert("2026-06-15", "income", 30000, "REEMBOLSO RAPPI");
+    expect(await rows()).toEqual([
+      { description: "RAPPI", excluded: 0, waiting: 0 },
+      { description: "TEMP AUTH RAPPI", excluded: 1, waiting: 0 },
+      { description: "REEMBOLSO RAPPI", excluded: 1, waiting: 0 },
+    ]);
+  });
+
+  it("never lets a refund hide an internal transfer leg", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    await db.insert(s.transactions).values({
+      date: "2026-06-10",
+      direction: "expense",
+      type: "variabel",
+      amount: 30000,
+      description: "TRANSFERENCIA RAPPI",
+      account: CARD,
+      source: "bank",
+      isManualTransfer: true,
+    });
+    await alert("2026-06-12", "income", 30000, "REEMBOLSO RAPPI");
+    expect(await rows()).toEqual([
+      { description: "TRANSFERENCIA RAPPI", excluded: 0, waiting: 0 },
+      { description: "REEMBOLSO RAPPI", excluded: 0, waiting: 0 },
+    ]);
+  });
+
+  it("does not pair a refund that only shares a generic word", async () => {
+    await alert("2026-06-10", "expense", 20000, "TIENDA EJEMPLO");
+    await alert("2026-06-12", "income", 20000, "REEMBOLSO TIENDA");
+    expect(await rows()).toEqual([
+      { description: "TIENDA EJEMPLO", excluded: 0, waiting: 0 },
+      { description: "REEMBOLSO TIENDA", excluded: 0, waiting: 0 },
+    ]);
+  });
+
+  it("records a hold and its final charge sent by SMS and e-mail once", async () => {
+    const holdSms = "a".repeat(64);
+    const holdEmail = "b".repeat(64);
+    const finalSms = "c".repeat(64);
+    const finalEmail = "d".repeat(64);
+    expect(await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO", "10:00", holdSms)).toBe("created");
+    expect(await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO", "10:00", holdEmail)).toBe("duplicate");
+    expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 1 }]);
+    expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP", "10:00", finalSms)).toBe("duplicate");
+    expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP", "10:00", finalEmail)).toBe("duplicate");
+    expect(await rows()).toEqual([{ description: "PENDING.UBER.CO", excluded: 0, waiting: 0 }]);
+    expect(await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO", "10:00", holdSms)).toBe("duplicate");
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("keeps a real second purchase after a hold and its final charge", async () => {
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO", "10:00");
+    await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO", "10:00");
+    await alert("2026-06-11", "expense", 24000, "UBER TRIP", "10:00");
+    await alert("2026-06-11", "expense", 24000, "UBER TRIP", "10:00");
+    expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP", "15:00")).toBe("created");
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("does not pair a reversal naming only a generic shop with a waiting hold", async () => {
+    await alert("2026-06-10", "expense", 30000, "PENDING.UBER.CO");
+    await alert("2026-06-12", "income", 30000, "REEMBOLSO TIENDA");
+    expect(await rows()).toEqual([
+      { description: "PENDING.UBER.CO", excluded: 0, waiting: 1 },
+      { description: "REEMBOLSO TIENDA", excluded: 0, waiting: 0 },
+    ]);
+  });
+
+  it("never lets a refund hide an auto-paired internal transfer leg", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [other] = await db
+      .insert(s.transactions)
+      .values({
+        date: "2026-06-10",
+        direction: "income",
+        type: "inkomen",
+        amount: 30000,
+        description: "TRANSFERENCIA RAPPI",
+        account: "3000000001",
+        source: "bank",
+      })
+      .returning();
+    await db.insert(s.transactions).values({
+      date: "2026-06-10",
+      direction: "expense",
+      type: "variabel",
+      amount: 30000,
+      description: "TRANSFERENCIA RAPPI",
+      account: CARD,
+      source: "bank",
+      isManualTransfer: false,
+      transferPairId: other.id,
+    });
+    expect(other.id).toBeGreaterThan(0);
+    await alert("2026-06-12", "income", 30000, "REEMBOLSO RAPPI");
+    expect(await rows()).toEqual([
+      { description: "TRANSFERENCIA RAPPI", excluded: 0, waiting: 0 },
+      { description: "TRANSFERENCIA RAPPI", excluded: 0, waiting: 0 },
+      { description: "REEMBOLSO RAPPI", excluded: 0, waiting: 0 },
+    ]);
   });
 });

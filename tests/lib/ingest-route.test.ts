@@ -156,7 +156,7 @@ describe("POST /api/ingest recording", () => {
   it("resolves the account by number, display name or match name", async () => {
     const accounts = ["NL77BUNQ0123456789", "Cuenta principal", "tarjeta débito"];
     for (const [i, account] of accounts.entries()) {
-      const response = await post({ ...BODY, account, fingerprint: String(i + 1).repeat(64) });
+      const response = await post({ ...BODY, account, occurredAt: `2026-12-21T1${i + 3}:30`, fingerprint: String(i + 1).repeat(64) });
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ status: "created" });
     }

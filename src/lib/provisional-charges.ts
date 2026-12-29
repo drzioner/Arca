@@ -8,7 +8,8 @@ import { shiftDate } from "@/lib/date-range";
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isDateMonthClosed } from "@/lib/month-lock";
 import { transactionIdRef } from "@/lib/reimbursed-amount";
-import { PROVISIONAL_TEXT, REVERSAL_TEXT, merchantWords, sameMerchant } from "@/lib/provisional-patterns";
+import { recordAlertClaim } from "@/lib/recorded-alerts";
+import { PROVISIONAL_TEXT, REVERSAL_TEXT, isUnnamedReversal, merchantWords, sameMerchant } from "@/lib/provisional-patterns";
 
 /** A final charge or a statement line follows its hold within these days. */
 const FINAL_DAYS = 3;
@@ -26,7 +27,9 @@ export async function provisionalIds(): Promise<Set<number>> {
 
 export interface AlertRow {
   date: string;
+  occurredAt?: string | null;
   account: string | null;
+  counterAccount?: string | null;
   direction: string;
   amount: number;
   description: string;
@@ -34,12 +37,13 @@ export interface AlertRow {
 }
 
 const sameAmount = (amount: number) => between(transactions.amount, amount - 0.005, amount + 0.005);
+const merchantKey = (text: string) => [...new Set(merchantWords(text))].sort().join(" ");
 
 /** Charges of this account and amount still waiting, newest first. */
 async function waiting(row: AlertRow, days: number) {
   if (!row.account) return [];
   return db
-    .select({ id: transactions.id, description: transactions.description, fingerprint: transactions.alertFingerprint })
+    .select({ id: transactions.id, description: transactions.description })
     .from(provisionalCharges)
     .innerJoin(transactions, eq(transactions.id, provisionalCharges.transactionId))
     .where(and(eq(transactions.account, row.account), sameAmount(row.amount), between(transactions.date, shiftDate(row.date, -days), row.date)))
@@ -56,11 +60,38 @@ export async function settleProvisional(ids: readonly number[]): Promise<void> {
  */
 export async function claimsProvisional(row: AlertRow): Promise<boolean> {
   if (row.direction !== "expense" || PROVISIONAL_TEXT.test(row.description)) return false;
-  const match = (await waiting(row, FINAL_DAYS)).find((hold) => !hold.fingerprint && sameMerchant(hold.description, row.description));
+  const match = (await waiting(row, FINAL_DAYS)).find((hold) => sameMerchant(hold.description, row.description));
   if (!match) return false;
-  await db.update(transactions).set({ alertFingerprint: row.hash }).where(eq(transactions.id, match.id));
+  await recordAlertClaim({
+    fingerprint: row.hash,
+    transactionId: match.id,
+    account: row.account,
+    direction: row.direction,
+    amount: row.amount,
+    occurredAt: row.occurredAt ?? null,
+    description: row.description,
+    counterAccount: row.counterAccount ?? null,
+  });
   await settleProvisional([match.id]);
   return true;
+}
+
+/** The named charge a refund undoes; ambiguous ones stay unpaired, a lone waiting one wins. */
+async function namedRefundedCharge(charges: { id: number; date: string; description: string }[], description: string) {
+  const matches = charges.filter((charge) => sameMerchant(charge.description, description));
+  if (matches.length === 0) return undefined;
+  const key = merchantKey(description);
+  const exactMatches = matches.filter((charge) => key.length > 0 && merchantKey(charge.description) === key);
+  if (exactMatches.length === 1) return exactMatches[0];
+  if (matches.length === 1) return matches[0];
+  const pool = exactMatches.length > 1 ? exactMatches : matches;
+  const waitingRows = await db
+    .select({ transactionId: provisionalCharges.transactionId })
+    .from(provisionalCharges)
+    .where(inArray(provisionalCharges.transactionId, pool.map((charge) => charge.id)));
+  const waitingIds = new Set(waitingRows.map((row) => row.transactionId));
+  const pending = pool.filter((charge) => waitingIds.has(charge.id));
+  return pending.length === 1 ? pending[0] : undefined;
 }
 
 /** The charge a refund undoes: same account and amount, and the same merchant. */
@@ -73,15 +104,17 @@ async function refundedCharge(row: AlertRow) {
         eq(transactions.account, row.account!),
         eq(transactions.direction, "expense"),
         eq(transactions.excludeFromReports, false),
+        eq(transactions.isManualTransfer, false),
+        isNull(transactions.transferPairId),
         sameAmount(row.amount),
         between(transactions.date, shiftDate(row.date, -REFUND_DAYS), row.date),
       ),
     )
     .orderBy(desc(transactions.date), desc(transactions.id));
-  const named = charges.find((charge) => sameMerchant(charge.description, row.description));
+  const named = await namedRefundedCharge(charges, row.description);
   if (named) return named;
   // "Reversal" with no merchant in it: only an unambiguous hold of that amount.
-  if (merchantWords(row.description).length > 0) return undefined;
+  if (!isUnnamedReversal(row.description)) return undefined;
   const holds = await waiting(row, REFUND_DAYS);
   return holds.length === 1 ? charges.find((charge) => charge.id === holds[0].id) : undefined;
 }

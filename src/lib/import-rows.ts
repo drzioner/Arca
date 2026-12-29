@@ -244,7 +244,16 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       continue;
     }
 
-    const reported: AlertRow = { date: row.date, account: leg.account, direction: row.direction, amount: row.amount, description: row.name, hash: row.hash };
+    const reported: AlertRow = {
+      date: row.date,
+      occurredAt: row.occurredAt ?? null,
+      account: leg.account,
+      counterAccount: normalizeAccountNumber(row.counterAccount),
+      direction: row.direction,
+      amount: row.amount,
+      description: row.name,
+      hash: row.hash,
+    };
     if (alert && (await claimsProvisional(reported))) {
       skipped++;
       continue;

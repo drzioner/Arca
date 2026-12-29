@@ -4,6 +4,17 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.55.0 — 2026-12-29
+Avisos del banco duplicados y reembolsos más prudentes
+
+### 🐛 Correcciones
+- **Avisos del banco:** un mismo movimiento avisado por SMS y por correo, con distinta huella, ya no se anota dos veces. Las transferencias al mismo minuto a destinos diferentes siguen siendo movimientos distintos.
+- **Cargos pendientes:** el cobro definitivo de un pendiente avisado por SMS y correo a la vez se reclama y confirma sin dejar el pendiente abierto.
+- **Reembolsos:** un reembolso con dos cargos iguales del mismo comercio ya no elige uno al azar; solo empareja si uno sigue pendiente. Nunca oculta una transferencia entre cuentas propias ni un cargo que solo comparte palabras genéricas como «TIENDA».
+- **SMS del banco:** los mensajes que no vienen de un código corto ya no bloquean la cola de avisos.
+- **Ingesta:** el listado de SMS leídos rechaza cuerpos de más de 10 KB.
+- **Ajustes › Teléfono:** se muestran hasta 200 avisos publicitarios, en lugar de 50, sin recortar los demás.
+
 ## 1.54.1 — 2026-12-29
 Transferencias avisadas por el banco entre cuentas propias
 

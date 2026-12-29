@@ -14,14 +14,14 @@ const CARD = "TC0000004242";
 const WALLET = "3000000001";
 
 let serial = 0;
-type Alert = readonly [account: string, date: string, direction: "income" | "expense", amount: number, merchant: string, fingerprint?: string, destination?: string];
-async function alert(...[account, date, direction, amount, merchant, fingerprint, destination]: Alert) {
+type Alert = readonly [account: string, date: string, direction: "income" | "expense", amount: number, merchant: string, fingerprint?: string, destination?: string, time?: string];
+async function alert(...[account, date, direction, amount, merchant, fingerprint, destination, time = "10:00"]: Alert) {
   const { POST } = await import("@/app/api/ingest/route");
   const res = await POST(
     new NextRequest("http://localhost:3000/api/ingest", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ account, occurredAt: `${date}T10:00`, amount, currency: "COP", direction, merchant, destination, fingerprint: fingerprint ?? String(++serial).padStart(64, "0") }),
+      body: JSON.stringify({ account, occurredAt: `${date}T${time}`, amount, currency: "COP", direction, merchant, destination, fingerprint: fingerprint ?? String(++serial).padStart(64, "0") }),
     }),
   );
   return (await res.json()).status as string;
@@ -74,7 +74,7 @@ afterAll(() => {
 beforeEach(async () => {
   const { db } = await import("@/db");
   const { sql } = await import("drizzle-orm");
-  for (const table of ["bill_payments", "transactions", "recurring_items", "merchants", "categories"]) await db.run(sql.raw(`DELETE FROM ${table}`));
+  for (const table of ["alert_claims", "bill_payments", "transactions", "recurring_items", "merchants", "categories"]) await db.run(sql.raw(`DELETE FROM ${table}`));
 });
 
 describe("own money through /api/ingest", () => {
@@ -239,10 +239,10 @@ describe("the same money told twice", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("one recorded row answers for one alert: a second equal purchase is its own row", async () => {
+  it("one recorded row answers for one alert: a later equal purchase is its own row", async () => {
     await insertStatementRow("2026-06-10", 45000, "s1");
     expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda")).toBe("duplicate");
-    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda")).toBe("created");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Tienda", undefined, undefined, "15:00")).toBe("created");
     expect(await rows()).toHaveLength(2);
   });
 
@@ -250,6 +250,47 @@ describe("the same money told twice", () => {
     await insertStatementRow("2026-06-10", 45000, "s1");
     expect(await alert(SAVINGS, "2026-06-11", "expense", 45000, "Tienda")).toBe("created");
     expect(await alert(WALLET, "2026-06-10", "expense", 45000, "Tienda")).toBe("created");
+  });
+
+  it("records the same alert sent by SMS and e-mail with different fingerprints once", async () => {
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "RAPPI", "a".repeat(64))).toBe("created");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "RAPPI", "b".repeat(64))).toBe("duplicate");
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("records a transfer alert sent twice once, with a single counterpart", async () => {
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 200_000, "TRANSFERENCIA A NEQUI", "c".repeat(64), WALLET)).toBe("created");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 200_000, "TRANSFERENCIA A NEQUI", "d".repeat(64), WALLET)).toBe("duplicate");
+    const stored = await rows();
+    expect(stored).toHaveLength(2);
+    expect(stored.filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+  });
+
+  it("keeps two identical purchases five minutes apart", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 45000, "RAPPI", undefined, undefined, "10:00");
+    await alert(SAVINGS, "2026-06-10", "expense", 45000, "RAPPI", undefined, undefined, "10:05");
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("keeps transfers to different destinations at the same minute apart", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", 200_000, "Transferencia a cuenta *4559");
+    await alert(SAVINGS, "2026-06-10", "expense", 200_000, "Transferencia a cuenta *9999");
+    expect((await rows()).map((r) => r.description)).toEqual(["Transferencia a cuenta *4559", "Transferencia a cuenta *9999"]);
+  });
+
+  it("keeps transfers with the same merchant and minute apart when their destinations differ", async () => {
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 200_000, "TRANSFERENCIA NEQUI", undefined, WALLET)).toBe("created");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 200_000, "TRANSFERENCIA NEQUI", undefined, "3999990001")).toBe("created");
+    const stored = await rows();
+    expect(stored.filter((r) => r.source === "bank")).toHaveLength(2);
+    expect(stored.filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+    expect(stored.find((r) => r.source === "manual_counterpart")?.account).toBe(WALLET);
+  });
+
+  it("records a purchase sent by SMS and e-mail once when only one copy carries the digits", async () => {
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Compra RAPPI *4559", "a".repeat(64))).toBe("created");
+    expect(await alert(SAVINGS, "2026-06-10", "expense", 45000, "Compra RAPPI", "b".repeat(64))).toBe("duplicate");
+    expect(await rows()).toHaveLength(1);
   });
 });
 

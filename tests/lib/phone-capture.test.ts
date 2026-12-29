@@ -55,12 +55,12 @@ describe("phone capture", () => {
     const { pairDevice, saveCaptures, deviceForToken, phoneState } = await import("@/lib/phone-capture");
     const device = (await deviceForToken(await pairDevice(1)))!;
     await saveCaptures(device, [item("Pagaste COP 10.000 en Tienda", 1_700_000_000_000)]);
-    for (let batch = 0; batch < 3; batch++) {
+    for (let batch = 0; batch < 11; batch++) {
       await saveCaptures(device, Array.from({ length: 20 }, (_, i) => item(`Oferta ${batch}-${i}: 20% OFF`, 1_800_000_000_000 + (batch * 20 + i) * 1000)));
     }
     const state = await phoneState(1);
-    expect(state).toMatchObject({ total: 61, promotions: 60 });
-    expect(state.captures.filter((capture) => capture.promo)).toHaveLength(50);
+    expect(state).toMatchObject({ total: 221, promotions: 220 });
+    expect(state.captures.filter((capture) => capture.promo)).toHaveLength(200);
     expect(state.captures.filter((capture) => !capture.promo).map((capture) => capture.body)).toEqual(["Pagaste COP 10.000 en Tienda"]);
   });
 

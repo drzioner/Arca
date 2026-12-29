@@ -1255,6 +1255,20 @@ export const provisionalCharges = sqliteTable("provisional_charges", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+/** Bank alert fingerprints claimed by a recorded movement (lib/recorded-alerts.ts). */
+export const alertClaims = sqliteTable("alert_claims", {
+  fingerprint: text("fingerprint").primaryKey(),
+  transactionId: integer("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  account: text("account"),
+  direction: text("direction"),
+  amount: real("amount"),
+  occurredAt: text("occurred_at"),
+  description: text("description"),
+  counterAccount: text("counter_account"),
+});
+export type AlertClaim = typeof alertClaims.$inferSelect;
+export type NewAlertClaim = typeof alertClaims.$inferInsert;
+
 export const capturedNotifications = sqliteTable("captured_notifications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deviceId: integer("device_id").notNull().references(() => captureDevices.id, { onDelete: "cascade" }),

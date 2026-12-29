@@ -32,6 +32,7 @@ export async function clearFixtures() {
     "debts",
     "reimbursements",
     "transaction_splits",
+    "alert_claims",
     "transactions",
     "merchants",
     "category_rules",

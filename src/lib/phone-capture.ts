@@ -10,7 +10,7 @@ import { isPromotion } from "@/lib/promo-notification";
 const RETENTION_DAYS = 90;
 const MAX_PER_DEVICE = 2000;
 const SHOWN = 200;
-const SHOWN_PROMOTIONS = 50;
+const SHOWN_PROMOTIONS = 200;
 export const MAX_ITEMS_PER_REQUEST = 20;
 
 /** A phone sends at most 20 items a request, so this empties its whole queue in a minute. */

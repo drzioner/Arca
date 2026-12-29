@@ -685,6 +685,8 @@ export function createSchema(sqlite: Database.Database): void {
   addPhoneAdColumn(sqlite);
   addBankReadColumn(sqlite);
   ensureProvisionalCharges(sqlite);
+  // 1.55.0: alert fingerprints claimed by one movement (lib/recorded-alerts.ts).
+  sqlite.exec(ALERT_CLAIMS_TABLE_SQL);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1121,6 +1123,24 @@ export function ensureProvisionalCharges(sqlite: Database.Database): void {
     sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('provisional_hand_marked', '1')`).run();
   })();
 }
+
+// 1.55.0: every bank-alert fingerprint a recorded movement answers for, so one movement
+// can be claimed by an e-mail and an SMS copy with different fingerprints without losing
+// either. Shared with the runtime auto-migrate in src/db/index.ts.
+export const ALERT_CLAIMS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS alert_claims (
+    fingerprint     TEXT    PRIMARY KEY,
+    transaction_id  INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    account         TEXT,
+    direction       TEXT,
+    amount          REAL,
+    occurred_at     TEXT,
+    description     TEXT,
+    counter_account TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_alert_claims_lookup ON alert_claims(account, direction, occurred_at);
+  CREATE INDEX IF NOT EXISTS idx_alert_claims_tx ON alert_claims(transaction_id);
+`;
 
 /** 1.54.0: whether the ingest service is done with a bank SMS. */
 export function addBankReadColumn(sqlite: Database.Database): void {
