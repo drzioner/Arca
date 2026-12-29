@@ -1,7 +1,8 @@
 // Own money arriving through POST /api/ingest (always without a counter account), one leg
 // at a time and in either order, and the same money told twice (an e-mail and a
 // statement). Every account, name and amount is made up.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type Database from "better-sqlite3";
 import { NextRequest } from "next/server";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 
@@ -32,6 +33,23 @@ async function rows() {
   const { outOfReportsExpr } = await import("@/lib/internal-transfers");
   const { getTableColumns } = await import("drizzle-orm");
   return db.select({ ...getTableColumns(transactions), out: outOfReportsExpr }).from(transactions).orderBy(transactions.id);
+}
+
+async function balances() {
+  const { getBankBalances } = await import("@/lib/account-balances");
+  const rows = await getBankBalances();
+  return Object.fromEntries(rows.map((r) => [r.accountNumber, r.balance]));
+}
+
+async function totals() {
+  const { getMoneyTotals } = await import("@/lib/money-flow");
+  const t = await getMoneyTotals({ from: "2026-06-01", to: "2026-06-30" });
+  return { income: t.income, spent: t.spent };
+}
+
+async function sqliteClient(): Promise<Database.Database> {
+  const { db } = await import("@/db");
+  return (db as unknown as { $client: Database.Database }).$client;
 }
 
 beforeAll(async () => {
@@ -232,5 +250,389 @@ describe("the same money told twice", () => {
     await insertStatementRow("2026-06-10", 45000, "s1");
     expect(await alert(SAVINGS, "2026-06-11", "expense", 45000, "Tienda")).toBe("created");
     expect(await alert(WALLET, "2026-06-10", "expense", 45000, "Tienda")).toBe("created");
+  });
+});
+
+describe("bank alerts naming an own destination account", () => {
+  const AMOUNT = 200_000;
+
+  it("moves both balances at once through one generated counterpart", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", AMOUNT, "TRANSFERENCIA A NEQUI", undefined, WALLET);
+    const stored = await rows();
+    expect(stored).toHaveLength(2);
+    const original = stored.find((r) => r.source === "bank")!;
+    const counterpart = stored.find((r) => r.source === "manual_counterpart")!;
+    expect(original).toMatchObject({
+      account: SAVINGS,
+      counterAccount: WALLET,
+      isManualTransfer: true,
+      notTransfer: false,
+      transferPairId: counterpart.id,
+    });
+    expect(counterpart).toMatchObject({
+      date: "2026-06-10",
+      direction: "income",
+      type: "inkomen",
+      amount: AMOUNT,
+      description: "Transferencia entre cuentas propias",
+      categoryId: null,
+      merchantId: null,
+      manuallyCategorized: true,
+      source: "manual_counterpart",
+      isManualTransfer: true,
+      notTransfer: false,
+      transferPairId: original.id,
+      account: WALLET,
+      counterAccount: SAVINGS,
+    });
+    expect(await balances()).toMatchObject({ [SAVINGS]: -AMOUNT, [WALLET]: AMOUNT });
+    expect(await totals()).toEqual({ income: 0, spent: 0 });
+  });
+
+  it("lets the destination's real alert replace the counterpart and pair both real rows", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", AMOUNT, "TRANSFERENCIA A NEQUI", undefined, WALLET);
+    await alert(WALLET, "2026-06-11", "income", AMOUNT, "RECARGA DESDE BANCOLOMBIA");
+    const stored = await rows();
+    expect(stored).toHaveLength(2);
+    expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+    const outgoing = stored.find((r) => r.account === SAVINGS)!;
+    const incoming = stored.find((r) => r.account === WALLET)!;
+    expect(outgoing.transferPairId).toBe(incoming.id);
+    expect(incoming.transferPairId).toBe(outgoing.id);
+    expect(incoming).toMatchObject({ isManualTransfer: true, notTransfer: false });
+    expect(await balances()).toMatchObject({ [SAVINGS]: -AMOUNT, [WALLET]: AMOUNT });
+    expect(await totals()).toEqual({ income: 0, spent: 0 });
+  });
+
+  it("pairs with the destination's real alert when it arrived first", async () => {
+    await alert(WALLET, "2026-06-10", "income", AMOUNT, "RECARGA DESDE BANCOLOMBIA");
+    await alert(SAVINGS, "2026-06-10", "expense", AMOUNT, "TRANSFERENCIA A NEQUI", undefined, WALLET);
+    const stored = await rows();
+    expect(stored).toHaveLength(2);
+    expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+    const incoming = stored.find((r) => r.account === WALLET)!;
+    const outgoing = stored.find((r) => r.account === SAVINGS)!;
+    expect(outgoing).toMatchObject({ counterAccount: WALLET, transferPairId: incoming.id });
+    expect(incoming).toMatchObject({ transferPairId: outgoing.id, isManualTransfer: true, notTransfer: false });
+    expect(await balances()).toMatchObject({ [SAVINGS]: -AMOUNT, [WALLET]: AMOUNT });
+    expect(await totals()).toEqual({ income: 0, spent: 0 });
+  });
+
+  it("leaves a third party's account alone", async () => {
+    await alert(SAVINGS, "2026-06-10", "expense", AMOUNT, "TRANSFERENCIA A TERCERO", undefined, "3999990001");
+    const stored = await rows();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ source: "bank", counterAccount: null });
+    expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+    expect((await balances())[WALLET]).toBe(0);
+  });
+
+  it("sets the destination for an account kept by hand without creating a bank counterpart", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [kept] = await db
+      .insert(s.vermogenAccounts)
+      .values({ name: "Billetera", type: "betaalrekening", accountNumber: "4000000001" })
+      .returning();
+    try {
+      await alert(SAVINGS, "2026-06-10", "expense", AMOUNT, "TRANSFERENCIA A BILLETERA", undefined, "4000000001");
+      const stored = await rows();
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ source: "bank", account: SAVINGS, counterAccount: "4000000001" });
+      expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+    } finally {
+      await db.delete(s.vermogenAccounts).where(eq(s.vermogenAccounts.id, kept.id));
+    }
+  });
+});
+
+describe("backfillAlertTransferCounterparts", () => {
+  const KEY = "alert_counterparts_backfilled_1_54_1";
+
+  async function setWalletAnchor(anchor: {
+    startingBalance?: number | null;
+    startingDate?: string | null;
+    startingIncludesDay?: boolean | null;
+    startingAfterId?: number | null;
+  }) {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db
+      .update(s.banks)
+      .set({
+        startingBalance: anchor.startingBalance ?? null,
+        startingDate: anchor.startingDate ?? null,
+        startingIncludesDay: anchor.startingIncludesDay ?? null,
+        startingAfterId: anchor.startingAfterId ?? null,
+      })
+      .where(eq(s.banks.accountNumber, WALLET));
+  }
+
+  async function bankAlertRow(
+    values: {
+      date?: string;
+      account?: string;
+      counterAccount?: string;
+      direction?: "income" | "expense";
+      amount?: number;
+      description?: string;
+      transferType?: string | null;
+    } = {},
+  ) {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [row] = await db
+      .insert(s.transactions)
+      .values({
+        date: values.date ?? "2026-06-10",
+        direction: values.direction ?? "expense",
+        type: (values.direction ?? "expense") === "income" ? "inkomen" : "variabel",
+        amount: values.amount ?? 200_000,
+        description: values.description ?? "TRANSFERENCIA A NEQUI",
+        account: values.account ?? SAVINGS,
+        counterAccount: values.counterAccount ?? WALLET,
+        source: "bank",
+        ...(values.transferType !== undefined ? { transferType: values.transferType } : {}),
+      })
+      .returning();
+    return row;
+  }
+
+  async function runBackfill() {
+    const { backfillAlertTransferCounterparts } = await import("@/lib/manual-transfer-counterpart");
+    return backfillAlertTransferCounterparts(await sqliteClient());
+  }
+
+  beforeEach(async () => {
+    const { db } = await import("@/db");
+    const { sql } = await import("drizzle-orm");
+    await db.run(sql.raw("DELETE FROM month_closures"));
+    await db.run(sql.raw("DELETE FROM vermogen_accounts"));
+    await db.run(sql.raw(`DELETE FROM app_settings WHERE key = '${KEY}'`));
+    await setWalletAnchor({});
+  });
+
+  afterEach(async () => {
+    const { db } = await import("@/db");
+    const { sql } = await import("drizzle-orm");
+    await db.run(sql.raw("DELETE FROM month_closures"));
+    await db.run(sql.raw(`DELETE FROM app_settings WHERE key = '${KEY}'`));
+    await setWalletAnchor({});
+  });
+
+  it("creates a counterpart when the destination has no starting date", async () => {
+    await setWalletAnchor({ startingBalance: 100_000, startingDate: null });
+    const row = await bankAlertRow();
+    expect(await runBackfill()).toBe(1);
+    const stored = await rows();
+    const counterpart = stored.find((r) => r.source === "manual_counterpart");
+    expect(counterpart).toMatchObject({
+      date: row.date,
+      direction: "income",
+      type: "inkomen",
+      amount: row.amount,
+      description: "Transferencia entre cuentas propias",
+      categoryId: null,
+      merchantId: null,
+      manuallyCategorized: true,
+      isManualTransfer: true,
+      notTransfer: false,
+      transferPairId: row.id,
+      account: WALLET,
+      counterAccount: SAVINGS,
+    });
+    expect(stored.find((r) => r.id === row.id)).toMatchObject({
+      transferPairId: counterpart!.id,
+      isManualTransfer: true,
+      notTransfer: false,
+      counterAccount: WALLET,
+    });
+  });
+
+  it("creates a counterpart when the movement is after the starting date", async () => {
+    await setWalletAnchor({ startingBalance: 100_000, startingDate: "2026-06-01", startingIncludesDay: true });
+    await bankAlertRow({ date: "2026-06-10" });
+    expect(await runBackfill()).toBe(1);
+    expect((await rows()).filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+  });
+
+  it("creates a counterpart when the starting balance excludes its day", async () => {
+    await setWalletAnchor({ startingBalance: 100_000, startingDate: "2026-06-10", startingIncludesDay: false });
+    await bankAlertRow({ date: "2026-06-10" });
+    expect(await runBackfill()).toBe(1);
+    expect((await rows()).filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+  });
+
+  it("creates a counterpart for a movement recorded after a same-day anchor", async () => {
+    const row = await bankAlertRow({ date: "2026-06-10" });
+    await setWalletAnchor({
+      startingBalance: 100_000,
+      startingDate: "2026-06-10",
+      startingIncludesDay: true,
+      startingAfterId: row.id - 1,
+    });
+    expect(await runBackfill()).toBe(1);
+    expect((await rows()).filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+  });
+
+  it("treats a null startingIncludesDay as including the day", async () => {
+    const row = await bankAlertRow({ date: "2026-06-10" });
+    await setWalletAnchor({
+      startingBalance: 100_000,
+      startingDate: "2026-06-10",
+      startingIncludesDay: null,
+      startingAfterId: row.id - 1,
+    });
+    expect(await runBackfill()).toBe(1);
+  });
+
+  it("pairs with an existing real leg instead of creating a synthetic", async () => {
+    await setWalletAnchor({ startingBalance: 100_000, startingDate: null });
+    const incoming = await bankAlertRow({
+      account: WALLET,
+      counterAccount: "",
+      direction: "income",
+      date: "2026-06-11",
+      description: "RECARGA DESDE BANCOLOMBIA",
+    });
+    const original = await bankAlertRow({ date: "2026-06-10", transferType: "savings" });
+    expect(await runBackfill()).toBe(1);
+    const stored = await rows();
+    expect(stored.filter((r) => r.source === "manual_counterpart")).toHaveLength(0);
+    expect(stored.find((r) => r.id === original.id)).toMatchObject({
+      transferPairId: incoming.id,
+      isManualTransfer: true,
+      notTransfer: false,
+      counterAccount: WALLET,
+    });
+    expect(stored.find((r) => r.id === incoming.id)).toMatchObject({
+      transferPairId: original.id,
+      isManualTransfer: true,
+      notTransfer: false,
+      transferType: "savings",
+    });
+  });
+
+  it("skips a movement before the starting date", async () => {
+    await setWalletAnchor({ startingBalance: 100_000, startingDate: "2026-06-15", startingIncludesDay: true });
+    const row = await bankAlertRow({ date: "2026-06-10" });
+    expect(await runBackfill()).toBe(0);
+    const stored = await rows();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ id: row.id, transferPairId: null, isManualTransfer: false });
+  });
+
+  it("skips a same-day movement recorded within the starting balance", async () => {
+    const row = await bankAlertRow({ date: "2026-06-10" });
+    await setWalletAnchor({
+      startingBalance: 100_000,
+      startingDate: "2026-06-10",
+      startingIncludesDay: true,
+      startingAfterId: row.id,
+    });
+    expect(await runBackfill()).toBe(0);
+    const stored = await rows();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ id: row.id, transferPairId: null, isManualTransfer: false });
+  });
+
+  it("skips a movement in a closed month", async () => {
+    const row = await bankAlertRow({ date: "2026-06-10" });
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    await db.insert(s.monthClosures).values({ month: "2026-06", periodFrom: "2026-06-01", periodTo: "2026-06-30" });
+    expect(await runBackfill()).toBe(0);
+    const stored = await rows();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ id: row.id, transferPairId: null, isManualTransfer: false });
+  });
+
+  it("is idempotent on a second run", async () => {
+    await bankAlertRow();
+    expect(await runBackfill()).toBe(1);
+    expect(await runBackfill()).toBe(0);
+    const stored = await rows();
+    expect(stored).toHaveLength(2);
+    expect(stored.filter((r) => r.source === "manual_counterpart")).toHaveLength(1);
+    const sqlite = await sqliteClient();
+    const marker = sqlite.prepare("SELECT value FROM app_settings WHERE key = ?").get(KEY) as { value: string } | undefined;
+    expect(marker?.value).toBeTruthy();
+  });
+
+  it("does not swallow a categorised real destination row that does not point at the source", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const [category] = await db.insert(s.categories).values({ name: "Devolución", group: "", budgetType: "nodig" }).returning();
+    const [candidate] = await db
+      .insert(s.transactions)
+      .values({
+        date: "2026-06-10",
+        direction: "income",
+        type: "inkomen",
+        amount: 200_000,
+        description: "DEVOLUCION TIENDA",
+        account: WALLET,
+        counterAccount: "",
+        categoryId: category.id,
+        manuallyCategorized: true,
+        source: "csv_import",
+      })
+      .returning();
+    const row = await bankAlertRow();
+    expect(await runBackfill()).toBe(1);
+    const stored = await rows();
+    const counterpart = stored.find((r) => r.source === "manual_counterpart");
+    expect(counterpart).toMatchObject({
+      direction: "income",
+      account: WALLET,
+      counterAccount: SAVINGS,
+      transferPairId: row.id,
+    });
+    expect(stored.find((r) => r.id === candidate.id)).toMatchObject({
+      categoryId: category.id,
+      transferPairId: null,
+    });
+    expect(stored.find((r) => r.id === row.id)).toMatchObject({ transferPairId: counterpart!.id });
+  });
+
+  it("leaves a third-party counter account untouched", async () => {
+    const row = await bankAlertRow({ counterAccount: "3999990001" });
+    expect(await runBackfill()).toBe(0);
+    const stored = await rows();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      id: row.id,
+      transferPairId: null,
+      isManualTransfer: false,
+      counterAccount: "3999990001",
+    });
+    expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+  });
+
+  it("leaves a destination kept by hand without a bank counterpart", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [kept] = await db
+      .insert(s.vermogenAccounts)
+      .values({ name: "Billetera", type: "betaalrekening", accountNumber: "4000000001" })
+      .returning();
+    try {
+      const row = await bankAlertRow({ counterAccount: "4000000001" });
+      expect(await runBackfill()).toBe(0);
+      const stored = await rows();
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({
+        id: row.id,
+        transferPairId: null,
+        isManualTransfer: false,
+        counterAccount: "4000000001",
+      });
+      expect(stored.some((r) => r.source === "manual_counterpart")).toBe(false);
+    } finally {
+      await db.delete(s.vermogenAccounts).where(eq(s.vermogenAccounts.id, kept.id));
+    }
   });
 });

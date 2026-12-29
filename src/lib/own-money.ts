@@ -150,7 +150,7 @@ export function ownAccountByDestination(
     const number = accountNumber?.replace(/\s+/g, "").toUpperCase() ?? "";
     if (!number || number === account) continue;
     // A made-up "CUSTOM-1700000000000" says nothing; another name may hold the real number.
-    const known = [number, ...parseMatchNames(matchNames).map((name) => name.replace(/[\s*•●]/g, ""))];
+    const known = [number, ...parseMatchNames(matchNames)].map((name) => name.replace(/[\s*•●().+-]/g, ""));
     if (known.some((value) => /^\d+$/.test(value) && fits(value))) matches.add(number);
   }
   return matches.size === 1 ? [...matches][0] : null;

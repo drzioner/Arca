@@ -1,3 +1,4 @@
+import type Database from "better-sqlite3";
 import { and, between, eq, inArray, isNull, isNotNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { banks, transactions } from "@/db/schema";
@@ -16,6 +17,7 @@ import { isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
 export const COUNTERPART_SOURCE = "manual_counterpart";
 /** Same window as the automatic pairer (lib/transfer-pairs.ts): a real leg close to its mate. */
 export const COUNTERPART_WINDOW_DAYS = PAIR_WINDOW_DAYS;
+export const ALERT_COUNTERPART_BACKFILL_KEY = "alert_counterparts_backfilled_1_54_1";
 
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T12:00:00Z`) / DAY_MS);
@@ -28,6 +30,168 @@ export interface CounterpartLinkResult {
   error?: CounterpartLinkError;
   counterpartId?: number;
   created?: boolean;
+}
+
+export type BackfillBank = {
+  startingBalance: number | null;
+  startingDate: string | null;
+  startingIncludesDay: number | null;
+  startingAfterId: number | null;
+};
+
+type BackfillAlertRow = {
+  id: number;
+  date: string;
+  direction: string;
+  amount: number;
+  account: string | null;
+  counterAccount: string | null;
+  transferType: string | null;
+};
+
+type BackfillCandidateRow = {
+  id: number;
+  date: string;
+  amount: number;
+  transferType: string | null;
+  categoryId: number | null;
+  manuallyCategorized: number;
+  counterAccount: string | null;
+};
+
+/** Whether a movement dated `date` with id `rowId` came after the account's starting
+ *  balance, following the same anchor rule as account-balances.ts. Judging by the alert's
+ *  `rowId` rather than its generated counterpart's is deliberate: an alert predating
+ *  `startingAfterId` means the destination's starting balance already holds that move. */
+export function isAfterBalanceAnchor(date: string, rowId: number, bank: BackfillBank): boolean {
+  if (bank.startingBalance == null || !bank.startingDate || date > bank.startingDate) return true;
+  if (date < bank.startingDate) return false;
+  if (bank.startingIncludesDay === 0) return true;
+  return bank.startingAfterId != null && rowId > bank.startingAfterId;
+}
+
+/** One-time boot backfill: links bank alerts already recorded that name an own account as
+ *  destination, pairing a real destination leg or creating a generated counterpart. */
+export function backfillAlertTransferCounterparts(sqlite: Database.Database): number {
+  if (sqlite.prepare("SELECT 1 FROM app_settings WHERE key = ?").get(ALERT_COUNTERPART_BACKFILL_KEY)) return 0;
+  const updated = sqlite.transaction(() => {
+    const bankRows = sqlite
+      .prepare(
+        `SELECT account_number AS accountNumber,
+                starting_balance AS startingBalance,
+                starting_date AS startingDate,
+                starting_includes_day AS startingIncludesDay,
+                starting_after_id AS startingAfterId
+           FROM banks
+          WHERE account_number IS NOT NULL`,
+      )
+      .all() as Array<BackfillBank & { accountNumber: string | null }>;
+    const bankByNorm = new Map<string, BackfillBank>();
+    for (const row of bankRows) {
+      const norm = normalizeAccountNumber(row.accountNumber);
+      if (norm) bankByNorm.set(norm, row);
+    }
+
+    const hasClosures = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'month_closures'").get();
+    const closedRanges = hasClosures
+      ? (sqlite.prepare(`SELECT period_from AS "from", period_to AS "to" FROM month_closures`).all() as Array<{ from: string; to: string }>)
+      : [];
+    const inClosedMonth = (date: string) => closedRanges.some((range) => date >= range.from && date <= range.to);
+
+    const alertRows = sqlite
+      .prepare(
+        `SELECT id, date, direction, amount, account, counter_account AS counterAccount, transfer_type AS transferType
+           FROM transactions
+          WHERE source = 'bank'
+            AND transfer_pair_id IS NULL
+            AND not_transfer = 0
+            AND account IS NOT NULL AND TRIM(account) <> ''
+            AND counter_account IS NOT NULL AND TRIM(counter_account) <> ''
+          ORDER BY date, id`,
+      )
+      .all() as BackfillAlertRow[];
+
+    const currentPair = sqlite.prepare("SELECT transfer_pair_id AS pairId FROM transactions WHERE id = ?");
+    const candidatesStmt = sqlite.prepare(
+      `SELECT id, date, amount, transfer_type AS transferType, category_id AS categoryId,
+              manually_categorized AS manuallyCategorized, counter_account AS counterAccount
+         FROM transactions
+        WHERE account = ?
+          AND direction = ?
+          AND source IN ('csv_import', 'bank')
+          AND not_transfer = 0
+          AND transfer_pair_id IS NULL
+          AND date BETWEEN ? AND ?`,
+    );
+    const updateOriginal = sqlite.prepare(
+      `UPDATE transactions
+          SET transfer_pair_id = ?, is_manual_transfer = 1, not_transfer = 0, counter_account = ?
+        WHERE id = ?`,
+    );
+    const pairExisting = sqlite.prepare(
+      `UPDATE transactions
+          SET transfer_pair_id = ?, is_manual_transfer = 1, not_transfer = 0, transfer_type = ?
+        WHERE id = ?`,
+    );
+    const insertCounterpart = sqlite.prepare(
+      `INSERT INTO transactions (
+         date, direction, type, amount, description, category_id, merchant_id,
+         manually_categorized, source, is_manual_transfer, not_transfer,
+         transfer_type, transfer_pair_id, account, counter_account
+       ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 1, ?, 1, 0, ?, ?, ?, ?)`,
+    );
+
+    let count = 0;
+    for (const row of alertRows) {
+      if (inClosedMonth(row.date)) continue;
+      const current = currentPair.get(row.id) as { pairId: number | null } | undefined;
+      if (!current || current.pairId != null) continue;
+      const sourceNorm = normalizeAccountNumber(row.account);
+      const destNorm = normalizeAccountNumber(row.counterAccount);
+      if (!sourceNorm || !destNorm || sourceNorm === destNorm) continue;
+      const destBank = bankByNorm.get(destNorm);
+      if (!destBank) continue;
+      const opposite = row.direction === "income" ? "expense" : "income";
+      const from = shiftDate(row.date, -COUNTERPART_WINDOW_DAYS);
+      const to = shiftDate(row.date, COUNTERPART_WINDOW_DAYS);
+      const candidates = candidatesStmt.all(destNorm, opposite, from, to) as BackfillCandidateRow[];
+      const existing = candidates
+        .filter((c) => {
+          if (c.id === row.id || cents(c.amount) !== cents(row.amount) || inClosedMonth(c.date)) return false;
+          const pointsAtSource = normalizeAccountNumber(c.counterAccount) === sourceNorm;
+          const plain = c.categoryId == null && c.manuallyCategorized === 0;
+          return pointsAtSource || plain;
+        })
+        .sort((a, b) => dayDiff(a.date, row.date) - dayDiff(b.date, row.date) || a.id - b.id)[0];
+
+      if (existing) {
+        updateOriginal.run(existing.id, destNorm, row.id);
+        pairExisting.run(row.id, existing.transferType ?? row.transferType ?? null, existing.id);
+        count++;
+        continue;
+      }
+      if (!isAfterBalanceAnchor(row.date, row.id, destBank)) continue;
+      const inserted = insertCounterpart.run(
+        row.date,
+        opposite,
+        opposite === "income" ? "inkomen" : "variabel",
+        row.amount,
+        "Transferencia entre cuentas propias",
+        COUNTERPART_SOURCE,
+        row.transferType ?? null,
+        row.id,
+        destNorm,
+        sourceNorm,
+      );
+      updateOriginal.run(Number(inserted.lastInsertRowid), destNorm, row.id);
+      count++;
+    }
+
+    sqlite.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?)").run(ALERT_COUNTERPART_BACKFILL_KEY, new Date().toISOString());
+    return count;
+  })();
+  if (updated > 0) console.log(`[own-money] ${updated} alert transfers linked to their destination account`);
+  return updated;
 }
 
 /**

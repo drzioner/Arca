@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.54.1 — 2026-12-29
+Transferencias avisadas por el banco entre cuentas propias
+
+### 🐛 Correcciones
+- **Avisos del banco:** cuando un aviso de transferencia trae el número completo de una de tus cuentas, el saldo de la cuenta de destino cambia al momento y el aviso real del otro extremo sustituye el movimiento provisional sin contar el dinero dos veces.
+- Las transferencias ya anotadas con el número completo de tu cuenta de destino se completan una sola vez al arrancar.
+- Los números de cuenta escritos con guiones, paréntesis o prefijo de país se reconocen igual.
+
 ## 1.54.0 — 2026-12-29
 SMS del banco
 

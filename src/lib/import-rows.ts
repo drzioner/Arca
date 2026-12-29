@@ -24,7 +24,7 @@ import type { ParsedRow } from "@/lib/bank-parsers";
 import { isValidISODate } from "@/lib/date-valid";
 import { recalculateFundsMonths } from "@/lib/funding-month";
 import { withImportLock } from "@/lib/import-lock";
-import { isCounterpartLocked, mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
+import { isCounterpartLocked, linkManualTransferCounterpart, mergeManualCounterpart } from "@/lib/manual-transfer-counterpart";
 import { isMonthClosedError } from "@/lib/month-closed";
 
 export interface ImportResult {
@@ -66,6 +66,7 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
   const rules = await db.select().from(categoryRules);
   const recurringMatchers = await loadRecurringMatchers();
   const allBanks = await db.select().from(banks);
+  const ownBankNumbers = new Set(allBanks.map((b) => normalizeAccountNumber(b.accountNumber)).filter((n): n is string => n != null));
   const ownBanks = allBanks.map((b) => ({ accountNumber: b.accountNumber, displayName: b.displayName, matchNames: b.matchNames }));
   const handKept = await db.select().from(vermogenAccounts).where(eq(vermogenAccounts.active, true));
   const handKeptTargets = handKept.filter((v) => isHandKeptTransferTarget(v.type));
@@ -170,7 +171,10 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
     // inherit a previous decision, match a category/recurring rule or get a merchant.
     const rowAccount = normalizeAccountNumber(row.account);
     // The own account a bank alert names as destination.
-    if (!row.counterAccount) row.counterAccount = ownAccountByDestination(row.destination, rowAccount, [...ownBanks, ...handKeptTargets]) ?? "";
+    const matchedOwnDestination = !row.counterAccount
+      ? ownAccountByDestination(row.destination, rowAccount, [...ownBanks, ...handKeptTargets])
+      : null;
+    if (matchedOwnDestination) row.counterAccount = matchedOwnDestination;
     const pendingOwnMove = isPendingOwnMoneyRow(
       { direction: row.direction, account: rowAccount, description: row.name, rawDescription: row.description },
       holderNames,
@@ -286,13 +290,24 @@ async function insertRows(rows: ParsedRow[], source: "csv_import" | "bank", aler
       if (row.merchantName === null || pendingOwnMove) keepMerchantNullIds.add(inserted.id);
       // The real leg of a transfer whose other side was picked by hand replaces the
       // generated counterpart and pairs with the original, so the money counts once.
-      await mergeManualCounterpart({
+      const merged = await mergeManualCounterpart({
         id: inserted.id,
         date: row.date,
         direction: row.direction,
         amount: row.amount,
         account: normalizeAccountNumber(row.account),
       });
+      // A bank alert pointing at an own bank account creates or pairs its destination leg
+      // right away so both balances move until the destination's own alert/statement arrives.
+      const destNumber = normalizeAccountNumber(matchedOwnDestination);
+      if (alert && !merged && destNumber && ownBankNumbers.has(destNumber)) {
+        try {
+          const linked = await linkManualTransferCounterpart({ transactionId: inserted.id, account: destNumber });
+          if (linked.error) console.warn(`alert counterpart skipped: ${linked.error}`);
+        } catch (linkError) {
+          console.warn(`alert counterpart failed: ${linkError instanceof Error ? linkError.message : "unknown_error"}`);
+        }
+      }
     } catch (error) {
       if (isMonthClosedError(error)) {
         skipped++;
