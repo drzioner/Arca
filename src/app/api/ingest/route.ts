@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { suggestCardCategories } from "@/lib/card-category-ai";
 import { revalidatePath } from "next/cache";
-import { timingSafeEqual } from "node:crypto";
+import { hasIngestToken } from "@/lib/ingest-token";
 import { db } from "@/db";
 import { banks } from "@/db/schema";
 import { getDefaultCurrency } from "@/lib/app-settings";
@@ -39,16 +39,7 @@ import type { ParsedRow } from "@/lib/bank-parsers";
  * ever logged.
  */
 export async function POST(req: NextRequest) {
-  const token = process.env.INGEST_TOKEN?.trim();
-  const given = Buffer.from(req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "");
-  if (
-    !token ||
-    token.length < 32 ||
-    given.length !== Buffer.byteLength(token) ||
-    !timingSafeEqual(given, Buffer.from(token))
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!hasIngestToken(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // An alert is a few hundred bytes; anything bigger is refused before it is read.
   const MAX_BODY_BYTES = 10_000;

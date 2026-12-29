@@ -1265,5 +1265,7 @@ export const capturedNotifications = sqliteTable("captured_notifications", {
   postedAt: text("posted_at").notNull(), // ISO 8601, UTC
   modelAd: integer("model_ad", { mode: "boolean" }), // null = the model was not asked
   receivedAt: text("received_at").notNull().default(sql`(datetime('now'))`),
+  /** A bank SMS the ingest service is done with (lib/bank-sms). */
+  bankRead: integer("bank_read", { mode: "boolean" }).notNull().default(false),
   fingerprint: text("fingerprint").notNull().unique(),
 });

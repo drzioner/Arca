@@ -683,6 +683,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(PAYDAY_PLANS_TABLE_SQL);
   sqlite.exec(PHONE_CAPTURE_TABLES_SQL);
   addPhoneAdColumn(sqlite);
+  addBankReadColumn(sqlite);
   ensureProvisionalCharges(sqlite);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
@@ -1121,6 +1122,12 @@ export function ensureProvisionalCharges(sqlite: Database.Database): void {
   })();
 }
 
+/** 1.54.0: whether the ingest service is done with a bank SMS. */
+export function addBankReadColumn(sqlite: Database.Database): void {
+  const columns = sqlite.prepare(`PRAGMA table_info(captured_notifications)`).all() as { name: string }[];
+  if (!columns.some((column) => column.name === "bank_read")) sqlite.exec(`ALTER TABLE captured_notifications ADD COLUMN bank_read INTEGER NOT NULL DEFAULT 0`);
+}
+
 /** 1.50.0: what the model said about a notification; added to tables made before it. */
 export function addPhoneAdColumn(sqlite: Database.Database): void {
   const columns = sqlite.prepare(`PRAGMA table_info(captured_notifications)`).all() as { name: string }[];
@@ -1145,6 +1152,7 @@ export const PHONE_CAPTURE_TABLES_SQL = `
     title       TEXT    NOT NULL,
     body        TEXT    NOT NULL,
     model_ad    INTEGER,
+    bank_read   INTEGER NOT NULL DEFAULT 0,
     posted_at   TEXT    NOT NULL,
     received_at TEXT    NOT NULL DEFAULT (datetime('now')),
     fingerprint TEXT    NOT NULL UNIQUE

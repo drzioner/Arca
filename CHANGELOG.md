@@ -4,6 +4,12 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.54.0 — 2026-12-29
+SMS del banco
+
+### ✨ Novedades
+- **Teléfono:** los SMS de Bancolombia que captura Arca Captura se anotan solos con el servicio de ingesta, sin duplicar el aviso que llega por correo.
+
 ## 1.53.0 — 2026-12-29
 Distintivo «Por confirmar»
 

@@ -4,8 +4,8 @@ import { deviceForToken, saveCaptures, takeCaptureRequest } from "@/lib/phone-ca
 
 /**
  * Notifications forwarded by a paired phone. Public in the proxy like /api/ingest: it
- * needs the token of a paired phone, which can only add samples, never read anything or
- * record money. Nothing about the request is logged.
+ * needs the token of a paired phone, which can only add notifications and never read
+ * anything. A bank SMS among them is recorded later by the ingest service. Nothing about the request is logged.
  */
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";

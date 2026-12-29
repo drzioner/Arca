@@ -1,6 +1,6 @@
 // Notifications forwarded by a household member's phone (the Arca Captura app). They are
-// only collected, to learn what each app says before any of it records money. Each person
-// sees and deletes what their own phone sent.
+// collected to learn what each app says; only the bank's SMS record money (lib/bank-sms).
+// Each person sees and deletes what their own phone sent.
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
