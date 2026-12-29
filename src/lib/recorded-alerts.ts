@@ -56,7 +56,8 @@ export function billAnswers(bill: RecordedBill, row: BankRow): "named" | "near" 
 /**
  * Whether the money a bank alert reports is recorded already, by a statement import or by
  * a bill marked paid with its movement. The recorded row takes the alert's fingerprint, so
- * it answers for one alert only: a second equal purchase still becomes its own row, and
+ * it answers for one alert only: a second equal purchase more than two minutes later
+ * becomes its own row (alerts within two minutes collapse as cross-channel copies), and
  * the same alert sent twice stays one. (A statement that arrives after the alert is
  * matched the other way round, in src/lib/statement-preview.ts.)
  */
@@ -258,7 +259,7 @@ async function claimDuplicateBankAlert(row: ParsedRow, account: string | null): 
     amount: row.amount,
     occurredAt: row.occurredAt,
     description: row.name,
-    counterAccount: row.counterAccount,
+    counterAccount: normalizeAccountNumber(row.counterAccount),
   });
   return true;
 }

@@ -4824,6 +4824,8 @@
         "lookUp": "Buscar en Google",
         "markReimbursement": "Marcar como reembolso",
         "unmarkReimbursement": "Quitar la marca de reembolso",
+        "markProvisional": "Marcar por confirmar",
+        "unmarkProvisional": "Confirmar cobro",
         "markTransfer": "Marcar como transferencia interna",
         "notTransfer": "No es una transferencia interna",
         "delete": "Eliminar movimiento"

@@ -4824,6 +4824,8 @@
         "lookUp": "Opzoeken op Google",
         "markReimbursement": "Markeren als terugbetaling",
         "unmarkReimbursement": "Terugbetalingsmarkering verwijderen",
+        "markProvisional": "Markeren als te bevestigen",
+        "unmarkProvisional": "Afschrijving bevestigen",
         "markTransfer": "Markeren als eigen overboeking",
         "notTransfer": "Geen eigen overboeking",
         "delete": "Transactie verwijderen"

@@ -22,6 +22,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconChevronUp,
+  IconClock,
   IconDots,
   IconEye,
   IconEyeOff,
@@ -207,6 +208,7 @@ export function TransactionDetailPanel({
   const [savingRecurringTag, setSavingRecurringTag] = useState(false);
   const [notes, setNotes] = useState<string | null>(row.notes);
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
+  const [provisional, setProvisional] = useState(!!row.isProvisional);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
   // "Disponible en": the month the money is available in (income only; lib/funding-
@@ -516,6 +518,28 @@ export function TransactionDetailPanel({
     router.refresh();
   }
 
+  async function toggleProvisional() {
+    setActionError(null);
+    const next = !provisional;
+    try {
+      const res = await fetch("/api/provisional", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: row.id, provisional: next }),
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        setActionError(payload?.error === "month_closed" ? "month_closed" : "failed");
+        return;
+      }
+    } catch {
+      setActionError("failed");
+      return;
+    }
+    setProvisional(next);
+    router.refresh();
+  }
+
   async function toggleFlag(field: "isReimbursement", value: boolean) {
     if (!(await patch({ id: row.id, [field]: value }))) return;
     await refreshLayoutAction();
@@ -682,6 +706,12 @@ export function TransactionDetailPanel({
           <IconReceiptRefund className="size-4" />
           {row.isReimbursement ? t("menu.unmarkReimbursement") : t("menu.markReimbursement")}
         </DropdownMenuItem>
+        {!isIncomeRow && !row.isInternalTransfer && (
+          <DropdownMenuItem onClick={() => void toggleProvisional()}>
+            {provisional ? <IconCheck className="size-4" /> : <IconClock className="size-4" />}
+            {provisional ? t("menu.unmarkProvisional") : t("menu.markProvisional")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => void toggleTransfer(false)}>
           <IconArrowsLeftRight className="size-4" />
           {row.isInternalTransfer ? t("menu.notTransfer") : t("menu.markTransfer")}
@@ -801,7 +831,7 @@ export function TransactionDetailPanel({
             </>
           )}
         </div>
-        {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange || !!row.isProvisional) && (
+        {(row.isInternalTransfer || uncategorised || row.isSplit || row.isReimbursement || paidBack > 0 || recurringId != null || excluded || priceChange || provisional) && (
           <div className={cn("flex flex-wrap gap-2", layout === "card" && "justify-center")}>
             {!!row.isInternalTransfer && (
               <ClearChip icon={<IconTransfer aria-hidden />}>
@@ -825,7 +855,7 @@ export function TransactionDetailPanel({
                 {recurringItem ? frequencyLabel(recurringItem.frequency) : tTags("recurring")}
               </ClearChip>
             )}
-            {!!row.isProvisional && <ClearChip tone="butter">{tTags("provisional")}</ClearChip>}
+            {provisional && <ClearChip tone="butter">{tTags("provisional")}</ClearChip>}
             {excluded && <ClearChip>{tTags("notInReports")}</ClearChip>}
             {priceChange && (
               <ClearChip

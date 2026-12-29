@@ -5,9 +5,9 @@
  *  statement prints some of these for final charges, so only alerts are marked. */
 export const PROVISIONAL_TEXT = /\btemp(orary)? ?auth\b|pending\.uber|\bubr\* ?pending|\bpre-?auth|autorizaci[oó]n temporal/i;
 
-export const REVERSAL_TEXT = /reembols|devoluci|devuelt|reverso|reversi[oó]n|anulaci|refund/i;
+export const REVERSAL_TEXT = /reembols|devoluci|devuelt|reverso|reversi[oó]n|anulac|anulad|refund/i;
 
-const REVERSAL_WORDS = new Set(["REEMBOLSO", "DEVOLUCION", "DEVUELTO", "DEVUELTA", "REVERSO", "REVERSION", "ANULACION", "REFUND"]);
+const REVERSAL_WORDS = new Set(["REEMBOLSO", "DEVOLUCION", "DEVUELTO", "DEVUELTA", "REVERSO", "REVERSION", "ANULACION", "ANULADA", "ANULADO", "REFUND"]);
 
 /** A reversal with no merchant in it: every word says only that money came back. */
 export function isUnnamedReversal(text: string): boolean {

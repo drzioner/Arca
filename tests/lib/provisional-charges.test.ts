@@ -3,9 +3,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sql } from "drizzle-orm";
+import type { NewTransaction } from "@/db/schema";
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+let currentUser: { id: number; name: string } | null = { id: 1, name: "Owner" };
+vi.mock("@/lib/auth", () => ({
+  requireAuth: async () => null,
+  getCurrentUser: async () => currentUser,
+}));
 
 const TOKEN = "provisional-token-0123456789abcdef0123456789";
 const CARD = "TC0000004242";
@@ -38,6 +44,27 @@ async function rows() {
     FROM transactions t LEFT JOIN provisional_charges p ON p.transaction_id = t.id ORDER BY t.id`);
 }
 
+async function addTx(extra: Partial<NewTransaction> = {}) {
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const [row] = await db
+    .insert(s.transactions)
+    .values({ date: "2026-06-10", direction: "expense", type: "variabel", amount: 12000, description: "COMPRA EJEMPLO", account: CARD, source: "manual", ...extra })
+    .returning();
+  return row;
+}
+
+async function putProvisional(body: unknown) {
+  const { PUT } = await import("@/app/api/provisional/route");
+  return PUT(
+    new NextRequest("http://localhost:3000/api/provisional", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
 beforeAll(async () => {
   process.env.INGEST_TOKEN = TOKEN;
   migrateTestDb();
@@ -55,7 +82,8 @@ afterAll(() => {
 
 beforeEach(async () => {
   const { db } = await import("@/db");
-  for (const table of ["alert_claims", "provisional_charges", "transactions"]) await db.run(sql.raw(`DELETE FROM ${table}`));
+  currentUser = { id: 1, name: "Owner" };
+  for (const table of ["month_closures", "alert_claims", "provisional_charges", "transactions"]) await db.run(sql.raw(`DELETE FROM ${table}`));
 });
 
 describe("provisional charges", () => {
@@ -223,6 +251,73 @@ describe("provisional charges", () => {
     ]);
   });
 
+  it("lets the owner toggle provisional by hand through PUT /api/provisional", async () => {
+    const tx = await addTx();
+    const { setProvisional } = await import("@/lib/provisional-charges");
+
+    const marked = await putProvisional({ id: tx.id, provisional: true });
+    expect(marked.status).toBe(200);
+    expect(await marked.json()).toEqual({ ok: true });
+    expect(await rows()).toEqual([{ description: "COMPRA EJEMPLO", excluded: 0, waiting: 1 }]);
+
+    const again = await putProvisional({ id: tx.id, provisional: true });
+    expect(again.status).toBe(200);
+    expect((await rows()).filter((r) => r.waiting === 1)).toHaveLength(1);
+
+    expect(await setProvisional(tx.id, false)).toBe("ok");
+    expect(await rows()).toEqual([{ description: "COMPRA EJEMPLO", excluded: 0, waiting: 0 }]);
+
+    const unmarkedAgain = await putProvisional({ id: tx.id, provisional: false });
+    expect(unmarkedAgain.status).toBe(200);
+    expect(await rows()).toEqual([{ description: "COMPRA EJEMPLO", excluded: 0, waiting: 0 }]);
+  });
+
+  it("rejects income, paired transfers, unknown ids and closed months in PUT /api/provisional", async () => {
+    const income = await addTx({ direction: "income", type: "inkomen" });
+    const incomeRes = await putProvisional({ id: income.id, provisional: true });
+    expect(incomeRes.status).toBe(400);
+    expect(await incomeRes.json()).toEqual({ error: "Only unpaired expenses can be marked provisional" });
+
+    const counterpart = await addTx({ direction: "income", type: "inkomen" });
+    const paired = await addTx({ transferPairId: counterpart.id, source: "bank" });
+    const pairedRes = await putProvisional({ id: paired.id, provisional: true });
+    expect(pairedRes.status).toBe(400);
+    expect(await pairedRes.json()).toEqual({ error: "Only unpaired expenses can be marked provisional" });
+
+    const manualTransfer = await addTx({ isManualTransfer: true, transferPairId: null });
+    const manualRes = await putProvisional({ id: manualTransfer.id, provisional: true });
+    expect(manualRes.status).toBe(400);
+    expect(await manualRes.json()).toEqual({ error: "Only unpaired expenses can be marked provisional" });
+
+    const missingRes = await putProvisional({ id: 999999, provisional: true });
+    expect(missingRes.status).toBe(404);
+
+    const closed = await addTx({ date: "2026-06-10" });
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    await db.insert(s.monthClosures).values({ month: "2026-06", periodFrom: "2026-06-01", periodTo: "2026-06-30" });
+    const closedRes = await putProvisional({ id: closed.id, provisional: true });
+    expect(closedRes.status).toBe(409);
+    expect(await closedRes.json()).toEqual({ error: "month_closed" });
+
+    const { setProvisional, listProvisional } = await import("@/lib/provisional-charges");
+    expect(await listProvisional()).toEqual([]);
+    expect(await setProvisional(999999, true)).toBe("notFound");
+  });
+
+  it("answers 401 without a signed-in user and 400 for invalid bodies", async () => {
+    const tx = await addTx();
+    const invalid = await putProvisional({ id: tx.id, provisional: "yes" });
+    expect(invalid.status).toBe(400);
+    const negative = await putProvisional({ id: -1, provisional: true });
+    expect(negative.status).toBe(400);
+
+    currentUser = null;
+    const anonymous = await putProvisional({ id: tx.id, provisional: true });
+    expect(anonymous.status).toBe(401);
+    expect(await rows()).toEqual([{ description: "COMPRA EJEMPLO", excluded: 0, waiting: 0 }]);
+  });
+
   it("never lets a refund hide an auto-paired internal transfer leg", async () => {
     const { db } = await import("@/db");
     const s = await import("@/db/schema");
@@ -256,5 +351,13 @@ describe("provisional charges", () => {
       { description: "TRANSFERENCIA RAPPI", excluded: 0, waiting: 0 },
       { description: "REEMBOLSO RAPPI", excluded: 0, waiting: 0 },
     ]);
+  });
+
+  it("recognises ANULADA and ANULADO as unnamed reversals", async () => {
+    const { REVERSAL_TEXT, isUnnamedReversal } = await import("@/lib/provisional-patterns");
+    expect(isUnnamedReversal("ANULADA")).toBe(true);
+    expect(isUnnamedReversal("ANULADO")).toBe(true);
+    expect(REVERSAL_TEXT.test("COMPRA ANULADA")).toBe(true);
+    expect(isUnnamedReversal("COMPRA ANULADA")).toBe(false);
   });
 });

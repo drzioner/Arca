@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { banks, provisionalCharges, transactions } from "@/db/schema";
 import { shiftDate } from "@/lib/date-range";
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
+import { isInternalTransferExpr } from "@/lib/internal-transfers";
 import { isDateMonthClosed } from "@/lib/month-lock";
 import { transactionIdRef } from "@/lib/reimbursed-amount";
 import { recordAlertClaim } from "@/lib/recorded-alerts";
@@ -158,4 +159,21 @@ export async function answerProvisional(id: number, charged: boolean): Promise<b
   if (charged) await settleProvisional([id]);
   else deleteTransactionsAtomic([id]);
   return true;
+}
+
+/** The owner's manual switch: mark an unpaired expense as waiting, or confirm it. */
+export async function setProvisional(id: number, provisional: boolean): Promise<"ok" | "notFound" | "invalid" | "month_closed"> {
+  const [row] = await db
+    .select({ id: transactions.id, date: transactions.date, direction: transactions.direction, isInternalTransfer: isInternalTransferExpr })
+    .from(transactions)
+    .where(eq(transactions.id, id));
+  if (!row) return "notFound";
+  if (await isDateMonthClosed(row.date)) return "month_closed";
+  if (provisional) {
+    if (row.direction !== "expense" || row.isInternalTransfer) return "invalid";
+    await db.insert(provisionalCharges).values({ transactionId: id }).onConflictDoNothing();
+  } else {
+    await db.delete(provisionalCharges).where(eq(provisionalCharges.transactionId, id));
+  }
+  return "ok";
 }

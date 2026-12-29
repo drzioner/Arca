@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.56.0 — 2026-12-29
+Marcar un cargo como «Por confirmar» desde su detalle
+
+### ✨ Novedades
+- **Detalle del movimiento:** puedes marcar un gasto como «Por confirmar» o confirmarlo a mano desde el menú «Más acciones», sin esperar al aviso del banco. Solo se aplica a gastos no emparejados como transferencia interna y no a meses cerrados.
+
+### 🐛 Correcciones
+- **Cargos pendientes:** «COMPRA ANULADA» y «ANULADA» se reconocen como reversos aunque no nombren el comercio.
+- **Avisos del banco:** la cuenta de destino de los avisos duplicados se guarda normalizada, igual que en el resto de coincidencias.
+
 ## 1.55.0 — 2026-12-29
 Avisos del banco duplicados y reembolsos más prudentes
 

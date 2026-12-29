@@ -4824,6 +4824,8 @@
         "lookUp": "Look up on Google",
         "markReimbursement": "Mark as reimbursement",
         "unmarkReimbursement": "Remove reimbursement mark",
+        "markProvisional": "Mark to confirm",
+        "unmarkProvisional": "Confirm charge",
         "markTransfer": "Mark as internal transfer",
         "notTransfer": "Not an internal transfer",
         "delete": "Delete transaction"
