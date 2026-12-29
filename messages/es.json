@@ -29,7 +29,12 @@
       "createAccount": "Crear una cuenta",
       "registered": "Cuenta creada. Ya puedes entrar.",
       "inviteInvalid": "Este enlace de invitación venció o ya se usó. Pídele a un administrador del hogar uno nuevo.",
-      "language": "Idioma"
+      "language": "Idioma",
+      "continueWith": "Continuar con {provider}",
+      "oidcUnlinked": "Esa cuenta aún no está vinculada a ninguna cuenta de Arca. Entra con tu contraseña y vincúlala en Ajustes › Seguridad.",
+      "oidcForbidden": "Esa cuenta no tiene acceso a este hogar.",
+      "oidcExpired": "El intento de inicio de sesión caducó. Inténtalo de nuevo.",
+      "oidcError": "No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo."
     },
     "mfa": {
       "back": "Volver a entrar",
@@ -760,6 +765,23 @@
       "promotion": "Publicidad",
       "nothingToShow": "No hay nada que mostrar con este filtro.",
       "error": "No se pudo completar. Inténtalo de nuevo."
+    },
+    "oidc": {
+      "title": "Inicio de sesión con {provider}",
+      "description": "Vincula tu cuenta para entrar sin contraseña.",
+      "linked": "Vinculado",
+      "unlinked": "Sin vincular",
+      "link": "Vincular {provider}",
+      "linking": "Redirigiendo…",
+      "unlink": "Desvincular",
+      "unlinking": "Desvinculando…",
+      "linkFailed": "No se pudo iniciar la vinculación. Inténtalo de nuevo.",
+      "unlinkFailed": "No se pudo desvincular. Inténtalo de nuevo.",
+      "noticeLinked": "{provider} vinculado. Ya puedes entrar con él.",
+      "noticeAlreadyLinked": "Esa cuenta de {provider} ya está vinculada a otra persona.",
+      "noticeExpired": "La vinculación caducó. Inténtalo de nuevo.",
+      "noticeError": "No se pudo completar la vinculación con {provider}.",
+      "noticeForbidden": "Esa cuenta de {provider} no tiene acceso a este hogar."
     }
   },
   "budget": {

@@ -957,6 +957,38 @@ export type NewSession = typeof sessions.$inferInsert;
 export type MfaChallenge = typeof mfaChallenges.$inferSelect;
 export type NewMfaChallenge = typeof mfaChallenges.$inferInsert;
 
+// ─── OIDC identities and pending authorization states ────────────────────────
+// A linked Pocket ID (or any OIDC) subject for one user. Login never auto-links by
+// email: the owner links it first from Settings › Security. Local password stays.
+export const oidcIdentities = sqliteTable("oidc_identities", {
+  issuer: text("issuer").notNull(),
+  subject: text("subject").notNull(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email"),
+  linkedAt: text("linked_at").notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  primaryKey({ columns: [t.issuer, t.subject] }),
+  uniqueIndex("oidc_identities_user_issuer_unique").on(t.userId, t.issuer),
+]);
+export type OidcIdentity = typeof oidcIdentities.$inferSelect;
+export type NewOidcIdentity = typeof oidcIdentities.$inferInsert;
+
+// Short-lived authorization request (PKCE verifier, nonce, CSRF state and the hash of
+// the browser-bound oidc_bind cookie). Consumed exactly once by the callback.
+export const oidcStates = sqliteTable("oidc_states", {
+  state: text("state").primaryKey(),
+  mode: text("mode").notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  codeVerifier: text("code_verifier").notNull(),
+  nonce: text("nonce").notNull(),
+  bindHash: text("bind_hash").notNull(),
+  redirectTo: text("redirect_to"),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+export type OidcState = typeof oidcStates.$inferSelect;
+export type NewOidcState = typeof oidcStates.$inferInsert;
+
 // ─── Types ──────────────────────────────────────────────────────────────────
 export type Reimbursement = typeof reimbursements.$inferSelect;
 export type NewReimbursement = typeof reimbursements.$inferInsert;

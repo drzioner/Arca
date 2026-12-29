@@ -87,6 +87,33 @@ Set these via the `environment:` block in `docker-compose.yml`:
 | `ALLOW_OPEN_SIGNUP` | unset             | `true` reopens the sign-up page after the first user (normally new people join by invite link). |
 | `ARCA_EXTRA_CATEGORIES` | unset         | Categories of your own, added once each to a new or an existing database; see below. |
 
+### Sign-in with an OIDC provider (Pocket ID)
+
+Optional. With these variables set, Arca also offers sign-in through any spec-compliant
+OpenID Connect provider, Pocket ID in particular (authorization code flow with PKCE
+`S256`). The four required variables all have to be set and non-empty; if any of them is
+missing or empty, the OIDC sign-in stays disabled and only the local password login works.
+
+Required:
+
+| Variable            | Purpose                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`       | Issuer URL of the provider, e.g. `https://id.konnection.stream`. Must be `https`, except for loopback addresses.      |
+| `OIDC_CLIENT_ID`    | Client ID of the client you registered for Arca in the provider.                                                  |
+| `OIDC_CLIENT_SECRET`| Client secret of that same client.                                                                                |
+| `OIDC_PUBLIC_URL`   | Public URL Arca is reached at. The redirect URI is `${OIDC_PUBLIC_URL}/api/auth/oidc/callback`, so it has to be the URL users actually open. |
+
+Optional:
+
+| Variable            | Default     | Purpose                                                                                                          |
+| ------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `OIDC_DISPLAY_NAME` | `Pocket ID` | Name shown on the sign-in button.                                                                                 |
+| `OIDC_ALLOWED_GROUP`| unset       | Only accounts in that group may sign in. The group is read from the ID token, or from the userinfo endpoint when the token carries none. |
+
+Register the redirect URI above with the provider before enabling this. The second factor
+comes from the provider in that case: Pocket ID asks for its own passkey. Arca's local
+TOTP only applies to the password sign-in.
+
 ### Your own categories
 
 `ARCA_EXTRA_CATEGORIES` is a JSON array. Each entry has a `name`, the `group` it goes in

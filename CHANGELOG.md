@@ -4,6 +4,15 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.57.0 — 2026-12-29
+Inicio de sesión con Pocket ID (OIDC nativo)
+
+### ✨ Novedades
+- **Inicio de sesión:** se puede activar el inicio de sesión con Pocket ID o cualquier proveedor OIDC compatible (PKCE `S256`). La contraseña local sigue funcionando como respaldo.
+- **Ajustes › Seguridad:** cada persona puede vincular o desvincular su cuenta de Pocket ID. El inicio de sesión solo entra con una cuenta ya vinculada, nunca la vincula sola por correo.
+- **Grupos:** si se configura un grupo permitido, solo entran las cuentas que pertenecen a él, consultando también el endpoint de información de usuario cuando el token no trae los grupos.
+- **Segundo factor:** al entrar con OIDC, el segundo factor lo pone el proveedor de identidad (por ejemplo, una passkey de Pocket ID); el TOTP local solo se aplica al entrar con contraseña.
+
 ## 1.56.0 — 2026-12-29
 Marcar un cargo como «Por confirmar» desde su detalle
 

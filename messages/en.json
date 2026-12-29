@@ -29,7 +29,12 @@
       "createAccount": "Create an account",
       "registered": "Account created. You can now sign in.",
       "inviteInvalid": "This invite link has expired or was already used. Ask an admin of the household for a new one.",
-      "language": "Language"
+      "language": "Language",
+      "continueWith": "Continue with {provider}",
+      "oidcUnlinked": "That account isn't linked to an Arca account yet. Sign in with your password and link it in Settings › Security.",
+      "oidcForbidden": "That account doesn't have access to this household.",
+      "oidcExpired": "The sign-in attempt expired. Try again.",
+      "oidcError": "Couldn't sign in with the provider. Try again."
     },
     "mfa": {
       "back": "Back to sign in",
@@ -760,6 +765,23 @@
       "promotion": "Advertising",
       "nothingToShow": "Nothing to show with this filter.",
       "error": "That did not work. Try again."
+    },
+    "oidc": {
+      "title": "Sign in with {provider}",
+      "description": "Link your account to sign in without a password.",
+      "linked": "Linked",
+      "unlinked": "Not linked",
+      "link": "Link {provider}",
+      "linking": "Redirecting…",
+      "unlink": "Unlink",
+      "unlinking": "Unlinking…",
+      "linkFailed": "Couldn't start linking. Try again.",
+      "unlinkFailed": "Couldn't unlink. Try again.",
+      "noticeLinked": "{provider} linked. You can now sign in with it.",
+      "noticeAlreadyLinked": "That {provider} account is already linked to someone else.",
+      "noticeExpired": "Linking expired. Try again.",
+      "noticeError": "Couldn't complete linking with {provider}.",
+      "noticeForbidden": "That {provider} account doesn't have access to this household."
     }
   },
   "budget": {

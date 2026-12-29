@@ -7,6 +7,7 @@ import { ClearButton } from "@/components/clear/button";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { updateOwnProfileAction, updateOwnEmailAction, updateOwnPasswordAction } from "@/app/actions/auth";
 import { AvatarFormContent, TwoFactorSectionContent } from "@/app/settings/profile-client";
+import { OidcSectionContent } from "@/components/settings/oidc-section";
 import type { User } from "@/db/schema";
 
 // The signed-in user's own account forms — name, sign-in email, password — shared by
@@ -161,6 +162,7 @@ export function SecurityForms() {
     <div className="flex flex-col gap-7">
       <AccountFormSection title={t("password")}><PasswordForm /></AccountFormSection>
       <AccountFormSection title={t("twoFactor")}><TwoFactorSectionContent /></AccountFormSection>
+      <OidcSectionContent />
     </div>
   );
 }

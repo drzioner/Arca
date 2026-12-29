@@ -21,6 +21,10 @@ export const PUBLIC_PATHS = [
   "/api/capture",
   // Read-only summary; it checks its own ARCA_REVIEW_TOKEN.
   "/api/review",
+  // OIDC sign-in: the browser arrives without a session. Only login and callback are
+  // public; the link and status endpoints stay behind the normal session guard.
+  "/api/auth/oidc/login",
+  "/api/auth/oidc/callback",
   "/uploads",
   "/offline",
   "/sw.js",

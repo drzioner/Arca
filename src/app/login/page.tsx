@@ -5,6 +5,7 @@ import { IconBolt, IconCheck, IconLock, IconTarget } from "@tabler/icons-react";
 import { getCurrentUser } from "@/lib/auth";
 import { isFirstUser } from "@/app/actions/auth";
 import { isOpenSignupAllowed } from "@/lib/invites";
+import { getOidcConfig } from "@/lib/oidc";
 import { Amount } from "@/components/clear/amount";
 import { BrandMark } from "@/components/clear/brand-mark";
 import { ClearChip } from "@/components/clear/chip";
@@ -26,6 +27,7 @@ export default async function LoginPage() {
   if (await isFirstUser()) redirect("/register");
 
   const t = await getTranslations("auth");
+  const oidcConfig = getOidcConfig();
 
   return (
     <div className="flex min-h-dvh bg-clear-ground font-clear text-clear-ink">
@@ -36,7 +38,10 @@ export default async function LoginPage() {
           <Suspense>
             {/* Sign-up closes after the first user: the link only shows while the
                 ALLOW_OPEN_SIGNUP escape hatch is set; invited people arrive by link. */}
-            <LoginForm signupOpen={isOpenSignupAllowed()} />
+            <LoginForm
+              signupOpen={isOpenSignupAllowed()}
+              oidc={oidcConfig ? { displayName: oidcConfig.displayName } : null}
+            />
           </Suspense>
         </div>
         <p className="m-0 hidden text-center text-xs text-clear-muted lg:absolute lg:inset-x-0 lg:bottom-7 lg:block">

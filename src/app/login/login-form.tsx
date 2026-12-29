@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { IconBackspace, IconChevronLeft, IconEye, IconEyeOff, IconLock } from "@tabler/icons-react";
 import { ClearButton } from "@/components/clear/button";
+import { clearButtonVariants } from "@/components/clear/button-variants";
 import { ClearField, ClearInput } from "@/components/clear/field";
 import { IconTile } from "@/components/clear/icon-tile";
 import { BrandMark } from "@/components/clear/brand-mark";
@@ -20,13 +21,14 @@ const CODE_LENGTH = 6;
 // mockup) and on the white card from lg up.
 const fieldSurface = "bg-clear-card lg:bg-clear-tile";
 
-export function LoginForm({ signupOpen = false }: { signupOpen?: boolean }) {
+export function LoginForm({ signupOpen = false, oidc = null }: { signupOpen?: boolean; oidc?: { displayName: string } | null }) {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "/";
   const justRegistered = searchParams.get("registered") === "1";
   // /register sends an expired or used invite link here (see register/page.tsx).
   const inviteInvalid = searchParams.get("invite") === "invalid";
+  const oidcNotice = searchParams.get("oidc");
 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -98,6 +100,10 @@ export function LoginForm({ signupOpen = false }: { signupOpen?: boolean }) {
 
       {justRegistered && <Notice tone="positive">{t("signIn.registered")}</Notice>}
       {inviteInvalid && <Notice tone="negative">{t("signIn.inviteInvalid")}</Notice>}
+      {oidcNotice === "unlinked" && <Notice tone="negative">{t("signIn.oidcUnlinked")}</Notice>}
+      {oidcNotice === "forbidden" && <Notice tone="negative">{t("signIn.oidcForbidden")}</Notice>}
+      {oidcNotice === "expired" && <Notice tone="negative">{t("signIn.oidcExpired")}</Notice>}
+      {oidcNotice === "error" && <Notice tone="negative">{t("signIn.oidcError")}</Notice>}
       {error && <Notice tone="negative">{error}</Notice>}
 
       <form action={handleSubmit} className="flex flex-col gap-4">
@@ -147,6 +153,22 @@ export function LoginForm({ signupOpen = false }: { signupOpen?: boolean }) {
           {pending ? t("signIn.submitting") : t("signIn.submit")}
         </ClearButton>
       </form>
+
+      {oidc && (
+        <>
+          <div aria-hidden className="flex items-center gap-3 text-[13px] text-clear-muted">
+            <span className="h-px flex-1 bg-clear-line" />
+            {t("signIn.or")}
+            <span className="h-px flex-1 bg-clear-line" />
+          </div>
+          <a
+            href={`/api/auth/oidc/login?next=${encodeURIComponent(next)}`}
+            className={cn(clearButtonVariants({ variant: "secondary", size: "lg" }), "w-full no-underline")}
+          >
+            {t("signIn.continueWith", { provider: oidc.displayName })}
+          </a>
+        </>
+      )}
 
       {signupOpen && (
         <>

@@ -29,7 +29,12 @@
       "createAccount": "Maak een account",
       "registered": "Account aangemaakt. Je kunt nu inloggen.",
       "inviteInvalid": "Deze uitnodigingslink is verlopen of al gebruikt. Vraag een beheerder van het huishouden om een nieuwe.",
-      "language": "Taal"
+      "language": "Taal",
+      "continueWith": "Doorgaan met {provider}",
+      "oidcUnlinked": "Dat account is nog niet gekoppeld aan een Arca-account. Log in met je wachtwoord en koppel het in Instellingen › Beveiliging.",
+      "oidcForbidden": "Dat account heeft geen toegang tot dit huishouden.",
+      "oidcExpired": "De inlogpoging is verlopen. Probeer het opnieuw.",
+      "oidcError": "Inloggen met de provider is niet gelukt. Probeer het opnieuw."
     },
     "mfa": {
       "back": "Terug naar inloggen",
@@ -760,6 +765,23 @@
       "promotion": "Reclame",
       "nothingToShow": "Niets te tonen met dit filter.",
       "error": "Dat is niet gelukt. Probeer het opnieuw."
+    },
+    "oidc": {
+      "title": "Inloggen met {provider}",
+      "description": "Koppel je account om in te loggen zonder wachtwoord.",
+      "linked": "Gekoppeld",
+      "unlinked": "Niet gekoppeld",
+      "link": "{provider} koppelen",
+      "linking": "Doorsturen…",
+      "unlink": "Ontkoppelen",
+      "unlinking": "Ontkoppelen…",
+      "linkFailed": "Koppelen kon niet worden gestart. Probeer het opnieuw.",
+      "unlinkFailed": "Ontkoppelen is niet gelukt. Probeer het opnieuw.",
+      "noticeLinked": "{provider} gekoppeld. Je kunt er nu mee inloggen.",
+      "noticeAlreadyLinked": "Dat {provider}-account is al aan iemand anders gekoppeld.",
+      "noticeExpired": "Het koppelen is verlopen. Probeer het opnieuw.",
+      "noticeError": "Koppelen met {provider} is niet gelukt.",
+      "noticeForbidden": "Dat {provider}-account heeft geen toegang tot dit huishouden."
     }
   },
   "budget": {

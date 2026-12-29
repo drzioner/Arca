@@ -687,6 +687,8 @@ export function createSchema(sqlite: Database.Database): void {
   ensureProvisionalCharges(sqlite);
   // 1.55.0: alert fingerprints claimed by one movement (lib/recorded-alerts.ts).
   sqlite.exec(ALERT_CLAIMS_TABLE_SQL);
+  // 1.57.0: optional native OIDC sign-in (lib/oidc.ts).
+  sqlite.exec(OIDC_TABLES_SQL);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1140,6 +1142,34 @@ export const ALERT_CLAIMS_TABLE_SQL = `
   );
   CREATE INDEX IF NOT EXISTS idx_alert_claims_lookup ON alert_claims(account, direction, occurred_at);
   CREATE INDEX IF NOT EXISTS idx_alert_claims_tx ON alert_claims(transaction_id);
+`;
+
+// 1.57.0: optional native OIDC sign-in with PKCE (lib/oidc.ts and the routes under
+// src/app/api/auth/oidc). A linked subject per user, plus single-use authorization
+// states bound to the browser's oidc_bind cookie. Shared with the runtime auto-migrate
+// in src/db/index.ts.
+export const OIDC_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS oidc_identities (
+    issuer    TEXT    NOT NULL,
+    subject   TEXT    NOT NULL,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email     TEXT,
+    linked_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (issuer, subject)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS oidc_identities_user_issuer_unique ON oidc_identities(user_id, issuer);
+  CREATE TABLE IF NOT EXISTS oidc_states (
+    state         TEXT PRIMARY KEY,
+    mode          TEXT NOT NULL CHECK (mode IN ('login', 'link')),
+    user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    code_verifier TEXT NOT NULL,
+    nonce         TEXT NOT NULL,
+    bind_hash     TEXT NOT NULL,
+    redirect_to   TEXT,
+    expires_at    TEXT NOT NULL,
+    created_at    TEXT DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_oidc_states_expires ON oidc_states(expires_at);
 `;
 
 /** 1.54.0: whether the ingest service is done with a bank SMS. */
