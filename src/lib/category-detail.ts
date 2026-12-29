@@ -1,3 +1,4 @@
+import { provisionalIds } from "@/lib/provisional-charges";
 import { db } from "@/db";
 import { categories, budgetTargets, banks } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
@@ -58,6 +59,7 @@ export interface CategoryDetailTransaction {
   amount: number;
   account: string | null;
   name: string;
+  isProvisional: boolean;
 }
 
 export interface CategorySpendPoint {
@@ -210,6 +212,7 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
   // ── Transaction list, newest first ──
   // Accounts are stored as the raw IBAN/"Rekening" value; show the bank's friendly name when it has one.
   const bankNameByAccount = new Map(bankRows.filter((b) => b.accountNumber).map((b) => [b.accountNumber as string, b.displayName]));
+  const waiting = await provisionalIds();
   const txList: CategoryDetailTransaction[] = allocations
     .map((a) => ({
       id: a.transactionId,
@@ -217,6 +220,7 @@ export async function getCategoryDetail(categoryId: number, from: string, to: st
       amount: a.amount,
       account: a.account ? (bankNameByAccount.get(a.account) ?? a.account) : null,
       name: a.name || category.name,
+      isProvisional: waiting.has(a.transactionId),
     }))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
 

@@ -181,6 +181,7 @@ function ProfileBody({
   onOpenTransaction: (id: number) => void;
   onClose: () => void;
 }) {
+  const tTags = useTranslations("activity.tags");
   const t = useTranslations("merchantProfile");
   const locale = useLocale();
   const icon = detail ? merchantIcon(detail) : null;
@@ -271,7 +272,7 @@ function ProfileBody({
                   key={v.id}
                   icon={<Icon iconKey={v.categoryIcon} color={v.categoryColor} size="lg" soft />}
                   title={new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(`${v.date}T12:00:00`))}
-                  meta={[v.categoryName ?? t("uncategorized"), v.account].filter(Boolean).join(" · ")}
+                  meta={[v.isProvisional ? tTags("provisional") : null, v.categoryName ?? t("uncategorized"), v.account].filter(Boolean).join(" · ")}
                   trailing={<Amount value={-Math.abs(v.amount)} className="text-[15px]" />}
                   onClick={() => onOpenTransaction(v.id)}
                 />

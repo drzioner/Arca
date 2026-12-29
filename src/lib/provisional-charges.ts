@@ -18,6 +18,12 @@ const REFUND_DAYS = 15;
 /** Column for a transactions query: the row is still waiting to be confirmed. */
 export const isProvisionalExpr = sql<number>`EXISTS (SELECT 1 FROM provisional_charges p WHERE p.transaction_id = ${transactionIdRef})`;
 
+/** The same, for lists built from rows already loaded. */
+export async function provisionalIds(): Promise<Set<number>> {
+  const rows = await db.select({ id: provisionalCharges.transactionId }).from(provisionalCharges);
+  return new Set(rows.map((row) => row.id));
+}
+
 export interface AlertRow {
   date: string;
   account: string | null;

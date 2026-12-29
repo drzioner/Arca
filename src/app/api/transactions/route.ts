@@ -21,6 +21,7 @@ import { removeCounterpartForOriginal, syncManualCounterpart } from "@/lib/manua
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
 import { isMonthClosedError } from "@/lib/month-closed";
+import { afterStored } from "@/lib/provisional-charges";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
 import { scheduleNotificationChecks } from "@/lib/notifications";
@@ -704,6 +705,11 @@ async function handlePost(req: NextRequest) {
     .insert(transactions)
     .values({ ...data, date: data.date, description: data.description, amount: data.amount, direction: data.direction, type: data.type })
     .returning();
+  // Typed in by hand, a pending charge or a refund counts like one an alert reported.
+  if (row.source === "manual") {
+    await afterStored({ date: row.date, account: row.account, direction: row.direction, amount: row.amount, description: row.description, hash: "" }, row.id, true);
+    [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));
+  }
   // A link the form sent (even "no debt") is the owner's say.
   if (data.debtId === undefined && (await autoTagDebtPayments([row.id])) > 0) {
     [row] = await db.select().from(transactions).where(eq(transactions.id, row.id));

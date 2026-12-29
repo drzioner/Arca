@@ -163,6 +163,7 @@ export function NeedsReviewView({
   holderNames?: Record<string, string>;
 }) {
   const t = useTranslations("needsReview");
+  const tTags = useTranslations("activity.tags");
   const tMoves = useTranslations("moneyMoves");
   const typeLabels = useAccountTypeLabels();
   const locale = useLocale();
@@ -1089,7 +1090,7 @@ export function NeedsReviewView({
                 )}
                 <span className="inline-flex items-center gap-2 text-sm text-clear-ink-2">
                   <IconCalendar size={16} stroke={2} aria-hidden />
-                  <span className="first-letter:uppercase">{[longFmt.format(date(current.date)), current.bankName].filter(Boolean).join(" · ")}</span>
+                  <span className="first-letter:uppercase">{[longFmt.format(date(current.date)), current.bankName, current.isProvisional ? tTags("provisional") : null].filter(Boolean).join(" · ")}</span>
                 </span>
               </div>
               <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -1454,7 +1455,7 @@ export function NeedsReviewView({
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="truncate text-sm font-bold">{name}</span>
                           <span className="truncate text-[13px] text-clear-muted">
-                            {[isCurrent && !selectMode ? t("queue.now") : null, dayFmt.format(date(r.date)), r.bankName].filter(Boolean).join(" · ")}
+                            {[r.isProvisional ? tTags("provisional") : null, isCurrent && !selectMode ? t("queue.now") : null, dayFmt.format(date(r.date)), r.bankName].filter(Boolean).join(" · ")}
                           </span>
                         </span>
                         <Amount value={value} sign="always" splitCents={false} className={cn("shrink-0 text-[15px]", value > 0 && "text-clear-positive")} />

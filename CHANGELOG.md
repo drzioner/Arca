@@ -10,7 +10,8 @@ Distintivo «Por confirmar»
 Los cargos pendientes se reconocen en la propia lista.
 
 ### ✨ Novedades
-- **Movimientos e Inicio:** un cargo pendiente lleva el distintivo «Por confirmar» en la lista, en la actividad reciente y en su detalle, hasta que se confirme o se borre.
+- **Movimientos e Inicio:** un cargo pendiente lleva el distintivo «Por confirmar» en la lista, en la actividad reciente y en su detalle, hasta que se confirme o se borre. También en «Por revisar» y en el detalle de categoría y de comercio.
+- Los cargos pendientes y los reembolsos anotados a mano cuentan igual que los avisados por el banco, incluidos los ya anotados en los últimos 30 días.
 
 ## 1.52.0 — 2026-12-28
 Cargos por confirmar y reembolsos

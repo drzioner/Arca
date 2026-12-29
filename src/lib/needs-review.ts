@@ -1,3 +1,4 @@
+import { isProvisionalExpr } from "@/lib/provisional-charges";
 import { db } from "@/db";
 import { transactions, categories, banks, merchants, recurringItems, spendTags } from "@/db/schema";
 import { desc, eq, isNull } from "drizzle-orm";
@@ -43,6 +44,7 @@ export async function getNeedsReviewTransactions() {
       manuallyCategorized: transactions.manuallyCategorized,
       debtId: transactions.debtId,
       isReimbursement: transactions.isReimbursement,
+      isProvisional: isProvisionalExpr,
       notTransfer: transactions.notTransfer,
       isInternalTransfer: isInternalTransferExpr,
       transferType: effectiveTransferTypeExpr,

@@ -1101,17 +1101,23 @@ export const ANOMALY_DISMISSALS_TABLE_SQL = `
 /** 1.52.0: charges not final yet. Created once, marking the recent ones an alert stored. */
 export function ensureProvisionalCharges(sqlite: Database.Database): void {
   const exists = sqlite.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provisional_charges'`).get();
-  if (exists) return;
+  // 1.53.0 also marks what was typed in by hand; a table made before it gets that once.
+  if (exists && sqlite.prepare(`SELECT 1 FROM app_settings WHERE key = 'provisional_hand_marked'`).get()) return;
   sqlite.transaction(() => {
-    sqlite.exec(`CREATE TABLE provisional_charges (
-      transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
-      created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
-    )`);
+    if (!exists) {
+      sqlite.exec(`CREATE TABLE provisional_charges (
+        transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+        created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+      )`);
+    }
+    // Not the alerts of an existing table: those were marked, and some answered since.
+    const sources = exists ? `'manual'` : `'bank', 'manual'`;
     const recent = sqlite
-      .prepare(`SELECT id, description FROM transactions WHERE source = 'bank' AND direction = 'expense' AND date >= date('now', '-30 days')`)
+      .prepare(`SELECT id, description FROM transactions WHERE source IN (${sources}) AND direction = 'expense' AND COALESCE(exclude_from_reports, 0) = 0 AND date >= date('now', '-30 days')`)
       .all() as { id: number; description: string }[];
-    const mark = sqlite.prepare(`INSERT INTO provisional_charges (transaction_id) VALUES (?)`);
+    const mark = sqlite.prepare(`INSERT OR IGNORE INTO provisional_charges (transaction_id) VALUES (?)`);
     for (const row of recent) if (PROVISIONAL_TEXT.test(row.description)) mark.run(row.id);
+    sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value) VALUES ('provisional_hand_marked', '1')`).run();
   })();
 }
 

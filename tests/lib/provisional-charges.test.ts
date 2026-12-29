@@ -74,6 +74,22 @@ describe("provisional charges", () => {
     expect(flags.map((r) => r.isProvisional)).toEqual([1, 0]);
   });
 
+  it("marks a pending charge typed in by hand, once on upgrade and on each new one", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { listProvisional } = await import("@/lib/provisional-charges");
+    const { ensureProvisionalCharges } = await import("@/db/create-schema");
+    const sqlite = (db as unknown as { $client: Parameters<typeof ensureProvisionalCharges>[0] }).$client;
+    const today = new Date().toISOString().slice(0, 10);
+    await db.insert(s.transactions).values({ date: today, account: CARD, direction: "expense", type: "variabel", amount: 9000, description: "Pending.Uber.Co", source: "manual" });
+    await db.run(sql`DELETE FROM app_settings WHERE key = 'provisional_hand_marked'`);
+    ensureProvisionalCharges(sqlite);
+    expect((await listProvisional()).map((c) => c.amount)).toEqual([9000]);
+    await db.run(sql`DELETE FROM provisional_charges`);
+    ensureProvisionalCharges(sqlite);
+    expect(await listProvisional()).toEqual([]);
+  });
+
   it("counts the final charge of a hold once", async () => {
     await alert("2026-06-10", "expense", 24000, "PENDING.UBER.CO");
     expect(await alert("2026-06-11", "expense", 24000, "UBER TRIP")).toBe("duplicate");

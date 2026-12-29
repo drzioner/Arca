@@ -669,6 +669,7 @@ function Breakdown({
   isIncome: boolean;
   onOpenTransaction: (id: number) => void;
 }) {
+  const tTags = useTranslations("activity.tags");
   const t = useTranslations("categoryDetail");
   const locale = useLocale();
   const [showAll, setShowAll] = useState(false);
@@ -742,7 +743,7 @@ function Breakdown({
               <Icon iconKey={category.icon} color={category.color} size="sm" soft />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-bold">{tx.name}</span>
-                <span className="truncate text-xs text-clear-muted">{[dateOf(tx.date), tx.account].filter(Boolean).join(" · ")}</span>
+                <span className="truncate text-xs text-clear-muted">{[tx.isProvisional ? tTags("provisional") : null, dateOf(tx.date), tx.account].filter(Boolean).join(" · ")}</span>
               </span>
               {money(tx.amount)}
             </button>
@@ -777,7 +778,7 @@ function Breakdown({
                   key={`${tx.id}-${i}`}
                   icon={<Icon iconKey={category.icon} color={category.color} size="lg" soft />}
                   title={tx.name}
-                  meta={tx.account ?? undefined}
+                  meta={[tx.isProvisional ? tTags("provisional") : null, tx.account].filter(Boolean).join(" · ") || undefined}
                   trailing={money(tx.amount)}
                   onClick={() => onOpenTransaction(tx.id)}
                 />

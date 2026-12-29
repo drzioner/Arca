@@ -1,3 +1,4 @@
+import { provisionalIds } from "@/lib/provisional-charges";
 import { db } from "@/db";
 import { merchants } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -16,6 +17,7 @@ export interface MerchantVisit {
   categoryName: string | null;
   categoryColor: string | null;
   categoryIcon: string | null;
+  isProvisional: boolean;
 }
 
 export interface MerchantYearPoint {
@@ -185,8 +187,10 @@ export async function getMerchantDetail(
     .sort((a, b) => b.amount - a.amount);
 
   // ── Recent purchases ──
+  const waiting = await provisionalIds();
   const recent: MerchantVisit[] = perVisit.slice(0, RECENT_LIMIT).map((v) => ({
     id: v.id,
+    isProvisional: waiting.has(v.id),
     date: v.date,
     amount: v.total,
     name: resolveDisplayName({ customName: v.customName, description: v.description }),
