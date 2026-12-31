@@ -357,10 +357,16 @@ counting every month as they always did.
 The salary is paid in the last days of the month and is the money available for the NEXT
 month. The screens say so, and the totals put it there.
 
-- `transactions.funds_month` (YYYY-MM) holds the month, income only; every other
-  movement counts by its real `date`, and so do balances, cash-flow, forecast and
-  reconciliation. The rule lives in `src/lib/funding-month.ts` (pure part in
-  `funding-month-rule.ts`); the reading in `money-flow.ts` is the one shared source.
+- `transactions.funds_month` (YYYY-MM) holds the month the money counts in. Income uses
+  it (automatically or by hand); a spending expense can also get one **by hand**
+  (`funds_month_manual = 1`, "Cuenta en") so, for example, a 30 December supermarket
+  purchase can count in January's budget and spending totals while its real `date`
+  stays 30 December for balances, reconciliations, statements and pairing. Automatic
+  recalculation never moves an expense, and internal transfers, reimbursements and
+  savings never use a funds month. Every other movement counts by its real `date`, and
+  so do balances, cash-flow, forecast and reconciliation. The rule lives in
+  `src/lib/funding-month.ts` (pure part in `funding-month-rule.ts`); the reading in
+  `money-flow.ts` is the one shared source.
 - A NULL funds month reads as the month of `date`. Income that funds its own month
   stays NULL too, so changing the financial-month start day never rewrites stored
   values. Rows dated before `income_funding_since` also stay NULL: the setting is
@@ -378,30 +384,36 @@ month. The screens say so, and the totals put it there.
 - Per recurring income item: automatic / same month / next month (the item's
   `funding_mode`), because two people can be paid on different schedules. An explicit
   choice wins over the window and applies to the movements linked to the item.
-- Per movement: "Disponible en" in the detail panel (and the add form) shows the month
-  it counts in — automatic ones too, with an "automatic" note — and can override it; a
-  manual value (`funds_month_manual`) is never recalculated, "back to automatic"
-  recalculates. A hand-picked month goes in the change log, so the undo puts the
-  previous month back.
+- Per movement: "Disponible en" (income) or "Cuenta en" (a spending expense) in the
+  detail panel, and the add form for income, shows the month it counts in — automatic
+  ones too, with an "automatic" note — and can override it; a manual value
+  (`funds_month_manual`) is never recalculated, "back to automatic" recalculates. A
+  hand-picked month goes in the change log, so the undo puts the previous month back.
+  A savings expense shows neither: its money is set aside, not spent.
 - One recalculation (`recalculateAllIncomeFundsMonths`) covers every automatic row, is
   idempotent, and runs after every write that can change a category, a recurring link,
   a direction or the rule: the rule passes, the category rules (create, delete, revert),
   a merchant's default category, accepting recurring suggestions, the recurring bank
   patterns, deleting a category, the undo of the change log, the imports and the e-mail
   ingest, the transaction and recurring writes, and the two funding settings. A row
-  that stops being income clears both fields.
-- Reading: an income row counts in the period that contains the 1st of its funds month,
-  consistent with how Budget labels periods (`financialMonthForDate`). The day it
-  counts on for period selection (`fundsPeriodDate`) is the row's real date when that
-  date already lies inside that period — an own-month pick keeps its day — and the
-  funding month's 1st otherwise. So a stored funds month maps into a financial period
-  and is never rewritten when the start-day setting changes. Rows received in a period
-  but funding another one stay visible with an "In January" label (Activity's list
-  loads them on purpose; totals leave them out).
+  that stops being income or spending clears both fields, and marking a row as a
+  reimbursement or internal transfer clears them too.
+- Reading: an income row, or a spending expense with a hand-picked budget month, counts
+  in the period that contains the 1st of its funds month, consistent with how Budget
+  labels periods (`financialMonthForDate`). The day it counts on for period selection
+  (`fundsPeriodDate`) is the row's real date when that date already lies inside that
+  period — an own-month pick keeps its day — and the funding month's 1st otherwise. So
+  a stored funds month maps into a financial period and is never rewritten when the
+  start-day setting changes. Rows received in a period but funding another one stay
+  visible with an "In January" / "Cuenta en enero" label (Activity's list loads them on
+  purpose; totals leave them out).
 - The activity list shows exactly the rows whose real date is in the range, plus the
-  income rows whose effective period date is in it (`rowCountsInPeriod`; the SQL fetch
-  takes the funds months one calendar month either side and the exact date narrows
-  them). With a start day other than 1 a row of the previous period never leaks in.
+  income rows and hand-filed spending expenses whose effective period date is in it
+  (`rowCountsInPeriod`; the SQL fetch takes the funds months one calendar month either
+  side and the exact date narrows them). An expense uses a stored funds month only when
+  it was picked by hand (`funds_month_manual`); a missing flag is not a hand-pick, so a
+  stale stored month never moves spending. With a start day other than 1 a row of the
+  previous period never leaks in.
 - Period totals (income per month) keep the funding month. The day-by-day charts are
   cash: Home's money flow curve and Insights' daily income place income on the day it
   really arrived, even when its money counts in another month — a salary that funds
@@ -409,9 +421,15 @@ month. The screens say so, and the totals put it there.
   the trends, health and the category details keep the funding month. The category
   detail's cumulative curve puts an income row on its real date when that day is inside
   the period, else on its funding month's 1st, so the curve still adds up to the total.
-- The API takes the funds month only for income, as a pair: a non-null
+- The API takes the funds month for income and spending expenses, as a pair: a non-null
   `funds_month` needs `funds_month_manual` true and the other way round, or it answers
-  400. A PATCH answers with the stored, recalculated row.
+  400. An expense without the manual flag, an internal transfer, a reimbursement and a
+  savings expense (money set aside, not spent) are refused 400; changing a row to a
+  transfer or reimbursement clears both fields, and so does moving an expense into a
+  savings category (that change goes in the log, so the undo puts the month back). A
+  bulk update (a list of ids) refuses a funds month: it is one row at a time, because
+  the per-row rules can't be checked for a whole selection at once. A PATCH answers with
+  the stored, recalculated row.
 - An expected salary that has not arrived (an unpaid occurrence of an income recurring
   item) is pending, not yet available, and is never added to any total; the Budget
   page's next-income tile says so. Reuse the existing bill matching for what arrived.

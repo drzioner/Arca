@@ -9,6 +9,7 @@ import { Icon } from "@/components/icon";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
 import { displayCase } from "@/lib/display-case";
 import { resolveDisplayName } from "@/lib/friendly-names";
+import { isSavingsCategory } from "@/lib/money-kind";
 import { isTransferType } from "@/lib/transfer-types";
 import { cn } from "@/lib/utils";
 import { TransactionPanelSheet } from "@/app/transactions/_activity/transaction-panel-sheet";
@@ -70,6 +71,7 @@ export function HomeRecentActivity({
       categoryColor: cat?.color ?? null,
       categoryIcon: cat?.icon ?? null,
       categoryBudgetType: cat?.budgetType ?? null,
+      categoryGroup: cat?.group ?? null,
     };
   }
 
@@ -102,6 +104,14 @@ export function HomeRecentActivity({
                 ? isTransferType(row.transferType) ? tTypes(row.transferType) : t("status.transfer")
                 : row.categoryName ?? t("noCategory");
               const income = row.direction === "income";
+              // A savings row is money set aside, not spent: it never shows a month.
+              const budgetMonth =
+                (income || (row.direction === "expense" && !!row.fundsMonthManual)) &&
+                !row.isInternalTransfer &&
+                !row.isReimbursement &&
+                !isSavingsCategory(row.categoryGroup)
+                  ? row.fundsMonth
+                  : null;
               return (
                 <button
                   key={row.id}
@@ -119,8 +129,8 @@ export function HomeRecentActivity({
                       <span className="text-[13px] leading-snug break-words whitespace-normal text-clear-muted">
                         <span className="@[40rem]:hidden">{category} · {shortDate(row.date)}</span>
                         {!!row.isProvisional && <span className="font-bold text-clear-butter-ink"> · {tTags("provisional")}</span>}
-                        {income && row.fundsMonth && (
-                          <span className="font-bold text-clear-butter-ink"> · {t("countsIn", { month: new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${row.fundsMonth}-01T12:00:00`)) })}</span>
+                        {budgetMonth && (
+                          <span className="font-bold text-clear-butter-ink"> · {t(income ? "countsIn" : "countsInBudget", { month: new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${budgetMonth}-01T12:00:00`)) })}</span>
                         )}
                         <span className="hidden @[40rem]:inline">{row.bankName ?? ""}</span>
                       </span>

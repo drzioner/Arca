@@ -4610,7 +4610,8 @@
         "paidBack": "Devuelto",
         "booked": "Registrado"
       },
-      "countsIn": "para {month}"
+      "countsIn": "para {month}",
+      "countsInBudget": "cuenta en {month}"
     },
     "accounts": {
       "title": "Saldos de cuentas",
@@ -4719,7 +4720,8 @@
       "split": "Dividido",
       "recurring": "Recurrente",
       "notInReports": "Fuera de los informes",
-      "fundsMonth": "En {month}"
+      "fundsMonth": "En {month}",
+      "budgetMonth": "Cuenta en {month}"
     },
     "bulk": {
       "deselect": "Desmarcar"
@@ -4759,6 +4761,7 @@
       "notLinked": "Sin vincular",
       "addNote": "Agregar una nota",
       "fundsAutomatic": "Automático",
+      "budgetMonthAutomatic": "Automático (fecha real)",
       "chooseGoal": "Elige una meta de ahorro",
       "budgetTypeDefault": "Por defecto ({type})",
       "transferAuto": "Auto (desde la cuenta)",
@@ -4799,7 +4802,11 @@
         "zoomLevel": "Nivel de zoom",
         "fit": "Ajustar a la pantalla",
         "linked": "Movimiento vinculado",
-        "download": "Descargar"
+        "download": "Descargar",
+        "openPdf": "Abrir PDF",
+        "pdfTitle": "Documento PDF",
+        "pdfHint": "Vista previa no disponible para PDF. Ábrelo en una pestaña aparte.",
+        "uploadFailed": "No se pudo subir el recibo. Usa una imagen PNG, JPG o WEBP o un PDF de hasta 10 MB."
       },
       "budgetType": {
         "needs": "Necesidad",
@@ -4816,6 +4823,7 @@
         "savingsGoal": "Meta de ahorro",
         "note": "Nota",
         "fundsMonth": "Disponible en",
+        "budgetMonth": "Cuenta en",
         "receipt": "Recibo",
         "debt": "Deuda",
         "otherAccount": "Otra cuenta",
@@ -4923,6 +4931,7 @@
       "receivedInYear": "Se recibieron {amount} en {year}",
       "chooseDebt": "¿A qué deuda pertenece?",
       "fundsAutomaticInline": "automático",
+      "budgetMonthAutomaticInline": "según la fecha real",
       "monthClosed": "Ese mes está cerrado. Reábrelo en Cierre de mes.",
       "actionFailed": "No se pudo completar la acción. Inténtalo de nuevo.",
       "forClear": "Quitar",

@@ -8,6 +8,7 @@ import { Amount } from "@/components/clear/amount";
 import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Pressable } from "@/components/ui/pressable";
 import { isTaggableExpense, type SpendTagLite } from "@/lib/spend-tag-shared";
+import { isSavingsCategory } from "@/lib/money-kind";
 import { formatEur } from "@/lib/format";
 import { isValidISODate } from "@/lib/date-valid";
 import { resolveTransactionIcon } from "@/lib/auto-brand";
@@ -55,11 +56,21 @@ function rowTags(row: TransactionRow, tr: T, locale: string): Tag[] {
   if (row.isSplit) tags.push({ key: "split", label: tr("tags.split"), tone: "bg-clear-lilac text-clear-lilac-ink", dot: "bg-clear-lilac-ink" });
   if (row.recurringItemId != null) tags.push({ key: "recurring", label: tr("tags.recurring"), tone: "bg-clear-sky text-clear-sky-ink", dot: "bg-clear-info-fill" });
   if (row.excludeFromReports) tags.push({ key: "excluded", label: tr("tags.notInReports"), tone: "bg-clear-stone text-clear-stone-ink", dot: "bg-clear-muted" });
-  // The salary received in the last days of the month is the next month's money: the
-  // month it counts in, wherever the row itself shows up (lib/funding-month.ts).
-  if (row.direction === "income" && row.fundsMonth) {
-    const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${row.fundsMonth}-01T12:00:00`));
-    tags.push({ key: "fundsMonth", label: tr("tags.fundsMonth", { month }), tone: "bg-clear-butter text-clear-butter-ink", dot: "bg-clear-warning-fill" });
+  // The salary received in the last days of the month is the next month's money, and a
+  // spending expense can be filed in another budget month by hand: the month it counts
+  // in, wherever the row itself shows up (lib/funding-month.ts). A savings row is money
+  // set aside, not spent: it never shows one.
+  const budgetMonth =
+    (row.direction === "income" || (row.direction === "expense" && !!row.fundsMonthManual)) &&
+    !row.isInternalTransfer &&
+    !row.isReimbursement &&
+    !isSavingsCategory(row.categoryGroup)
+      ? row.fundsMonth
+      : null;
+  if (budgetMonth) {
+    const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(`${budgetMonth}-01T12:00:00`));
+    const label = row.direction === "expense" ? tr("tags.budgetMonth", { month }) : tr("tags.fundsMonth", { month });
+    tags.push({ key: "fundsMonth", label, tone: "bg-clear-butter text-clear-butter-ink", dot: "bg-clear-warning-fill" });
   }
   return tags;
 }

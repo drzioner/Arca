@@ -1,7 +1,8 @@
 // The month a movement's money is available in (docs/money-semantics.md): the salary
-// paid in the last days of December pays for January, and the screens say so. Only
-// income uses this; expenses, savings, transfers, reimbursements and every balance,
-// cash-flow, forecast and reconciliation figure keep the real date.
+// paid in the last days of December pays for January, and the screens say so. A
+// spending expense can also be filed in another month by hand (never automatically);
+// savings, transfers, reimbursements and every balance, cash-flow, forecast and
+// reconciliation figure keep the real date.
 //
 // One shared rule, one shared recalculation: a movement gets its funds month when it is
 // created or edited, and `recalculateAllIncomeFundsMonths` runs after every write that
@@ -15,6 +16,8 @@ import { db } from "@/db";
 import { categories, recurringItems, transactions } from "@/db/schema";
 import { getIncomeFundingConfig } from "@/lib/app-settings";
 import { computeFundsMonth, SALARY_CONFIG_KEYS } from "@/lib/funding-month-rule";
+import { isInternalTransferExpr } from "@/lib/internal-transfers";
+import { isSavingsCategory } from "@/lib/money-kind";
 
 export {
   computeFundsMonth,
@@ -66,7 +69,11 @@ interface StoredRow {
   direction: string;
   fundsMonth: string | null;
   fundsMonthManual: boolean;
+  isReimbursement: boolean;
+  isInternalTransfer: boolean;
   categoryConfigKey: string | null;
+  /** categories.group of the row's own category: "savings" for money set aside. */
+  categoryGroup: string | null;
   itemType: string | null;
   itemCategoryId: number | null;
   itemFundingMode: string | null;
@@ -74,11 +81,13 @@ interface StoredRow {
 
 /**
  * The one funds-month recalculation (lib/funding-month.ts): idempotent, over the given
- * rows or over the whole table. A manual value (funds_month_manual) on an income row is
- * never touched; a non-income row keeps nothing (its money counts by its real date, and
- * both fields are cleared); a row dated before income_funding_since keeps NULL — history
- * never moves, however often rules, imports or recurring items are edited. Called after
- * every write that can change a category, a recurring link, a direction or the rule.
+ * rows or over the whole table. A manual value (funds_month_manual) on an income row or
+ * on a spending expense is never touched; any other non-income row keeps nothing (its
+ * money counts by its real date, and both fields are cleared); a savings expense keeps
+ * nothing either (its money is set aside, not spent); a row dated before
+ * income_funding_since keeps NULL — history never moves, however often rules, imports
+ * or recurring items are edited. Called after every write that can change a category, a
+ * recurring link, a direction or the rule.
  */
 async function recalculate(rows: StoredRow[], config: { days: number; weekendRollback: boolean; since: string | null }): Promise<void> {
   // The recurring items' categories come in a second pass (a second alias of categories).
@@ -92,6 +101,24 @@ async function recalculate(rows: StoredRow[], config: { days: number; weekendRol
     const item = row.itemType
       ? { type: row.itemType, categoryId: row.itemCategoryId, categoryConfigKey: row.itemCategoryId != null ? (configKeyOf.get(row.itemCategoryId) ?? null) : null, fundingMode: row.itemFundingMode }
       : null;
+    if (row.direction === "expense" && isSavingsCategory(row.categoryGroup)) {
+      // A savings expense's money is set aside, not spent: it never has a funds
+      // month, and a stale one (hand-picked or not) goes, so no dead pill is left.
+      if (row.fundsMonth != null || row.fundsMonthManual) {
+        await db.update(transactions).set({ fundsMonth: null, fundsMonthManual: false }).where(eq(transactions.id, row.id));
+      }
+      continue;
+    }
+    if (row.isReimbursement || row.isInternalTransfer) {
+      // A reimbursement or internal transfer never gets an automatic funds month; a
+      // hand-picked one is still kept (the readers ignore it for those kinds anyway).
+      if (row.fundsMonthManual) continue;
+      if (row.fundsMonth != null) {
+        await db.update(transactions).set({ fundsMonth: null }).where(eq(transactions.id, row.id));
+      }
+      continue;
+    }
+    if (row.direction === "expense" && row.fundsMonthManual) continue; // "Cuenta en" picked by hand: never recalculated.
     if (row.direction !== "income") {
       // Money that stopped being income counts by its date again: clear both fields.
       if (row.fundsMonth != null || row.fundsMonthManual) {
@@ -122,7 +149,10 @@ async function loadRows(ids: number[] | null): Promise<StoredRow[]> {
       direction: transactions.direction,
       fundsMonth: transactions.fundsMonth,
       fundsMonthManual: transactions.fundsMonthManual,
+      isReimbursement: transactions.isReimbursement,
+      isInternalTransfer: isInternalTransferExpr,
       categoryConfigKey: categories.configKey,
+      categoryGroup: categories.group,
       itemType: recurringItems.type,
       itemCategoryId: recurringItems.categoryId,
       itemFundingMode: recurringItems.fundingMode,
@@ -156,11 +186,12 @@ export async function resolveFundsMonthForWrite(input: {
   date: string;
   categoryId: number | null;
   recurringItemId: number | null;
-  /** A "Disponible en" pick from the form: the month, or null for "back to automatic". */
+  /** A "Disponible en" / "Cuenta en" pick from the form: the month, or null for "back to automatic". */
   manual?: { fundsMonth: string | null } | null;
 }): Promise<{ fundsMonth: string | null; fundsMonthManual: boolean }> {
   if (input.manual) {
     if (!input.manual.fundsMonth) return { fundsMonth: null, fundsMonthManual: false };
+    if (input.direction !== "income" && input.direction !== "expense") return { fundsMonth: null, fundsMonthManual: false };
     return { fundsMonth: input.manual.fundsMonth, fundsMonthManual: true };
   }
   if (input.direction !== "income") return { fundsMonth: null, fundsMonthManual: false };

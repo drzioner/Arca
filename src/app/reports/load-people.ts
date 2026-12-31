@@ -200,7 +200,7 @@ export async function getPeopleData(
 
   for (const m of history.movements) {
     if (!isSpendingKind(m.kind)) continue;
-    const month = financialMonthForDate(m.date, financialMonth);
+    const month = financialMonthForDate(m.periodDate, financialMonth);
     const bucket = byMonth.get(month);
     if (!bucket) continue;
     const key = tagBucketKey(m.spendTagId != null && validTagIds.has(m.spendTagId) ? m.spendTagId : null);

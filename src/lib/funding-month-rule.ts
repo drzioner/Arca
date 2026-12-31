@@ -90,12 +90,13 @@ export function computeFundsMonth({ date, salaryLike, fundingMode, days, weekend
 }
 
 /**
- * The day an income row counts on for period selection (money-flow.ts): its real date
- * when that date already lies inside the financial period that contains the 1st of the
- * funding month (a "same month" pick keeps its day: a 5 December income chosen as
- * December's counts on the 5th), else the 1st of the funding month. Either day sits in
- * the period that contains the funding month's 1st, so a stored month never changes
- * period when the start-day setting does.
+ * The day an income row (or a spending expense whose budget month was picked by hand)
+ * counts on for period selection (money-flow.ts): its real date when that date already
+ * lies inside the financial period that contains the 1st of the funding month (a "same
+ * month" pick keeps its day: a 5 December income chosen as December's counts on the
+ * 5th), else the 1st of the funding month. Either day sits in the period that contains
+ * the funding month's 1st, so a stored month never changes period when the start-day
+ * setting does.
  */
 export function fundsPeriodDate(date: string, fundsMonth: string | null, financialMonth: FinancialMonthConfig): string {
   if (fundsMonth == null) return date;
@@ -123,17 +124,31 @@ export function fundsMonthCandidates(from: string | null, to: string | null): st
 }
 
 /** Whether one row counts in [from, to]: the activity list shows exactly the rows whose
- * real date is in the range, plus income rows whose effective period date is. The SQL
- * fetch is a superset; this narrows it back. */
+ * real date is in the range, plus income rows and hand-filed spending expenses whose
+ * effective period date is. The SQL fetch is a superset; this narrows it back. */
 export function rowCountsInPeriod(
-  row: { date: string; direction: string; fundsMonth: string | null },
+  row: {
+    date: string;
+    direction: string;
+    fundsMonth: string | null;
+    fundsMonthManual?: boolean | number | null;
+    isReimbursement?: boolean | number | null;
+    isInternalTransfer?: boolean | number | null;
+    categoryGroup?: string | null;
+  },
   from: string | null,
   to: string | null,
   financialMonth: FinancialMonthConfig,
 ): boolean {
   const datedIn = (from == null || row.date >= from) && (to == null || row.date <= to);
   if (datedIn) return true;
-  if (row.direction !== "income" || row.fundsMonth == null) return false;
+  if (row.isReimbursement || row.isInternalTransfer || row.categoryGroup === "savings") return false;
+  // An expense only uses a stored funds month when the owner set it by hand: a missing
+  // flag is not a hand-pick, so a stale stored month never moves spending.
+  const usesFundsMonth =
+    row.direction === "income" ||
+    (row.direction === "expense" && row.fundsMonthManual === true);
+  if (!usesFundsMonth || row.fundsMonth == null) return false;
   const day = fundsPeriodDate(row.date, row.fundsMonth, financialMonth);
   return (from == null || day >= from) && (to == null || day <= to);
 }

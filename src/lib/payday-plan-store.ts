@@ -195,9 +195,9 @@ async function computeCushionTracking(input: {
       : Promise.resolve([] as RawTxForCushion[]),
     earlierPlans.length > 0
       ? loadMovements({ from: earliestDate, to: input.today, includeFundingElsewhere: true }).then((r) =>
-          r.movements.filter((m) => m.kind === "saved"),
+          r.movements.filter((m) => m.inPeriod && m.kind === "saved"),
         )
-      : Promise.resolve(input.cycleMovements.filter((m) => m.kind === "saved")),
+      : Promise.resolve(input.cycleMovements.filter((m) => m.inPeriod && m.kind === "saved")),
   ]);
 
   const countedAccounts = new Set(bankRows.map((b) => b.accountNumber).filter((v): v is string => !!v));

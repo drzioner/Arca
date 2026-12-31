@@ -141,7 +141,7 @@ export async function getBudgetData(
   const byBudgetType: Record<BudgetPart, number> = { nodig: totals.needs, schulden: totals.commitments, willen: totals.wants, sparen: totals.saved };
 
   const catBudgetTypeById = new Map(allExpenseCats.map((cat) => [cat.id, cat.budgetType]));
-  const dailySplit = getDailyBucketSplit(movements.map((m) => ({ ...m, outOfReports: !isSpendingKind(m.kind) && m.kind !== "saved" })), catBudgetTypeById, start, end);
+  const dailySplit = getDailyBucketSplit(movements.map((m) => ({ ...m, date: m.periodDate, outOfReports: !isSpendingKind(m.kind) && m.kind !== "saved" })), catBudgetTypeById, start, end);
 
   return { income: totals.income, byBudgetType, targetRows: catRows, dailySplit, month };
 }

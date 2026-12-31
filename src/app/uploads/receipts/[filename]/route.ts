@@ -13,6 +13,7 @@ const CONTENT_TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  pdf: "application/pdf",
 };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ filename: string }> }) {
@@ -36,12 +37,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ file
 
   try {
     const buffer = await readFile(/*turbopackIgnore: true*/ path.join(getReceiptsDir(), filename));
-    return new NextResponse(new Uint8Array(buffer), {
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "private, max-age=31536000, immutable",
-      },
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Cache-Control": "private, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    };
+    // A PDF opens in its own tab: next.config.ts keeps X-Frame-Options DENY and
+    // frame-ancestors 'none', so the viewer never embeds it in an iframe.
+    if (ext === "pdf") headers["Content-Disposition"] = 'inline; filename="receipt.pdf"';
+    return new NextResponse(new Uint8Array(buffer), { headers });
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

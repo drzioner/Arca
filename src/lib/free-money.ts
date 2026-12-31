@@ -263,7 +263,7 @@ async function computeFreeMoneyState(
   const variableIds = new Set(overview.categories.map((c) => c.categoryId));
   const spend = new Map<number, { nonRecurring: number; recurring: number }>();
   for (const move of cycle.movements) {
-    if (!isSpendingKind(move.kind) || move.categoryId == null || !variableIds.has(move.categoryId)) continue;
+    if (!move.inPeriod || !isSpendingKind(move.kind) || move.categoryId == null || !variableIds.has(move.categoryId)) continue;
     const entry = spend.get(move.categoryId) ?? { nonRecurring: 0, recurring: 0 };
     entry[move.recurring ? "recurring" : "nonRecurring"] += move.amount;
     spend.set(move.categoryId, entry);

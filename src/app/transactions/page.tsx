@@ -51,12 +51,13 @@ async function getTransactions(
   // While searching we deliberately look across every date so results aren't hidden
   // by the active month/date filter.
   if (from && to && !ignoreDateFilter) {
-    // A salary paid in the last days of a month funds the next one (lib/funding-month.ts):
-    // rows funding this period come in too, even though they are dated outside it. A
-    // funds month's period reaches one calendar month either side of the range's months,
-    // so the SQL takes that superset and the exact period date decides below. Over a
+    // A salary paid in the last days of a month funds the next one, and a spending
+    // expense may be filed in another month by hand (lib/funding-month.ts): rows
+    // funding this period come in too, even though they are dated outside it. A funds
+    // month's period reaches one calendar month either side of the range's months, so
+    // the SQL takes that superset and the exact period date decides below. Over a
     // range of years the superset is every stored month anyway: then the plain
-    // "income with a funds month" fetch is cheaper and the filter below still narrows.
+    // "with a funds month" fetch is cheaper and the filter below still narrows.
     const candidates = fundsMonthCandidates(from, to);
     const fundsMatch = candidates.length && candidates.length <= 24
       ? inArray(transactions.fundsMonth, candidates)
@@ -64,7 +65,12 @@ async function getTransactions(
     conditions.push(
       or(
         and(gte(transactions.date, from), lte(transactions.date, to)),
-        and(eq(transactions.direction, "income" as const), fundsMatch),
+        and(
+          inArray(transactions.direction, ["income", "expense"]),
+          fundsMatch,
+          // An expense only uses a stored funds month when the owner set it by hand.
+          or(eq(transactions.direction, "income"), eq(transactions.fundsMonthManual, true)),
+        ),
       ),
     );
   } else {
@@ -140,7 +146,8 @@ async function getTransactions(
       merchantIcon: merchants.icon,
       merchantColor: merchants.color,
       merchantName: merchants.name,
-      // The month the money is available in (income only), and whether it was set by hand.
+      // The month the money is available in (income) or counts in the budget (a
+      // spending expense), and whether it was set by hand.
       fundsMonth: transactions.fundsMonth,
       fundsMonthManual: transactions.fundsMonthManual,
       originalAmount: transactions.originalAmount,
@@ -158,7 +165,8 @@ async function getTransactions(
     .orderBy(orderFn(sortExpr), desc(transactions.id));
 
   // Exactly the rows the period shows: their real date in [from, to], or their money
-  // counting in it (an income row whose effective period date is in the range).
+  // counting in it (income, or a spending expense filed by hand, whose effective
+  // period date is in the range).
   const rows =
     from && to && !ignoreDateFilter && financialMonth
       ? rowsRaw.filter((row) => rowCountsInPeriod(row, from, to, financialMonth))
@@ -333,7 +341,7 @@ export default async function TransactionsPage({
     start: monthRange.from,
     end: monthRange.to,
     today,
-    spending: expenseRows,
+    spending: expenseRows.map((m) => ({ date: m.periodDate, amount: m.amount })),
     scheduled: upcomingStatuses.map((s) => ({ date: s.dueDate!, amount: Math.abs(s.amount ?? 0) })),
   });
 

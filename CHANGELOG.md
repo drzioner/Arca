@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.58.0 — 2026-12-30
+Recibos en PDF y mes de presupuesto para gastos
+
+### ✨ Novedades
+- **Recibos:** al adjuntar un recibo puedes elegir una foto de la galería, tomar una foto o subir un PDF. El PDF se abre en una pestaña aparte y se puede descargar como el resto.
+- **Recibos:** si la subida falla, el detalle del movimiento muestra un aviso claro en lugar de quedarse callado.
+- **Presupuesto:** un gasto puede contar en otro mes por decisión tuya, por ejemplo una compra del 30 de diciembre que quieres contar en enero. Su fecha real no cambia para saldos, conciliaciones, extractos ni emparejamiento de transferencias.
+- **Presupuesto:** una categoría de ahorro (dinero aparte, no gasto) no ofrece «Cuenta en» y nunca cuenta en otro mes.
+- **Actividad e Inicio:** el gasto movido a otro mes muestra «Cuenta en enero» (o el mes elegido).
+
 ## 1.57.0 — 2026-12-29
 Inicio de sesión con Pocket ID (OIDC nativo)
 

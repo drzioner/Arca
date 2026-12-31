@@ -99,8 +99,8 @@ export async function loadTrends({
 
   const rows: (TrendsRow & { transactionId: number })[] = movements.map((m) => ({
     transactionId: m.transactionId,
-    // Income counts in the month its money is available in (its funding month's day 1);
-    // every other movement in the month of its real date.
+    // Income counts in the month its money is available in; a spending expense counts in
+    // its hand-picked budget month; everything else in the month of its real date.
     month: monthOf(m.periodDate),
     direction: m.direction,
     amount: m.amount,

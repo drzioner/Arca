@@ -18,7 +18,6 @@ import {
   IconArrowsLeftRight,
   IconBrandGoogle,
   IconBuildingStore,
-  IconCamera,
   IconChevronDown,
   IconChevronRight,
   IconChevronUp,
@@ -26,7 +25,9 @@ import {
   IconDots,
   IconEye,
   IconEyeOff,
+  IconFileTypePdf,
   IconLink,
+  IconPaperclip,
   IconPencil,
   IconPhoto,
   IconReceipt,
@@ -45,6 +46,7 @@ import { revertInternalTransferAction, setTransferAccountAction } from "@/app/ac
 import { useAccountTypeLabels } from "@/app/settings/account-edit-dialogs";
 import { PeopleMoneyDialog } from "@/components/people-money-dialog";
 import { isCashWithdrawalText } from "@/lib/money-choices";
+import { isSavingsCategory } from "@/lib/money-kind";
 import { Icon } from "@/components/icon";
 import { SpendTagChip } from "@/components/spend-tag-chip";
 import { Amount } from "@/components/clear/amount";
@@ -211,12 +213,13 @@ export function TransactionDetailPanel({
   const [provisional, setProvisional] = useState(!!row.isProvisional);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
-  // "Disponible en": the month the money is available in (income only; lib/funding-
-  // month.ts). Automatic until the owner picks one; a pick is never recalculated.
+  // "Disponible en" / "Cuenta en": the month the money is available in (income) or
+  // counts in the budget (a spending expense; lib/funding-month.ts). Automatic until
+  // the owner picks one; a pick is never recalculated.
   const [fundsMonth, setFundsMonth] = useState<string | null>(row.fundsMonth ?? null);
   const [fundsMonthManual, setFundsMonthManual] = useState(!!row.fundsMonthManual);
   const [fundsOpen, setFundsOpen] = useState(false);
-  const [actionError, setActionError] = useState<"failed" | "month_closed" | null>(null);
+  const [actionError, setActionError] = useState<"failed" | "month_closed" | "receipt_failed" | null>(null);
 
   async function patch(body: Record<string, unknown>): Promise<boolean> {
     setActionError(null);
@@ -546,6 +549,19 @@ export function TransactionDetailPanel({
     router.refresh();
   }
 
+  // The category the row is filed under right now (the panel's own pick wins over the
+  // stored one). A savings category is money set aside, not spent: no budget month.
+  const currentCategory = categories.find((c) => c.id === categoryId);
+  const currentCategoryGroup = currentCategory ? currentCategory.group : categoryId == null ? null : row.categoryGroup;
+  const showsBudgetMonth =
+    (row.direction === "income" || row.direction === "expense") &&
+    !row.isInternalTransfer &&
+    !row.isReimbursement &&
+    !isSavingsCategory(currentCategoryGroup);
+  const fundsLabel = row.direction === "expense" ? t("fields.budgetMonth") : t("fields.fundsMonth");
+  const fundsAutomaticChoice = row.direction === "expense" ? t("budgetMonthAutomatic") : t("fundsAutomatic");
+  const fundsAutomaticInline = row.direction === "expense" ? t("budgetMonthAutomaticInline") : t("fundsAutomaticInline");
+
   const rowIsCashWithdrawal =
     row.direction === "expense" &&
     (transferType === "cash_withdrawal" || isCashWithdrawalText(row.description, row.rawDescription));
@@ -597,14 +613,24 @@ export function TransactionDetailPanel({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setActionError(null);
     const form = new FormData();
     form.append("file", file);
     form.append("transactionId", String(row.id));
-    const res = await fetch("/api/transactions/receipt", { method: "POST", body: form });
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/transactions/receipt", { method: "POST", body: form });
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        if (typeof payload?.error === "string") console.warn("Receipt upload failed:", payload.error);
+        setActionError("receipt_failed");
+        return;
+      }
       const { receiptUrl: url } = await res.json();
       setReceiptUrl(url);
       router.refresh();
+    } catch (error) {
+      console.warn("Receipt upload failed:", error);
+      setActionError("receipt_failed");
     }
   }
 
@@ -688,7 +714,7 @@ export function TransactionDetailPanel({
           {t("menu.brandIcon")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => fileRef.current?.click()}>
-          <IconCamera className="size-4" />
+          <IconPaperclip className="size-4" />
           {receiptUrl ? t("actions.replaceReceipt") : t("actions.receipt")}
         </DropdownMenuItem>
         {receiptUrl && (
@@ -1145,13 +1171,13 @@ export function TransactionDetailPanel({
               <FieldRow label={t("fields.note")} onClick={() => setNoteOpen(true)}>
                 {notes ? <span className="truncate">{notes}</span> : <span className={mutedValue}>{t("addNote")}</span>}
               </FieldRow>
-              {row.direction === "income" && !row.isInternalTransfer && !row.isReimbursement && (
-                <FieldRow label={t("fields.fundsMonth")} onClick={() => setFundsOpen(true)}>
+              {showsBudgetMonth && (
+                <FieldRow label={fundsLabel} onClick={() => setFundsOpen(true)}>
                   {/* Always the month the money counts in: the stored one, or the row's own
                       month while nothing is stored (automatic). The mode says so too. */}
                   <span className="truncate">
                     {monthName(fundsMonth ?? row.date.slice(0, 7), locale)}
-                    {!(fundsMonthManual && fundsMonth) && <span className={mutedValue}> · {t("fundsAutomaticInline")}</span>}
+                    {!(fundsMonthManual && fundsMonth) && <span className={mutedValue}> · {fundsAutomaticInline}</span>}
                   </span>
                 </FieldRow>
               )}
@@ -1296,7 +1322,11 @@ export function TransactionDetailPanel({
       {header}
       {actionError && (
         <p role="alert" className="m-0 rounded-clear-tile bg-clear-peach px-3.5 py-2.5 text-[13px] font-semibold text-clear-peach-ink">
-          {actionError === "month_closed" ? t("monthClosed") : t("actionFailed")}
+          {actionError === "month_closed"
+            ? t("monthClosed")
+            : actionError === "receipt_failed"
+              ? t("receipt.uploadFailed")
+              : t("actionFailed")}
         </p>
       )}
       {tab === "summary" ? summary : details}
@@ -1319,7 +1349,7 @@ export function TransactionDetailPanel({
           <div className="sticky bottom-0 -mx-1 border-t border-clear-line bg-[var(--dialog-background)] px-1 pt-3 pb-[calc(0.5rem+var(--sab))]">{actionBar}</div>
         </div>
       )}
-      <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={uploadReceipt} />
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" className="hidden" onChange={uploadReceipt} />
 
       {/* ── dialogs ─────────────────────────────────────────────────────────── */}
       <SharedCategoryPickerSheet
@@ -1398,9 +1428,9 @@ export function TransactionDetailPanel({
         ))}
       </ChoiceDialog>
 
-      <ChoiceDialog open={fundsOpen} onOpenChange={setFundsOpen} title={t("fields.fundsMonth")} subtitle={txSubtitle}>
+      <ChoiceDialog open={fundsOpen} onOpenChange={setFundsOpen} title={fundsLabel} subtitle={txSubtitle}>
         <ChoiceRow active={!fundsMonthManual} onClick={() => saveFundsMonth(null)}>
-          {t("fundsAutomatic")}
+          {fundsAutomaticChoice}
         </ChoiceRow>
         {fundingChoices(row.date).map((month) => (
           <ChoiceRow key={month} active={fundsMonthManual && fundsMonth === month} onClick={() => saveFundsMonth(month)}>
@@ -2309,6 +2339,7 @@ function ReceiptViewer({
   const [zoom, setZoom] = useState(1);
   const ZOOMS = [1, 1.5, 2, 3, 4];
   const level = ZOOMS.indexOf(zoom);
+  const isPdf = !!url && /\.pdf(\?|$)/i.test(url);
   const roundBtn =
     "inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-clear-ground text-clear-ink transition-colors hover:bg-clear-line disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -2332,8 +2363,18 @@ function ReceiptViewer({
         </div>
 
         <div className="relative flex h-[52dvh] min-h-0 overflow-hidden rounded-clear-tile bg-clear-tile lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-[min(720px,82dvh)]">
-          <div className="clear-scrollbar flex min-h-0 flex-1 overflow-auto p-6 pb-20">
-            {url && (
+          <div className={cn("clear-scrollbar flex min-h-0 flex-1 overflow-auto p-6", isPdf ? "items-center justify-center" : "pb-20")}>
+            {url && (isPdf ? (
+              <div className="m-auto flex max-w-xs flex-col items-center gap-3 p-4 text-center">
+                <IconFileTypePdf className="size-20 text-clear-ember-text" stroke={1.5} aria-hidden />
+                <span className="text-[15px] font-bold text-clear-ink">{t("receipt.pdfTitle")}</span>
+                <span className="text-[13px] text-clear-muted">{t("receipt.pdfHint")}</span>
+                <a href={url} target="_blank" rel="noopener noreferrer" className={clearButtonVariants()}>
+                  <IconFileTypePdf aria-hidden />
+                  {t("receipt.openPdf")}
+                </a>
+              </div>
+            ) : (
               // eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt
               <img
                 src={url}
@@ -2341,34 +2382,36 @@ function ReceiptViewer({
                 className={cn("m-auto shadow-clear-dialog", zoom === 1 && "max-h-full max-w-full object-contain")}
                 style={zoom === 1 ? undefined : { width: `${zoom * 100}%`, maxWidth: "none" }}
               />
-            )}
+            ))}
           </div>
-          <div
-            role="toolbar"
-            aria-label={t("receipt.zoom")}
-            data-tip-anchor="receiptZoom"
-            className="absolute bottom-5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-clear-card p-1.5 shadow-clear-float"
-          >
-            <button type="button" onClick={() => setZoom(ZOOMS[level - 1])} disabled={level <= 0} aria-label={t("receipt.zoomOut")} className={roundBtn}>
-              <IconZoomOut className="size-[18px]" stroke={2} />
-            </button>
-            <output aria-label={t("receipt.zoomLevel")} className="min-w-[58px] text-center text-sm font-extrabold tabular-nums">
-              {Math.round(zoom * 100)}%
-            </output>
-            <button type="button" onClick={() => setZoom(ZOOMS[level + 1])} disabled={level >= ZOOMS.length - 1} aria-label={t("receipt.zoomIn")} className={roundBtn}>
-              <IconZoomIn className="size-[18px]" stroke={2} />
-            </button>
-            <span aria-hidden className="mx-1 h-6 w-px bg-clear-line" />
-            <button
-              type="button"
-              onClick={() => setZoom(1)}
-              aria-label={t("receipt.fit")}
-              title={t("receipt.fit")}
-              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink transition-opacity hover:opacity-90"
+          {!isPdf && (
+            <div
+              role="toolbar"
+              aria-label={t("receipt.zoom")}
+              data-tip-anchor="receiptZoom"
+              className="absolute bottom-5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-clear-card p-1.5 shadow-clear-float"
             >
-              <IconArrowsMinimize className="size-[18px]" stroke={2} />
-            </button>
-          </div>
+              <button type="button" onClick={() => setZoom(ZOOMS[level - 1])} disabled={level <= 0} aria-label={t("receipt.zoomOut")} className={roundBtn}>
+                <IconZoomOut className="size-[18px]" stroke={2} />
+              </button>
+              <output aria-label={t("receipt.zoomLevel")} className="min-w-[58px] text-center text-sm font-extrabold tabular-nums">
+                {Math.round(zoom * 100)}%
+              </output>
+              <button type="button" onClick={() => setZoom(ZOOMS[level + 1])} disabled={level >= ZOOMS.length - 1} aria-label={t("receipt.zoomIn")} className={roundBtn}>
+                <IconZoomIn className="size-[18px]" stroke={2} />
+              </button>
+              <span aria-hidden className="mx-1 h-6 w-px bg-clear-line" />
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                aria-label={t("receipt.fit")}
+                title={t("receipt.fit")}
+                className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-clear-primary text-clear-primary-ink transition-opacity hover:opacity-90"
+              >
+                <IconArrowsMinimize className="size-[18px]" stroke={2} />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-5 lg:col-start-2 lg:row-start-2 lg:px-3.5 lg:pb-3.5">
@@ -2384,7 +2427,7 @@ function ReceiptViewer({
               </a>
             )}
             <button type="button" onClick={onReplace} className={cn(clearButtonVariants({ variant: "secondary" }), "w-full")}>
-              <IconCamera aria-hidden />
+              <IconPaperclip aria-hidden />
               {t("actions.replaceReceipt")}
             </button>
             <button type="button" onClick={onRemove} className={cn(clearButtonVariants({ variant: "danger" }), "w-full")}>
@@ -2393,7 +2436,7 @@ function ReceiptViewer({
             </button>
           </div>
         </div>
-        <AnchoredTip id="receiptViewer" anchor="receiptZoom" active={open && !!url} />
+        <AnchoredTip id="receiptViewer" anchor="receiptZoom" active={open && !!url && !isPdf} />
       </DialogContent>
     </Dialog>
   );

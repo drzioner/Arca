@@ -106,14 +106,15 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   const dailyExpense = new Map<string, number>();
   const dailyIncome = new Map<string, number>();
   for (const r of relevant) {
+    // The daily income curve is cash (docs/money-semantics.md): income lands on the day
+    // it really arrived, even when its money counts in another month. Spending stays in
+    // the period it counts in, so a hand-filed expense lines up with its month's totals.
+    const day = isSpendingKind(r.kind) ? r.periodDate : r.date;
     const map = isSpendingKind(r.kind) ? dailyExpense : dailyIncome;
-    // The day-by-day curves are cash (docs/money-semantics.md): every movement lands on
-    // the day it really happened, income included, even when its money counts in another
-    // month. The period totals above keep the funding month.
-    map.set(r.date, (map.get(r.date) ?? 0) + r.amount);
+    map.set(day, (map.get(day) ?? 0) + r.amount);
   }
   const prevDailyExpense = new Map<string, number>();
-  for (const r of prevRelevant) if (r.direction === "expense") prevDailyExpense.set(r.date, (prevDailyExpense.get(r.date) ?? 0) + r.amount);
+  for (const r of prevRelevant) if (r.direction === "expense") prevDailyExpense.set(r.periodDate, (prevDailyExpense.get(r.periodDate) ?? 0) + r.amount);
 
   // Bills still due, by due date — expenses only, and only when they can belong to the
   // selection (no account is known for a bill, so an account filter leaves them out).
@@ -153,7 +154,7 @@ export async function getOverviewData(from: string, to: string, financialMonth: 
   // like the spending chip, not a few days of this one with the whole of the last.
   const prevSameDayEnd = ongoing ? shiftDate(prevFrom, Math.min(totals.elapsed, prevDays) - 1) : prevTo;
   const prevIncomeSoFar = prevRelevant.filter((r) => r.direction === "income" && r.periodDate <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
-  const prevExpenseSoFar = prevRelevant.filter((r) => r.direction === "expense" && r.date <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
+  const prevExpenseSoFar = prevRelevant.filter((r) => r.direction === "expense" && r.periodDate <= prevSameDayEnd).reduce((s, r) => s + r.amount, 0);
 
   const { grain, ranges } = chartRanges(from, to);
   const sumRange = (map: Map<string, number>, r: { from: string; to: string }) => {

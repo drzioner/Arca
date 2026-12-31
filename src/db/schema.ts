@@ -184,14 +184,17 @@ export const transactions = sqliteTable("transactions", {
   // while the transaction has no category; cleared when it gets one.
   aiSuggestedCategoryId: integer("ai_suggested_category_id").references(() => categories.id, { onDelete: "set null" }),
   // The calendar month (YYYY-MM) this movement's money is available in: the salary paid
-  // in the last days of December pays for January. Only income uses it (lib/
-  // funding-month.ts); every other movement counts by its real date. NULL = its own
+  // in the last days of December pays for January. Income uses it automatically or by
+  // hand; a spending expense can get one by hand ("Cuenta en") so it counts in another
+  // budget month while keeping its real date for balances and reconciliation. Transfers,
+  // reimbursements and savings never use it (lib/funding-month.ts). NULL = its own
   // month: legacy rows keep counting by date, and income that funds its own month stays
   // NULL so changing the financial-month start day never moves historical totals.
   fundsMonth: text("funds_month"),
-  // true = the owner picked that month by hand ("Disponible en" in the detail panel):
-  // it is never recalculated, while an automatic one is whenever date, category or the
-  // recurring link changes (src/lib/funding-month.ts).
+  // true = the owner picked that month by hand ("Disponible en" for income, "Cuenta en"
+  // for a spending expense, in the detail panel): it is never recalculated, while an
+  // automatic income month is whenever date, category or the recurring link changes
+  // (src/lib/funding-month.ts).
   fundsMonthManual: integer("funds_month_manual", { mode: "boolean" }).notNull().default(false),
   // Optional "For" tag: who the expense is for (at most one). Deleted tags leave rows
   // untagged (ON DELETE SET NULL). `spendTagManual` locks in user choices (including

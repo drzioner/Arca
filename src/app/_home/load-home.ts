@@ -70,6 +70,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
         merchantIcon: merchants.icon,
         merchantColor: merchants.color,
         fundsMonth: transactions.fundsMonth,
+        fundsMonthManual: transactions.fundsMonthManual,
       })
       .from(transactions)
       .leftJoin(categories, eq(transactions.categoryId, categories.id))
@@ -93,7 +94,8 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
   const fixed = roundToCents(inPeriod.filter((m) => m.recurring && isSpendingKind(m.kind)).reduce((sum, m) => sum + m.amount, 0));
   const byMonth = new Map<string, { income: number; expense: number }>();
   // Every expense, for the hero's pace line (lib/safe-to-spend decides what counts).
-  const expenses: SpendEntry[] = spending.map((m) => ({ date: m.date, amount: m.amount, categoryId: m.categoryId, recurring: m.recurring }));
+  // A hand-filed expense sits on its budget period's day, like the period totals.
+  const expenses: SpendEntry[] = spending.map((m) => ({ date: m.periodDate, amount: m.amount, categoryId: m.categoryId, recurring: m.recurring }));
   // Money in and out per day of the period, for the Money flow chart. The curve is cash:
   // income lands on the day it arrived (docs/money-semantics.md), even when its money
   // counts in another month; the month bars below keep the funding month.
@@ -107,7 +109,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
       flowDay[incoming ? "in" : "out"] += m.amount;
       flow.set(m.date, flowDay);
     }
-    const day = incoming ? m.periodDate : m.date;
+    const day = m.periodDate;
     if (day >= chartFrom && day <= chartTo) {
       const month = financialMonthForDate(day, financialMonth);
       const bar = byMonth.get(month) ?? { income: 0, expense: 0 };

@@ -65,10 +65,17 @@ describe("POST /api/transactions", () => {
     expect(row).toMatchObject({ fundsMonth: "2026-12", fundsMonthManual: true });
   });
 
-  it("refuses funds-month fields on an expense", async () => {
+  it("stores a hand-picked funds month for a spending expense, and refuses it on transfers and reimbursements", async () => {
     const expense = { ...incomeBody(), direction: "expense" };
-    expect((await post({ ...expense, fundsMonth: "2026-12", fundsMonthManual: true })).status).toBe(400);
-    expect((await post({ ...expense, fundsMonth: null, fundsMonthManual: false })).status).toBe(400);
+    const res = await post({ ...expense, fundsMonth: "2026-12", fundsMonthManual: true });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ fundsMonth: "2026-12", fundsMonthManual: true });
+    const automatic = await post({ ...expense, fundsMonth: null, fundsMonthManual: false });
+    expect(automatic.status).toBe(201);
+    expect(await automatic.json()).toMatchObject({ fundsMonth: null, fundsMonthManual: false });
+    expect((await post({ ...expense, fundsMonth: "2026-12", fundsMonthManual: true, isManualTransfer: true })).status).toBe(400);
+    expect((await post({ ...incomeBody(), fundsMonth: "2026-12", fundsMonthManual: true, isReimbursement: true })).status).toBe(400);
+    expect((await post({ ...expense, fundsMonth: "2026-12" })).status).toBe(400);
   });
 
   it("refuses a funds month without its manual flag, and the other way round", async () => {
@@ -133,14 +140,36 @@ describe("PATCH /api/transactions", () => {
     expect(row).toMatchObject({ direction: "expense", fundsMonth: null, fundsMonthManual: false });
   });
 
-  it("refuses funds-month fields on an expense row, and an inconsistent pair", async () => {
+  it("stores a manual month on a spending expense, and refuses transfers, reimbursements and an inconsistent pair", async () => {
     const expense = await insert({ direction: "expense", categoryId: null });
-    expect((await patch({ id: expense, fundsMonth: "2027-01", fundsMonthManual: true })).status).toBe(400);
+    const stored = await patch({ id: expense, fundsMonth: "2027-01", fundsMonthManual: true });
+    expect(stored.status).toBe(200);
+    expect(await stored.json()).toMatchObject({ fundsMonth: "2027-01", fundsMonthManual: true });
+    const transfer = await insert({ direction: "expense", isManualTransfer: true });
+    expect((await patch({ id: transfer, fundsMonth: "2027-01", fundsMonthManual: true })).status).toBe(400);
+    const reimbursement = await insert({ direction: "income", isReimbursement: true });
+    expect((await patch({ id: reimbursement, fundsMonth: "2027-01", fundsMonthManual: true })).status).toBe(400);
+    expect((await patch({ id: expense, fundsMonth: "2027-01" })).status).toBe(400);
     const income = await insert();
     expect((await patch({ id: income, fundsMonth: "2027-01" })).status).toBe(400);
     expect((await patch({ id: income, fundsMonthManual: true })).status).toBe(400);
     // Back to automatic stays allowed.
     expect((await patch({ id: income, fundsMonth: null, fundsMonthManual: false })).status).toBe(200);
+  });
+
+  it("clears the month when a row becomes a reimbursement or transfer, or income flips to expense", async () => {
+    const reimbursement = await insert({ fundsMonth: "2027-01", fundsMonthManual: true });
+    const res = await patch({ id: reimbursement, isReimbursement: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ isReimbursement: true, fundsMonth: null, fundsMonthManual: false });
+    const transfer = await insert({ direction: "expense", fundsMonth: "2027-01", fundsMonthManual: true });
+    const resTransfer = await patch({ id: transfer, isManualTransfer: true });
+    expect(resTransfer.status).toBe(200);
+    expect(await resTransfer.json()).toMatchObject({ isManualTransfer: true, fundsMonth: null, fundsMonthManual: false });
+    const automatic = await insert({ date: "2026-12-30", fundsMonth: "2027-01", fundsMonthManual: false });
+    const flipped = await patch({ id: automatic, direction: "expense" });
+    expect(flipped.status).toBe(200);
+    expect(await flipped.json()).toMatchObject({ direction: "expense", fundsMonth: null, fundsMonthManual: false });
   });
 
   it("logs a hand-picked month so the undo puts the previous one back", async () => {

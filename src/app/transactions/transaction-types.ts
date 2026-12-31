@@ -60,8 +60,9 @@ export type TransactionRow = {
   spendTagManual?: boolean | number;
   spendTagName?: string | null;
   spendTagColor?: string | null;
-  // The month the money is available in (income only; lib/funding-month.ts): the label
-  // "available in January" on a salary received in the last days of the month.
+  // The month the money is available in (income) or counts in the budget (a spending
+  // expense picked by hand; lib/funding-month.ts): the label "available in January" on
+  // a salary received in the last days of the month, or "counts in January" on an expense.
   fundsMonth?: string | null;
   fundsMonthManual?: boolean | number;
   /** Foreign-currency alert conversion (lib/fx-trm.ts), when this row came from one. */
@@ -87,6 +88,8 @@ export type TransactionDetail = {
   categoryColor?: string | null;
   categoryIcon?: string | null;
   categoryBudgetType?: string | null;
+  /** categories.group of the row's category: "savings" for money set aside. */
+  categoryGroup?: string | null;
   budgetTypeOverride?: string | null;
   brandIcon?: string | null;
   brandIconColor?: string | null;
@@ -123,8 +126,9 @@ export type TransactionDetail = {
   spendTagManual?: boolean | number;
   spendTagName?: string | null;
   spendTagColor?: string | null;
-  /** The financial month an income counts in, when not the one it arrived in. */
+  /** The financial month an income counts in, when not the one it arrived in; or a spending expense's hand-picked budget month. */
   fundsMonth?: string | null;
+  fundsMonthManual?: boolean | number;
   originalAmount: number | null;
   originalCurrency: string | null;
   fxRate: number | null;

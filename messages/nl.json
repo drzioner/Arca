@@ -4610,7 +4610,8 @@
         "paidBack": "Terugbetaald",
         "booked": "Geboekt"
       },
-      "countsIn": "voor {month}"
+      "countsIn": "voor {month}",
+      "countsInBudget": "telt in {month}"
     },
     "accounts": {
       "title": "Rekeningstanden",
@@ -4719,7 +4720,8 @@
       "split": "Gesplitst",
       "recurring": "Vast",
       "notInReports": "Niet in rapporten",
-      "fundsMonth": "In {month}"
+      "fundsMonth": "In {month}",
+      "budgetMonth": "Telt in {month}"
     },
     "bulk": {
       "deselect": "Deselecteren"
@@ -4759,6 +4761,7 @@
       "notLinked": "Niet gekoppeld",
       "addNote": "Notitie toevoegen",
       "fundsAutomatic": "Automatisch",
+      "budgetMonthAutomatic": "Automatisch (echte datum)",
       "chooseGoal": "Kies een spaardoel",
       "budgetTypeDefault": "Standaard ({type})",
       "transferAuto": "Automatisch (van rekening)",
@@ -4799,7 +4802,11 @@
         "zoomLevel": "Zoomniveau",
         "fit": "Passend maken",
         "linked": "Gekoppelde transactie",
-        "download": "Downloaden"
+        "download": "Downloaden",
+        "openPdf": "Pdf openen",
+        "pdfTitle": "Pdf-document",
+        "pdfHint": "Geen voorbeeld voor pdf's. Open hem in een apart tabblad.",
+        "uploadFailed": "Kon de bon niet uploaden. Gebruik een PNG-, JPG- of WEBP-afbeelding of een pdf van maximaal 10 MB."
       },
       "budgetType": {
         "needs": "Nodig",
@@ -4816,6 +4823,7 @@
         "savingsGoal": "Spaardoel",
         "note": "Notitie",
         "fundsMonth": "Beschikbaar in",
+        "budgetMonth": "Telt in",
         "receipt": "Bon",
         "debt": "Schuld",
         "otherAccount": "Andere rekening",
@@ -4923,6 +4931,7 @@
       "receivedInYear": "{amount} ontvangen in {year}",
       "chooseDebt": "Bij welke schuld hoort het?",
       "fundsAutomaticInline": "automatisch",
+      "budgetMonthAutomaticInline": "op echte datum",
       "monthClosed": "Die maand is gesloten. Heropen hem bij Maandafsluiting.",
       "actionFailed": "Die actie is niet gelukt. Probeer het opnieuw.",
       "forClear": "Wissen",

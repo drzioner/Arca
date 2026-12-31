@@ -5,7 +5,7 @@ import { categories, merchants, recurringItems, spendTags, transactionSplits, tr
 import { getFinancialMonthConfig, getSharedCostMode } from "@/lib/app-settings";
 import { fundsMonthCandidates, fundsPeriodDate, offsetMonth } from "@/lib/funding-month";
 import { outOfReportsExpr, savedTransferExpr } from "@/lib/internal-transfers";
-import { moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
+import { isSpendingKind, moneyKind, moneyTotals, type MoneyKind, type MoneyTotals } from "@/lib/money-kind";
 import { isNequiHolderRow } from "@/lib/nequi-statement";
 import { loadNequiHolderNames } from "@/lib/transfer-pairs";
 import { isSalaryLikeIncome } from "@/lib/income-basis";
@@ -53,8 +53,9 @@ export interface Movement {
   /** Income that looks like salary money (lib/income-basis.ts), the basis of ratios. */
   salaryLike: boolean;
   /**
-   * The month the money is available in (YYYY-MM), income only; NULL for every other
-   * movement and for income that funds its own month (then it counts by its date).
+   * The month the money is available in (YYYY-MM): income, or a spending expense whose
+   * budget month the owner picked by hand. NULL for every other movement and for
+   * income that funds its own month (then it counts by its date).
    */
   fundsMonth: string | null;
   /** true = the owner picked that month by hand; never recalculated. */
@@ -91,24 +92,42 @@ export interface MovementFilter {
   includeFundingElsewhere?: boolean;
 }
 
-/** Whether one movement counts in [from, to]: income with a funds month on the day its
- * money counts (its real date when that lies in the funding month's period, else that
- * period's 1st), everything else on its real date. */
-function countsInPeriod(m: { kind: MoneyKind; date: string; fundsMonth: string | null }, from?: string, to?: string, financialMonth?: Awaited<ReturnType<typeof getFinancialMonthConfig>>): boolean {
-  const day = fundsPeriodDate(m.date, m.kind === "income" ? m.fundsMonth : null, financialMonth ?? { defaultStartDay: 1 });
+/** Whether one movement counts in [from, to]: income, or a spending expense with a
+ * hand-picked budget month, on the day that month counts (its real date when that lies
+ * in the month's period, else that period's 1st); everything else on its real date. */
+function countsInPeriod(
+  m: { kind: MoneyKind; direction: string; date: string; fundsMonth: string | null; fundsMonthManual: boolean },
+  from?: string,
+  to?: string,
+  financialMonth?: Awaited<ReturnType<typeof getFinancialMonthConfig>>,
+): boolean {
+  const fundsMonth =
+    m.kind === "income"
+      ? m.fundsMonth
+      : m.direction === "expense" && isSpendingKind(m.kind) && m.fundsMonthManual
+        ? m.fundsMonth
+        : null;
+  const day = fundsPeriodDate(m.date, fundsMonth, financialMonth ?? { defaultStartDay: 1 });
   return (from == null || day >= from) && (to == null || day <= to);
 }
 
 /** Every movement in the period, split parts apart, in the shared-cost mode that is set. */
 export async function loadMovements({ from, to, categoryIds, accounts, merchant, text, includeFundingElsewhere }: MovementFilter) {
   const [netReimbursements, financialMonth] = await Promise.all([getSharedCostMode(), getFinancialMonthConfig()]);
-  // Income with a stored funds month can count in the period while dated outside it
-  // (the December salary that is January's money), so the window fetches both: rows
-  // dated in the period and rows funding it. The funds month's own period reaches one
-  // calendar month either side of the range's months, so the SQL takes that superset
-  // and the exact period date (the rule above) decides below. Rows funding another
-  // period are dropped unless includeFundingElsewhere keeps them for a labelled list.
-  const fundsIncome = and(eq(transactions.direction, "income"), isNotNull(transactions.fundsMonth));
+  // Income, and spending expenses with a hand-picked budget month, can count in the
+  // period while dated outside it (a December salary that is January's money, or a
+  // 30 December purchase filed in January), so the window fetches both: rows dated in
+  // the period and rows funding it. The funds month's own period reaches one calendar
+  // month either side of the range's months, so the SQL takes that superset and the
+  // exact period date (the rule above) decides below. Rows funding another period are
+  // dropped unless includeFundingElsewhere keeps them for a labelled list.
+  const fundsRows = and(
+    inArray(transactions.direction, ["income", "expense"]),
+    isNotNull(transactions.fundsMonth),
+    // An expense only uses a stored funds month when the owner set it by hand; a stale
+    // non-manual value never moves spending.
+    or(eq(transactions.direction, "income"), eq(transactions.fundsMonthManual, true)),
+  );
   const dateCondition =
     from != null && to != null
       ? and(gte(transactions.date, from), lte(transactions.date, to))
@@ -119,11 +138,11 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
           : undefined;
   const fundsCondition =
     from != null && to != null
-      ? and(fundsIncome, inArray(transactions.fundsMonth, fundsMonthCandidates(from, to)))
+      ? and(fundsRows, inArray(transactions.fundsMonth, fundsMonthCandidates(from, to)))
       : from != null
-        ? and(fundsIncome, gte(transactions.fundsMonth, offsetMonth(from.slice(0, 7), -1)))
+        ? and(fundsRows, gte(transactions.fundsMonth, offsetMonth(from.slice(0, 7), -1)))
         : to != null
-          ? and(fundsIncome, lte(transactions.fundsMonth, offsetMonth(to.slice(0, 7), 1)))
+          ? and(fundsRows, lte(transactions.fundsMonth, offsetMonth(to.slice(0, 7), 1)))
           : undefined;
   let rows = await db
     .select({
@@ -217,7 +236,12 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       knownIncome: !!row.knownIncome,
       pendingOwnMove,
     });
-    const fundsMonth = kind === "income" ? (row.fundsMonth ?? null) : null;
+    const fundsMonth =
+      kind === "income"
+        ? (row.fundsMonth ?? null)
+        : a.direction === "expense" && isSpendingKind(kind) && row.fundsMonthManual
+          ? (row.fundsMonth ?? null)
+          : null;
     const periodDate = fundsPeriodDate(a.date, fundsMonth, financialMonth);
     const salaryLike = isSalaryLikeIncome({
       kind,
@@ -246,9 +270,14 @@ export async function loadMovements({ from, to, categoryIds, accounts, merchant,
       recurring: row.recurringItemId != null,
       salaryLike,
       fundsMonth,
-      fundsMonthManual: row.fundsMonthManual,
+      fundsMonthManual: fundsMonth != null && row.fundsMonthManual,
       periodDate,
-      inPeriod: countsInPeriod({ kind, date: a.date, fundsMonth: row.fundsMonth ?? null }, from, to, financialMonth),
+      inPeriod: countsInPeriod(
+        { kind, direction: a.direction, date: a.date, fundsMonth: row.fundsMonth ?? null, fundsMonthManual: row.fundsMonthManual },
+        from,
+        to,
+        financialMonth,
+      ),
     };
   });
   if (categoryIds?.length) {

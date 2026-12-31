@@ -21,6 +21,7 @@ import { removeCounterpartForOriginal, syncManualCounterpart } from "@/lib/manua
 import { deleteTransactionsAtomic } from "@/lib/delete-transactions";
 import { isValidFundsMonth, recalculateFundsMonths, resolveFundsMonthForWrite } from "@/lib/funding-month";
 import { isMonthClosedError } from "@/lib/month-closed";
+import { isSavingsCategory } from "@/lib/money-kind";
 import { afterStored } from "@/lib/provisional-charges";
 import { monthClosedResponse } from "@/lib/month-closed-response";
 import { getLockedTransactionIds, isDateMonthClosed, isTransactionMonthClosed } from "@/lib/month-lock";
@@ -60,8 +61,8 @@ const WRITABLE_FIELDS = [
   "recurringItemId",
   "transferType",
   "spendTagId",
-  // The month the money is available in (income only; lib/funding-month.ts), with the
-  // flag saying the owner picked it by hand.
+  // The month the money is available in (income) or counts in the budget (a spending
+  // expense; lib/funding-month.ts), with the flag saying the owner picked it by hand.
   "fundsMonth",
   "fundsMonthManual",
 ] as const;
@@ -124,7 +125,7 @@ function pickWritable(body: unknown): TransactionPatch | null {
     data.budgetTypeOverride = toBudgetPart(data.budgetTypeOverride);
     if (data.budgetTypeOverride === undefined) throw new Error("Unknown budget type.");
   }
-  // "Disponible en" (income only): a whole month, or null to go back to automatic.
+  // "Disponible en" / "Cuenta en" (income or a spending expense): a whole month, or null to go back to automatic.
   if (data.fundsMonth !== undefined && data.fundsMonth !== null && !isValidFundsMonth(data.fundsMonth)) {
     throw new Error("Invalid funds month.");
   }
@@ -154,6 +155,13 @@ async function accountProblem(data: TransactionPatch): Promise<string | null> {
 }
 
 type ProtectedRow = { date: string; amount: number; direction: string; account: string | null; categoryId: number | null };
+
+/** The group of a category: "income", "savings" or "" (spending). */
+async function categoryGroupOf(categoryId: number | null): Promise<string | null> {
+  if (categoryId == null) return null;
+  const [row] = await db.select({ group: categories.group }).from(categories).where(eq(categories.id, categoryId)).limit(1);
+  return row?.group ?? null;
+}
 
 function changesProtected(row: ProtectedRow, data: TransactionPatch): boolean {
   if (data.date !== undefined && data.date !== row.date) return true;
@@ -381,6 +389,29 @@ async function handlePatch(req: NextRequest) {
       data.spendTagId = null;
       data.spendTagSource = null;
     }
+    // A funds month is one row at a time: the UI never sets it in bulk, and the
+    // per-row rules (transfers, reimbursements, savings) can't be checked for a
+    // whole selection at once.
+    if (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined) {
+      return NextResponse.json({ error: "Funds month must be updated one transaction at a time." }, { status: 400 });
+    }
+    const nonBudgetDirection = data.direction !== undefined && data.direction !== "income" && data.direction !== "expense";
+    const becameInternal = data.isReimbursement === true || data.isManualTransfer === true;
+    if (nonBudgetDirection || becameInternal) {
+      data.fundsMonth = null;
+      data.fundsMonthManual = false;
+    }
+    // The rows whose direction this bulk update changes: their funds month goes, like
+    // in a single update, because their money counts by its own date again.
+    const directionChangedIds =
+      typeof data.direction === "string"
+        ? (await db
+            .select({ id: transactions.id, direction: transactions.direction })
+            .from(transactions)
+            .where(inArray(transactions.id, ids)))
+            .filter((r) => r.direction !== data.direction)
+            .map((r) => r.id)
+        : [];
     // A category move goes in the change log: each row's previous category and manual
     // flag, and the splits the move removes.
     let moveEntry: ActivityEntryInput | null = null;
@@ -399,6 +430,13 @@ async function handlePatch(req: NextRequest) {
       .set({ ...data, ...clearAiPick(data.categoryId) })
       .where(inArray(transactions.id, ids))
       .returning({ id: transactions.id });
+    // The rows that changed direction lose their funds month (and its manual flag).
+    if (directionChangedIds.length > 0) {
+      await db
+        .update(transactions)
+        .set({ fundsMonth: null, fundsMonthManual: false })
+        .where(inArray(transactions.id, directionChangedIds));
+    }
     // A date, category or recurring link change recalculates the automatic funds months.
     if (FUNDS_TRIGGERS.some((key) => data[key] !== undefined)) await recalculateFundsMonths(ids);
     if (retags(data)) await autoTagSpendFor(ids);
@@ -472,23 +510,41 @@ async function handlePatch(req: NextRequest) {
       direction: transactions.direction,
       isReimbursement: transactions.isReimbursement,
       isInternalTransfer: isInternalTransferExpr,
+      categoryId: transactions.categoryId,
+      categoryGroup: categories.group,
       fundsMonth: transactions.fundsMonth,
       fundsMonthManual: transactions.fundsMonthManual,
     })
     .from(transactions)
+    .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .where(eq(transactions.id, id))
     .limit(1);
 
-  // "Disponible en" belongs to income only: on an expense row (or one that is becoming
-  // one) the fields are rejected — the server clears them when the direction changes.
+  // A funds month belongs to income and to spending expenses picked by hand; never to
+  // an internal transfer, a reimbursement or another kind of movement.
   const effectiveDirection = data.direction ?? existing?.direction;
-  if (effectiveDirection !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
-    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  const effectiveReimbursement = data.isReimbursement ?? existing?.isReimbursement;
+  const effectiveTransfer =
+    data.isManualTransfer === true ? true : data.notTransfer === true ? false : !!existing?.isInternalTransfer;
+  // The category the row ends up under: the new one when the caller sets it, else the
+  // stored one. A savings category (money set aside) never has a budget month.
+  const effectiveCategoryGroup =
+    data.categoryId !== undefined
+      ? await categoryGroupOf(typeof data.categoryId === "number" ? data.categoryId : null)
+      : (existing?.categoryGroup ?? null);
+  const effectiveSavings = isSavingsCategory(effectiveCategoryGroup);
+  if ((data.fundsMonth !== undefined || data.fundsMonthManual !== undefined) && effectiveSavings) {
+    return NextResponse.json({ error: "A savings expense has no budget month: money set aside is saved, not spent." }, { status: 400 });
+  }
+  if (
+    (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined) &&
+    ((effectiveDirection !== "income" && effectiveDirection !== "expense") ||
+      effectiveReimbursement === true ||
+      effectiveTransfer)
+  ) {
+    return NextResponse.json({ error: "A funds month is only allowed on income and spending, not on transfers or reimbursements." }, { status: 400 });
   }
   if (typeof data.spendTagId === "number" && existing) {
-    const effectiveReimbursement = data.isReimbursement ?? existing.isReimbursement;
-    const effectiveTransfer =
-      data.isManualTransfer === true ? true : data.notTransfer === true ? false : !!existing.isInternalTransfer;
     if (
       !isTaggableExpense({
         direction: effectiveDirection ?? existing.direction,
@@ -506,7 +562,16 @@ async function handlePatch(req: NextRequest) {
     data.spendTagId = null;
     data.spendTagSource = null;
   }
-  if (data.direction !== undefined && data.direction !== "income") {
+  const directionChanged = data.direction !== undefined && existing != null && data.direction !== existing.direction;
+  const nonBudgetDirection = data.direction !== undefined && data.direction !== "income" && data.direction !== "expense";
+  const becameInternal = data.isReimbursement === true || data.isManualTransfer === true;
+  if (nonBudgetDirection || (directionChanged && data.fundsMonth === undefined) || becameInternal) {
+    data.fundsMonth = null;
+    data.fundsMonthManual = false;
+  }
+  // An expense that moves into a savings category is money set aside, not spent: both
+  // fields go, and the change goes in the log like any other funds-month change.
+  if (data.categoryId !== undefined && effectiveSavings && effectiveDirection === "expense") {
     data.fundsMonth = null;
     data.fundsMonthManual = false;
   }
@@ -681,9 +746,22 @@ async function handlePost(req: NextRequest) {
   if (typeof data.type !== "string" || !data.type) {
     return NextResponse.json({ error: "type is required." }, { status: 400 });
   }
-  // "Disponible en" belongs to income only: an expense can never carry one.
-  if (data.direction !== "income" && (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined)) {
-    return NextResponse.json({ error: "Only income has a funds month." }, { status: 400 });
+  // A funds month belongs to income and to spending expenses picked by hand; never to
+  // an internal transfer or a reimbursement.
+  if (
+    (data.direction !== "income" && data.direction !== "expense") ||
+    data.isReimbursement === true ||
+    data.isManualTransfer === true
+  ) {
+    if (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined) {
+      return NextResponse.json({ error: "A funds month is only allowed on income and spending, not on transfers or reimbursements." }, { status: 400 });
+    }
+  }
+  // A savings category is money set aside, not spent: it never has a budget month.
+  if (data.direction === "expense" && isSavingsCategory(await categoryGroupOf(data.categoryId ?? null))) {
+    if (data.fundsMonth !== undefined || data.fundsMonthManual !== undefined) {
+      return NextResponse.json({ error: "A savings expense has no budget month: money set aside is saved, not spent." }, { status: 400 });
+    }
   }
   // Derive the merchant unless the caller already picked one explicitly.
   if (data.merchantId === undefined) {

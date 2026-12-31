@@ -4610,7 +4610,8 @@
         "paidBack": "Paid back",
         "booked": "Booked"
       },
-      "countsIn": "for {month}"
+      "countsIn": "for {month}",
+      "countsInBudget": "counts in {month}"
     },
     "accounts": {
       "title": "Account balances",
@@ -4719,7 +4720,8 @@
       "split": "Split",
       "recurring": "Recurring",
       "notInReports": "Not in reports",
-      "fundsMonth": "In {month}"
+      "fundsMonth": "In {month}",
+      "budgetMonth": "Counts in {month}"
     },
     "bulk": {
       "deselect": "Deselect"
@@ -4759,6 +4761,7 @@
       "notLinked": "Not linked",
       "addNote": "Add a note",
       "fundsAutomatic": "Automatic",
+      "budgetMonthAutomatic": "Automatic (real date)",
       "chooseGoal": "Choose a savings goal",
       "budgetTypeDefault": "Default ({type})",
       "transferAuto": "Auto (from account)",
@@ -4799,7 +4802,11 @@
         "zoomLevel": "Zoom level",
         "fit": "Fit to screen",
         "linked": "Linked transaction",
-        "download": "Download"
+        "download": "Download",
+        "openPdf": "Open PDF",
+        "pdfTitle": "PDF document",
+        "pdfHint": "No preview available for PDFs. Open it in a separate tab.",
+        "uploadFailed": "Could not upload the receipt. Use a PNG, JPG or WEBP image or a PDF up to 10 MB."
       },
       "budgetType": {
         "needs": "Need",
@@ -4816,6 +4823,7 @@
         "savingsGoal": "Savings goal",
         "note": "Note",
         "fundsMonth": "Available in",
+        "budgetMonth": "Counts in",
         "receipt": "Receipt",
         "debt": "Debt",
         "otherAccount": "Other account",
@@ -4923,6 +4931,7 @@
       "receivedInYear": "{amount} received in {year}",
       "chooseDebt": "Which debt does it belong to?",
       "fundsAutomaticInline": "automatic",
+      "budgetMonthAutomaticInline": "by real date",
       "monthClosed": "That month is closed. Reopen it in Month close.",
       "actionFailed": "That action did not go through. Try again.",
       "forClear": "Clear",

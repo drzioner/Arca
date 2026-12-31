@@ -38,6 +38,15 @@ export function isSpendingKind(kind: MoneyKind | undefined): kind is SpendingKin
   return (SPENDING_KINDS as readonly unknown[]).includes(kind);
 }
 
+/**
+ * A category whose money is set aside (categories.group = "savings"): the money is
+ * saved, not spent, so it never has a budget month. The one rule every screen uses
+ * to tell savings from spending.
+ */
+export function isSavingsCategory(categoryGroup: string | null | undefined): boolean {
+  return categoryGroup === "savings";
+}
+
 /** What spending with this budget type counts as; anything but a need or a commitment is a want. */
 export function spendingKind(budgetType: string | null | undefined): SpendingKind {
   const part = normalizeBudgetType(budgetType);
@@ -54,7 +63,7 @@ export function moneyKind(m: MoneyFacts): MoneyKind {
   if (m.savedTransfer) return "saved";
   if (m.outOfReports) return null;
   if (m.pendingOwnMove) return null;
-  if (m.categoryGroup === "savings") return "saved";
+  if (isSavingsCategory(m.categoryGroup)) return "saved";
   if (m.direction !== "income") return spendingKind(m.budgetType);
   return m.categoryId != null || m.knownIncome ? "income" : "unresolved";
 }
