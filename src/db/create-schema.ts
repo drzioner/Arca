@@ -689,6 +689,8 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(ALERT_CLAIMS_TABLE_SQL);
   // 1.57.0: optional native OIDC sign-in (lib/oidc.ts).
   sqlite.exec(OIDC_TABLES_SQL);
+  // 1.59.0: receipt line items and the local product catalog.
+  sqlite.exec(RECEIPT_ITEM_TABLES_SQL);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1170,6 +1172,39 @@ export const OIDC_TABLES_SQL = `
     created_at    TEXT DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_oidc_states_expires ON oidc_states(expires_at);
+`;
+
+// 1.59.0: receipt line items and the local EAN-13 product dictionary
+// (lib/receipt-items-parser.ts, lib/receipt-digitize.ts). Shared with the runtime
+// auto-migrate in src/db/index.ts.
+export const RECEIPT_ITEM_TABLES_SQL = `
+  CREATE TABLE IF NOT EXISTS receipt_items (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    position       INTEGER NOT NULL DEFAULT 0,
+    ean_code       TEXT,
+    raw_name       TEXT    NOT NULL,
+    product_name   TEXT    NOT NULL,
+    quantity       REAL    NOT NULL DEFAULT 1,
+    unit           TEXT,
+    unit_price     REAL,
+    discount       REAL    NOT NULL DEFAULT 0,
+    total          REAL    NOT NULL,
+    tax_rate       REAL,
+    needs_review   INTEGER NOT NULL DEFAULT 0,
+    review_reason  TEXT,
+    created_at     TEXT    DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_receipt_items_transaction ON receipt_items(transaction_id);
+  CREATE INDEX IF NOT EXISTS idx_receipt_items_ean ON receipt_items(ean_code);
+  CREATE TABLE IF NOT EXISTS product_catalog (
+    ean_code     TEXT PRIMARY KEY,
+    product_name TEXT NOT NULL,
+    brand        TEXT,
+    unit         TEXT,
+    size_value   REAL,
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `;
 
 /** 1.54.0: whether the ingest service is done with a bank SMS. */

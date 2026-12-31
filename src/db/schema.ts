@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  index,
   integer,
   primaryKey,
   real,
@@ -991,6 +992,48 @@ export const oidcStates = sqliteTable("oidc_states", {
 });
 export type OidcState = typeof oidcStates.$inferSelect;
 export type NewOidcState = typeof oidcStates.$inferInsert;
+
+// ─── Receipt items and local product catalog (1.59.0) ───────────────────────
+// The line items of a receipt the user reviewed and saved. Purely informational:
+// nothing here changes the transaction amount, balances or budgets. A local EAN-13
+// dictionary (product_catalog) learns product names the user confirmed and fills them
+// in next time, with no calls to any external food database.
+// Because it moves no money figure, saving the lines of a transaction in a closed month
+// is allowed on purpose: the month-lock triggers cover the tables that hold totals, not
+// this one.
+export const receiptItems = sqliteTable("receipt_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  transactionId: integer("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  eanCode: text("ean_code"),
+  rawName: text("raw_name").notNull(),
+  productName: text("product_name").notNull(),
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit"),
+  unitPrice: real("unit_price"),
+  discount: real("discount").notNull().default(0),
+  total: real("total").notNull(),
+  taxRate: real("tax_rate"),
+  needsReview: integer("needs_review", { mode: "boolean" }).notNull().default(false),
+  reviewReason: text("review_reason"),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+}, (t) => [
+  index("idx_receipt_items_transaction").on(t.transactionId),
+  index("idx_receipt_items_ean").on(t.eanCode),
+]);
+export type ReceiptItem = typeof receiptItems.$inferSelect;
+export type NewReceiptItem = typeof receiptItems.$inferInsert;
+
+export const productCatalog = sqliteTable("product_catalog", {
+  eanCode: text("ean_code").primaryKey(),
+  productName: text("product_name").notNull(),
+  brand: text("brand"),
+  unit: text("unit"),
+  sizeValue: real("size_value"),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+export type ProductCatalogEntry = typeof productCatalog.$inferSelect;
+export type NewProductCatalogEntry = typeof productCatalog.$inferInsert;
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 export type Reimbursement = typeof reimbursements.$inferSelect;

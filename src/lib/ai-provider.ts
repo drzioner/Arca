@@ -228,11 +228,22 @@ export async function getOrCreateOpenCodeSessionId(): Promise<string> {
   return saved?.value?.trim() || created;
 }
 
-/** Where receipt photos go: the local server with its vision model, or null when there is none. */
+/**
+ * Where receipt photos go: the local server with its vision model, or null when there is
+ * none. A remote address saved under the local settings is refused too, so receipt images
+ * never leave this server or the LAN.
+ */
 export async function getReceiptScanConfig(): Promise<LocalAiConfig | null> {
   const { local } = await getAiSettings();
-  if (!local.baseUrl || !local.visionModel) return null;
+  if (!local.baseUrl || !local.visionModel || isRemoteHostUrl(local.baseUrl)) return null;
   return { baseUrl: local.baseUrl, model: local.visionModel, apiKey: local.apiKey };
+}
+
+/** Local text model on the user's own server (never remote/cloud) for optional receipt cleanup. */
+export async function getLocalTextConfig(): Promise<LocalAiConfig | null> {
+  const { local } = await getAiSettings();
+  if (!local.baseUrl || !local.model || isRemoteHostUrl(local.baseUrl)) return null;
+  return { baseUrl: local.baseUrl, model: local.model, apiKey: local.apiKey };
 }
 
 export async function isReceiptScanReady(): Promise<boolean> {

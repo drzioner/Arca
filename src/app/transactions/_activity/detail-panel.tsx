@@ -90,6 +90,7 @@ import { clearButtonVariants } from "@/components/clear/button-variants";
 import { parseTransactionLocation } from "@/lib/parse-transaction-location";
 import { LinkDialog } from "../link-dialog";
 import { MerchantPickerDialog } from "./merchant-picker";
+import { ReceiptItemsDialog } from "@/components/transactions/receipt-items-dialog";
 import { buildRecurringPrefill, guessMerchant } from "@/lib/recurring-prefill";
 import type { TransactionRow } from "../transaction-types";
 import { RowIcon, needsCategory } from "./activity-list";
@@ -212,6 +213,8 @@ export function TransactionDetailPanel({
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [provisional, setProvisional] = useState(!!row.isProvisional);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const [itemCount, setItemCount] = useState(0);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
   // "Disponible en" / "Cuenta en": the month the money is available in (income) or
   // counts in the budget (a spending expense; lib/funding-month.ts). Automatic until
@@ -257,6 +260,23 @@ export function TransactionDetailPanel({
       .catch(() => { if (!cancelled) setLinks([]); });
     return () => { cancelled = true; };
   }, [row.id]);
+
+  useEffect(() => {
+    if (!receiptUrl) return;
+    // A PDF receipt has no line items to count, and the button that opens them is hidden
+    // for PDFs too: there is nothing to fetch.
+    if (/\.pdf(\?|$)/i.test(receiptUrl)) return;
+    let cancelled = false;
+    fetch(`/api/transactions/${row.id}/items`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { items?: unknown[] } | null) => {
+        if (!cancelled) setItemCount(Array.isArray(data?.items) ? data.items.length : 0);
+      })
+      .catch(() => { /* the panel keeps working without the item count */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [row.id, receiptUrl]);
 
   useEffect(() => {
     if (recurringId == null) return;
@@ -1191,6 +1211,16 @@ export function TransactionDetailPanel({
                   <span className={mutedValue}>{t("actions.receipt")}</span>
                 )}
               </FieldRow>
+              {receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl) && (
+                <button
+                  type="button"
+                  onClick={() => setItemsOpen(true)}
+                  className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "mb-2.5 w-full")}
+                >
+                  <IconReceipt aria-hidden />
+                  {itemCount > 0 ? t("receiptItems.openCount", { count: itemCount }) : t("receiptItems.open")}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1617,10 +1647,23 @@ export function TransactionDetailPanel({
           </div>
         }
         onReplace={() => fileRef.current?.click()}
+        onDigitize={() => {
+          setViewingReceipt(false);
+          setItemsOpen(true);
+        }}
+        itemsCount={itemCount}
         onRemove={async () => {
           setViewingReceipt(false);
           await removeReceipt();
         }}
+      />
+
+      <ReceiptItemsDialog
+        open={itemsOpen}
+        onOpenChange={setItemsOpen}
+        transactionId={row.id}
+        expectedTotal={Math.abs(row.amount)}
+        onSaved={(count) => setItemCount(count)}
       />
     </>
   );
@@ -2324,6 +2367,8 @@ function ReceiptViewer({
   name,
   transaction,
   onReplace,
+  onDigitize,
+  itemsCount,
   onRemove,
 }: {
   open: boolean;
@@ -2333,6 +2378,8 @@ function ReceiptViewer({
   /** The transaction card: icon, name, meta line and amount, already rendered. */
   transaction: React.ReactNode;
   onReplace: () => void;
+  onDigitize: () => void;
+  itemsCount: number;
   onRemove: () => void;
 }) {
   const t = useTranslations("activity.detail");
@@ -2420,6 +2467,12 @@ function ReceiptViewer({
             {transaction}
           </div>
           <div className="mt-auto flex flex-col gap-2">
+            {!isPdf && url && (
+              <button type="button" onClick={onDigitize} className={cn(clearButtonVariants(), "w-full")}>
+                <IconReceipt aria-hidden />
+                {itemsCount > 0 ? t("receiptItems.openCount", { count: itemsCount }) : t("receiptItems.open")}
+              </button>
+            )}
             {url && (
               <a href={url} download className={cn(clearButtonVariants(), "w-full")}>
                 <IconDownload aria-hidden />

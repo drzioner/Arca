@@ -1,0 +1,451 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { migrateTestDb, removeTestDb } from "../helpers/test-db";
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "arca-receipt-items-"));
+process.env.DB_PATH = path.join(dataDir, "finance.db");
+
+let authDenied = false;
+vi.mock("@/lib/auth", () => ({
+  requireAuth: async () =>
+    authDenied
+      ? new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json" } })
+      : null,
+  getCurrentUser: async () => ({ id: 1 }),
+}));
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("png-data")]);
+const ARA_TRANSCRIPT = `TIENDAS Ara
+JERONIMO
+NIT 900480569-1
+C.C. 1.099.999.888
+CLIENTE: PERSONA DEMO
+1 7599999000001 LECHE ENTERA 1100 ML C 2 UN 4.050 7.100
+2 7599999000002 PAN TAJADO INTEGRAL C 1 UN 4.500 4.500
+3 7599999000003 ARROZ BLANCO 1 KG C 1 UN 3.200 3.200
+4 7599999000004 HUEVOS ROJOS AA C 1 UN 5.990 5.990
+5 7599999000005 CAFE MOLIDO 340 G C 1 UN 12.500 12.500
+6 7599999000006 AZUCAR MORENA 1 KG C 1 UN 3.890 3.890
+7 7599999000007 ACEITE VEGETAL 1 L C 3 UN 2.550 7.650
+8 7599999000008 PASTA LARGA 500 G C 1 UN 2.890 2.890
+9 7599999000009 ATUN EN AGUA C 1 UN 4.990 4.990
+10 7599999000010 JABON EN POLVO C 2 UN 17.900 35.800
+11 7599999000011 GASEOSA 1.5 L C 1 UN 6.300 6.300
+12 7599999000012 GALLETAS SODA C 1 UN 4.200 4.200
+13 7599999000013 DETERGENTE LIQUIDO C 1 UN 9.800 9.800
+14 7599999000014 PANELA REDONDA C 1 UN 3.500 3.500
+15 7599999000015 SOPA EN SOBRE C 2 UN 3.600 7.200
+16 7599999000016 PAPEL HIGIENICO C 1 UN 8.150 8.150
+17 7599999000017 CERVEZA LATA C 1 UN 8.400 8.400
+PROMOCIONES:
+07599999000001 PROMO LECHE ENTERA -1.000
+FACTURA= 136.060
+`;
+
+let txId = 0;
+
+beforeAll(() => migrateTestDb());
+afterAll(() => {
+  removeTestDb();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+  authDenied = false;
+  vi.stubEnv("OLLAMA_HOST", "");
+  vi.stubEnv("OLLAMA_VISION_MODEL", "");
+  fs.rmSync(path.join(dataDir, "receipts"), { recursive: true, force: true });
+  const { db } = await import("@/db");
+  const { sql } = await import("drizzle-orm");
+  await db.run(sql.raw("DELETE FROM receipt_items"));
+  await db.run(sql.raw("DELETE FROM product_catalog"));
+  await db.run(sql.raw("DELETE FROM transactions"));
+  await db.run(sql.raw("DELETE FROM app_settings WHERE key LIKE 'ai_%'"));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+async function createTransaction(extra: { amount?: number; receiptUrl?: string | null } = {}) {
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const [row] = await db
+    .insert(s.transactions)
+    .values({
+      date: "2026-12-30",
+      direction: "expense",
+      type: "variabel",
+      amount: extra.amount ?? 11600,
+      description: "Compra de ejemplo",
+      source: "manual",
+      receiptUrl: extra.receiptUrl ?? null,
+    })
+    .returning();
+  txId = row.id;
+  return row;
+}
+
+function writeReceipt(filename: string, bytes: Uint8Array = PNG) {
+  const dir = path.join(dataDir, "receipts");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, filename), bytes);
+}
+
+async function getItems(id = txId) {
+  const { GET } = await import("@/app/api/transactions/[id]/items/route");
+  return GET(new NextRequest(`http://arca.test/api/transactions/${id}/items`), {
+    params: Promise.resolve({ id: String(id) }),
+  });
+}
+
+async function putItems(items: unknown[], id = txId) {
+  const { PUT } = await import("@/app/api/transactions/[id]/items/route");
+  return PUT(
+    new NextRequest(`http://arca.test/api/transactions/${id}/items`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items }),
+    }),
+    { params: Promise.resolve({ id: String(id) }) },
+  );
+}
+
+async function digitize(id = txId) {
+  const { POST } = await import("@/app/api/transactions/[id]/items/digitize/route");
+  return POST(new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize`, { method: "POST" }), {
+    params: Promise.resolve({ id: String(id) }),
+  });
+}
+
+const SAMPLE_ITEMS = [
+  {
+    eanCode: "7599999000001",
+    rawName: "LECDE DESAC",
+    productName: "Leche deslactosada",
+    quantity: 2,
+    unit: "UN",
+    unitPrice: 4050,
+    discount: 1000,
+    total: 7100,
+    taxRate: null,
+    needsReview: false,
+    reviewReason: null,
+  },
+  {
+    eanCode: null,
+    rawName: "PAN TAJADO",
+    productName: "Pan tajado",
+    quantity: 1,
+    unit: "UN",
+    unitPrice: 4500,
+    discount: 0,
+    total: 4500,
+    taxRate: null,
+    needsReview: false,
+    reviewReason: null,
+  },
+];
+
+describe("receipt items API", () => {
+  it("requires authentication for GET and PUT", async () => {
+    await createTransaction();
+    authDenied = true;
+    expect((await getItems()).status).toBe(401);
+    expect((await putItems(SAMPLE_ITEMS)).status).toBe(401);
+  });
+
+  it("saves ordered items, returns the summary, keeps the transaction amount and fills product_catalog", async () => {
+    await createTransaction({ amount: 11600 });
+    const res = await putItems(SAMPLE_ITEMS);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      items: { productName: string; position: number; needsReview: boolean }[];
+      summary: Record<string, unknown>;
+    };
+    expect(body.items.map((item) => item.productName)).toEqual(["Leche deslactosada", "Pan tajado"]);
+    expect(body.items.map((item) => item.position)).toEqual([0, 1]);
+    expect(body.items.every((item) => item.needsReview === false)).toBe(true);
+    expect(body.summary).toEqual({
+      itemsSum: 11600,
+      expectedTotal: 11600,
+      diff: 0,
+      sumMatches: true,
+      needsReviewCount: 0,
+    });
+
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [tx] = await db.select().from(s.transactions).where(eq(s.transactions.id, txId));
+    expect(tx.amount).toBe(11600);
+
+    const catalog = await db.select().from(s.productCatalog);
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0]).toMatchObject({ eanCode: "7599999000001", productName: "Leche deslactosada" });
+
+    const getRes = await getItems();
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as { items: unknown[]; summary: Record<string, unknown> };
+    expect(getBody.items).toHaveLength(2);
+    expect(getBody.summary).toEqual(body.summary);
+  });
+
+  it("replaces items atomically on re-save and updates the catalog name", async () => {
+    await createTransaction({ amount: 11600 });
+    expect((await putItems(SAMPLE_ITEMS)).status).toBe(200);
+
+    const res = await putItems([
+      {
+        eanCode: "7599999000001",
+        rawName: "LECDE DESAC",
+        productName: "Leche deslactosada 1100 ml",
+        quantity: 1,
+        unit: "UN",
+        unitPrice: 7100,
+        discount: 0,
+        total: 7100,
+        taxRate: null,
+        needsReview: true,
+        reviewReason: "line_math_mismatch",
+      },
+    ]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { items: unknown[]; summary: Record<string, unknown> };
+    expect(body.items).toHaveLength(1);
+    expect(body.summary).toEqual({
+      itemsSum: 7100,
+      expectedTotal: 11600,
+      diff: -4500,
+      sumMatches: false,
+      needsReviewCount: 1,
+    });
+
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const catalog = await db.select().from(s.productCatalog).where(eq(s.productCatalog.eanCode, "7599999000001"));
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0].productName).toBe("Leche deslactosada 1100 ml");
+  });
+
+  it("cascades receipt_items when the transaction is deleted but keeps product_catalog", async () => {
+    await createTransaction({ amount: 11600 });
+    expect((await putItems(SAMPLE_ITEMS)).status).toBe(200);
+
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.delete(s.transactions).where(eq(s.transactions.id, txId));
+
+    const items = await db.select().from(s.receiptItems);
+    expect(items).toHaveLength(0);
+    const catalog = await db.select().from(s.productCatalog);
+    expect(catalog).toHaveLength(1);
+  });
+});
+
+describe("POST /api/transactions/[id]/items/digitize", () => {
+  it("requires authentication", async () => {
+    await createTransaction();
+    authDenied = true;
+    expect((await digitize()).status).toBe(401);
+  });
+
+  it("returns 404 when the transaction has no receipt", async () => {
+    await createTransaction({ receiptUrl: null });
+    const res = await digitize();
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects PDF receipts with pdfNotSupportedYet", async () => {
+    const tx = await createTransaction();
+    const filename = `123-${tx.id}.pdf`;
+    writeReceipt(filename, Buffer.from("%PDF-1.7\n"));
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.transactions).set({ receiptUrl: `/uploads/receipts/${filename}` }).where(eq(s.transactions.id, tx.id));
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "pdfNotSupportedYet" });
+  });
+
+  it("returns notConfigured without a local vision server", async () => {
+    const tx = await createTransaction();
+    const filename = `123-${tx.id}.png`;
+    writeReceipt(filename);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.transactions).set({ receiptUrl: `/uploads/receipts/${filename}` }).where(eq(s.transactions.id, tx.id));
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "notConfigured" });
+  });
+
+  it("refuses a remote address saved as the local server and calls nothing", async () => {
+    const tx = await createTransaction();
+    const filename = `123-${tx.id}.png`;
+    writeReceipt(filename);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.transactions).set({ receiptUrl: `/uploads/receipts/${filename}` }).where(eq(s.transactions.id, tx.id));
+
+    const { saveAiSettings } = await import("@/lib/ai-provider");
+    await saveAiSettings({
+      provider: "local",
+      enabled: true,
+      gemini: { model: null },
+      local: { baseUrl: "https://example.com/v1", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+    });
+
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "notConfigured" });
+    // The receipt image never leaves the server: not a single call went out.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a parsed draft with catalog names and local cleanup without touching saved items or prices", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    const filename = `123-${tx.id}.png`;
+    writeReceipt(filename);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.transactions).set({ receiptUrl: `/uploads/receipts/${filename}` }).where(eq(s.transactions.id, tx.id));
+    await db.insert(s.productCatalog).values({ eanCode: "7599999000001", productName: "Leche entera 1100 ml" });
+
+    const savedRes = await putItems([
+      {
+        eanCode: null,
+        rawName: "GUARDADO",
+        productName: "Producto guardado",
+        quantity: 1,
+        unit: "UN",
+        unitPrice: 100,
+        discount: 0,
+        total: 100,
+        taxRate: null,
+        needsReview: false,
+        reviewReason: null,
+      },
+    ]);
+    expect(savedRes.status).toBe(200);
+
+    const { saveAiSettings } = await import("@/lib/ai-provider");
+    await saveAiSettings({
+      provider: "local",
+      enabled: true,
+      gemini: { model: null },
+      local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+    });
+
+    const calls: { body: { messages?: { content?: unknown }[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        calls.push({ body });
+        const firstContent = body.messages?.[0]?.content;
+        const isOcr = Array.isArray(firstContent);
+        const content = isOcr
+          ? ARA_TRANSCRIPT
+          : JSON.stringify([{ i: 1, name: "Pan tajado integral" }]);
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      chain: string;
+      declaredTotal: number;
+      expectedTotal: number;
+      itemsSum: number;
+      diff: number;
+      sumMatches: boolean;
+      ocrModel: string;
+      cleanupUsed: boolean;
+      items: {
+        eanCode: string | null;
+        rawName: string;
+        productName: string;
+        quantity: number;
+        unitPrice: number;
+        discount: number;
+        total: number;
+        needsReview: boolean;
+      }[];
+    };
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body.messages?.[0]?.content).toEqual(
+      expect.arrayContaining([
+        { type: "text", text: "Text Recognition:" },
+        expect.objectContaining({ type: "image_url" }),
+      ]),
+    );
+    const cleanupUser = String(calls[1].body.messages?.[1]?.content ?? "");
+    // The cleanup only ever gets the index and the printed name: no prices, no quantities,
+    // no EAN codes and nothing from the receipt header.
+    expect(JSON.parse(cleanupUser)).toEqual([
+      { i: 1, rawName: "PAN TAJADO INTEGRAL" },
+      { i: 2, rawName: "ARROZ BLANCO 1 KG" },
+      { i: 3, rawName: "HUEVOS ROJOS AA" },
+      { i: 4, rawName: "CAFE MOLIDO 340 G" },
+      { i: 5, rawName: "AZUCAR MORENA 1 KG" },
+      { i: 6, rawName: "ACEITE VEGETAL 1 L" },
+      { i: 7, rawName: "PASTA LARGA 500 G" },
+      { i: 8, rawName: "ATUN EN AGUA" },
+      { i: 9, rawName: "JABON EN POLVO" },
+      { i: 10, rawName: "GASEOSA 1.5 L" },
+      { i: 11, rawName: "GALLETAS SODA" },
+      { i: 12, rawName: "DETERGENTE LIQUIDO" },
+      { i: 13, rawName: "PANELA REDONDA" },
+      { i: 14, rawName: "SOPA EN SOBRE" },
+      { i: 15, rawName: "PAPEL HIGIENICO" },
+      { i: 16, rawName: "CERVEZA LATA" },
+    ]);
+
+    expect(body.chain).toBe("ara");
+    expect(body.ocrModel).toBe("glm-ocr");
+    expect(body.cleanupUsed).toBe(true);
+    expect(body.items).toHaveLength(17);
+    expect(body.items[0].productName).toBe("Leche entera 1100 ml");
+    expect(body.items[1].productName).toBe("Pan tajado integral");
+    expect(body.items[1]).toMatchObject({
+      eanCode: "7599999000002",
+      rawName: "PAN TAJADO INTEGRAL",
+      quantity: 1,
+      unitPrice: 4500,
+      discount: 0,
+      total: 4500,
+      needsReview: false,
+    });
+    expect(body.declaredTotal).toBe(136060);
+    expect(body.expectedTotal).toBe(136060);
+    expect(body.itemsSum).toBe(136060);
+    expect(body.diff).toBe(0);
+    expect(body.sumMatches).toBe(true);
+
+    const savedItems = await db.select().from(s.receiptItems).where(eq(s.receiptItems.transactionId, tx.id));
+    expect(savedItems).toHaveLength(1);
+    expect(savedItems[0].productName).toBe("Producto guardado");
+    const [txRow] = await db.select().from(s.transactions).where(eq(s.transactions.id, tx.id));
+    expect(txRow.amount).toBe(136060);
+  });
+});

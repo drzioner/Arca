@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.59.0 — 2026-12-31
+Productos del recibo digitalizados en tu servidor
+
+### ✨ Novedades
+- **Recibos:** el detalle de un movimiento con foto del recibo permite leer sus productos con OCR local y revisarlos antes de guardarlos. El monto del movimiento no cambia.
+- **Productos:** las líneas muestran cantidad, precio unitario, descuento y total; si la suma no cuadra con el movimiento, las filas sospechosas quedan marcadas para revisarlas.
+- **Diccionario local:** los nombres de productos con código EAN se recuerdan en tu propio servidor para completar los recibos siguientes. Nunca se consulta un servicio externo.
+
 ## 1.58.0 — 2026-12-30
 Recibos en PDF y mes de presupuesto para gastos
 
