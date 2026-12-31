@@ -136,7 +136,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (transactionId === null) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const [tx] = await db
-    .select({ id: transactions.id, amount: transactions.amount })
+    .select({ id: transactions.id, amount: transactions.amount, receiptDeclaredTax: transactions.receiptDeclaredTax })
     .from(transactions)
     .where(eq(transactions.id, transactionId))
     .limit(1);
@@ -148,7 +148,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .where(eq(receiptItems.transactionId, transactionId))
     .orderBy(asc(receiptItems.position), asc(receiptItems.id));
   const items = rows.map(serializeItem);
-  return NextResponse.json({ items, summary: buildSummary(items, tx.amount) });
+  return NextResponse.json({
+    items,
+    declaredTax: tx.receiptDeclaredTax ?? null,
+    summary: buildSummary(items, tx.amount),
+  });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -179,6 +183,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const rawItems = (body as { items: unknown[] }).items;
   if (rawItems.length > MAX_ITEMS) return NextResponse.json({ error: "Too many items" }, { status: 400 });
 
+  // Optional "IVA incluido" the receipt declared: a non-negative finite number or null.
+  // Omitted keeps the stored value; saving an empty item list clears it.
+  let declaredTax: number | null | undefined;
+  if ((body as { declaredTax?: unknown }).declaredTax !== undefined) {
+    const raw = (body as { declaredTax?: unknown }).declaredTax;
+    if (raw === null) declaredTax = null;
+    else if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) declaredTax = round2(raw);
+    else return NextResponse.json({ error: "Invalid declaredTax" }, { status: 400 });
+  }
+  if (rawItems.length === 0) declaredTax = null;
+
   const validated: ValidatedItem[] = [];
   for (const raw of rawItems) {
     const item = validateInputItem(raw);
@@ -188,6 +203,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   db.transaction((txDb) => {
     txDb.delete(receiptItems).where(eq(receiptItems.transactionId, transactionId)).run();
+    if (declaredTax !== undefined) {
+      // Informational only: it changes no money figure, so a closed month stays open to it.
+      txDb
+        .update(transactions)
+        .set({ receiptDeclaredTax: declaredTax })
+        .where(eq(transactions.id, transactionId))
+        .run();
+    }
     for (let position = 0; position < validated.length; position++) {
       const item = validated[position];
       txDb
@@ -228,5 +251,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     .where(eq(receiptItems.transactionId, transactionId))
     .orderBy(asc(receiptItems.position), asc(receiptItems.id));
   const items = rows.map(serializeItem);
-  return NextResponse.json({ items, summary: buildSummary(items, tx.amount) });
+  const [updated] = await db
+    .select({ receiptDeclaredTax: transactions.receiptDeclaredTax })
+    .from(transactions)
+    .where(eq(transactions.id, transactionId))
+    .limit(1);
+  return NextResponse.json({
+    items,
+    declaredTax: updated?.receiptDeclaredTax ?? null,
+    summary: buildSummary(items, tx.amount),
+  });
 }

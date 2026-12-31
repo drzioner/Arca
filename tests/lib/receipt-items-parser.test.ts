@@ -25,6 +25,9 @@ describe("parseCopAmount", () => {
     // A single separator with three trailing digits after four or more digits is decimals.
     ["1234.500", 1234.5],
     ["$ 4.100", 4100],
+    ["$3.000", 3000],
+    ["$7.800", 7800],
+    ["$0", 0],
     ["560,00", 560],
     ["12,5", 12.5],
     ["0", 0],
@@ -98,6 +101,7 @@ RECIBO DE VENTA
 17 7599999000017 CERVEZA LATA C 1 UN 8.400 8.400
 PROMOCIONES:
 07599999000001 PROMO LECHE ENTERA -1.000
+TOTAL IMPUESTOS: 10.154
 FACTURA= 136.060
 Total: $ 136.060
 `;
@@ -109,6 +113,7 @@ describe("parseReceiptTranscript Ara", () => {
     expect(parsed.items).toHaveLength(17);
     expect(parsed.items.every((item) => item.eanCode?.length === 13)).toBe(true);
     expect(parsed.declaredTotal).toBe(136060);
+    expect(parsed.declaredTax).toBe(10154);
     expect(parsed.expectedTotal).toBe(136060);
     expect(parsed.itemsSum).toBe(136060);
     expect(parsed.diff).toBe(0);
@@ -125,6 +130,43 @@ describe("parseReceiptTranscript Ara", () => {
     expect(promoted.discount).toBe(1000);
     expect(promoted.total).toBe(7100);
     expect(promoted.needsReview).toBe(false);
+  });
+
+  it("tolerates Markdown pipes, glued quantity+unit and lines without a separate tax token", () => {
+    const transcript = [
+      "TIENDAS Ara",
+      "JERONIMO",
+      "NIT 900480569-1",
+      "| 1 | 7599999000011 | SUERCOTNODOYPA | C | 2UN | 3.500 | 7.000 |",
+      "2 7599999000012 PALILLOMADERA 1UN 2.500 2.500",
+      "3 7599999000013 ARROZ BLANCO 1UN 3.200 3.200",
+      "4 7599999000014 LECHE 0,5KG 1 UN 2.000 2.000",
+      "TOTAL IMPUESTOS: 10.154",
+      "FACTURA= 23.854",
+    ].join("\n");
+    const parsed = parseReceiptTranscript(transcript, { expectedTotal: 23854 });
+    expect(parsed.chain).toBe("ara");
+    expect(parsed.declaredTax).toBe(10154);
+    expect(parsed.items).toHaveLength(4);
+    expect(parsed.items.map((item) => [item.rawName, item.quantity, item.unit, item.unitPrice, item.total, item.taxRate])).toEqual([
+      ["SUERCOTNODOYPA", 2, "UN", 3500, 7000, null],
+      ["PALILLOMADERA", 1, "UN", 2500, 2500, null],
+      ["ARROZ BLANCO", 1, "UN", 3200, 3200, null],
+      ["LECHE 0,5KG", 1, "UN", 2000, 2000, null],
+    ]);
+    expect(parsed.items.every((item) => item.eanCode?.length === 13)).toBe(true);
+    expect(parsed.items.every((item) => !item.needsReview)).toBe(true);
+    expect(parsed.itemsSum).toBe(14700);
+  });
+
+  it("does not relax the EAN or amount checks on malformed lines", () => {
+    const transcript = [
+      "TIENDAS Ara",
+      "1 1234567 PALILLOMADERA 1UN 2.500 2.500",
+      "2 7599999000012 PALILLOMADERA 1UN abc 2.500",
+      "3 7599999000013 PALILLOMADERA 0UN 2.500 2.500",
+    ].join("\n");
+    expect(parseReceiptTranscript(transcript).items).toHaveLength(0);
   });
 });
 
@@ -147,6 +189,7 @@ CANT DESCRIPCION VALOR U VALOR TOTAL
 9 1 UN 4.500 7599999000008 GALLETAS SODA 4.500 A
 10 2 UN 4.450 7599999000009 PAPEL HIGIENICO 8.900 A
 SUBTOTAL $ 59.190
+TOTAL IVA: 4.880
 IVA INCLUIDO
 TOTAL $ 62.000
 VALOR PAGADO $ 62.000
@@ -162,6 +205,7 @@ describe("parseReceiptTranscript D1", () => {
     expect(parsed.chain).toBe("d1");
     expect(parsed.items).toHaveLength(10);
     expect(parsed.declaredTotal).toBe(62000);
+    expect(parsed.declaredTax).toBe(4880);
     expect(parsed.itemsSum).toBe(59190);
     expect(parsed.diff).toBe(-2810);
     expect(parsed.sumMatches).toBe(false);
@@ -178,6 +222,121 @@ describe("parseReceiptTranscript D1", () => {
     expect(duplicate.needsReview).toBe(true);
     expect(duplicate.reviewReason).toBe("duplicate_row");
   });
+
+  it("tolerates Markdown pipes and a glued quantity+unit at D1's quantity position", () => {
+    const transcript = [
+      "TIENDAS D1 SAS",
+      "NIT 900276962-1",
+      "| 1 | 2UN | 4.500 | 7599999000001 | LECHE ENTERA 1L | 9.000 | A |",
+      "2 1 UN 2.500 7599999000002 | PAN TAJADO | 2.500 A",
+      "| 3 | 0,5KG | 4.000 | 2001111111117 | QUESO FRESCO | 2.000 |",
+      "VALOR PAGADO $ 13.500",
+    ].join("\n");
+    const parsed = parseReceiptTranscript(transcript, { expectedTotal: 13500 });
+    expect(parsed.chain).toBe("d1");
+    expect(parsed.items).toHaveLength(3);
+    expect(parsed.items.map((item) => [item.rawName, item.quantity, item.unit, item.unitPrice, item.total])).toEqual([
+      ["LECHE ENTERA 1L", 2, "UN", 4500, 9000],
+      ["PAN TAJADO", 1, "UN", 2500, 2500],
+      ["QUESO FRESCO", 0.5, "KG", 4000, 2000],
+    ]);
+    expect(parsed.items.every((item) => !item.needsReview)).toBe(true);
+    expect(parsed.itemsSum).toBe(13500);
+    expect(parsed.sumMatches).toBe(true);
+  });
+});
+
+describe("parseReceiptTranscript cross-chain fallback", () => {
+  it("recovers a plain name/total line the detected chain's parser cannot read", () => {
+    const transcript = [
+      "TIENDAS D1 SAS",
+      "1 1 UN 4.500 7599999000001 LECHE ENTERA 4.500 A",
+      "PAN TAJADO 2.500",
+      "TOTAL $ 7.000",
+    ].join("\n");
+    const parsed = parseReceiptTranscript(transcript, { expectedTotal: 7000 });
+    expect(parsed.chain).toBe("d1");
+    expect(parsed.items).toHaveLength(2);
+    expect(parsed.items[0]).toMatchObject({ eanCode: "7599999000001", quantity: 1, unitPrice: 4500, total: 4500 });
+    expect(parsed.items[1]).toMatchObject({ rawName: "PAN TAJADO", total: 2500 });
+    expect(parsed.declaredTotal).toBe(7000);
+    expect(parsed.itemsSum).toBe(7000);
+    expect(parsed.sumMatches).toBe(true);
+  });
+
+  it("recovers a generic line inside an Ara receipt without duplicating parsed rows", () => {
+    const transcript = [
+      "TIENDAS Ara",
+      "1 7599999000001 LECHE ENTERA C 1 UN 4.500 4.500",
+      "BOLSA PLASTICA 200",
+      "FACTURA= 4.700",
+    ].join("\n");
+    const parsed = parseReceiptTranscript(transcript, { expectedTotal: 4700 });
+    expect(parsed.chain).toBe("ara");
+    expect(parsed.items).toHaveLength(2);
+    expect(parsed.items[0]).toMatchObject({ eanCode: "7599999000001", total: 4500 });
+    expect(parsed.items[1]).toMatchObject({ rawName: "BOLSA PLASTICA", total: 200 });
+    expect(parsed.itemsSum).toBe(4700);
+  });
+
+  it("still refuses malformed structured lines through every parser", () => {
+    const transcript = [
+      "TIENDAS Ara",
+      "1 1234567 PALILLOMADERA 1UN 2.500 2.500",
+      "2 7599999000012 PALILLOMADERA 1UN abc 2.500",
+      "3 7599999000013 PALILLOMADERA 0UN 2.500 2.500",
+    ].join("\n");
+    expect(parseReceiptTranscript(transcript).items).toHaveLength(0);
+  });
+
+  it("refuses malformed pipe-delimited rows even through cross-chain generic fallback", () => {
+    const malformedRows = [
+      "| 1 | 1234567 | PALILLOMADERA | 1UN | 2.500 | 2.500 |",
+      "| 1 | 1UN | abc | 7599999000012 | PALILLOMADERA | 2.500 |",
+    ];
+    for (const row of malformedRows) {
+      const araReceipt = [
+        "TIENDAS Ara",
+        row,
+        "TOTAL IVA: 400",
+        "FACTURA= 2.500",
+      ].join("\n");
+      expect(parseReceiptTranscript(araReceipt).chain).toBe("ara");
+      expect(parseReceiptTranscript(araReceipt).items).toHaveLength(0);
+
+      const genericReceipt = ["SUPERMERCADO DEMO", row].join("\n");
+      expect(parseReceiptTranscript(genericReceipt).items).toHaveLength(0);
+    }
+  });
+});
+
+describe("declared tax parsing", () => {
+  it("captures the money after a percentage on the IVA line", () => {
+    const transcript = ["TIENDA", "LECHE ENTERA 4.200", "TOTAL IVA 19% $2.500", "TOTAL $ 4.200"].join("\n");
+    const parsed = parseReceiptTranscript(transcript);
+    expect(parsed.chain).toBe("generic");
+    expect(parsed.declaredTax).toBe(2500);
+    expect(parsed.declaredTotal).toBe(4200);
+  });
+
+  it("returns no tax when the IVA line only carries a percentage", () => {
+    const transcript = ["TIENDA", "LECHE ENTERA 4.200", "TOTAL IVA: 19%", "TOTAL $ 4.200"].join("\n");
+    expect(parseReceiptTranscript(transcript).declaredTax).toBeNull();
+  });
+
+  it("reads a Markdown-piped IVA line", () => {
+    const transcript = ["TIENDA", "LECHE ENTERA 4.200", "| TOTAL IVA | $ 4.880 |"].join("\n");
+    const parsed = parseReceiptTranscript(transcript);
+    expect(parsed.declaredTax).toBe(4880);
+    expect(parsed.declaredTotal).toBeNull();
+  });
+
+  it("ignores a tax larger than the declared total", () => {
+    const transcript = ["TIENDA", "LECHE ENTERA 4.200", "TOTAL IVA: 99.000", "TOTAL $ 4.200"].join("\n");
+    const parsed = parseReceiptTranscript(transcript);
+    expect(parsed.declaredTax).toBeNull();
+    expect(parsed.declaredTotal).toBe(4200);
+  });
 });
 
 describe("parseReceiptTranscript generic", () => {
@@ -188,7 +347,7 @@ C.C. 1.234.567
 FACTURA 0001
 LECHE ENTERA 4.200
 PAN TAJADO 2.800
-IVA 0
+IVA TOTAL: 560
 TOTAL $ 7.000
 CAMBIO 0
 TARJETA 7.000
@@ -204,8 +363,43 @@ EFECTIVO 0
     ]);
     expect(parsed.itemsSum).toBe(7000);
     expect(parsed.declaredTotal).toBe(7000);
+    expect(parsed.declaredTax).toBe(560);
     expect(parsed.diff).toBe(0);
     expect(parsed.sumMatches).toBe(true);
+  });
+
+  it("reads name/total lines wrapped in Markdown pipes", () => {
+    const transcript = [
+      "SUPERMERCADO DEMO",
+      "LECHE ENTERA | 4.200",
+      "| PAN TAJADO | 2.800 |",
+      "TOTAL $ 7.000",
+    ].join("\n");
+    const parsed = parseReceiptTranscript(transcript);
+    expect(parsed.chain).toBe("generic");
+    expect(parsed.items.map((item) => [item.rawName, item.total])).toEqual([
+      ["LECHE ENTERA", 4200],
+      ["PAN TAJADO", 2800],
+    ]);
+    expect(parsed.itemsSum).toBe(7000);
+    expect(parsed.sumMatches).toBe(true);
+  });
+
+  it("still parses legitimate generic lines with sizes or inner pipes", () => {
+    const lines = [
+      "LECHE ENTERA 1000 ML 4.200",
+      "| LECHE ENTERA | 4.200 |",
+      "LECHE ENTERA | 4.200",
+      "ATUN 150G 6.500",
+    ];
+    const parsed = parseReceiptTranscript(lines.join("\n"));
+    expect(parsed.chain).toBe("generic");
+    expect(parsed.items.map((item) => [item.rawName, item.total])).toEqual([
+      ["LECHE ENTERA 1000 ML", 4200],
+      ["LECHE ENTERA", 4200],
+      ["LECHE ENTERA", 4200],
+      ["ATUN 150G", 6500],
+    ]);
   });
 });
 

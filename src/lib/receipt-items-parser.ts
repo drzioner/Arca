@@ -23,6 +23,8 @@ export interface ParsedReceiptItem {
 export interface ParsedReceipt {
   chain: ReceiptChain;
   declaredTotal: number | null;
+  /** Sales tax printed on the receipt (already included in the totals), never added on top. */
+  declaredTax: number | null;
   expectedTotal: number | null;
   itemsSum: number;
   diff: number | null;
@@ -320,49 +322,125 @@ function makeItem(input: {
   };
 }
 
+const GLUED_QTY_UNIT = /^(\d+(?:[.,]\d+)?)([A-Za-z]{1,4})$/;
+const GLUED_TAX_QTY_UNIT = /^([A-Z])(\d+(?:[.,]\d+)?)([A-Za-z]{1,4})$/;
+
+/** Splits an OCR-glued quantity+unit token ("2UN", "0,5KG"); null when it is not one. */
+function splitGluedQtyUnit(token: string): { quantity: string; unit: string } | null {
+  const match = GLUED_QTY_UNIT.exec(token);
+  return match ? { quantity: match[1], unit: match[2] } : null;
+}
+
+/** Splits a receipt line into tokens, dropping Markdown table pipes so the chain
+ * layouts survive OCR transcripts pasted as Markdown tables. */
+function tokenizeLine(line: string): string[] {
+  return line.replace(/\|/g, " ").trim().split(/\s+/).filter(Boolean);
+}
+
+interface TaxedTail {
+  taxToken: string | null;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  total: number;
+  /** How many tail tokens the matched form consumed. */
+  tailLength: number;
+}
+
+/**
+ * Parses the money tail of an Ara-like line, with or without the separate tax token:
+ * `[tax] qty unit unitPrice total` first, then `qty unit unitPrice total`. The tax
+ * token may be a single-letter flag ("C") or a printed rate ("19"). `tailLength` says
+ * how many tokens it consumed, so the product name is whatever comes before them.
+ */
+function parseTaxedTail(tail: string[]): TaxedTail | null {
+  if (tail.length >= 5) {
+    const [taxToken, qtyToken, unitToken, priceToken, totalToken] = tail.slice(-5);
+    const quantity = parseCopAmount(qtyToken);
+    const unitPrice = parseCopAmount(priceToken);
+    const total = parseCopAmount(totalToken);
+    if (
+      /^[A-Z0-9]{1,3}$/.test(taxToken) &&
+      /^[A-Za-z]{1,4}$/.test(unitToken) &&
+      quantity != null && quantity > 0 &&
+      unitPrice != null && total != null
+    ) {
+      return { taxToken, quantity, unit: unitToken, unitPrice, total, tailLength: 5 };
+    }
+  }
+  const [qtyToken, unitToken, priceToken, totalToken] = tail.slice(-4);
+  const quantity = parseCopAmount(qtyToken);
+  const unitPrice = parseCopAmount(priceToken);
+  const total = parseCopAmount(totalToken);
+  if (!/^[A-Za-z]{1,4}$/.test(unitToken)) return null;
+  if (quantity == null || quantity <= 0 || unitPrice == null || total == null) return null;
+  return { taxToken: null, quantity, unit: unitToken, unitPrice, total, tailLength: 4 };
+}
+
 function findAraItem(line: string): ParsedReceiptItem | null {
-  const tokens = line.trim().split(/\s+/);
-  if (tokens.length < 9) return null;
-  if (!/^\d{1,4}$/.test(tokens[0])) return null;
-  const ean = normalizeEan(tokens[1]);
+  const rawTokens = tokenizeLine(line);
+  if (rawTokens.length < 6) return null;
+  if (!/^\d{1,4}$/.test(rawTokens[0])) return null;
+  const ean = normalizeEan(rawTokens[1]);
   if (!ean) return null;
 
-  const tail = tokens.slice(-5);
-  const [taxId, qtyToken, unitToken, unitPriceToken, totalToken] = tail;
-  if (!/^[A-Z0-9]{1,3}$/.test(taxId)) return null;
-  if (!/^[A-Za-z]{1,4}$/.test(unitToken)) return null;
-  const quantity = parseCopAmount(qtyToken);
-  const unitPrice = parseCopAmount(unitPriceToken);
-  const total = parseCopAmount(totalToken);
-  if (quantity == null || unitPrice == null || total == null || quantity <= 0) return null;
+  // OCR and Markdown tables glue quantity and unit ("1UN", "2UN", "1KG", "0,5KG"),
+  // and sometimes a single-letter tax flag in front of them ("C1UN"), near the line's end.
+  const tokens: string[] = [];
+  for (let i = 0; i < rawTokens.length; i++) {
+    const token = rawTokens[i];
+    if (i >= rawTokens.length - 4) {
+      const withTax = GLUED_TAX_QTY_UNIT.exec(token);
+      if (withTax) {
+        tokens.push(withTax[1], withTax[2], withTax[3]);
+        continue;
+      }
+      const glued = splitGluedQtyUnit(token);
+      if (glued) {
+        tokens.push(glued.quantity, glued.unit);
+        continue;
+      }
+    }
+    tokens.push(token);
+  }
+  if (tokens.length < 7) return null;
 
-  const rawName = tokens.slice(2, -5).join(" ");
+  const tail = parseTaxedTail(tokens.slice(2));
+  if (!tail) return null;
+  const rawName = tokens.slice(2, tokens.length - tail.tailLength).join(" ");
   if (!rawName || !/\p{L}/u.test(rawName)) return null;
-  const numericTax = /^\d{1,2}$/.test(taxId) ? Number(taxId) : null;
+  const numericTax = tail.taxToken != null && /^\d{1,2}$/.test(tail.taxToken) ? Number(tail.taxToken) : null;
   return makeItem({
     eanCode: ean,
     rawName,
-    quantity,
-    unit: unitToken.toUpperCase(),
-    unitPrice,
-    total,
+    quantity: tail.quantity,
+    unit: tail.unit.toUpperCase(),
+    unitPrice: tail.unitPrice,
+    total: tail.total,
     taxRate: numericTax != null && numericTax <= 100 ? numericTax : null,
   });
 }
 
 function findD1Item(line: string): ParsedReceiptItem | null {
-  const tokens = line.trim().split(/\s+/);
-  if (tokens.length < 7) return null;
-  if (!/^\d{1,4}$/.test(tokens[0])) return null;
-  const quantity = parseCopAmount(tokens[1]);
+  const tokens = tokenizeLine(line);
+  if (!/^\d{1,4}$/.test(tokens[0] ?? "")) return null;
+  // OCR glues quantity and unit at D1's quantity position ("2UN", "0,5KG"): the unit
+  // travels with the quantity and every following token shifts one position left.
+  const glued = splitGluedQtyUnit(tokens[1] ?? "");
+  if (tokens.length < (glued ? 6 : 7)) return null;
+  const quantityToken = glued ? glued.quantity : tokens[1];
+  const unitToken = glued ? glued.unit : tokens[2];
+  const unitPriceIndex = glued ? 2 : 3;
+  const eanIndex = glued ? 3 : 4;
+  const quantity = parseCopAmount(quantityToken);
   if (quantity == null || quantity <= 0) return null;
-  if (!/^[A-Za-z]{1,4}$/.test(tokens[2])) return null;
-  const unitPrice = parseCopAmount(tokens[3]);
+  if (!/^[A-Za-z]{1,4}$/.test(unitToken)) return null;
+  const unitPrice = parseCopAmount(tokens[unitPriceIndex]);
   if (unitPrice == null) return null;
-  const ean = normalizeEan(tokens[4]);
+  const ean = normalizeEan(tokens[eanIndex]);
   if (!ean) return null;
 
-  const rest = tokens.slice(5);
+  const rest = tokens.slice(eanIndex + 1);
   if (rest.length < 2) return null;
 
   let taxId: string | null = null;
@@ -383,19 +461,27 @@ function findD1Item(line: string): ParsedReceiptItem | null {
     eanCode: ean,
     rawName,
     quantity,
-    unit: tokens[2].toUpperCase(),
+    unit: unitToken.toUpperCase(),
     unitPrice,
     total,
     taxRate: numericTax,
   });
 }
 
-const GENERIC_SKIP = /\b(TOTAL|SUBTOTAL|IVA|CAMBIO|TARJETA|CUFE|NIT|RESOLUCI[OÓ]N|RESOLUCION|EFECTIVO|FACTURA|CLIENTE|IDENTIFICACI[OÓ]N|IDENTIFICACION|C\.?\s*C\.?)\b/i;
+const GENERIC_SKIP = /\b(TOTAL|SUBTOTAL|IVA|CAMBIO|TARJETA|CUFE|NIT|RESOLUCI[OÓ]N|RESOLUCION|EFECTIVO|FACTURA|CLIENTE|IDENTIFICACI[OÓ]N|IDENTIFICACION|C\.?\s*C\.?|FECHA|HORA|PAGADO)\b/i;
 
 function findGenericItem(line: string): ParsedReceiptItem | null {
-  const trimmed = line.trim();
+  // Markdown tables: turn every pipe into a space so "| LECHE ENTERA | 4.200 |"
+  // reads like a plain line and every guard below sees the real tokens.
+  const trimmed = tokenizeLine(line).join(" ");
   if (!trimmed || GENERIC_SKIP.test(trimmed)) return null;
-  if (/^\d{1,4}\s+\d{8,14}\b/.test(trimmed)) return null;
+  // Barcode- or index-led lines belong to the chain parsers only: a promo row
+  // ("07599999000001 PROMO ..."), a structured item ("1 7599999000001 ...") and a
+  // malformed item whose EAN or amount failed the chain check ("1 1234567 ...",
+  // "1 1UN abc 7599999000012 ...") must never re-enter as a generic name/total line.
+  if (/^\d{1,4}\s+\d{5,}\b/.test(trimmed)) return null;
+  if (/^\d{8,14}\s/.test(trimmed)) return null;
+  if (/^\d{1,4}\s/.test(trimmed) && /\b\d{8,14}\b/.test(trimmed)) return null;
   const match = /^(.+?)\s+\$?\s*([\d][\d.,]*)\s*$/.exec(trimmed);
   if (!match) return null;
   const rawName = match[1].replace(/^\d{1,4}\s+/, "").trim();
@@ -419,6 +505,13 @@ function eanMatches(a: string, b: string): boolean {
   if (b.length === 14 && b.startsWith("0") && b.slice(1) === a) return true;
   return false;
 }
+
+/** One reader per receipt layout, tried in order by parseReceiptTranscript. */
+const LINE_PARSERS: { chain: ReceiptChain; parse: (line: string) => ParsedReceiptItem | null }[] = [
+  { chain: "ara", parse: findAraItem },
+  { chain: "d1", parse: findD1Item },
+  { chain: "generic", parse: findGenericItem },
+];
 
 function parseAraPromotions(lines: string[]): { ean: string; discount: number }[] {
   const promos: { ean: string; discount: number }[] = [];
@@ -447,6 +540,8 @@ function parseAraPromotions(lines: string[]): { ean: string; discount: number }[
   return promos;
 }
 
+const TAX_LABEL_RE = /\b(?:TOTAL\s+IMPUESTOS|TOTAL\s+IVA|IVA\s+TOTAL)\b\s*:?\s*/i;
+
 function findLabeledTotal(lines: string[], chain: ReceiptChain): number | null {
   const araPatterns = [/FACTURA\s*=?\s*\$?\s*([\d.,]+)/i, /^\s*TOTAL\s*:?\s*\$?\s*([\d.,]+)/i];
   const d1Patterns = [/VALOR\s+PAGADO\b/i, /^\s*TOTAL\b/i];
@@ -454,8 +549,12 @@ function findLabeledTotal(lines: string[], chain: ReceiptChain): number | null {
 
   const patterns = chain === "ara" ? araPatterns : chain === "d1" ? d1Patterns : genericPatterns;
   for (const pattern of patterns) {
-    for (const line of lines) {
+    for (const rawLine of lines) {
+      // Markdown pipes must not sit between the label and the amount.
+      const line = tokenizeLine(rawLine).join(" ");
       if (/^\s*SUBTOTAL\b/i.test(line)) continue;
+      // A tax line is not the total: "TOTAL IVA: 19%" must never become the receipt total.
+      if (TAX_LABEL_RE.test(line)) continue;
       if (chain === "d1") {
         if (!pattern.test(line)) continue;
         if (/^\s*TOTAL\s+(?:UNIDADES|ARTICULOS|ART[IÍ]CULOS|ITEMS?|CANTIDAD)\b/i.test(line)) continue;
@@ -472,6 +571,28 @@ function findLabeledTotal(lines: string[], chain: ReceiptChain): number | null {
       const parsed = parseCopAmount(candidate);
       if (parsed != null) return parsed;
     }
+  }
+  return null;
+}
+
+/**
+ * Tax printed on the receipt: already included in the line totals, shown as "IVA incluido".
+ * Takes the last money amount on the labeled line, skipping percentages ("IVA 19%" reads
+ * 19 as a rate, not a tax value); the caller drops a tax larger than the declared total.
+ */
+function findLabeledTax(lines: string[]): number | null {
+  for (const line of lines) {
+    const match = TAX_LABEL_RE.exec(line);
+    if (!match) continue;
+    const rest = line.slice(match.index + match[0].length);
+    let value: number | null = null;
+    const amounts = /\d[\d.,]*/g;
+    for (let amount: RegExpExecArray | null; (amount = amounts.exec(rest)); ) {
+      if (/^\s*%/.test(rest.slice(amount.index + amount[0].length))) continue;
+      const parsed = parseCopAmount(amount[0]);
+      if (parsed != null) value = parsed;
+    }
+    if (value != null) return value;
   }
   return null;
 }
@@ -529,6 +650,7 @@ export function checkReceiptMismatch(input: {
 export interface ValidateReceiptOptions {
   chain?: ReceiptChain;
   declaredTotal?: number | null;
+  declaredTax?: number | null;
   expectedTotal?: number | null;
 }
 
@@ -574,6 +696,7 @@ export function validateReceiptItems(items: ParsedReceiptItem[], opts: ValidateR
   return {
     chain: opts.chain ?? "generic",
     declaredTotal,
+    declaredTax: opts.declaredTax ?? null,
     expectedTotal,
     itemsSum,
     diff,
@@ -589,14 +712,36 @@ export function parseReceiptTranscript(
   const lines = text.split(/\r?\n/);
   const chain = detectChain(text);
   const declaredTotal = findLabeledTotal(lines, chain);
+  let declaredTax = findLabeledTax(lines);
+  // A tax larger than the declared total is an OCR misread, never a real tax.
+  if (declaredTax != null && declaredTotal != null && declaredTax > declaredTotal) declaredTax = null;
   const expectedTotal = opts.expectedTotal ?? null;
 
+  // The detected chain's parser reads every line first; a line it cannot read may still
+  // be one of the other layouts (OCR mashed two formats onto one receipt, or a plain
+  // name/total line), so the remaining parsers get a pass, never re-reading a line the
+  // primary already parsed and never duplicating an EAN it already extracted.
+  const primary = LINE_PARSERS.find((entry) => entry.chain === chain) ?? LINE_PARSERS[LINE_PARSERS.length - 1];
+  const others = LINE_PARSERS.filter((entry) => entry !== primary);
   const items: ParsedReceiptItem[] = [];
-  if (chain === "ara") {
-    for (const line of lines) {
-      const item = findAraItem(line);
-      if (item) items.push(item);
+  const parsedLines = new Set<number>();
+  const eansSeen = new Set<string>();
+  for (const parser of [primary, ...others]) {
+    // The chain's own parser is authoritative: its duplicates are flagged, not dropped.
+    // The fallbacks must not re-extract what it already parsed, by line or by EAN.
+    const isPrimary = parser === primary;
+    for (let index = 0; index < lines.length; index++) {
+      if (parsedLines.has(index)) continue;
+      const item = parser.parse(lines[index]);
+      if (!item) continue;
+      if (!isPrimary && item.eanCode != null && eansSeen.has(item.eanCode)) continue;
+      items.push(item);
+      parsedLines.add(index);
+      if (item.eanCode != null) eansSeen.add(item.eanCode);
     }
+  }
+
+  if (chain === "ara") {
     const promos = parseAraPromotions(lines);
     for (const promo of promos) {
       const target = items.find((item) => item.eanCode != null && eanMatches(item.eanCode, promo.ean));
@@ -607,17 +752,7 @@ export function parseReceiptTranscript(
         Math.abs(target.quantity * target.unitPrice - candidateDiscount - target.total) <= tolerance;
       if (reflected) target.discount = candidateDiscount;
     }
-  } else if (chain === "d1") {
-    for (const line of lines) {
-      const item = findD1Item(line);
-      if (item) items.push(item);
-    }
-  } else {
-    for (const line of lines) {
-      const item = findGenericItem(line);
-      if (item) items.push(item);
-    }
   }
 
-  return validateReceiptItems(items, { chain, declaredTotal, expectedTotal });
+  return validateReceiptItems(items, { chain, declaredTotal, declaredTax, expectedTotal });
 }

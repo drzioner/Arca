@@ -4851,13 +4851,16 @@
         "runningButton": "Digitizing… {seconds} s",
         "reviewHint": "A finished digitization is waiting for your review.",
         "cleanupUsed": "Names corrected by your local model.",
+        "cleanupUsedRemote": "Names corrected by your configured AI provider.",
         "summaryExact": "Matches exactly",
         "summaryDiff": "Difference: {diff}",
-        "productsCount": "Items: {count}",
+        "productsCount": "Items",
+        "subtotalProducts": "Products subtotal",
         "discountsShort": "Discounts",
-        "sumShort": "Sum",
+        "taxIncluded": "VAT included",
+        "totalProducts": "Total products",
+        "difference": "Difference",
         "expectedLabel": "Transaction total",
-        "expectedShort": "Transaction",
         "product": "Product",
         "productPlaceholder": "Product name",
         "quantity": "Quantity",
@@ -6325,6 +6328,10 @@
       "phoneAds": {
         "label": "Advertising in phone notifications",
         "sends": "Sends the title and text of notifications from delivery and ride apps (Uber, DiDi, Rappi and similar) that mention no payment, with numbers hidden. Those of banks and wallets are not sent. Only with OpenCode Go or a local server."
+      },
+      "receiptNames": {
+        "label": "Receipt product-name cleanup",
+        "sends": "Sends only the printed product names from the receipt, with runs of 4 or more digits removed. No photo, prices, quantities, store name, date or CUFE are sent; receipt photos are always read on your local server."
       }
     },
     "local": {

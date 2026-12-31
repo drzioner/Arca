@@ -8,6 +8,7 @@ import {
   IconExternalLink,
   IconList,
   IconPlugConnected,
+  IconReceipt,
   IconReportAnalytics,
   IconSparkles,
   IconTag,
@@ -50,6 +51,7 @@ const FEATURE_ICON: Record<AiFeatureKey, React.ComponentType<{ stroke?: number }
   summary: IconReportAnalytics,
   monthlyReview: IconCalendarStats,
   phoneAds: IconSpeakerphone,
+  receiptNames: IconReceipt,
 };
 
 /**
@@ -92,6 +94,7 @@ export function AiSettingsPanel({ canManage }: { canManage: boolean }) {
     summary: null,
     monthlyReview: null,
     phoneAds: null,
+    receiptNames: null,
   });
   const [busy, setBusy] = useState<"save" | "test" | "models" | null>(null);
   const [status, setStatus] = useState<Status>(null);

@@ -1,15 +1,25 @@
 // Receipt digitization: reads the stored receipt photo through the local vision model,
 // parses its text deterministically, fills known EAN names from the local product
-// catalog and optionally asks the local text model for cleanup. Nothing remote is ever
-// called and the raw OCR transcript is never persisted.
+// catalog and optionally cleans up printed product names. Receipt photos and full OCR
+// transcripts never leave this server: name cleanup may use the configured AI provider
+// only when the opt-in `receiptNames` feature is explicitly enabled for a remote provider.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { productCatalog } from "@/db/schema";
-import { getLocalTextConfig, getReceiptScanConfig } from "@/lib/ai-provider";
-import type { AiError } from "@/lib/ai-schema";
+import {
+  effectiveFeatures,
+  generateJson,
+  getAiSettings,
+  getLocalTextConfig,
+  getReceiptScanConfig,
+  isProviderConfigured,
+  isRemoteAiSettings,
+  type AiSettings,
+} from "@/lib/ai-provider";
+import type { AiError, AiSchema } from "@/lib/ai-schema";
 import { parseJsonAnswer } from "@/lib/ai-schema";
 import { getReceiptsDir, receiptFilenameFromUrl } from "@/lib/data-dir";
 import { chatCompletion, type LocalAiConfig } from "@/lib/openai-compatible";
@@ -42,17 +52,21 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 export type DigitizeError = AiError | "pdfNotSupportedYet" | "receiptMissing" | "badType";
 
+export type CleanupSource = "remote" | "local" | null;
+
 export type DigitizeResult =
   | {
       ok: true;
       chain: ReceiptChain;
       declaredTotal: number | null;
+      declaredTax: number | null;
       expectedTotal: number | null;
       itemsSum: number;
       diff: number | null;
       sumMatches: boolean | null;
       ocrModel: string;
       cleanupUsed: boolean;
+      cleanupSource: CleanupSource;
       mismatch: ReceiptMismatch;
       items: ParsedReceiptItem[];
     }
@@ -176,14 +190,69 @@ async function loadCatalogNames(
   return result;
 }
 
+const CLEANUP_SYSTEM_PROMPT =
+  "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names in normal sentence-case capitalization (for example LECDE DESAC -> Leche deslactosada, QUESO MZRLL TJ C -> Queso mozzarella, PAPEL ALUMI SM J -> Papel aluminio, DORITOS MEGAQU -> Doritos megaqueso, M TOMAT CH -> Tomate chonto). Never substitute a product with a different word or a generic category (for example CAMARON -> Camarón, never Carne or Mariscos); every distinctive word printed in the name must still be recognizable in your answer. If you are unsure of an abbreviation, keep the printed word in natural Spanish capitalization. Answer with JSON only: an object with key items holding an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).";
+
+const CLEANUP_AI_SCHEMA: AiSchema = {
+  type: "OBJECT",
+  properties: {
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { i: { type: "INTEGER" }, name: { type: "STRING" } },
+        required: ["i", "name"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+type CleanupTarget = { item: ParsedReceiptItem; index: number };
+
+function cleanupTargets(items: ParsedReceiptItem[], catalog: Map<string, string>): CleanupTarget[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !(item.eanCode && catalog.has(item.eanCode)));
+}
+
+/** Removes long digit runs (barcodes, CUFE pieces, identifiers) before any remote cleanup. */
+function sanitizeRawNameForRemote(rawName: string): string {
+  return rawName.replace(/\d{4,}/g, "").replace(/\s+/g, " ").trim();
+}
+
+function applyCleanupRows(
+  items: ParsedReceiptItem[],
+  batch: CleanupTarget[],
+  value: unknown,
+): boolean {
+  const rows = asRecordArray(value);
+  if (!rows) return false;
+  let applied = false;
+  for (const row of rows) {
+    const index = typeof row.i === "number" ? row.i : Number(row.i);
+    if (!Number.isInteger(index)) continue;
+    const target = items[index];
+    if (!target) continue;
+    if (!batch.some((entry) => entry.index === index)) continue;
+    if (typeof row.name !== "string") continue;
+    const name = row.name.trim();
+    if (!isPlausibleCleanupName(target.rawName, name)) {
+      target.productName = formatRawProductName(target.rawName);
+      continue;
+    }
+    target.productName = name;
+    applied = true;
+  }
+  return applied;
+}
+
 async function cleanNamesWithLocalModel(
   config: LocalAiConfig,
   items: ParsedReceiptItem[],
   catalog: Map<string, string>,
 ): Promise<boolean> {
-  const targets = items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !(item.eanCode && catalog.has(item.eanCode)));
+  const targets = cleanupTargets(items, catalog);
   if (targets.length === 0) return false;
 
   let applied = false;
@@ -192,29 +261,56 @@ async function cleanNamesWithLocalModel(
     const payload = batch.map(({ item, index }) => ({ i: index, rawName: item.rawName }));
     const value = await askLocalModelJson(
       config,
-      "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names in normal sentence-case capitalization (for example LECDE DESAC -> Leche deslactosada, QUESO MZRLL TJ C -> Queso mozzarella, PAPEL ALUMI SM J -> Papel aluminio). Never substitute a product with a different word or a generic category (for example CAMARON -> Camarón, never Carne or Mariscos); every distinctive word printed in the name must still be recognizable in your answer. If you are unsure of an abbreviation, keep the printed word in natural Spanish capitalization. Answer with JSON only: an object with key items holding an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).",
+      CLEANUP_SYSTEM_PROMPT,
       JSON.stringify(payload),
       CLEANUP_RESPONSE_FORMAT,
     );
-    const rows = asRecordArray(value);
-    if (!rows) continue;
-    for (const row of rows) {
-      const index = typeof row.i === "number" ? row.i : Number(row.i);
-      if (!Number.isInteger(index)) continue;
-      const target = items[index];
-      if (!target) continue;
-      if (!batch.some((entry) => entry.index === index)) continue;
-      if (typeof row.name !== "string") continue;
-      const name = row.name.trim();
-      if (!isPlausibleCleanupName(target.rawName, name)) {
-        target.productName = formatRawProductName(target.rawName);
-        continue;
-      }
-      target.productName = name;
-      applied = true;
-    }
+    if (applyCleanupRows(items, batch, value)) applied = true;
   }
   return applied;
+}
+
+/** Opt-in remote name cleanup: only `{ i, rawName }` with long digit runs stripped. */
+async function cleanNamesWithRemoteProvider(
+  items: ParsedReceiptItem[],
+  catalog: Map<string, string>,
+): Promise<boolean> {
+  const targets = cleanupTargets(items, catalog);
+  if (targets.length === 0) return false;
+
+  let applied = false;
+  for (let offset = 0; offset < targets.length; offset += CLEANUP_BATCH_SIZE) {
+    const batch = targets.slice(offset, offset + CLEANUP_BATCH_SIZE);
+    const payload = batch.map(({ item, index }) => ({ i: index, rawName: sanitizeRawNameForRemote(item.rawName) }));
+    const result = await generateJson<unknown>(
+      { system: CLEANUP_SYSTEM_PROMPT, user: JSON.stringify(payload) },
+      CLEANUP_AI_SCHEMA,
+      undefined,
+      { timeoutMs: CLEANUP_TIMEOUT_MS },
+    );
+    if (!result.ok) continue;
+    if (applyCleanupRows(items, batch, result.value)) applied = true;
+  }
+  return applied;
+}
+
+/**
+ * Where receipt name cleanup may run, from the saved `receiptNames` switch: ON with a
+ * remote provider (a remote preset, or a "local" entry pointing at a public host) sends
+ * the printed names there; ON with the user's own local server runs the local text
+ * model. OFF — the default on remote providers, or switched off by hand — means no
+ * cleanup at all, never a silent local fallback. The fallback line extraction is not
+ * part of this decision: it only reads the redacted transcript on this server and stays
+ * strictly local.
+ */
+export function receiptNameCleanupPlan(
+  settings: AiSettings,
+  localTextConfig: LocalAiConfig | null,
+): "remote" | "local" | null {
+  if (!settings.enabled || !isProviderConfigured(settings)) return null;
+  if (!effectiveFeatures(settings).receiptNames) return null;
+  if (isRemoteAiSettings(settings)) return "remote";
+  return localTextConfig ? "local" : null;
 }
 
 async function extractItemsWithLocalModel(
@@ -321,12 +417,14 @@ export async function digitizeReceipt(input: {
         ok: true,
         chain: parsed.chain,
         declaredTotal: parsed.declaredTotal,
+        declaredTax: parsed.declaredTax,
         expectedTotal: parsed.expectedTotal,
         itemsSum: parsed.itemsSum,
         diff: parsed.diff,
         sumMatches: parsed.sumMatches,
         ocrModel,
         cleanupUsed: false,
+        cleanupSource: null,
         mismatch,
         items: parsed.items,
       };
@@ -337,12 +435,14 @@ export async function digitizeReceipt(input: {
         ok: true,
         chain: parsed.chain,
         declaredTotal: parsed.declaredTotal,
+        declaredTax: parsed.declaredTax,
         expectedTotal: parsed.expectedTotal,
         itemsSum: parsed.itemsSum,
         diff: parsed.diff,
         sumMatches: parsed.sumMatches,
         ocrModel,
         cleanupUsed: false,
+        cleanupSource: null,
         mismatch,
         items: parsed.items,
       };
@@ -350,18 +450,21 @@ export async function digitizeReceipt(input: {
     const validated = validateReceiptItems(extracted, {
       chain: parsed.chain,
       declaredTotal: parsed.declaredTotal,
+      declaredTax: parsed.declaredTax,
       expectedTotal: input.txAmount ?? null,
     });
     return {
       ok: true,
       chain: validated.chain,
       declaredTotal: validated.declaredTotal,
+      declaredTax: validated.declaredTax,
       expectedTotal: validated.expectedTotal,
       itemsSum: validated.itemsSum,
       diff: validated.diff,
       sumMatches: validated.sumMatches,
       ocrModel,
       cleanupUsed: true,
+      cleanupSource: "local",
       mismatch,
       items: validated.items,
     };
@@ -381,21 +484,31 @@ export async function digitizeReceipt(input: {
     if (known) item.productName = known;
   }
 
+  const settings = await getAiSettings();
+  const cleanupPlan = receiptNameCleanupPlan(settings, cleanupConfig);
+
   let cleanupUsed = false;
-  if (cleanupConfig) {
+  let cleanupSource: CleanupSource = null;
+  if (cleanupPlan === "remote") {
+    cleanupUsed = await cleanNamesWithRemoteProvider(items, catalog);
+    if (cleanupUsed) cleanupSource = "remote";
+  } else if (cleanupPlan === "local" && cleanupConfig) {
     cleanupUsed = await cleanNamesWithLocalModel(cleanupConfig, items, catalog);
+    if (cleanupUsed) cleanupSource = "local";
   }
 
   return {
     ok: true,
     chain: parsed.chain,
     declaredTotal: parsed.declaredTotal,
+    declaredTax: parsed.declaredTax,
     expectedTotal: parsed.expectedTotal,
     itemsSum: parsed.itemsSum,
     diff: parsed.diff,
     sumMatches: parsed.sumMatches,
     ocrModel,
     cleanupUsed,
+    cleanupSource,
     mismatch,
     items,
   };

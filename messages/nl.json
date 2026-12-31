@@ -4851,13 +4851,16 @@
         "runningButton": "Bezig met digitaliseren… {seconds} s",
         "reviewHint": "Er wacht een voltooide digitalisering op review.",
         "cleanupUsed": "Namen gecorrigeerd door je lokale model.",
+        "cleanupUsedRemote": "Namen gecorrigeerd door je ingestelde AI-provider.",
         "summaryExact": "Klopt precies",
         "summaryDiff": "Verschil: {diff}",
-        "productsCount": "Producten: {count}",
+        "productsCount": "Producten",
+        "subtotalProducts": "Productsubtotaal",
         "discountsShort": "Kortingen",
-        "sumShort": "Som",
+        "taxIncluded": "Btw inbegrepen",
+        "totalProducts": "Totaal producten",
+        "difference": "Verschil",
         "expectedLabel": "Transactietotaal",
-        "expectedShort": "Transactie",
         "product": "Product",
         "productPlaceholder": "Productnaam",
         "quantity": "Aantal",
@@ -6325,6 +6328,10 @@
       "phoneAds": {
         "label": "Reclame in telefoonmeldingen",
         "sends": "Verstuurt titel en tekst van meldingen van bezorg- en rit-apps (Uber, DiDi, Rappi en dergelijke) die geen betaling noemen, met verborgen cijfers. Meldingen van banken en wallets worden niet verstuurd. Alleen met OpenCode Go of een lokale server."
+      },
+      "receiptNames": {
+        "label": "Productnamen van de bon opschonen",
+        "sends": "Verstuurt alleen de afgedrukte productnamen van de bon, zonder reeksen van 4 of meer cijfers. Geen foto, prijzen, aantallen, winkelnaam, datum of CUFE; bonfoto's worden altijd op je lokale server gelezen."
       }
     },
     "local": {

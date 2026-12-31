@@ -206,6 +206,11 @@ export const transactions = sqliteTable("transactions", {
   // Where an automatic tag came from when a stronger rule may still replace it:
   // "default" or "category". Null for every other tag (lib/spend-tag-rules.ts).
   spendTagSource: text("spend_tag_source"),
+  // The tax the receipt itself declared ("TOTAL IMPUESTOS" / "TOTAL IVA"), already
+  // included in the saved line totals (1.63.0). Persisted so "IVA incluido" survives
+  // closing and reopening the receipt items; cleared when the items are emptied or the
+  // receipt photo is replaced or removed. Informational: never changes any total.
+  receiptDeclaredTax: real("receipt_declared_tax"),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 

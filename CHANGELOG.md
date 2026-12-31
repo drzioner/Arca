@@ -4,6 +4,19 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.63.0 — 2026-12-31
+Nombres del recibo bajo demanda y totales como una factura
+
+Las fotos del recibo siguen leyéndose siempre en el servidor local. Ahora puedes activar por separado que el proveedor de IA configurado limpie los nombres impresos de los productos, y el resumen del recibo se lee como una factura alineada a la derecha con el IVA ya incluido.
+
+### ✨ Novedades
+- **IA (opción activable):** nueva función «Limpieza de nombres de productos del recibo» en Ajustes › IA. Con un proveedor remoto empieza apagada y, si la activas, solo recibe los nombres impresos con las secuencias de 4 o más dígitos borradas: nunca la foto, los precios, las cantidades, el comercio, la fecha ni el CUFE. La extracción de respaldo y el OCR siguen siendo estrictamente locales.
+- **Recibos:** en el modo de edición, precio unitario, total y descuento muestran el monto formateado (`$3.000`) dentro del propio campo y vuelven a un número fácil de editar al enfocarlo, conservando los decimales que trae el recibo (nunca se redondean).
+- **Recibos:** el resumen termina en un bloque vertical alineado a la derecha con productos, subtotal, descuentos, «IVA incluido» cuando el recibo lo declara, total productos, total del movimiento y diferencia; el IVA se muestra como información ya incluida, nunca como un cargo adicional, y el IVA declarado se guarda con los productos: sigue ahí al cerrar y reabrir el movimiento, y se limpia al vaciar los productos o al cambiar o quitar la foto.
+
+### 🐛 Correcciones
+- **Recibos:** la normalización de las líneas del OCR es agnóstica al formato del recibo (Ara, D1 y genérico): tolera tablas con `|`, cantidades y unidades pegadas (`1UN`, `2UN`, `0,5KG`), líneas sin indicador de impuesto separado y recupera líneas que el parser de la cadena detectada no reconoció, sin aflojar la validación del EAN ni de los importes; el impuesto declarado (`TOTAL IMPUESTOS`, `TOTAL IVA`) ya no confunde un porcentaje (`19%`) con un valor en pesos y se descarta si es mayor que el total.
+
 ## 1.62.0 — 2026-12-31
 Recibo y productos también en Detalles, sin mezclar códigos entre tiendas
 

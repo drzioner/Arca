@@ -80,7 +80,8 @@ export async function POST(req: NextRequest) {
   }
 
   const receiptUrl = `/uploads/receipts/${filename}`;
-  await db.update(transactions).set({ receiptUrl }).where(eq(transactions.id, transactionId));
+  // A new photo is a new receipt: the declared tax belonged to the old one.
+  await db.update(transactions).set({ receiptUrl, receiptDeclaredTax: null }).where(eq(transactions.id, transactionId));
 
   // Replace/rotate: any tracked OCR job for the previous photo is stale now, running or
   // not; its outcome can never be shown for the new photo.
@@ -107,7 +108,8 @@ export async function DELETE(req: NextRequest) {
     try { await unlink(/*turbopackIgnore: true*/ path.join(getReceiptsDir(), filename)); } catch { /* already gone */ }
   }
 
-  await db.update(transactions).set({ receiptUrl: null }).where(eq(transactions.id, transactionId));
+  // The photo is gone, and with it the receipt that declared the tax.
+  await db.update(transactions).set({ receiptUrl: null, receiptDeclaredTax: null }).where(eq(transactions.id, transactionId));
 
   // The photo is gone: any tracked OCR job for it is stale, running or not.
   invalidateReceiptOcrJob(transactionId);

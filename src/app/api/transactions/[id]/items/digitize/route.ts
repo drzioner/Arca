@@ -55,12 +55,14 @@ function digitizePayload(result: Awaited<ReturnType<typeof digitizeReceipt>> & {
   return {
     chain: result.chain,
     declaredTotal: result.declaredTotal,
+    declaredTax: result.declaredTax,
     expectedTotal: result.expectedTotal,
     itemsSum: result.itemsSum,
     diff: result.diff,
     sumMatches: result.sumMatches,
     ocrModel: result.ocrModel,
     cleanupUsed: result.cleanupUsed,
+    cleanupSource: result.cleanupSource,
     mismatch: result.mismatch,
     items: result.items,
   };

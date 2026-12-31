@@ -16,43 +16,22 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { ClearChip } from "@/components/clear/chip";
 import { CLEAR_INPUT_CLASS } from "@/components/clear/field";
-import { parseCopAmount, type ReceiptMismatch } from "@/lib/receipt-items-parser";
+import {
+  effectiveReviewReason,
+  formatMoneyDisplay,
+  parseReceiptMoney,
+  toApiItem,
+  toRow,
+  type ApiItem,
+  type EditableRow,
+  type MoneyField,
+} from "@/lib/receipt-money";
+import { type ReceiptMismatch } from "@/lib/receipt-items-parser";
 import { isLandscapeReceipt } from "@/lib/receipt-image";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const LINE_TOLERANCE_FLOOR = 50;
-const LINE_TOLERANCE_RATIO = 0.02;
 const SUM_TOLERANCE = 1;
-
-interface ApiItem {
-  eanCode: string | null;
-  rawName: string;
-  productName: string;
-  quantity: number;
-  unit: string | null;
-  unitPrice: number | null;
-  discount: number;
-  total: number;
-  taxRate: number | null;
-  needsReview: boolean;
-  reviewReason: string | null;
-}
-
-interface EditableRow {
-  key: number;
-  eanCode: string;
-  rawName: string;
-  productName: string;
-  quantity: string;
-  unit: string;
-  unitPrice: string;
-  discount: string;
-  total: string;
-  taxRate: string;
-  needsReview: boolean;
-  reviewReason: string | null;
-}
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -64,76 +43,6 @@ function formatSignedAmount(value: number): string {
   if (value < 0) return `-${formatEur(Math.abs(value))}`;
   if (value > 0) return `+${formatEur(value)}`;
   return formatEur(0);
-}
-
-function parseNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = parseCopAmount(trimmed);
-  if (parsed == null || !Number.isFinite(parsed) || parsed < 0) return null;
-  return parsed;
-}
-
-function toRow(item: ApiItem, key: number): EditableRow {
-  return {
-    key,
-    eanCode: item.eanCode ?? "",
-    rawName: item.rawName ?? item.productName,
-    productName: item.productName ?? item.rawName,
-    quantity: String(item.quantity ?? 1),
-    unit: item.unit ?? "",
-    unitPrice: item.unitPrice == null ? "" : String(item.unitPrice),
-    discount: String(item.discount ?? 0),
-    total: String(item.total ?? 0),
-    taxRate: item.taxRate == null ? "" : String(item.taxRate),
-    needsReview: !!item.needsReview,
-    reviewReason: item.reviewReason ?? null,
-  };
-}
-
-function toApiItem(row: EditableRow, reason: string | null) {
-  const quantity = parseNumber(row.quantity);
-  const unitPrice = row.unitPrice.trim() ? parseNumber(row.unitPrice) : null;
-  const discount = row.discount.trim() ? parseNumber(row.discount) : 0;
-  const total = parseNumber(row.total);
-  const taxRate = row.taxRate.trim() ? parseNumber(row.taxRate) : null;
-  const productName = row.productName.trim();
-  return {
-    eanCode: row.eanCode.trim() || null,
-    rawName: row.rawName.trim() || productName,
-    productName,
-    quantity: quantity ?? 0,
-    unit: row.unit.trim() || null,
-    unitPrice,
-    discount: discount ?? 0,
-    total: total ?? 0,
-    taxRate,
-    needsReview: reason != null,
-    reviewReason: reason,
-  };
-}
-
-function effectiveReviewReason(row: EditableRow): string | null {
-  const quantity = parseNumber(row.quantity);
-  const unitPrice = row.unitPrice.trim() ? parseNumber(row.unitPrice) : null;
-  const discount = row.discount.trim() ? parseNumber(row.discount) : 0;
-  const total = parseNumber(row.total);
-
-  if (row.unitPrice.trim() && unitPrice == null) return "line_math_mismatch";
-  if (total != null && quantity != null && unitPrice != null && quantity > 0) {
-    const tolerance = Math.max(LINE_TOLERANCE_FLOOR, Math.abs(total) * LINE_TOLERANCE_RATIO);
-    const gross = quantity * unitPrice;
-    const matches =
-      Math.abs(gross - (discount ?? 0) - total) <= tolerance ||
-      Math.abs(gross - total) <= tolerance;
-    if (!matches) return "line_math_mismatch";
-  }
-  if (row.reviewReason === "duplicate_row") return "duplicate_row";
-  if (row.needsReview && row.reviewReason && row.reviewReason !== "line_math_mismatch" && row.reviewReason !== "missing_price") {
-    return row.reviewReason;
-  }
-  if (total != null && unitPrice == null) return "missing_price";
-  return null;
 }
 
 function reviewLabel(t: ReturnType<typeof useTranslations>, reason: string | null): string {
@@ -154,26 +63,15 @@ function errorKeyFor(code: string | undefined): string {
   return "ocrFailed";
 }
 
-function amountFieldLabel(label: string, formatted: string | null) {
-  return (
-    <span className="flex items-baseline justify-between gap-2 text-[12px] font-bold text-clear-muted">
-      <span>{label}</span>
-      {formatted != null && (
-        <span aria-hidden className="tabular-nums text-clear-ink-2">
-          {formatted}
-        </span>
-      )}
-    </span>
-  );
-}
-
 interface JobStatus {
   status: "idle" | "running" | "done" | "error";
   startedAt?: number;
   elapsedMs?: number;
   result?: {
     items?: ApiItem[];
+    declaredTax?: number | null;
     cleanupUsed?: boolean;
+    cleanupSource?: "remote" | "local" | null;
     mismatch?: ReceiptMismatch | null;
   };
   error?: string;
@@ -229,6 +127,9 @@ export function ReceiptItemsDialog({
   const [ocrElapsed, setOcrElapsed] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [cleanupUsed, setCleanupUsed] = useState(false);
+  const [cleanupSource, setCleanupSource] = useState<"remote" | "local" | null>(null);
+  const [declaredTax, setDeclaredTax] = useState<number | null>(null);
+  const [focusedMoney, setFocusedMoney] = useState<{ key: number; field: MoneyField } | null>(null);
   const [mismatch, setMismatch] = useState<ReceiptMismatch | null>(null);
   const [ocrEmpty, setOcrEmpty] = useState(false);
   const [loadedSavedCount, setLoadedSavedCount] = useState(0);
@@ -253,6 +154,8 @@ export function ReceiptItemsDialog({
       setDirty(items.length > 0);
       setMode(items.length > 0 ? "summary" : "edit");
       setCleanupUsed(!!job.result?.cleanupUsed);
+      setCleanupSource(job.result?.cleanupSource ?? null);
+      setDeclaredTax(job.result?.declaredTax ?? null);
       setOcrEmpty(items.length === 0);
       // A draft with no rows tells nothing about the receipt: the mismatch warnings
       // (which compare parsed totals) would only add noise.
@@ -316,6 +219,9 @@ export function ReceiptItemsDialog({
       setSaveError(null);
       setSaveNotice(null);
       setCleanupUsed(false);
+      setCleanupSource(null);
+      setDeclaredTax(null);
+      setFocusedMoney(null);
       setMismatch(null);
       setOcrEmpty(false);
       setLandscape(false);
@@ -325,12 +231,15 @@ export function ReceiptItemsDialog({
         try {
           const res = await fetch(`/api/transactions/${transactionId}/items`);
           if (!res.ok) throw new Error("load");
-          const data = (await res.json()) as { items?: ApiItem[] };
+          const data = (await res.json()) as { items?: ApiItem[]; declaredTax?: number | null };
           if (!openRef.current || sessionRef.current !== session) return;
           const loaded = (data.items ?? []).map((item) => toRow(item, nextKey()));
           setRows(loaded);
           setLoadedSavedCount(loaded.length);
           setMode(loaded.length > 0 ? "summary" : "edit");
+          // The declared tax is persisted with the items: reload it so saving the rows
+          // back unchanged does not wipe it.
+          setDeclaredTax(data.declaredTax ?? null);
           setDirty(false);
         } catch {
           if (openRef.current && sessionRef.current === session) setLoadError(true);
@@ -362,11 +271,11 @@ export function ReceiptItemsDialog({
   useEffect(() => stopPolling, [stopPolling]);
 
   const itemsSum = useMemo(
-    () => round2(rows.reduce((sum, row) => sum + (parseNumber(row.total) ?? 0), 0)),
+    () => round2(rows.reduce((sum, row) => sum + (parseReceiptMoney(row.total) ?? 0), 0)),
     [rows],
   );
   const totalDiscount = useMemo(
-    () => round2(rows.reduce((sum, row) => sum + (parseNumber(row.discount) ?? 0), 0)),
+    () => round2(rows.reduce((sum, row) => sum + (parseReceiptMoney(row.discount) ?? 0), 0)),
     [rows],
   );
   const diff = round2(itemsSum - expectedTotal);
@@ -376,6 +285,20 @@ export function ReceiptItemsDialog({
     setSaveNotice(null);
     setDirty(true);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  const isFocusedMoney = (row: EditableRow, field: MoneyField) =>
+    focusedMoney?.key === row.key && focusedMoney.field === field;
+
+  function focusMoney(row: EditableRow, field: MoneyField) {
+    // The row keeps its raw numeric string at all times: focusing only swaps what the
+    // field shows (formatted display ↔ raw editable), so nothing is rewritten or
+    // rounded behind the user's back.
+    setFocusedMoney({ key: row.key, field });
+  }
+
+  function blurMoney() {
+    setFocusedMoney(null);
   }
 
   function addRow() {
@@ -447,7 +370,7 @@ export function ReceiptItemsDialog({
         setSaveError("saveError");
         return;
       }
-      if (parseNumber(row.total) == null || parseNumber(row.quantity) == null) {
+      if (parseReceiptMoney(row.total) == null || parseReceiptMoney(row.quantity) == null) {
         setSaveError("saveError");
         return;
       }
@@ -458,9 +381,9 @@ export function ReceiptItemsDialog({
       const res = await fetch(`/api/transactions/${transactionId}/items`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, declaredTax }),
       });
-      const payload = (await res.json().catch(() => null)) as { items?: ApiItem[] } | null;
+      const payload = (await res.json().catch(() => null)) as { items?: ApiItem[]; declaredTax?: number | null } | null;
       if (!openRef.current || sessionRef.current !== session) return;
       if (!res.ok || !payload) {
         setSaveError("saveError");
@@ -469,6 +392,7 @@ export function ReceiptItemsDialog({
       const savedRows = (payload.items ?? []).map((item) => toRow(item, nextKey()));
       setRows(savedRows);
       setLoadedSavedCount(savedRows.length);
+      setDeclaredTax(payload.declaredTax ?? null);
       setMode(savedRows.length > 0 ? "summary" : "edit");
       setDirty(false);
       setSaveNotice(savedRows.length > 0 ? "saved" : "cleared");
@@ -634,7 +558,9 @@ export function ReceiptItemsDialog({
           </p>
         )}
         {cleanupUsed && !ocrRunning && (
-          <p className="m-0 text-[12px] font-semibold text-clear-muted">{t("cleanupUsed")}</p>
+          <p className="m-0 text-[12px] font-semibold text-clear-muted">
+            {t(cleanupSource === "remote" ? "cleanupUsedRemote" : "cleanupUsed")}
+          </p>
         )}
         {loadError && (
           <p role="alert" className="m-0 text-[13px] font-semibold text-clear-negative">{t("loadError")}</p>
@@ -718,11 +644,11 @@ export function ReceiptItemsDialog({
                 <tbody>
                   {rows.map((row) => {
                     const reason = effectiveReviewReason(row);
-                    const qty = parseNumber(row.quantity);
+                    const qty = parseReceiptMoney(row.quantity);
                     const unit = row.unit.trim();
-                    const unitPrice = parseNumber(row.unitPrice);
-                    const discount = parseNumber(row.discount);
-                    const total = parseNumber(row.total);
+                    const unitPrice = parseReceiptMoney(row.unitPrice);
+                    const discount = parseReceiptMoney(row.discount);
+                    const total = parseReceiptMoney(row.total);
                     return (
                       <tr key={row.key} className="border-t border-clear-ground">
                         <td className="px-2 py-1.5 font-semibold">
@@ -764,11 +690,11 @@ export function ReceiptItemsDialog({
             <ul className="flex list-none flex-col divide-y divide-clear-ground p-0 sm:hidden">
               {rows.map((row) => {
                 const reason = effectiveReviewReason(row);
-                const qty = parseNumber(row.quantity);
+                const qty = parseReceiptMoney(row.quantity);
                 const unit = row.unit.trim();
-                const unitPrice = parseNumber(row.unitPrice);
-                const discount = parseNumber(row.discount);
-                const total = parseNumber(row.total);
+                const unitPrice = parseReceiptMoney(row.unitPrice);
+                const discount = parseReceiptMoney(row.discount);
+                const total = parseReceiptMoney(row.total);
                 return (
                   <li key={row.key} className="flex flex-col gap-0.5 py-2">
                     <div className="flex items-start justify-between gap-2">
@@ -804,11 +730,45 @@ export function ReceiptItemsDialog({
                 );
               })}
             </ul>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold">
-              <span>{t("productsCount", { count: rows.length })}</span>
-              {totalDiscount > 0 && <span>{t("discountsShort")}: {formatEur(totalDiscount)}</span>}
-              <span>{t("sumShort")}: {formatEur(itemsSum)}</span>
-              <span>{t("expectedShort")}: {formatEur(expectedTotal)}</span>
+            <div className="ml-auto flex w-full max-w-[320px] flex-col gap-1.5 border-t border-clear-line pt-3 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-clear-muted">{t("productsCount")}</span>
+                <span className="tabular-nums whitespace-nowrap shrink-0">{rows.length}</span>
+              </div>
+              {totalDiscount > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-clear-muted">{t("subtotalProducts")}</span>
+                  <span className="tabular-nums whitespace-nowrap shrink-0">{formatEur(itemsSum + totalDiscount)}</span>
+                </div>
+              )}
+              {totalDiscount > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-clear-muted">{t("discountsShort")}</span>
+                  <span className="tabular-nums whitespace-nowrap shrink-0 text-clear-negative">-{formatEur(totalDiscount)}</span>
+                </div>
+              )}
+              <div className="my-0.5 border-t border-clear-line" />
+              <div className="flex items-center justify-between gap-4 font-bold">
+                <span>{t("totalProducts")}</span>
+                <span className="tabular-nums whitespace-nowrap shrink-0">{formatEur(itemsSum)}</span>
+              </div>
+              {/* Metadata, not an addend: the printed tax is already inside the total. */}
+              {declaredTax != null && declaredTax > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-clear-muted">{t("taxIncluded")}</span>
+                  <span className="tabular-nums whitespace-nowrap shrink-0">{formatEur(declaredTax)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-clear-muted">{t("expectedLabel")}</span>
+                <span className="tabular-nums whitespace-nowrap shrink-0">{formatEur(expectedTotal)}</span>
+              </div>
+              {!sumMatches && (
+                <div className="flex items-center justify-between gap-4 font-semibold text-clear-ember-text">
+                  <span>{t("difference")}</span>
+                  <span className="tabular-nums whitespace-nowrap shrink-0">{formatSignedAmount(diff)}</span>
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -823,9 +783,6 @@ export function ReceiptItemsDialog({
             )}
             {rows.map((row) => {
               const reason = effectiveReviewReason(row);
-              const unitPrice = parseNumber(row.unitPrice);
-              const total = parseNumber(row.total);
-              const discount = parseNumber(row.discount);
               return (
                 <div key={row.key} className="flex flex-col gap-2 rounded-clear-tile border border-clear-line bg-clear-card p-3">
                   <div className="flex items-start gap-2">
@@ -881,20 +838,24 @@ export function ReceiptItemsDialog({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      {amountFieldLabel(t("unitPrice"), unitPrice != null ? formatEur(unitPrice) : null)}
+                      <span className="text-[12px] font-bold text-clear-muted">{t("unitPrice")}</span>
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
-                        value={row.unitPrice}
+                        value={isFocusedMoney(row, "unitPrice") ? row.unitPrice : formatMoneyDisplay(row.unitPrice)}
+                        onFocus={() => focusMoney(row, "unitPrice")}
+                        onBlur={blurMoney}
                         onChange={(event) => patchRow(row.key, { unitPrice: event.target.value })}
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      {amountFieldLabel(t("total"), total != null ? formatEur(total) : null)}
+                      <span className="text-[12px] font-bold text-clear-muted">{t("total")}</span>
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
-                        value={row.total}
+                        value={isFocusedMoney(row, "total") ? row.total : formatMoneyDisplay(row.total)}
+                        onFocus={() => focusMoney(row, "total")}
+                        onBlur={blurMoney}
                         onChange={(event) => patchRow(row.key, { total: event.target.value })}
                       />
                     </label>
@@ -911,11 +872,13 @@ export function ReceiptItemsDialog({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      {amountFieldLabel(t("discount"), discount != null ? formatEur(discount) : null)}
+                      <span className="text-[12px] font-bold text-clear-muted">{t("discount")}</span>
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
-                        value={row.discount}
+                        value={isFocusedMoney(row, "discount") ? row.discount : formatMoneyDisplay(row.discount)}
+                        onFocus={() => focusMoney(row, "discount")}
+                        onBlur={blurMoney}
                         onChange={(event) => patchRow(row.key, { discount: event.target.value })}
                       />
                     </label>

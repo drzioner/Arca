@@ -4851,13 +4851,16 @@
         "runningButton": "Digitalizando… {seconds} s",
         "reviewHint": "Hay una digitalización terminada esperando revisión.",
         "cleanupUsed": "Nombres corregidos por tu modelo local.",
+        "cleanupUsedRemote": "Nombres corregidos por el proveedor de IA configurado.",
         "summaryExact": "Cuadra exacto",
         "summaryDiff": "Diferencia: {diff}",
-        "productsCount": "Productos: {count}",
+        "productsCount": "Productos",
+        "subtotalProducts": "Subtotal productos",
         "discountsShort": "Descuentos",
-        "sumShort": "Suma",
+        "taxIncluded": "IVA incluido",
+        "totalProducts": "Total productos",
+        "difference": "Diferencia",
         "expectedLabel": "Total del movimiento",
-        "expectedShort": "Movimiento",
         "product": "Producto",
         "productPlaceholder": "Nombre del producto",
         "quantity": "Cantidad",
@@ -6325,6 +6328,10 @@
       "phoneAds": {
         "label": "Publicidad en los avisos del teléfono",
         "sends": "Envía el título y el texto de los avisos de apps de pedidos y viajes (Uber, DiDi, Rappi y similares) que no hablen de pagos, con los números ocultos. Los de bancos y billeteras no se envían. Solo con OpenCode Go o un servidor local."
+      },
+      "receiptNames": {
+        "label": "Limpieza de nombres de productos del recibo",
+        "sends": "Envía solo los nombres impresos de los productos del recibo, sin las secuencias de 4 o más dígitos. No envía la foto, los precios, las cantidades, el comercio, la fecha ni el CUFE; las fotos siempre se leen en tu servidor local."
       }
     },
     "local": {

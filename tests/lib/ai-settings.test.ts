@@ -13,7 +13,7 @@ import {
   saveAiSettings,
   toAiSettingsView,
 } from "@/lib/ai-provider";
-import { OPENCODE_GO_DEFAULT_MODEL, isRemoteHostUrl, type SaveAiSettingsInput } from "@/lib/ai-shared";
+import { CLOUDFLARE_DEFAULT_MODEL, OPENCODE_GO_DEFAULT_MODEL, isRemoteHostUrl, type SaveAiSettingsInput } from "@/lib/ai-shared";
 import type { AiSchema } from "@/lib/ai-schema";
 
 beforeAll(migrateTestDb);
@@ -140,6 +140,7 @@ describe("AI settings", () => {
     expect(await isAiFeatureOn("categories")).toBe(true);
     expect(await isAiFeatureOn("summary")).toBe(true);
     expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+    expect(await isAiFeatureOn("receiptNames")).toBe(true);
 
     // OpenCode Go (remote): merchant-sending features default OFF; aggregate review stays ON.
     await saveAiSettings({
@@ -151,6 +152,7 @@ describe("AI settings", () => {
     expect(await isAiFeatureOn("categories")).toBe(false);
     expect(await isAiFeatureOn("summary")).toBe(false);
     expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+    expect(await isAiFeatureOn("receiptNames")).toBe(false);
 
     // Gemini (remote): same safe defaults.
     await saveAiSettings({
@@ -162,6 +164,7 @@ describe("AI settings", () => {
     expect(await isAiFeatureOn("categories")).toBe(false);
     expect(await isAiFeatureOn("summary")).toBe(false);
     expect(await isAiFeatureOn("monthlyReview")).toBe(true);
+    expect(await isAiFeatureOn("receiptNames")).toBe(false);
 
     // Explicit per-feature overrides are honored.
     await saveAiSettings({
@@ -190,9 +193,9 @@ describe("AI settings", () => {
       effectiveFeatures({
         provider: "local",
         local: { baseUrl: "https://opencode.ai/zen/go/v1", model: "hy4-flash", visionModel: null, apiKey: null },
-        featureOverrides: { categories: null, summary: null, monthlyReview: null, phoneAds: null },
+        featureOverrides: { categories: null, summary: null, monthlyReview: null, phoneAds: null, receiptNames: null },
       }),
-    ).toEqual({ categories: false, summary: false, monthlyReview: true, phoneAds: false });
+    ).toEqual({ categories: false, summary: false, monthlyReview: true, phoneAds: false, receiptNames: false });
   });
 
   it("resets merchant-sending feature overrides when switching from local to a remote provider", async () => {
@@ -217,9 +220,10 @@ describe("AI settings", () => {
       features: { categories: true, summary: true, monthlyReview: false },
     });
     const afterRemote = await getAiSettings();
-    expect(afterRemote.featureOverrides).toEqual({ categories: null, summary: null, monthlyReview: false, phoneAds: null });
+    expect(afterRemote.featureOverrides).toEqual({ categories: null, summary: null, monthlyReview: false, phoneAds: null, receiptNames: null });
     expect(await isAiFeatureOn("categories")).toBe(false);
     expect(await isAiFeatureOn("summary")).toBe(false);
+    expect(await isAiFeatureOn("receiptNames")).toBe(false);
     expect(await isAiFeatureOn("monthlyReview")).toBe(false);
 
     // Re-enabling on the already-remote provider is honored.
@@ -232,6 +236,37 @@ describe("AI settings", () => {
     });
     expect(await isAiFeatureOn("categories")).toBe(true);
     expect(await isAiFeatureOn("summary")).toBe(true);
+  });
+
+  it("keeps receiptNames opt-in off on remote providers until explicitly enabled", async () => {
+    await saveAiSettings({
+      ...blank,
+      provider: "local",
+      enabled: true,
+      local: { baseUrl: "http://192.168.1.10:11434", model: "qwen3.5:2b", visionModel: "glm-ocr" },
+      features: { receiptNames: true },
+    });
+    expect(await isAiFeatureOn("receiptNames")).toBe(true);
+
+    // Switching local -> Cloudflare clears the consent for sending product names.
+    await saveAiSettings({
+      ...blank,
+      provider: "cloudflare",
+      enabled: true,
+      cloudflare: { accountId: "0123456789abcdef0123456789abcdef", apiKey: "invented-cf-token", model: CLOUDFLARE_DEFAULT_MODEL },
+      features: { receiptNames: true },
+    });
+    expect((await getAiSettings()).featureOverrides.receiptNames).toBeNull();
+    expect(await isAiFeatureOn("receiptNames")).toBe(false);
+
+    // Explicit opt-in on the remote provider is honored.
+    await saveAiSettings({
+      ...blank,
+      provider: "cloudflare",
+      enabled: true,
+      features: { receiptNames: true },
+    });
+    expect(await isAiFeatureOn("receiptNames")).toBe(true);
   });
 });
 

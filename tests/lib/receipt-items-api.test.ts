@@ -42,6 +42,7 @@ CLIENTE: PERSONA DEMO
 17 7599999000017 CERVEZA LATA C 1 UN 8.400 8.400
 PROMOCIONES:
 07599999000001 PROMO LECHE ENTERA -1.000
+TOTAL IMPUESTOS: 10.154
 FACTURA= 136.060
 `;
 
@@ -107,13 +108,15 @@ async function getItems(id = txId) {
   });
 }
 
-async function putItems(items: unknown[], id = txId) {
+async function putItems(items: unknown[], id = txId, declaredTax?: number | null) {
   const { PUT } = await import("@/app/api/transactions/[id]/items/route");
+  const body: Record<string, unknown> = { items };
+  if (declaredTax !== undefined) body.declaredTax = declaredTax;
   return PUT(
     new NextRequest(`http://arca.test/api/transactions/${id}/items`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ id: String(id) }) },
   );
@@ -188,6 +191,23 @@ async function useLocalAi() {
     gemini: { model: null },
     local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
   });
+}
+
+const CLOUDFLARE_ACCOUNT = "0123456789abcdef0123456789abcdef";
+
+async function useCloudflareAi(features?: { receiptNames?: boolean | null }, localModel: string | null = null) {
+  const { saveAiSettings } = await import("@/lib/ai-provider");
+  const base = {
+    provider: "cloudflare" as const,
+    enabled: true,
+    gemini: { model: null },
+    // The vision server stays local; only the configured provider may answer name cleanup.
+    local: { baseUrl: "http://192.168.2.10:11434", model: localModel, visionModel: "glm-ocr", apiKey: null },
+    cloudflare: { accountId: CLOUDFLARE_ACCOUNT, apiKey: "invented-cf-token", model: "@cf/openai/gpt-oss-120b" },
+  };
+  await saveAiSettings(base);
+  // Switching to Cloudflare clears merchant-sending overrides; an explicit opt-in is a second save.
+  if (features) await saveAiSettings({ ...base, features });
 }
 
 function sleep(ms: number) {
@@ -639,6 +659,8 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
     const body = (await res.json()) as {
       chain: string;
       declaredTotal: number;
+      declaredTax: number | null;
+      cleanupSource: "remote" | "local" | null;
       expectedTotal: number;
       itemsSum: number;
       diff: number;
@@ -714,6 +736,8 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
       needsReview: false,
     });
     expect(body.declaredTotal).toBe(136060);
+    expect(body.declaredTax).toBe(10154);
+    expect(body.cleanupSource).toBe("local");
     expect(body.expectedTotal).toBe(136060);
     expect(body.itemsSum).toBe(136060);
     expect(body.diff).toBe(0);
@@ -851,6 +875,320 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
     expect(payload.cleanupUsed).toBe(true);
     expect(payload.items).toEqual([expect.objectContaining({ productName: "LECHE ENTERA", total: 4500 })]);
   });
+
+  it("never calls Cloudflare for name cleanup when receiptNames is unset", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    await useCloudflareAi();
+
+    const calls: { url: string; body: { messages?: { content?: unknown }[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        calls.push({ url, body });
+        const content = Array.isArray(body.messages?.[0]?.content)
+          ? ARA_TRANSCRIPT
+          : JSON.stringify({ items: [{ i: 0, name: "Leche entera 1100 ml" }] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      cleanupUsed: boolean;
+      cleanupSource: "remote" | "local" | null;
+      declaredTax: number | null;
+      items: { productName: string }[];
+    };
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain("192.168.2.10:11434");
+    expect(calls.some((call) => call.url.includes("api.cloudflare.com"))).toBe(false);
+    expect(body.cleanupUsed).toBe(false);
+    expect(body.cleanupSource).toBeNull();
+    expect(body.declaredTax).toBe(10154);
+    expect(body.items[1].productName).toBe("PAN TAJADO INTEGRAL");
+  });
+
+  it("sends only sanitized { i, rawName } to the remote provider when receiptNames is enabled", async () => {
+    const tx = await createTransaction({ amount: 12700 });
+    await attachReceipt(tx.id);
+    await useCloudflareAi({ receiptNames: true });
+
+    const transcript = [
+      "TIENDAS Ara",
+      "JERONIMO",
+      "NIT 900480569-1",
+      "FECHA 2026-12-31",
+      "CUFE abc123456789",
+      "CLIENTE: PERSONA DEMO",
+      "1 7599999000011 DORITOS MEGAQU 1234 C 1 UN 4.500 4.500",
+      "2 7599999000012 M TOMAT CH 5678 C 1 UN 3.200 3.200",
+      "3 7599999000013 CAMARON PRECOC C 1 UN 5.000 5.000",
+      "TOTAL IMPUESTOS: 10.154",
+      "FACTURA= 12.700",
+    ].join("\n");
+
+    const calls: { url: string; body: { messages?: { content?: unknown }[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        calls.push({ url, body });
+        const isOcr = Array.isArray(body.messages?.[0]?.content);
+        const content = isOcr
+          ? transcript
+          : JSON.stringify({
+              items: [
+                { i: 0, name: "Doritos megaqueso" },
+                { i: 1, name: "Tomate chonto" },
+                { i: 2, name: "Carne de mariscos" },
+              ],
+            });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      cleanupUsed: boolean;
+      cleanupSource: "remote" | "local" | null;
+      declaredTax: number | null;
+      items: { rawName: string; productName: string; total: number }[];
+    };
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toContain("192.168.2.10:11434");
+    expect(calls[1].url).toBe(`https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT}/ai/v1/chat/completions`);
+
+    const remoteUser = String(calls[1].body.messages?.[1]?.content ?? "");
+    expect(JSON.parse(remoteUser)).toEqual([
+      { i: 0, rawName: "DORITOS MEGAQU" },
+      { i: 1, rawName: "M TOMAT CH" },
+      { i: 2, rawName: "CAMARON PRECOC" },
+    ]);
+    for (const forbidden of ["image_url", "1234", "5678", "4.500", "TIENDAS Ara", "CUFE", "2026-12-31", "PERSONA DEMO"]) {
+      expect(remoteUser).not.toContain(forbidden);
+    }
+
+    expect(body.cleanupUsed).toBe(true);
+    expect(body.cleanupSource).toBe("remote");
+    expect(body.declaredTax).toBe(10154);
+    expect(body.items.map((item) => item.productName)).toEqual(["Doritos megaqueso", "Tomate chonto", "Camaron precoc"]);
+    expect(body.items.map((item) => item.total)).toEqual([4500, 3200, 5000]);
+  });
+
+  it("keeps the fallback extraction strictly local even with remote receiptNames enabled", async () => {
+    const tx = await createTransaction({ amount: 4500 });
+    await attachReceipt(tx.id);
+    await useCloudflareAi({ receiptNames: true }, "llama3.2:3b");
+
+    const calls: { url: string; body: { messages?: { content?: unknown }[]; response_format?: unknown } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          messages?: { content?: unknown }[];
+          response_format?: unknown;
+        };
+        calls.push({ url, body });
+        const isOcr = Array.isArray(body.messages?.[0]?.content);
+        const content = isOcr
+          ? "GRACIAS POR SU COMPRA\nHasta pronto"
+          : JSON.stringify({ items: [{ rawName: "LECHE ENTERA", quantity: 1, unit: null, unitPrice: 4500, total: 4500 }] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { cleanupUsed: boolean; cleanupSource: "remote" | "local" | null; items: { productName: string }[] };
+    expect(calls).toHaveLength(2);
+    expect(calls.every((call) => call.url.includes("192.168.2.10:11434"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("api.cloudflare.com"))).toBe(false);
+    expect(calls[1].body.response_format).toBeDefined();
+    expect(body.cleanupUsed).toBe(true);
+    expect(body.cleanupSource).toBe("local");
+    expect(body.items).toEqual([expect.objectContaining({ productName: "LECHE ENTERA" })]);
+  });
+
+  it("skips local name cleanup when receiptNames is explicitly turned off on a local server", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+    const { saveAiSettings } = await import("@/lib/ai-provider");
+    await saveAiSettings({
+      provider: "local",
+      enabled: true,
+      gemini: { model: null },
+      local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+      features: { receiptNames: false },
+    });
+
+    const calls: { url: string; body: { messages?: { content?: unknown }[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        calls.push({ url, body });
+        const content = Array.isArray(body.messages?.[0]?.content)
+          ? ARA_TRANSCRIPT
+          : JSON.stringify({ items: [{ i: 1, name: "Pan tajado integral" }] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { cleanupUsed: boolean; cleanupSource: "remote" | "local" | null };
+    expect(calls).toHaveLength(1);
+    expect(body.cleanupUsed).toBe(false);
+    expect(body.cleanupSource).toBeNull();
+  });
+
+  it("runs no cleanup at all when receiptNames is off on a remote provider with a saved local text model", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    // receiptNames stays at its remote default (OFF), but the local text model is saved:
+    // the old check only looked at the provider, so the local model silently ran anyway.
+    await useCloudflareAi(undefined, "llama3.2:3b");
+
+    const calls: { url: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url });
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const content = Array.isArray(body.messages?.[0]?.content)
+          ? ARA_TRANSCRIPT
+          : JSON.stringify({ items: [] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { cleanupUsed: boolean; cleanupSource: "remote" | "local" | null };
+    // Only the local OCR call: neither the remote provider nor the local text model.
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain("192.168.2.10:11434");
+    expect(calls.some((call) => call.url.includes("api.cloudflare.com"))).toBe(false);
+    expect(body.cleanupUsed).toBe(false);
+    expect(body.cleanupSource).toBeNull();
+  });
+
+  it("plans remote cleanup for a local entry pointing at a public host only when receiptNames is opted in", async () => {
+    const { receiptNameCleanupPlan } = await import("@/lib/receipt-digitize");
+    const overrides = { categories: null, summary: null, monthlyReview: null, phoneAds: null, receiptNames: null };
+    const settings = {
+      provider: "local",
+      enabled: true,
+      gemini: { apiKey: null, model: null },
+      local: { baseUrl: "https://example.com/v1", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+      opencode: { apiKey: null, model: "hy4-flash", sessionId: null },
+      cloudflare: { accountId: null, apiKey: null, model: "@cf/openai/gpt-oss-120b" },
+      featureOverrides: { ...overrides },
+    } as Parameters<typeof receiptNameCleanupPlan>[0];
+    // A public address under "local" counts as remote: receiptNames defaults OFF there,
+    // so no cleanup runs; the explicit opt-in sends the names to that remote address.
+    expect(receiptNameCleanupPlan(settings, null)).toBeNull();
+    expect(
+      receiptNameCleanupPlan({ ...settings, featureOverrides: { ...overrides, receiptNames: true } }, null),
+    ).toBe("remote");
+    expect(receiptNameCleanupPlan({ ...settings, enabled: false }, null)).toBeNull();
+  });
+
+  it("never reaches any cleanup when the local entry points at a public host, even with receiptNames enabled", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    const { saveAiSettings } = await import("@/lib/ai-provider");
+    await saveAiSettings({
+      provider: "local",
+      enabled: true,
+      gemini: { model: null },
+      local: { baseUrl: "https://example.com/v1", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+      features: { receiptNames: true },
+    });
+
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // The vision scan refuses public addresses before anything runs, so no request —
+    // OCR, remote or local cleanup — ever leaves the server.
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "notConfigured" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("persists the declared tax and clears it with the items or the photo", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+
+    const saved = await putItems(SAMPLE_ITEMS, tx.id, 10154);
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { declaredTax: number | null }).declaredTax).toBe(10154);
+    const read = async () =>
+      ((await (await getItems(tx.id)).json()) as { declaredTax: number | null }).declaredTax;
+    expect(await read()).toBe(10154);
+
+    // Saving without the field keeps the stored value.
+    await putItems(SAMPLE_ITEMS, tx.id);
+    expect(await read()).toBe(10154);
+
+    // Only a non-negative finite number or null is accepted.
+    expect((await putItems(SAMPLE_ITEMS, tx.id, -1)).status).toBe(400);
+    expect((await putItems(SAMPLE_ITEMS, tx.id, "100" as unknown as number)).status).toBe(400);
+    expect(await read()).toBe(10154);
+
+    // Emptying the items clears it.
+    await putItems([], tx.id);
+    expect(await read()).toBeNull();
+
+    // Re-saving and then replacing the photo clears it: a new photo is a new receipt.
+    await putItems(SAMPLE_ITEMS, tx.id, 10154);
+    const form = new FormData();
+    form.append("file", new File([PNG as BlobPart], `501-${tx.id}.png`, { type: "image/png" }));
+    form.append("transactionId", String(tx.id));
+    const { POST } = await import("@/app/api/transactions/receipt/route");
+    const upload = await POST(new NextRequest("http://arca.test/api/transactions/receipt", { method: "POST", body: form }));
+    expect(upload.status).toBe(201);
+    expect(await read()).toBeNull();
+
+    // And removing the receipt clears it as well.
+    await putItems(SAMPLE_ITEMS, tx.id, 10154);
+    const { DELETE } = await import("@/app/api/transactions/receipt/route");
+    const removal = await DELETE(
+      new NextRequest("http://arca.test/api/transactions/receipt", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId: tx.id }),
+      }),
+    );
+    expect(removal.status).toBe(200);
+    expect(await read()).toBeNull();
+  });
 });
 
 describe("background digitize jobs", () => {
@@ -881,11 +1219,12 @@ describe("background digitize jobs", () => {
     const done = (await (await jobStatus(tx.id)).json()) as {
       status: string;
       finishedAt: number;
-      result: { items: unknown[]; mismatch: { detectedChain: string } };
+      result: { items: unknown[]; declaredTax: number | null; mismatch: { detectedChain: string } };
     };
     expect(done.status).toBe("done");
     expect(typeof done.finishedAt).toBe("number");
     expect(done.result.items).toHaveLength(17);
+    expect(done.result.declaredTax).toBe(10154);
     expect(done.result.mismatch.detectedChain).toBe("ara");
 
     expect((await clearJob(tx.id)).status).toBe(200);
@@ -1182,6 +1521,23 @@ describe("receipt-ocr-jobs (unit)", () => {
       expect(job?.finishedAt).not.toBeNull();
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("fresh createSchema transactions columns", () => {
+  it("includes both receipt_url and receipt_declared_tax without runtime auto-migrations", async () => {
+    const { default: BetterSqlite } = await import("better-sqlite3");
+    const { createSchema } = await import("@/db/create-schema");
+    const fresh = new BetterSqlite(":memory:");
+    try {
+      createSchema(fresh);
+      const columns = fresh.prepare("PRAGMA table_info(transactions)").all() as { name: string; type: string }[];
+      const byName = new Map(columns.map((column) => [column.name, column.type]));
+      expect(byName.get("receipt_url")).toBe("TEXT");
+      expect(byName.get("receipt_declared_tax")).toBe("REAL");
+    } finally {
+      fresh.close();
     }
   });
 });
