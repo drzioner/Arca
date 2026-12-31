@@ -55,6 +55,7 @@ export async function getHomeData(from: string, to: string, financialMonth: Fina
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,
+        receiptPdfUrl: transactions.receiptPdfUrl,
         isReimbursement: transactions.isReimbursement,
         isInternalTransfer: isInternalTransferExpr,
         transferType: effectiveTransferTypeExpr,

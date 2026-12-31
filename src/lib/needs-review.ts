@@ -39,6 +39,7 @@ export async function getNeedsReviewTransactions() {
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,
+      receiptPdfUrl: transactions.receiptPdfUrl,
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
       manuallyCategorized: transactions.manuallyCategorized,

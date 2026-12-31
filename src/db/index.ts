@@ -341,6 +341,8 @@ addColumnIfMissing("transactions", "budget_type_override", "TEXT");
 
 // Auto-migrate: receipt photo attachment
 addColumnIfMissing("transactions", "receipt_url", "TEXT");
+// Auto-migrate: official DIAN PDF attachment, alongside the photo (1.65.0)
+addColumnIfMissing("transactions", "receipt_pdf_url", "TEXT");
 // Auto-migrate: the tax the receipt declared, saved with the reviewed line items (1.63.0)
 addColumnIfMissing("transactions", "receipt_declared_tax", "REAL");
 // Auto-migrate: DIAN invoice metadata read from the QR or PDF (1.64.0)

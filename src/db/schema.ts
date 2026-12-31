@@ -132,6 +132,9 @@ export const transactions = sqliteTable("transactions", {
   // itself lives in the data dir (src/lib/data-dir.ts getReceiptsDir()) and is served by
   // src/app/uploads/receipts/[filename]/route.ts.
   receiptUrl: text("receipt_url"),
+  // "/uploads/receipts/<file>" for an official DIAN electronic invoice PDF, stored
+  // alongside the receipt photo so both can be attached to the same transaction (1.65.0).
+  receiptPdfUrl: text("receipt_pdf_url"),
   // Links this transaction to a savings goal (see `goals` below, goalType = "savings").
   // The transaction's amount is added to or removed from that goal's currentAmount —
   // see src/lib/goal-contributions.ts for the add/remove logic.

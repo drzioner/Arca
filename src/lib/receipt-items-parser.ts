@@ -280,7 +280,7 @@ function normalizeName(raw: string): string {
 const OLIMPICA_MENTION = /\b(ol[ií]mpica|sao\s*\d+|puntos\s+ol[ií]mpica)\b/i;
 const SAO_NIT_RE = /NIT.*890\.?107\.?487/i;
 
-function detectChain(text: string): ReceiptChain {
+export function detectReceiptChain(text: string): ReceiptChain {
   if (/TIENDAS?\s*ARA\b/i.test(text) || /\bJERONIMO\b/i.test(text) || text.includes("900480569")) return "ara";
   if (/\bD1\s*SAS\b/i.test(text) || /\bTIENDAS?\s*D1\b/i.test(text) || text.includes("900276962")) return "d1";
   if (OLIMPICA_MENTION.test(text) || SAO_NIT_RE.test(text)) return "olimpica";
@@ -812,7 +812,7 @@ export function parseReceiptTranscript(
   opts: { expectedTotal?: number | null } = {},
 ): ParsedReceipt {
   const lines = text.split(/\r?\n/);
-  const chain = detectChain(text);
+  const chain = detectReceiptChain(text);
   const declaredTotal =
     chain === "olimpica" ? (findOlimpicaTotal(lines) ?? findLabeledTotal(lines, chain)) : findLabeledTotal(lines, chain);
   let declaredTax =

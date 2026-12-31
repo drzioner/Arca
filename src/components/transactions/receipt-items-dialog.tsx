@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconCheck,
+  IconFileTypePdf,
   IconLoader2,
   IconPencil,
   IconPlus,
@@ -29,6 +30,7 @@ import {
 import { type ReceiptMismatch } from "@/lib/receipt-items-parser";
 import { isLandscapeReceipt } from "@/lib/receipt-image";
 import { normalizeNit } from "@/lib/dian-qr";
+import { resolveReceiptAttachments } from "@/lib/receipt-attachments";
 import { scanReceiptQr } from "@/lib/receipt-qr-client";
 import type { ReceiptMeta } from "@/lib/receipt-meta";
 import { DianLookupButton } from "@/components/transactions/dian-lookup-button";
@@ -89,6 +91,8 @@ export function ReceiptItemsDialog({
   transactionId,
   expectedTotal,
   receiptUrl,
+  receiptPdfUrl,
+  autoReadPdf,
   receiptMeta,
   txMerchant,
   onRotateReceipt,
@@ -101,6 +105,9 @@ export function ReceiptItemsDialog({
   transactionId: number;
   expectedTotal: number;
   receiptUrl?: string | null;
+  receiptPdfUrl?: string | null;
+  /** When opened from the PDF viewer, read the DIAN PDF right away. */
+  autoReadPdf?: boolean;
   receiptMeta?: ReceiptMeta | null;
   txMerchant?: string | null;
   onRotateReceipt?: () => Promise<void>;
@@ -109,8 +116,7 @@ export function ReceiptItemsDialog({
   onSaved?: (count: number) => void;
 }) {
   const t = useTranslations("activity.detail.receiptItems");
-  const receiptIsImage = !!receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl);
-  const receiptIsPdf = !!receiptUrl && !receiptIsImage;
+  const { activeImageUrl, activePdfUrl, hasImage, hasPdf } = resolveReceiptAttachments(receiptUrl, receiptPdfUrl);
   const keyRef = useRef(1);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Whether the dialog is currently open, and which dialog session async work belongs to
@@ -142,6 +148,13 @@ export function ReceiptItemsDialog({
   useEffect(() => {
     onReceiptMetaChangeRef.current = onReceiptMetaChange;
   }, [onReceiptMetaChange]);
+  // Auto-read the DIAN PDF only for the session that opened with that intent; changing
+  // the prop while the dialog is open must never re-run the open effect.
+  const autoReadPdfRef = useRef(false);
+  useEffect(() => {
+    if (open) autoReadPdfRef.current = !!autoReadPdf;
+  }, [open, autoReadPdf]);
+  const readDianPdfRef = useRef<(password?: string) => Promise<void>>(async () => {});
   const [rows, setRows] = useState<EditableRow[]>([]);
   const [mode, setMode] = useState<"summary" | "edit">("edit");
   const [dirty, setDirty] = useState(false);
@@ -294,10 +307,10 @@ export function ReceiptItemsDialog({
         }
         if (!openRef.current || sessionRef.current !== session) return;
         // A photo without saved CUFE metadata gets a silent, non-blocking local QR scan.
-        if (receiptIsImage && receiptUrl && !savedMeta?.cufe) {
+        if (activeImageUrl && !savedMeta?.cufe) {
           void (async () => {
             try {
-              const qr = await scanReceiptQr(receiptUrl);
+              const qr = await scanReceiptQr(activeImageUrl);
               if (!qr || !openRef.current || sessionRef.current !== session) return;
               const res = await fetch(`/api/transactions/${transactionId}/receipt-meta`, {
                 method: "PATCH",
@@ -332,13 +345,14 @@ export function ReceiptItemsDialog({
         } catch {
           /* no tracked job: the dialog opens with the saved items */
         }
+        if (autoReadPdfRef.current && activePdfUrl) void readDianPdfRef.current();
       })();
     });
     return () => {
       closeSession();
       stopPolling();
     };
-  }, [open, transactionId, receiptUrl, receiptIsImage, nextKey, handleStatus, startPolling, stopPolling, closeSession]);
+  }, [open, transactionId, activeImageUrl, activePdfUrl, nextKey, handleStatus, startPolling, stopPolling, closeSession]);
 
   // Timer safety on unmount, however the dialog was torn down.
   useEffect(() => stopPolling, [stopPolling]);
@@ -434,7 +448,7 @@ export function ReceiptItemsDialog({
     }
   }
 
-  async function readDianPdf(password?: string) {
+  const readDianPdf = useCallback(async (password?: string) => {
     const session = sessionRef.current;
     setPdfLoading(true);
     setOcrError(null);
@@ -490,7 +504,10 @@ export function ReceiptItemsDialog({
     } finally {
       if (openRef.current && sessionRef.current === session) setPdfLoading(false);
     }
-  }
+  }, [applyDraft, transactionId]);
+  useEffect(() => {
+    readDianPdfRef.current = readDianPdf;
+  }, [readDianPdf]);
 
   async function save() {
     const session = sessionRef.current;
@@ -676,30 +693,49 @@ export function ReceiptItemsDialog({
           </p>
         )}
 
-        {receiptIsImage && (
-          <div className="flex items-start gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt */}
-            <img
-              src={receiptUrl ?? ""}
-              alt=""
-              className="max-h-24 w-auto rounded-[8px] border border-clear-line bg-clear-tile object-contain"
-              onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
-            />
-            {landscape && (
-              <span className="flex flex-wrap items-center gap-2 rounded-clear-tile bg-clear-butter px-3 py-2 text-[13px] font-semibold text-clear-butter-ink">
-                <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
-                {t("landscapeReceipt")}
-                {onRotateReceipt && (
-                  <button
-                    type="button"
-                    onClick={() => void onRotateReceipt().then(() => setLandscape(false))}
-                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
-                  >
-                    <IconRotateClockwise2 aria-hidden />
-                    {t("rotate90")}
-                  </button>
+        {(activeImageUrl || activePdfUrl) && (
+          <div className="flex flex-wrap items-start gap-2">
+            {activeImageUrl && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt */}
+                <img
+                  src={activeImageUrl}
+                  alt=""
+                  className="max-h-24 w-auto rounded-[8px] border border-clear-line bg-clear-tile object-contain"
+                  onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
+                />
+                {landscape && (
+                  <span className="flex flex-wrap items-center gap-2 rounded-clear-tile bg-clear-butter px-3 py-2 text-[13px] font-semibold text-clear-butter-ink">
+                    <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+                    {t("landscapeReceipt")}
+                    {onRotateReceipt && (
+                      <button
+                        type="button"
+                        onClick={() => void onRotateReceipt().then(() => setLandscape(false))}
+                        className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        <IconRotateClockwise2 aria-hidden />
+                        {t("rotate90")}
+                      </button>
+                    )}
+                  </span>
                 )}
-              </span>
+              </>
+            )}
+            {activePdfUrl && (
+              <div className="flex flex-wrap items-center gap-2 rounded-clear-tile border border-clear-line bg-clear-card px-3 py-2">
+                <IconFileTypePdf className="size-5 shrink-0 text-clear-ember-text" aria-hidden />
+                <span className="text-[13px] font-semibold text-clear-ink-2">{t("pdfAttached")}</span>
+                <button
+                  type="button"
+                  onClick={() => void readDianPdf()}
+                  disabled={pdfLoading || saving}
+                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <IconFileTypePdf aria-hidden />
+                  {t("readDianPdf")}
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -792,15 +828,28 @@ export function ReceiptItemsDialog({
           <div className="flex flex-col items-center gap-3 rounded-clear-tile bg-clear-tile px-4 py-7 text-center">
             <p className="m-0 max-w-sm text-[13px] text-clear-muted">{t("chooseModeHint")}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => void (receiptIsPdf ? readDianPdf() : runOcr())}
-                disabled={ocrRunning || saving}
-                className={clearButtonVariants()}
-              >
-                <IconReceipt aria-hidden />
-                {receiptIsPdf ? t("readDianPdf") : t("ocrPrimary")}
-              </button>
+              {hasPdf && (
+                <button
+                  type="button"
+                  onClick={() => void readDianPdf()}
+                  disabled={pdfLoading || saving}
+                  className={clearButtonVariants()}
+                >
+                  <IconFileTypePdf aria-hidden />
+                  {t("readDianPdf")}
+                </button>
+              )}
+              {(hasImage || !hasPdf) && (
+                <button
+                  type="button"
+                  onClick={() => void runOcr()}
+                  disabled={ocrRunning || saving}
+                  className={clearButtonVariants(hasPdf ? { variant: "secondary" } : undefined)}
+                >
+                  <IconReceipt aria-hidden />
+                  {t("ocrPrimary")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={addRow}
@@ -825,15 +874,28 @@ export function ReceiptItemsDialog({
                 </ClearChip>
               )}
               <span className="flex-1" />
-              <button
-                type="button"
-                onClick={() => void (receiptIsPdf ? readDianPdf() : runOcr())}
-                disabled={ocrRunning || saving || pdfLoading}
-                className={clearButtonVariants({ variant: "secondary", size: "sm" })}
-              >
-                <IconReceipt aria-hidden />
-                {t("reprocess")}
-              </button>
+              {hasPdf && (
+                <button
+                  type="button"
+                  onClick={() => void readDianPdf()}
+                  disabled={ocrRunning || saving || pdfLoading}
+                  className={clearButtonVariants({ size: "sm" })}
+                >
+                  <IconFileTypePdf aria-hidden />
+                  {t("readDianPdf")}
+                </button>
+              )}
+              {(hasImage || !hasPdf) && (
+                <button
+                  type="button"
+                  onClick={() => void runOcr()}
+                  disabled={ocrRunning || saving || pdfLoading}
+                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <IconReceipt aria-hidden />
+                  {t("reprocess")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMode("edit")}

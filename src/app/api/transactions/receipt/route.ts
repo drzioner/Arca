@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeFile, unlink } from "fs/promises";
+import { writeFile } from "fs/promises";
 import path from "path";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
@@ -7,11 +7,17 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { invalidateReceiptOcrJob } from "@/lib/receipt-ocr-jobs";
 import { getReceiptsDir, migrateLegacyReceipts, receiptFilenameFromUrl } from "@/lib/data-dir";
+import { isPdfReceiptUrl } from "@/lib/receipt-attachments";
+import { matchesMagicBytes, removeReceiptFile } from "@/lib/receipt-files";
 import { RECEIPT_META_COLUMNS } from "@/lib/receipt-meta";
+
+export { matchesMagicBytes };
 
 // Receipt photos live in the persisted data dir (see src/lib/data-dir.ts) and are served
 // behind authentication by src/app/uploads/receipts/[filename]/route.ts at the same
 // /uploads/receipts/<file> URL that transactions.receipt_url has always stored.
+// PDFs are still accepted here for backwards compatibility with rows uploaded before
+// the dedicated /api/transactions/receipt-pdf slot existed.
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 // The extension comes from the validated MIME type, never from the client's filename.
@@ -21,24 +27,6 @@ const EXTENSION_FOR_TYPE: Record<string, string> = {
   "image/webp": "webp",
   "application/pdf": "pdf",
 };
-
-/** Checks the uploaded bytes start with the declared file type's magic header. */
-export function matchesMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
-  const starts = (signature: readonly number[], offset = 0) =>
-    bytes.length >= offset + signature.length && signature.every((value, index) => bytes[offset + index] === value);
-  switch (mimeType) {
-    case "image/png":
-      return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    case "image/jpeg":
-      return starts([0xff, 0xd8, 0xff]);
-    case "image/webp":
-      return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8);
-    case "application/pdf":
-      return starts([0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
-    default:
-      return false;
-  }
-}
 
 export async function POST(req: NextRequest) {
   const denied = await requireAuth();
@@ -59,7 +47,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "File is too large (max 10 MB)" }, { status: 400 });
   }
 
-  const [existing] = await db.select({ receiptUrl: transactions.receiptUrl }).from(transactions).where(eq(transactions.id, transactionId));
+  const [existing] = await db
+    .select({ receiptUrl: transactions.receiptUrl, receiptPdfUrl: transactions.receiptPdfUrl })
+    .from(transactions)
+    .where(eq(transactions.id, transactionId));
   if (!existing) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
 
   migrateLegacyReceipts();
@@ -74,24 +65,39 @@ export async function POST(req: NextRequest) {
   }
   await writeFile(/*turbopackIgnore: true*/ filepath, buffer);
 
-  // Replace: remove the old file once the new one is safely written.
+  // A photo replacing a legacy PDF in receipt_url keeps that PDF as the dedicated DIAN
+  // attachment instead of destroying it, so the owner can attach both to one transaction.
+  const preservedPdfUrl =
+    file.type !== "application/pdf" && isPdfReceiptUrl(existing.receiptUrl) && !existing.receiptPdfUrl
+      ? existing.receiptUrl
+      : null;
+
+  // Replace: remove the old file once the new one is safely written, unless it was kept.
   const oldFilename = receiptFilenameFromUrl(existing.receiptUrl);
-  if (oldFilename && oldFilename !== filename) {
-    try { await unlink(/*turbopackIgnore: true*/ path.join(receiptsDir, oldFilename)); } catch { /* already gone */ }
+  if (oldFilename && oldFilename !== filename && !preservedPdfUrl) {
+    await removeReceiptFile(existing.receiptUrl, receiptsDir);
   }
 
   const receiptUrl = `/uploads/receipts/${filename}`;
   // A new receipt invalidates the declared tax and every metadata field of the old one.
   await db
     .update(transactions)
-    .set({ receiptUrl, receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS })
+    .set({
+      receiptUrl,
+      ...(preservedPdfUrl ? { receiptPdfUrl: preservedPdfUrl } : {}),
+      receiptDeclaredTax: null,
+      ...RECEIPT_META_COLUMNS,
+    })
     .where(eq(transactions.id, transactionId));
 
   // Replace/rotate: any tracked OCR job for the previous photo is stale now, running or
   // not; its outcome can never be shown for the new photo.
   invalidateReceiptOcrJob(transactionId);
 
-  return NextResponse.json({ receiptUrl }, { status: 201 });
+  return NextResponse.json(
+    { receiptUrl, ...(preservedPdfUrl ? { receiptPdfUrl: preservedPdfUrl } : {}) },
+    { status: 201 },
+  );
 }
 
 export async function DELETE(req: NextRequest) {
@@ -103,19 +109,22 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Missing or invalid transactionId" }, { status: 400 });
   }
 
-  const [existing] = await db.select({ receiptUrl: transactions.receiptUrl }).from(transactions).where(eq(transactions.id, transactionId));
+  const [existing] = await db
+    .select({ receiptUrl: transactions.receiptUrl, receiptPdfUrl: transactions.receiptPdfUrl })
+    .from(transactions)
+    .where(eq(transactions.id, transactionId));
   if (!existing) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
 
   migrateLegacyReceipts();
-  const filename = receiptFilenameFromUrl(existing.receiptUrl);
-  if (filename) {
-    try { await unlink(/*turbopackIgnore: true*/ path.join(getReceiptsDir(), filename)); } catch { /* already gone */ }
-  }
+  await removeReceiptFile(existing.receiptUrl, getReceiptsDir());
 
-  // The photo is gone, and with it the declared tax and invoice metadata.
+  // Only clear the invoice metadata when neither the photo nor a dedicated DIAN PDF remains.
+  const metaPatch = existing.receiptPdfUrl
+    ? {}
+    : { receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS };
   await db
     .update(transactions)
-    .set({ receiptUrl: null, receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS })
+    .set({ receiptUrl: null, ...metaPatch })
     .where(eq(transactions.id, transactionId));
 
   // The photo is gone: any tracked OCR job for it is stale, running or not.

@@ -46,6 +46,7 @@ export async function getTransactionDetailById(id: number) {
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,
+      receiptPdfUrl: transactions.receiptPdfUrl,
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
       isReimbursement: transactions.isReimbursement,

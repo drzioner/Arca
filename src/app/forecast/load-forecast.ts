@@ -204,6 +204,7 @@ export async function loadForecast(requestedMonth?: string): Promise<ForecastDat
         notes: transactions.notes,
         customName: transactions.customName,
         receiptUrl: transactions.receiptUrl,
+        receiptPdfUrl: transactions.receiptPdfUrl,
         excludeFromReports: transactions.excludeFromReports,
         isReimbursement: transactions.isReimbursement,
         isInternalTransfer: isInternalTransferExpr,

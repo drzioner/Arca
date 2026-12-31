@@ -93,8 +93,9 @@ import { parseTransactionLocation } from "@/lib/parse-transaction-location";
 import { LinkDialog } from "../link-dialog";
 import { MerchantPickerDialog } from "./merchant-picker";
 import { ReceiptItemsDialog } from "@/components/transactions/receipt-items-dialog";
-import { DianLookupButton } from "@/components/transactions/dian-lookup-button";
+import { DianLookupButton, NitCopyChip } from "@/components/transactions/dian-lookup-button";
 import type { ReceiptMeta } from "@/lib/receipt-meta";
+import { resolveReceiptAttachments } from "@/lib/receipt-attachments";
 import { isLandscapeReceipt, normalizeUploadedReceiptImage, rotateReceiptImage90 } from "@/lib/receipt-image";
 import { buildRecurringPrefill, guessMerchant } from "@/lib/recurring-prefill";
 import type { TransactionRow } from "../transaction-types";
@@ -218,8 +219,11 @@ export function TransactionDetailPanel({
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [provisional, setProvisional] = useState(!!row.isProvisional);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
+  const [receiptPdfUrl, setReceiptPdfUrl] = useState<string | null>(row.receiptPdfUrl ?? null);
+  const { activeImageUrl, activePdfUrl, hasImage, hasPdf } = resolveReceiptAttachments(receiptUrl, receiptPdfUrl);
   const [receiptMeta, setReceiptMeta] = useState<ReceiptMeta | null>(null);
   const [itemsOpen, setItemsOpen] = useState(false);
+  const [itemsAutoReadPdf, setItemsAutoReadPdf] = useState(false);
   const [itemCount, setItemCount] = useState(0);
   // State of the background OCR job for this receipt (button label + review hint).
   const [ocrJob, setOcrJob] = useState<{ status: "running" | "done"; elapsedSec: number } | null>(null);
@@ -231,7 +235,7 @@ export function TransactionDetailPanel({
   const [fundsMonth, setFundsMonth] = useState<string | null>(row.fundsMonth ?? null);
   const [fundsMonthManual, setFundsMonthManual] = useState(!!row.fundsMonthManual);
   const [fundsOpen, setFundsOpen] = useState(false);
-  const [actionError, setActionError] = useState<"failed" | "month_closed" | "receipt_failed" | null>(null);
+  const [actionError, setActionError] = useState<"failed" | "month_closed" | "receipt_failed" | "pdf_upload_failed" | null>(null);
 
   async function patch(body: Record<string, unknown>): Promise<boolean> {
     setActionError(null);
@@ -271,7 +275,7 @@ export function TransactionDetailPanel({
   }, [row.id]);
 
   useEffect(() => {
-    if (!receiptUrl) return;
+    if (!activeImageUrl && !activePdfUrl) return;
     let cancelled = false;
     fetch(`/api/transactions/${row.id}/items`)
       .then((r) => (r.ok ? r.json() : null))
@@ -284,13 +288,13 @@ export function TransactionDetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [row.id, receiptUrl]);
+  }, [row.id, activeImageUrl, activePdfUrl]);
 
   // The digitize job runs server-side (a dialog close never aborts it): mirror its state
   // on the «Digitalizar recibo» button while it is alive.
   useEffect(() => {
     setOcrJob(null);
-    if (!receiptUrl || /\.pdf(\?|$)/i.test(receiptUrl)) return;
+    if (!activeImageUrl) return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | null = null;
     const stop = () => {
@@ -325,7 +329,7 @@ export function TransactionDetailPanel({
       cancelled = true;
       stop();
     };
-  }, [row.id, receiptUrl, ocrJobCheck]);
+  }, [row.id, activeImageUrl, ocrJobCheck]);
 
   useEffect(() => {
     if (recurringId == null) return;
@@ -373,12 +377,13 @@ export function TransactionDetailPanel({
   const [merchantPickerOpen, setMerchantPickerOpen] = useState(false);
   const [openMerchant, setOpenMerchant] = useState<MerchantRef | null>(null);
   const [rule, setRule] = useState<RuleDraft | null>(null);
-  const [viewingReceipt, setViewingReceipt] = useState(false);
+  const [viewingSlot, setViewingSlot] = useState<"image" | "pdf" | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [tab, setTab] = useState<"summary" | "details">("summary");
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pdfFileRef = useRef<HTMLInputElement>(null);
 
   const currentCat = categories.find((c) => c.id === categoryId) ?? null;
   const effectiveBudgetType = normalizeBudgetType(budgetTypeOverride ?? currentCat?.budgetType ?? null);
@@ -697,8 +702,9 @@ export function TransactionDetailPanel({
         setActionError("receipt_failed");
         return;
       }
-      const { receiptUrl: url } = await res.json();
-      setReceiptUrl(url);
+      const data = (await res.json()) as { receiptUrl: string; receiptPdfUrl?: string | null };
+      setReceiptUrl(data.receiptUrl);
+      if (data.receiptPdfUrl !== undefined) setReceiptPdfUrl(data.receiptPdfUrl);
       setOcrJobCheck((c) => c + 1);
       router.refresh();
     } catch (error) {
@@ -707,12 +713,38 @@ export function TransactionDetailPanel({
     }
   }
 
+  async function uploadDianPdf(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    setActionError(null);
+    const form = new FormData();
+    form.append("file", picked);
+    form.append("transactionId", String(row.id));
+    try {
+      const res = await fetch("/api/transactions/receipt-pdf", { method: "POST", body: form });
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        if (typeof payload?.error === "string") console.warn("DIAN PDF upload failed:", payload.error);
+        setActionError("pdf_upload_failed");
+        return;
+      }
+      const data = (await res.json()) as { receiptPdfUrl: string; receiptUrl?: string | null };
+      setReceiptPdfUrl(data.receiptPdfUrl);
+      if (data.receiptUrl === null) setReceiptUrl(null);
+      router.refresh();
+    } catch (error) {
+      console.warn("DIAN PDF upload failed:", error);
+      setActionError("pdf_upload_failed");
+    }
+  }
+
   // Turn a sideways receipt photo 90° clockwise and store the result as its replacement.
   async function rotateReceipt() {
-    if (!receiptUrl || /\.pdf(\?|$)/i.test(receiptUrl)) return;
+    if (!activeImageUrl) return;
     setActionError(null);
     try {
-      const file = await rotateReceiptImage90(receiptUrl);
+      const file = await rotateReceiptImage90(activeImageUrl);
       const form = new FormData();
       form.append("file", file);
       form.append("transactionId", String(row.id));
@@ -733,12 +765,19 @@ export function TransactionDetailPanel({
 
   async function removeReceipt() {
     setReceiptUrl(null);
-    setReceiptMeta(null);
+    if (!activePdfUrl) setReceiptMeta(null);
     await fetch("/api/transactions/receipt", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ transactionId: row.id }),
     });
+    router.refresh();
+  }
+
+  async function removeDianPdf() {
+    setReceiptPdfUrl(null);
+    if (!activeImageUrl) setReceiptMeta(null);
+    await fetch(`/api/transactions/receipt-pdf?transactionId=${row.id}`, { method: "DELETE" });
     router.refresh();
   }
 
@@ -812,13 +851,23 @@ export function TransactionDetailPanel({
           {t("menu.brandIcon")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => fileRef.current?.click()}>
-          <IconPaperclip className="size-4" />
-          {receiptUrl ? t("actions.replaceReceipt") : t("actions.receipt")}
+          <IconPhoto className="size-4" />
+          {hasImage ? t("receipt.replacePhoto") : t("receipt.attachPhoto")}
         </DropdownMenuItem>
-        {receiptUrl && (
+        <DropdownMenuItem onClick={() => pdfFileRef.current?.click()}>
+          <IconFileTypePdf className="size-4" />
+          {hasPdf ? t("receipt.replacePdf") : t("receipt.attachDianPdf")}
+        </DropdownMenuItem>
+        {hasImage && (
           <DropdownMenuItem onClick={removeReceipt}>
             <IconX className="size-4" />
-            {t("removeReceipt")}
+            {t("receipt.removePhoto")}
+          </DropdownMenuItem>
+        )}
+        {hasPdf && (
+          <DropdownMenuItem onClick={() => void removeDianPdf()}>
+            <IconX className="size-4" />
+            {t("receipt.removePdf")}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -876,7 +925,8 @@ export function TransactionDetailPanel({
     currentSpendTag ? currentSpendTag.name : null,
     goal ? goal.name : t("noGoal"),
     notes ? t("fields.note") : null,
-    receiptUrl ? t("fields.receipt") : null,
+    hasImage ? t("receipt.photoLabel") : null,
+    hasPdf ? t("receipt.pdfLabel") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1292,21 +1342,42 @@ export function TransactionDetailPanel({
                   </span>
                 </FieldRow>
               )}
-              <FieldRow label={t("fields.receipt")} onClick={receiptUrl ? () => setViewingReceipt(true) : () => fileRef.current?.click()}>
-                {receiptUrl ? (
+              {hasImage && (
+                <FieldRow label={t("receipt.photoLabel")} onClick={() => setViewingSlot("image")}>
                   <span className="inline-flex min-w-0 items-center gap-1.5 text-clear-ember-text">
-                    <IconReceipt className="size-4 shrink-0" aria-hidden />
+                    <IconPhoto className="size-4 shrink-0" aria-hidden />
                     <span className="truncate">{t("viewReceipt")}</span>
                   </span>
-                ) : (
+                </FieldRow>
+              )}
+              {hasPdf && (
+                <FieldRow label={t("receipt.pdfLabel")} onClick={() => setViewingSlot("pdf")}>
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-clear-ember-text">
+                    <IconFileTypePdf className="size-4 shrink-0" aria-hidden />
+                    <span className="truncate">{t("viewReceipt")}</span>
+                  </span>
+                </FieldRow>
+              )}
+              {!hasImage && !hasPdf && (
+                <FieldRow label={t("fields.receipt")} onClick={() => fileRef.current?.click()}>
                   <span className={mutedValue}>{t("actions.receipt")}</span>
-                )}
-              </FieldRow>
-              {receiptUrl && (
+                </FieldRow>
+              )}
+              {(hasImage || hasPdf) && (
                 <div className="mb-2.5 flex flex-col gap-1">
+                  {hasPdf && (
+                    <button
+                      type="button"
+                      onClick={() => { setItemsAutoReadPdf(true); setItemsOpen(true); }}
+                      className={cn(clearButtonVariants(), "w-full")}
+                    >
+                      <IconFileTypePdf aria-hidden />
+                      {t("receiptItems.readDianPdf")}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setItemsOpen(true)}
+                    onClick={() => { setItemsAutoReadPdf(false); setItemsOpen(true); }}
                     className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "w-full")}
                   >
                     <IconReceipt aria-hidden />
@@ -1316,6 +1387,26 @@ export function TransactionDetailPanel({
                         ? t("receiptItems.openCount", { count: itemCount })
                         : t("receiptItems.open")}
                   </button>
+                  {!hasPdf && (
+                    <button
+                      type="button"
+                      onClick={() => pdfFileRef.current?.click()}
+                      className={cn(clearButtonVariants({ variant: "ghost", size: "sm" }), "w-full")}
+                    >
+                      <IconFileTypePdf aria-hidden />
+                      {t("receipt.attachDianPdf")}
+                    </button>
+                  )}
+                  {!hasImage && (
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className={cn(clearButtonVariants({ variant: "ghost", size: "sm" }), "w-full")}
+                    >
+                      <IconPhoto aria-hidden />
+                      {t("receipt.attachPhoto")}
+                    </button>
+                  )}
                   {ocrJob?.status === "done" && (
                     <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
                   )}
@@ -1394,77 +1485,99 @@ export function TransactionDetailPanel({
           <p className="m-0 break-all rounded-clear-tile bg-clear-tile p-4 font-mono text-[13px] leading-relaxed text-clear-ink-2">{row.rawDescription}</p>
         </section>
       )}
-      {receiptUrl && (
+      {(hasImage || hasPdf) && (
         <section className="flex flex-col gap-2">
           <h3 className="m-0 text-[13px] font-bold text-clear-muted">{t("fields.receipt")}</h3>
           <div className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-4">
-            {/\.pdf(\?|$)/i.test(receiptUrl) ? (
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <IconFileTypePdf className="size-8 shrink-0 text-clear-ember-text" stroke={1.5} aria-hidden />
-                  <button
-                    type="button"
-                    onClick={() => setViewingReceipt(true)}
-                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
-                  >
-                    {t("viewReceipt")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setItemsOpen(true)}
-                    className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "self-start")}
-                  >
-                    <IconReceipt aria-hidden />
-                    {itemCount > 0 ? t("receiptItems.openCount", { count: itemCount }) : t("receiptItems.readDianPdf")}
-                  </button>
-                </div>
-                {dianMetaRow}
-              </div>
-            ) : (
-              <>
+            {activeImageUrl && (
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-bold text-clear-muted">{t("receipt.photoLabel")}</span>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setViewingReceipt(true)}
+                    onClick={() => setViewingSlot("image")}
                     aria-label={t("viewReceipt")}
                     className="self-start cursor-pointer"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt */}
                     <img
-                      src={receiptUrl}
+                      src={activeImageUrl}
                       alt=""
                       className="rounded-[8px] max-h-20 w-auto border border-clear-line object-contain"
                     />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setViewingReceipt(true)}
+                    onClick={() => setViewingSlot("image")}
                     className={clearButtonVariants({ variant: "secondary", size: "sm" })}
                   >
-                    <IconReceipt aria-hidden />
+                    <IconPhoto aria-hidden />
                     {t("viewReceipt")}
                   </button>
                 </div>
-                <div className="flex flex-col gap-1">
+              </div>
+            )}
+            {activePdfUrl && (
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-bold text-clear-muted">{t("receipt.pdfLabel")}</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <IconFileTypePdf className="size-8 shrink-0 text-clear-ember-text" stroke={1.5} aria-hidden />
                   <button
                     type="button"
-                    onClick={() => setItemsOpen(true)}
-                    className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "self-start")}
+                    onClick={() => setViewingSlot("pdf")}
+                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
                   >
-                    <IconReceipt aria-hidden />
-                    {ocrJob?.status === "running"
-                      ? t("receiptItems.runningButton", { seconds: ocrJob.elapsedSec })
-                      : itemCount > 0
-                        ? t("receiptItems.openCount", { count: itemCount })
-                        : t("receiptItems.open")}
+                    {t("viewReceipt")}
                   </button>
-                  {ocrJob?.status === "done" && (
-                    <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
-                  )}
-                  {dianMetaRow}
+                  <button
+                    type="button"
+                    onClick={() => { setItemsAutoReadPdf(true); setItemsOpen(true); }}
+                    className={cn(clearButtonVariants({ size: "sm" }), "self-start")}
+                  >
+                    <IconFileTypePdf aria-hidden />
+                    {t("receiptItems.readDianPdf")}
+                  </button>
                 </div>
-              </>
+              </div>
             )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setItemsAutoReadPdf(false); setItemsOpen(true); }}
+                className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+              >
+                <IconReceipt aria-hidden />
+                {ocrJob?.status === "running"
+                  ? t("receiptItems.runningButton", { seconds: ocrJob.elapsedSec })
+                  : itemCount > 0
+                    ? t("receiptItems.openCount", { count: itemCount })
+                    : t("receiptItems.open")}
+              </button>
+              {!hasPdf && (
+                <button
+                  type="button"
+                  onClick={() => pdfFileRef.current?.click()}
+                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <IconFileTypePdf aria-hidden />
+                  {t("receipt.attachDianPdf")}
+                </button>
+              )}
+              {!hasImage && (
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <IconPhoto aria-hidden />
+                  {t("receipt.attachPhoto")}
+                </button>
+              )}
+            </div>
+            {ocrJob?.status === "done" && (
+              <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
+            )}
+            {dianMetaRow}
           </div>
         </section>
       )}
@@ -1531,7 +1644,9 @@ export function TransactionDetailPanel({
             ? t("monthClosed")
             : actionError === "receipt_failed"
               ? t("receipt.uploadFailed")
-              : t("actionFailed")}
+              : actionError === "pdf_upload_failed"
+                ? t("receipt.pdfUploadFailed")
+                : t("actionFailed")}
         </p>
       )}
       {tab === "summary" ? summary : details}
@@ -1554,7 +1669,8 @@ export function TransactionDetailPanel({
           <div className="sticky bottom-0 -mx-1 border-t border-clear-line bg-[var(--dialog-background)] px-1 pt-3 pb-[calc(0.5rem+var(--sab))]">{actionBar}</div>
         </div>
       )}
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" className="hidden" onChange={uploadReceipt} />
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={uploadReceipt} />
+      <input ref={pdfFileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={uploadDianPdf} />
 
       {/* ── dialogs ─────────────────────────────────────────────────────────── */}
       <SharedCategoryPickerSheet
@@ -1807,9 +1923,10 @@ export function TransactionDetailPanel({
       />
 
       <ReceiptViewer
-        open={viewingReceipt}
-        onOpenChange={setViewingReceipt}
-        url={receiptUrl}
+        open={viewingSlot !== null}
+        onOpenChange={(v) => { if (!v) setViewingSlot(null); }}
+        slot={viewingSlot}
+        url={viewingSlot === "pdf" ? activePdfUrl : activeImageUrl}
         name={txName}
         transaction={
           <div className="flex items-center gap-3 rounded-clear-tile border border-clear-line p-3">
@@ -1821,29 +1938,37 @@ export function TransactionDetailPanel({
             <Amount value={isExpense ? -shownAmount : shownAmount} className="shrink-0 text-[15px]" />
           </div>
         }
-        onReplace={() => fileRef.current?.click()}
-        onRotate={rotateReceipt}
+        onReplace={() => (viewingSlot === "pdf" ? pdfFileRef.current?.click() : fileRef.current?.click())}
+        onRotate={viewingSlot === "pdf" ? undefined : rotateReceipt}
         onDigitize={() => {
-          setViewingReceipt(false);
+          const readPdf = viewingSlot === "pdf";
+          setViewingSlot(null);
+          setItemsAutoReadPdf(readPdf);
           setItemsOpen(true);
         }}
         itemsCount={itemCount}
         onRemove={async () => {
-          setViewingReceipt(false);
-          await removeReceipt();
+          const wasPdf = viewingSlot === "pdf";
+          setViewingSlot(null);
+          if (wasPdf) await removeDianPdf();
+          else await removeReceipt();
         }}
+        nit={viewingSlot === "pdf" ? receiptMeta?.issuerNit ?? null : null}
       />
 
       <ReceiptItemsDialog
         open={itemsOpen}
         onOpenChange={(v) => {
           setItemsOpen(v);
+          if (!v) setItemsAutoReadPdf(false);
           // The dialog may have started, finished or cleared the job: re-read its state.
           if (!v) setOcrJobCheck((c) => c + 1);
         }}
         transactionId={row.id}
         expectedTotal={Math.abs(row.amount)}
-        receiptUrl={receiptUrl}
+        receiptUrl={activeImageUrl}
+        receiptPdfUrl={activePdfUrl}
+        autoReadPdf={itemsAutoReadPdf}
         receiptMeta={receiptMeta}
         txMerchant={merchant?.name ?? null}
         onRotateReceipt={rotateReceipt}
@@ -2552,6 +2677,7 @@ function AmountBody({
 function ReceiptViewer({
   open,
   onOpenChange,
+  slot,
   url,
   name,
   transaction,
@@ -2560,9 +2686,12 @@ function ReceiptViewer({
   onDigitize,
   itemsCount,
   onRemove,
+  nit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Which of the two independent attachments this viewer is showing. */
+  slot: "image" | "pdf" | null;
   url: string | null;
   name: string;
   /** The transaction card: icon, name, meta line and amount, already rendered. */
@@ -2573,13 +2702,15 @@ function ReceiptViewer({
   onDigitize: () => void;
   itemsCount: number;
   onRemove: () => void;
+  /** The remembered issuer NIT of the DIAN PDF, offered as a copy chip. */
+  nit?: string | null;
 }) {
   const t = useTranslations("activity.detail");
   const [zoom, setZoom] = useState(1);
   const [landscape, setLandscape] = useState(false);
   const ZOOMS = [1, 1.5, 2, 3, 4];
   const level = ZOOMS.indexOf(zoom);
-  const isPdf = !!url && /\.pdf(\?|$)/i.test(url);
+  const isPdf = slot === "pdf";
   const roundBtn =
     "inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-clear-ground text-clear-ink transition-colors hover:bg-clear-line disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -2678,10 +2809,21 @@ function ReceiptViewer({
 
         <div className="flex flex-col gap-5 lg:col-start-2 lg:row-start-2 lg:px-3.5 lg:pb-3.5">
           <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-bold text-clear-ink-2">{isPdf ? t("receipt.pdfLabel") : t("receipt.photoLabel")}</span>
             <span className="text-[13px] font-bold text-clear-ink-2">{t("receipt.linked")}</span>
             {transaction}
           </div>
           <div className="mt-auto flex flex-col gap-2">
+            {isPdf && url && (
+              <>
+                <button type="button" onClick={onDigitize} className={cn(clearButtonVariants(), "w-full")}>
+                  <IconFileTypePdf aria-hidden />
+                  {t("receiptItems.readDianPdf")}
+                </button>
+                {/* The NIT that opened this PDF, one tap to copy for the DIAN form. */}
+                {nit && <NitCopyChip nit={nit} />}
+              </>
+            )}
             {!isPdf && url && (
               <button type="button" onClick={onDigitize} className={cn(clearButtonVariants(), "w-full")}>
                 <IconReceipt aria-hidden />
@@ -2689,18 +2831,18 @@ function ReceiptViewer({
               </button>
             )}
             {url && (
-              <a href={url} download className={cn(clearButtonVariants(), "w-full")}>
+              <a href={url} download className={cn(clearButtonVariants({ variant: isPdf ? "secondary" : undefined }), "w-full")}>
                 <IconDownload aria-hidden />
                 {t("receipt.download")}
               </a>
             )}
             <button type="button" onClick={onReplace} className={cn(clearButtonVariants({ variant: "secondary" }), "w-full")}>
               <IconPaperclip aria-hidden />
-              {t("actions.replaceReceipt")}
+              {isPdf ? t("receipt.replacePdf") : t("receipt.replacePhoto")}
             </button>
             <button type="button" onClick={onRemove} className={cn(clearButtonVariants({ variant: "danger" }), "w-full")}>
               <IconTrash aria-hidden />
-              {t("removeReceipt")}
+              {isPdf ? t("receipt.removePdf") : t("receipt.removePhoto")}
             </button>
           </div>
         </div>

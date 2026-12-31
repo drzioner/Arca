@@ -227,6 +227,9 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_url TEXT`);
   } catch { /* column already exists */ }
   try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_pdf_url TEXT`);
+  } catch { /* column already exists */ }
+  try {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_declared_tax REAL`);
   } catch { /* column already exists */ }
   try {

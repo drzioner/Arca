@@ -45,6 +45,7 @@ export type TransactionRow = {
   notes: string | null;
   customName: string | null;
   receiptUrl: string | null;
+  receiptPdfUrl: string | null;
   // Selected by the transactions page query; `boolean | number` because SQLite hands
   // flags back as 0/1. Read by the bulk bar to decide whether its button offers to
   // exclude the selection or put it back.
@@ -117,6 +118,7 @@ export type TransactionDetail = {
   excludeFromReports?: boolean | number;
   customName?: string | null;
   receiptUrl?: string | null;
+  receiptPdfUrl?: string | null;
   goalId?: number | null;
   debtId?: number | null;
   recurringItemId?: number | null;

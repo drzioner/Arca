@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.65.0 — 2026-12-31
+Foto y PDF de la DIAN juntos, y lectura siempre a la vista
+
+Un mismo movimiento ya puede conservar a la vez la foto del recibo y la factura electrónica oficial de la DIAN. El botón «Leer PDF de la DIAN» está siempre disponible cuando hay un PDF adjunto, incluso si el movimiento ya tiene productos guardados.
+
+### ✨ Novedades
+- **Foto y PDF a la vez:** el PDF de la DIAN se guarda en su propio campo, sin reemplazar la foto ni los datos del QR. Puedes adjuntar, ver, descargar, reemplazar y quitar cada archivo por separado desde el resumen, Detalles, el menú «Más» y el visor del recibo. Si ya tenías un PDF antiguo en el campo de la foto, al adjuntar la foto se conserva automáticamente como PDF de la DIAN.
+- **«Leer PDF de la DIAN» siempre visible:** aparece en el visor del recibo, en Detalles y en la ventana de productos, tanto si no hay líneas guardadas como si ya hay productos. Al abrirlo desde el visor, lee el PDF enseguida y pide el NIT del emisor solo si el archivo está cifrado; si el QR de la foto ya guardó ese NIT, se usa automáticamente.
+- **NIT del comercio recordado:** el NIT con el que se abrió un PDF cifrado queda guardado en el movimiento al leerlo (sin esperar a guardar los productos) y Arca lo reutiliza en los PDF siguientes del mismo comercio o descripción; si el comercio es una cadena conocida (Ara, D1, Olímpica/SAO), usa su NIT público. Junto al PDF aparece un botón compacto que copia el NIT con un toque, en Detalles y en el visor del recibo.
+
 ## 1.64.1 — 2026-12-31
 Lectura confiable del QR de las facturas DIAN
 

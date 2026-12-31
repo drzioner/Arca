@@ -132,6 +132,7 @@ async function getTransactions(
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,
+      receiptPdfUrl: transactions.receiptPdfUrl,
       excludeFromReports: transactions.excludeFromReports,
       budgetTypeOverride: transactions.budgetTypeOverride,
       goalId: transactions.goalId,

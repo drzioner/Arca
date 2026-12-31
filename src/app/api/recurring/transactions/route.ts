@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
       notes: transactions.notes,
       customName: transactions.customName,
       receiptUrl: transactions.receiptUrl,
+      receiptPdfUrl: transactions.receiptPdfUrl,
       goalId: transactions.goalId,
       excludeFromReports: transactions.excludeFromReports,
       isReimbursement: transactions.isReimbursement,

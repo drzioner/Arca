@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDianLookupUrl,
   dianNitToChain,
+  knownDianNitForMerchant,
   normalizeNit,
   parseDianLookupUrl,
   parseDianQrPayload,
@@ -128,5 +129,20 @@ describe("DIAN helpers", () => {
     expect(normalizeNit("900276962-3")).toBe("900276962");
     expect(normalizeNit("890107487")).toBe("890107487");
     expect(normalizeNit("no-digits")).toBe("");
+  });
+});
+
+describe("knownDianNitForMerchant", () => {
+  it("returns the public issuer NIT of the chain named by merchant or description", () => {
+    expect(knownDianNitForMerchant("SAO 127", null)).toBe("890107487");
+    expect(knownDianNitForMerchant("OLIMPICA S.A.", "Compra con tarjeta")).toBe("890107487");
+    expect(knownDianNitForMerchant(null, "TIENDAS ARA BARRANQUILLA")).toBe("900480569");
+    expect(knownDianNitForMerchant("D1 SAS", null)).toBe("900276962");
+  });
+
+  it("returns null for unknown stores and for empty input", () => {
+    expect(knownDianNitForMerchant("La Esquina del Barrio", null)).toBeNull();
+    expect(knownDianNitForMerchant(null, null)).toBeNull();
+    expect(knownDianNitForMerchant("", "")).toBeNull();
   });
 });

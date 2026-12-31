@@ -2,7 +2,7 @@
 // `Key: Value` lines (SAO/Olímpica, Ara), `Key=Value;...` (D1) and URL-only lookup links.
 // Buyer identification (DocAdq / NumAdq) is never retained.
 
-import { parseCopAmount, type ReceiptChain } from "@/lib/receipt-items-parser";
+import { detectReceiptChain, parseCopAmount, type ReceiptChain } from "@/lib/receipt-items-parser";
 
 export const DIAN_LOOKUP_ORIGIN = "https://catalogo-vpfe.dian.gov.co";
 export const DIAN_LOOKUP_PATH = "/document/searchqr";
@@ -69,6 +69,24 @@ export function normalizeNit(nit: string): string {
 /** Known Colombian supermarketissuer NITs mapped to their catalog chain. */
 export function dianNitToChain(nit: string): ReceiptChain | null {
   return NIT_TO_CHAIN[normalizeNit(nit)] ?? null;
+}
+
+const CHAIN_TO_NIT: Record<Exclude<ReceiptChain, "generic">, string> = {
+  olimpica: "890107487",
+  ara: "900480569",
+  d1: "900276962",
+};
+
+/**
+ * The public issuer NIT a merchant or description is known to use, remembered so the
+ * encrypted DIAN PDFs of the same store open without asking again. Buyer NITs
+ * (DocAdq / NumAdq) are never returned: only issuer NITs of supported chains.
+ */
+export function knownDianNitForMerchant(merchant?: string | null, description?: string | null): string | null {
+  const text = `${merchant ?? ""} ${description ?? ""}`;
+  if (!text.trim()) return null;
+  const chain = detectReceiptChain(text);
+  return chain === "generic" ? null : CHAIN_TO_NIT[chain];
 }
 
 function collectPairs(raw: string): Map<string, string> {
