@@ -57,6 +57,8 @@ beforeEach(async () => {
   authDenied = false;
   vi.stubEnv("OLLAMA_HOST", "");
   vi.stubEnv("OLLAMA_VISION_MODEL", "");
+  const { clearAllReceiptOcrJobsForTests } = await import("@/lib/receipt-ocr-jobs");
+  clearAllReceiptOcrJobsForTests();
   fs.rmSync(path.join(dataDir, "receipts"), { recursive: true, force: true });
   const { db } = await import("@/db");
   const { sql } = await import("drizzle-orm");
@@ -116,11 +118,90 @@ async function putItems(items: unknown[], id = txId) {
   );
 }
 
+const ROUTE = "@/app/api/transactions/[id]/items/digitize/route";
+
+/** Gated local-OCR fetch mock: the vision call blocks until release() is called. */
+function ocrGate() {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const mock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+    const firstContent = body.messages?.[0]?.content;
+    if (Array.isArray(firstContent)) await gate;
+    const content = Array.isArray(firstContent) ? ARA_TRANSCRIPT : JSON.stringify({ items: [] });
+    return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return { release, mock };
+}
+
 async function digitize(id = txId) {
-  const { POST } = await import("@/app/api/transactions/[id]/items/digitize/route");
+  const { POST } = await import(ROUTE);
   return POST(new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize`, { method: "POST" }), {
     params: Promise.resolve({ id: String(id) }),
   });
+}
+
+async function digitizeAsync(id = txId) {
+  const { POST } = await import(ROUTE);
+  return POST(
+    new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize?async=1`, { method: "POST" }),
+    { params: Promise.resolve({ id: String(id) }) },
+  );
+}
+
+async function jobStatus(id = txId) {
+  const { GET } = await import(ROUTE);
+  return GET(new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize`), {
+    params: Promise.resolve({ id: String(id) }),
+  });
+}
+
+async function clearJob(id = txId) {
+  const { DELETE } = await import(ROUTE);
+  return DELETE(new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize`, { method: "DELETE" }), {
+    params: Promise.resolve({ id: String(id) }),
+  });
+}
+
+/** Attaches a fresh PNG receipt to the transaction and returns its URL. */
+async function attachReceipt(id: number, filename = `123-${id}.png`) {
+  writeReceipt(filename);
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const receiptUrl = `/uploads/receipts/${filename}`;
+  await db.update(s.transactions).set({ receiptUrl }).where(eq(s.transactions.id, id));
+  return receiptUrl;
+}
+
+async function useLocalAi() {
+  const { saveAiSettings } = await import("@/lib/ai-provider");
+  await saveAiSettings({
+    provider: "local",
+    enabled: true,
+    gemini: { model: null },
+    local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
+  });
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForStatus(id: number, wanted: string, timeoutMs = 5000) {
+  const start = Date.now();
+  for (;;) {
+    const res = await jobStatus(id);
+    const body = (await res.json()) as { status: string };
+    if (body.status === wanted) return body;
+    if (Date.now() - start > timeoutMs) throw new Error(`job never reached ${wanted}`);
+    await sleep(10);
+  }
 }
 
 const SAMPLE_ITEMS = [
@@ -351,7 +432,13 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
       local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
     });
 
-    const calls: { body: { messages?: { content?: unknown }[]; reasoning_effort?: string } }[] = [];
+    const calls: {
+      body: {
+        messages?: { content?: unknown }[];
+        reasoning_effort?: string;
+        response_format?: { type?: string; json_schema?: { name?: string; strict?: boolean } };
+      };
+    }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -380,6 +467,7 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
       sumMatches: boolean;
       ocrModel: string;
       cleanupUsed: boolean;
+      mismatch: { storeMismatch: boolean; detectedChain: string; amountMismatch: boolean };
       items: {
         eanCode: string | null;
         rawName: string;
@@ -403,6 +491,13 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
     // mechanical, so the text model doesn't need to think either.
     expect(calls[0].body.reasoning_effort).toBeUndefined();
     expect(calls[1].body.reasoning_effort).toBe("none");
+    // The vision call is plain text output; the cleanup asks for a strict JSON schema
+    // because `json_object` lets qwen3.5 answer with index maps instead of the array.
+    expect(calls[0].body.response_format).toBeUndefined();
+    expect(calls[1].body.response_format).toMatchObject({
+      type: "json_schema",
+      json_schema: { name: "cleaned_names", strict: true },
+    });
     const cleanupUser = String(calls[1].body.messages?.[1]?.content ?? "");
     // The cleanup only ever gets the index and the printed name: no prices, no quantities,
     // no EAN codes and nothing from the receipt header.
@@ -445,11 +540,429 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
     expect(body.itemsSum).toBe(136060);
     expect(body.diff).toBe(0);
     expect(body.sumMatches).toBe(true);
+    // Same chain, same totals: nothing to flag on the synchronous response.
+    expect(body.mismatch).toMatchObject({ storeMismatch: false, detectedChain: "ara", amountMismatch: false });
 
     const savedItems = await db.select().from(s.receiptItems).where(eq(s.receiptItems.transactionId, tx.id));
     expect(savedItems).toHaveLength(1);
     expect(savedItems[0].productName).toBe("Producto guardado");
     const [txRow] = await db.select().from(s.transactions).where(eq(s.transactions.id, tx.id));
     expect(txRow.amount).toBe(136060);
+  });
+
+  it("flags the store and amount mismatch against the transaction in the sync response", async () => {
+    const tx = await createTransaction({ amount: 100000 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [merchant] = await db
+      .insert(s.merchants)
+      .values({ name: "Tiendas D1", normalizedKey: "tiendasd1" })
+      .returning();
+    await db.update(s.transactions).set({ merchantId: merchant.id }).where(eq(s.transactions.id, tx.id));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const firstContent = body.messages?.[0]?.content;
+        const content = Array.isArray(firstContent) ? ARA_TRANSCRIPT : JSON.stringify({ items: [] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const payload = (await res.json()) as {
+      mismatch: { storeMismatch: boolean; detectedChain: string; amountMismatch: boolean; declaredTotal: number; expectedTotal: number };
+    };
+    // An Ara receipt filed under a D1 merchant, declaring 136.060 against a 100.000 transaction.
+    expect(payload.mismatch).toEqual({
+      storeMismatch: true,
+      detectedChain: "ara",
+      amountMismatch: true,
+      declaredTotal: 136060,
+      expectedTotal: 100000,
+    });
+  });
+
+  it("asks the fallback extractor with a strict JSON schema and no reasoning", async () => {
+    const tx = await createTransaction({ amount: 4500 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+
+    const calls: { body: { response_format?: { type?: string; json_schema?: { name?: string } }; reasoning_effort?: string } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          messages?: { content?: unknown }[];
+          response_format?: { type?: string; json_schema?: { name?: string } };
+          reasoning_effort?: string;
+        };
+        calls.push({ body });
+        const firstContent = body.messages?.[0]?.content;
+        const content = Array.isArray(firstContent)
+          ? "GRACIAS POR SU COMPRA\nHasta pronto"
+          : JSON.stringify({ items: [{ rawName: "LECHE ENTERA", quantity: 1, unit: null, unitPrice: 4500, total: 4500 }] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const payload = (await res.json()) as { cleanupUsed: boolean; items: { productName: string; total: number }[] };
+    expect(calls).toHaveLength(2);
+    // The deterministic parser found nothing, so the local model extracted the lines:
+    // strict schema, no thinking.
+    expect(calls[1].body.response_format).toMatchObject({
+      type: "json_schema",
+      json_schema: { name: "extracted_items" },
+    });
+    expect(calls[1].body.reasoning_effort).toBe("none");
+    expect(payload.cleanupUsed).toBe(true);
+    expect(payload.items).toEqual([expect.objectContaining({ productName: "LECHE ENTERA", total: 4500 })]);
+  });
+});
+
+describe("background digitize jobs", () => {
+  it("runs the async flow: 202 running, polls to done, DELETE clears to idle", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    const started = await digitizeAsync(tx.id);
+    expect(started.status).toBe(202);
+    const startBody = (await started.json()) as { status: string; startedAt: number };
+    expect(startBody.status).toBe("running");
+    expect(typeof startBody.startedAt).toBe("number");
+
+    // Idempotent: a second ask while running reports the same job.
+    const again = await digitizeAsync(tx.id);
+    expect(again.status).toBe(202);
+    expect(((await again.json()) as { startedAt: number }).startedAt).toBe(startBody.startedAt);
+
+    const running = (await (await jobStatus(tx.id)).json()) as { status: string; elapsedMs: number };
+    expect(running.status).toBe("running");
+    expect(typeof running.elapsedMs).toBe("number");
+
+    gate.release();
+    await waitForStatus(tx.id, "done");
+    const done = (await (await jobStatus(tx.id)).json()) as {
+      status: string;
+      finishedAt: number;
+      result: { items: unknown[]; mismatch: { detectedChain: string } };
+    };
+    expect(done.status).toBe("done");
+    expect(typeof done.finishedAt).toBe("number");
+    expect(done.result.items).toHaveLength(17);
+    expect(done.result.mismatch.detectedChain).toBe("ara");
+
+    expect((await clearJob(tx.id)).status).toBe(200);
+    const cleared = (await (await jobStatus(tx.id)).json()) as { status: string; busyTransactionId?: number };
+    expect(cleared.status).toBe("idle");
+    expect(cleared.busyTransactionId).toBeUndefined();
+  });
+
+  it("refuses a second transaction while one is running and names it in GET idle", async () => {
+    const busy = await createTransaction({ amount: 136060 });
+    await attachReceipt(busy.id, `100-${busy.id}.png`);
+    const other = await createTransaction({ amount: 20000 });
+    await attachReceipt(other.id, `200-${other.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(busy.id)).status).toBe(202);
+
+    const refused = await digitizeAsync(other.id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "ocrBusy", activeTransactionId: busy.id });
+
+    const idle = (await (await jobStatus(other.id)).json()) as { status: string; busyTransactionId: number };
+    expect(idle.status).toBe("idle");
+    expect(idle.busyTransactionId).toBe(busy.id);
+
+    // Even the synchronous flavor is refused while the GPU is busy.
+    const syncRefused = await digitize(other.id);
+    expect(syncRefused.status).toBe(409);
+    expect(await syncRefused.json()).toEqual({ error: "ocrBusy", activeTransactionId: busy.id });
+
+    gate.release();
+    await waitForStatus(busy.id, "done");
+  });
+
+  it("refuses DELETE with 409 ocrRunning while the job runs", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+    const res = await clearJob(tx.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "ocrRunning" });
+
+    gate.release();
+    await waitForStatus(tx.id, "done");
+    expect((await clearJob(tx.id)).status).toBe(200);
+  });
+
+  it("refuses a synchronous POST for the same transaction while its async job runs", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+    const refused = await digitize(tx.id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "ocrBusy", activeTransactionId: tx.id });
+
+    gate.release();
+    await waitForStatus(tx.id, "done");
+  });
+
+  it("holds the GPU slot while a synchronous run is in flight", async () => {
+    const busy = await createTransaction({ amount: 136060 });
+    await attachReceipt(busy.id, `401-${busy.id}.png`);
+    const other = await createTransaction({ amount: 20000 });
+    await attachReceipt(other.id, `402-${other.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    const syncPromise = digitize(busy.id);
+    const { getActiveReceiptOcrTransactionId } = await import("@/lib/receipt-ocr-jobs");
+    await vi.waitFor(() => expect(getActiveReceiptOcrTransactionId()).toBe(busy.id));
+
+    const refused = await digitizeAsync(other.id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "ocrBusy", activeTransactionId: busy.id });
+
+    gate.release();
+    expect((await syncPromise).status).toBe(200);
+  });
+});
+
+describe("receipt photo changes invalidate tracked jobs", () => {
+  async function removeReceiptViaRoute(id: number) {
+    const { DELETE } = await import("@/app/api/transactions/receipt/route");
+    return DELETE(
+      new NextRequest("http://arca.test/api/transactions/receipt", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId: id }),
+      }),
+    );
+  }
+
+  it("drops a cached done job when the photo is replaced by an upload", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id, `301-${tx.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+    gate.release();
+    await waitForStatus(tx.id, "done");
+
+    const form = new FormData();
+    form.append("file", new File([PNG as BlobPart], `nuevo-${tx.id}.png`, { type: "image/png" }));
+    form.append("transactionId", String(tx.id));
+    const { POST } = await import("@/app/api/transactions/receipt/route");
+    const upload = await POST(
+      new NextRequest("http://arca.test/api/transactions/receipt", { method: "POST", body: form }),
+    );
+    expect(upload.status).toBe(201);
+
+    // The cached draft belonged to the old photo: the next poll reports idle.
+    const body = (await (await jobStatus(tx.id)).json()) as { status: string; result?: unknown };
+    expect(body.status).toBe("idle");
+    expect(body.result).toBeUndefined();
+  });
+
+  it("drops a cached done job when the receipt is removed", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id, `302-${tx.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+    gate.release();
+    await waitForStatus(tx.id, "done");
+
+    expect((await removeReceiptViaRoute(tx.id)).status).toBe(200);
+    const body = (await (await jobStatus(tx.id)).json()) as { status: string; result?: unknown };
+    expect(body.status).toBe("idle");
+    expect(body.result).toBeUndefined();
+  });
+
+  it("discards a running job's result when the photo is removed mid-run", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id, `303-${tx.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+    expect((await removeReceiptViaRoute(tx.id)).status).toBe(200);
+
+    // While the abandoned run is still on the GPU the new photo has no job, though the
+    // slot is reported busy.
+    const during = (await (await jobStatus(tx.id)).json()) as {
+      status: string;
+      busyTransactionId?: number;
+      result?: unknown;
+    };
+    expect(during.status).toBe("idle");
+    expect(during.busyTransactionId).toBe(tx.id);
+    expect(during.result).toBeUndefined();
+
+    // With the photo gone there is nothing left to digitize: not a busy slot refusal.
+    const refused = await digitizeAsync(tx.id);
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toEqual({ error: "Transaction not found" });
+
+    gate.release();
+    const start = Date.now();
+    for (;;) {
+      const body = (await (await jobStatus(tx.id)).json()) as {
+        status: string;
+        busyTransactionId?: number;
+        result?: unknown;
+      };
+      if (body.status === "idle" && body.busyTransactionId === undefined) {
+        // The abandoned result must never surface for the new photo.
+        expect(body.result).toBeUndefined();
+        break;
+      }
+      if (Date.now() - start > 5000) throw new Error("invalidated job never freed the slot");
+      await sleep(10);
+    }
+  });
+
+  it("refuses a re-trigger and discards the result when the photo is replaced mid-run", async () => {
+    const tx = await createTransaction({ amount: 136060 });
+    await attachReceipt(tx.id, `304-${tx.id}.png`);
+    await useLocalAi();
+    const gate = ocrGate();
+    vi.stubGlobal("fetch", gate.mock);
+
+    expect((await digitizeAsync(tx.id)).status).toBe(202);
+
+    // Replace the photo while the old run is still on the GPU.
+    const form = new FormData();
+    form.append("file", new File([PNG as BlobPart], `nuevo-${tx.id}.png`, { type: "image/png" }));
+    form.append("transactionId", String(tx.id));
+    const { POST } = await import("@/app/api/transactions/receipt/route");
+    const upload = await POST(
+      new NextRequest("http://arca.test/api/transactions/receipt", { method: "POST", body: form }),
+    );
+    expect(upload.status).toBe(201);
+
+    const during = (await (await jobStatus(tx.id)).json()) as {
+      status: string;
+      busyTransactionId?: number;
+    };
+    expect(during.status).toBe("idle");
+    expect(during.busyTransactionId).toBe(tx.id);
+
+    // The new photo exists, so a re-trigger is refused while the abandoned run holds
+    // the slot: it cannot double-run.
+    const refused = await digitizeAsync(tx.id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "ocrBusy", activeTransactionId: tx.id });
+
+    gate.release();
+    const start = Date.now();
+    for (;;) {
+      const body = (await (await jobStatus(tx.id)).json()) as {
+        status: string;
+        busyTransactionId?: number;
+        result?: unknown;
+      };
+      if (body.status === "idle" && body.busyTransactionId === undefined) {
+        // The old photo's result must never surface for the new photo.
+        expect(body.result).toBeUndefined();
+        break;
+      }
+      if (Date.now() - start > 5000) throw new Error("invalidated job never freed the slot");
+      await sleep(10);
+    }
+
+    // With the slot free, the new photo can be digitized from scratch.
+    const gate2 = ocrGate();
+    vi.stubGlobal("fetch", gate2.mock);
+    const restarted = await digitizeAsync(tx.id);
+    expect(restarted.status).toBe(202);
+    gate2.release();
+    await waitForStatus(tx.id, "done");
+  });
+});
+
+describe("receipt-ocr-jobs (unit)", () => {
+  it("reports an unexpected runner exception as ocrFailed, never its raw message", async () => {
+    const { startReceiptOcrJob, getReceiptOcrJob } = await import("@/lib/receipt-ocr-jobs");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    startReceiptOcrJob(990001, null, async () => {
+      throw new Error("SQLITE_SECRET_PATH");
+    });
+    const job = await vi.waitFor(() => {
+      const current = getReceiptOcrJob(990001);
+      if (current?.state !== "error") throw new Error("job not finished yet");
+      return current;
+    });
+    expect(job.error).toBe("ocrFailed");
+    expect(job.model).toBeUndefined();
+    expect(JSON.stringify(job)).not.toContain("SQLITE_SECRET_PATH");
+    // The unexpected exception is logged, but only by name.
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it("keeps the code and the model of a controlled error", async () => {
+    const { startReceiptOcrJob, getReceiptOcrJob, ReceiptOcrControlledError } = await import("@/lib/receipt-ocr-jobs");
+    startReceiptOcrJob(990002, null, async () => {
+      throw new ReceiptOcrControlledError("modelUnavailable", "glm-ocr");
+    });
+    const job = await vi.waitFor(() => {
+      const current = getReceiptOcrJob(990002);
+      if (current?.state !== "error") throw new Error("job not finished yet");
+      return current;
+    });
+    expect(job.error).toBe("modelUnavailable");
+    expect(job.model).toBe("glm-ocr");
+  });
+
+  it("times out a stuck running job after five minutes", async () => {
+    const { startReceiptOcrJob, getReceiptOcrJob } = await import("@/lib/receipt-ocr-jobs");
+    vi.useFakeTimers();
+    try {
+      startReceiptOcrJob(990003, null, () => new Promise(() => {}));
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(getReceiptOcrJob(990003)?.state).toBe("running");
+      vi.advanceTimersByTime(2 * 60_000);
+      const job = getReceiptOcrJob(990003);
+      expect(job?.state).toBe("error");
+      expect(job?.error).toBe("timeout");
+      expect(job?.finishedAt).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

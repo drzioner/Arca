@@ -337,6 +337,56 @@ function findLabeledTotal(lines: string[], chain: ReceiptChain): number | null {
   return null;
 }
 
+/**
+ * Flags a receipt that disagrees with the transaction it is attached to: a photo whose
+ * chain (Ara vs D1) contradicts the merchant the transaction is filed under, and a
+ * declared total far from the transaction amount (beyond the money tolerance the parser
+ * itself uses: max(50, 2 % of the expected total)).
+ */
+export interface ReceiptMismatch {
+  storeMismatch: boolean;
+  detectedChain: ReceiptChain;
+  amountMismatch: boolean;
+  declaredTotal: number | null;
+  expectedTotal: number | null;
+}
+
+const D1_MENTION = /\b(tiendas?\s+d1|d1|koba)\b/i;
+const ARA_MENTION = /\b(tiendas?\s+ara|ara|jer[oó]nimo\s+martins)\b/i;
+
+export function checkReceiptMismatch(input: {
+  chain: ReceiptChain;
+  declaredTotal: number | null;
+  expectedTotal: number | null;
+  merchant: string | null;
+  description: string | null;
+}): ReceiptMismatch {
+  const text = `${input.merchant ?? ""} ${input.description ?? ""}`.trim();
+  const mentionsD1 = D1_MENTION.test(text);
+  const mentionsAra = ARA_MENTION.test(text);
+  // Only a one-sided contradiction counts: a generic chain or text naming both chains
+  // is ambiguous and stays unflagged.
+  let storeMismatch = false;
+  if (input.chain === "ara") storeMismatch = mentionsD1 && !mentionsAra;
+  else if (input.chain === "d1") storeMismatch = mentionsAra && !mentionsD1;
+
+  const { declaredTotal, expectedTotal } = input;
+  const amountMismatch =
+    declaredTotal != null &&
+    expectedTotal != null &&
+    Number.isFinite(declaredTotal) &&
+    Number.isFinite(expectedTotal) &&
+    Math.abs(declaredTotal - expectedTotal) > Math.max(MONEY_TOLERANCE_FLOOR, Math.abs(expectedTotal) * MONEY_TOLERANCE_RATIO);
+
+  return {
+    storeMismatch,
+    detectedChain: input.chain,
+    amountMismatch,
+    declaredTotal,
+    expectedTotal,
+  };
+}
+
 export interface ValidateReceiptOptions {
   chain?: ReceiptChain;
   declaredTotal?: number | null;

@@ -14,12 +14,14 @@ import { parseJsonAnswer } from "@/lib/ai-schema";
 import { getReceiptsDir, receiptFilenameFromUrl } from "@/lib/data-dir";
 import { chatCompletion, type LocalAiConfig } from "@/lib/openai-compatible";
 import {
+  checkReceiptMismatch,
   normalizeEan,
   parseReceiptTranscript,
   redactReceiptHeader,
   validateReceiptItems,
   type ParsedReceiptItem,
   type ReceiptChain,
+  type ReceiptMismatch,
 } from "@/lib/receipt-items-parser";
 
 const SCAN_TIMEOUT_MS = 180_000;
@@ -48,6 +50,7 @@ export type DigitizeResult =
       sumMatches: boolean | null;
       ocrModel: string;
       cleanupUsed: boolean;
+      mismatch: ReceiptMismatch;
       items: ParsedReceiptItem[];
     }
   | { ok: false; error: DigitizeError; model?: string };
@@ -66,14 +69,78 @@ function asRecordArray(value: unknown): Record<string, unknown>[] | null {
   return null;
 }
 
-async function askLocalModelJson(config: LocalAiConfig, system: string, user: string): Promise<unknown | null> {
+/**
+ * Strict schemas verified live on `qwen3.5:2b-q4_K_M`: with plain `json_object` that model
+ * answers cleanup with `{"0": "..."}` maps instead of the requested array; `json_schema`
+ * returns the exact shape.
+ */
+const CLEANUP_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "cleaned_names",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { i: { type: "integer" }, name: { type: "string" } },
+            required: ["i", "name"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["items"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const EXTRACTION_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "extracted_items",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              rawName: { type: "string" },
+              quantity: { type: "number" },
+              unit: { type: ["string", "null"] },
+              unitPrice: { type: ["number", "null"] },
+              total: { type: "number" },
+            },
+            required: ["rawName", "quantity", "unit", "unitPrice", "total"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["items"],
+      additionalProperties: false,
+    },
+  },
+};
+
+async function askLocalModelJson(
+  config: LocalAiConfig,
+  system: string,
+  user: string,
+  responseFormat: Record<string, unknown>,
+): Promise<unknown | null> {
   const result = await chatCompletion(
     config,
     [
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    { type: "json_object" },
+    responseFormat,
     CLEANUP_TIMEOUT_MS,
     // Mechanical JSON work (cleaning names, extracting lines as a fallback): the model doesn't need to think about it.
     { maxTokens: MAX_TOKENS, reasoningEffort: "none" },
@@ -109,8 +176,9 @@ async function cleanNamesWithLocalModel(
     const payload = batch.map(({ item, index }) => ({ i: index, rawName: item.rawName }));
     const value = await askLocalModelJson(
       config,
-      "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names (for example LECDE DESAC -> Leche deslactosada). Answer with JSON only: an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).",
+      "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names in normal sentence-case capitalization (for example LECDE DESAC -> Leche deslactosada, QUESO MZRLL TJ C -> Queso mozzarella, PAPEL ALUMI SM J -> Papel aluminio). Answer with JSON only: an object with key items holding an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).",
       JSON.stringify(payload),
+      CLEANUP_RESPONSE_FORMAT,
     );
     const rows = asRecordArray(value);
     if (!rows) continue;
@@ -136,8 +204,9 @@ async function extractItemsWithLocalModel(
 ): Promise<ParsedReceiptItem[]> {
   const value = await askLocalModelJson(
     config,
-    "You read a Colombian receipt transcript and extract its purchased line items. Answer with JSON only: an array of objects with keys rawName (product name as printed), quantity (number), unit (string or null), unitPrice (number or null) and total (number). Never invent items or change amounts.",
+    "You read a Colombian receipt transcript and extract its purchased line items. Answer with JSON only: an object with key items holding an array of objects with keys rawName (product name as printed), quantity (number), unit (string or null), unitPrice (number or null) and total (number). Never invent items or change amounts.",
     redactedTranscript,
+    EXTRACTION_RESPONSE_FORMAT,
   );
   const rows = asRecordArray(value);
   if (!rows) return [];
@@ -172,6 +241,8 @@ async function extractItemsWithLocalModel(
 export async function digitizeReceipt(input: {
   receiptUrl: string;
   txAmount: number | null;
+  txMerchant?: string | null;
+  txDescription?: string | null;
 }): Promise<DigitizeResult> {
   const filename = receiptFilenameFromUrl(input.receiptUrl);
   if (!filename) return { ok: false, error: "receiptMissing" };
@@ -215,6 +286,13 @@ export async function digitizeReceipt(input: {
 
   const transcript = result.text;
   const parsed = parseReceiptTranscript(transcript, { expectedTotal: input.txAmount });
+  const mismatch = checkReceiptMismatch({
+    chain: parsed.chain,
+    declaredTotal: parsed.declaredTotal,
+    expectedTotal: input.txAmount ?? null,
+    merchant: input.txMerchant ?? null,
+    description: input.txDescription ?? null,
+  });
   const ocrModel = config.model;
   const cleanupConfig = await getLocalTextConfig();
 
@@ -230,6 +308,7 @@ export async function digitizeReceipt(input: {
         sumMatches: parsed.sumMatches,
         ocrModel,
         cleanupUsed: false,
+        mismatch,
         items: parsed.items,
       };
     }
@@ -245,6 +324,7 @@ export async function digitizeReceipt(input: {
         sumMatches: parsed.sumMatches,
         ocrModel,
         cleanupUsed: false,
+        mismatch,
         items: parsed.items,
       };
     }
@@ -263,6 +343,7 @@ export async function digitizeReceipt(input: {
       sumMatches: validated.sumMatches,
       ocrModel,
       cleanupUsed: true,
+      mismatch,
       items: validated.items,
     };
   }
@@ -290,6 +371,7 @@ export async function digitizeReceipt(input: {
     sumMatches: parsed.sumMatches,
     ocrModel,
     cleanupUsed,
+    mismatch,
     items,
   };
 }

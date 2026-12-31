@@ -15,6 +15,7 @@ import {
   IconInfoCircle,
   IconZoomIn,
   IconZoomOut,
+  IconAlertTriangle,
   IconArrowsLeftRight,
   IconBrandGoogle,
   IconBuildingStore,
@@ -33,6 +34,7 @@ import {
   IconReceipt,
   IconReceiptRefund,
   IconRepeat,
+  IconRotateClockwise2,
   IconTrash,
   IconArrowsSplit2,
   IconBolt,
@@ -91,6 +93,7 @@ import { parseTransactionLocation } from "@/lib/parse-transaction-location";
 import { LinkDialog } from "../link-dialog";
 import { MerchantPickerDialog } from "./merchant-picker";
 import { ReceiptItemsDialog } from "@/components/transactions/receipt-items-dialog";
+import { isLandscapeReceipt, normalizeUploadedReceiptImage, rotateReceiptImage90 } from "@/lib/receipt-image";
 import { buildRecurringPrefill, guessMerchant } from "@/lib/recurring-prefill";
 import type { TransactionRow } from "../transaction-types";
 import { RowIcon, needsCategory } from "./activity-list";
@@ -215,6 +218,9 @@ export function TransactionDetailPanel({
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
   const [itemsOpen, setItemsOpen] = useState(false);
   const [itemCount, setItemCount] = useState(0);
+  // State of the background OCR job for this receipt (button label + review hint).
+  const [ocrJob, setOcrJob] = useState<{ status: "running" | "done"; elapsedSec: number } | null>(null);
+  const [ocrJobCheck, setOcrJobCheck] = useState(0);
   const [recurringId, setRecurringId] = useState<number | null>(row.recurringItemId ?? null);
   // "Disponible en" / "Cuenta en": the month the money is available in (income) or
   // counts in the budget (a spending expense; lib/funding-month.ts). Automatic until
@@ -277,6 +283,47 @@ export function TransactionDetailPanel({
       cancelled = true;
     };
   }, [row.id, receiptUrl]);
+
+  // The digitize job runs server-side (a dialog close never aborts it): mirror its state
+  // on the «Digitalizar recibo» button while it is alive.
+  useEffect(() => {
+    setOcrJob(null);
+    if (!receiptUrl || /\.pdf(\?|$)/i.test(receiptUrl)) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    async function check() {
+      try {
+        const res = await fetch(`/api/transactions/${row.id}/items/digitize`);
+        if (!res.ok) return;
+        const job = (await res.json()) as { status?: string; elapsedMs?: number };
+        if (cancelled) return;
+        const elapsedSec = Math.round((job.elapsedMs ?? 0) / 1000);
+        if (job.status === "running") {
+          setOcrJob({ status: "running", elapsedSec });
+          if (timer == null) timer = setInterval(() => void check(), 2000);
+        } else if (job.status === "done") {
+          stop();
+          setOcrJob({ status: "done", elapsedSec });
+        } else {
+          stop();
+          setOcrJob(null);
+        }
+      } catch {
+        /* the panel keeps its last known state */
+      }
+    }
+    void check();
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [row.id, receiptUrl, ocrJobCheck]);
 
   useEffect(() => {
     if (recurringId == null) return;
@@ -630,10 +677,13 @@ export function TransactionDetailPanel({
   }
 
   async function uploadReceipt(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const picked = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!picked) return;
     setActionError(null);
+    // Bake the camera's EXIF rotation into the pixels before storing, so the receipt
+    // shows upright in every viewer afterwards.
+    const file = await normalizeUploadedReceiptImage(picked);
     const form = new FormData();
     form.append("file", file);
     form.append("transactionId", String(row.id));
@@ -647,9 +697,34 @@ export function TransactionDetailPanel({
       }
       const { receiptUrl: url } = await res.json();
       setReceiptUrl(url);
+      setOcrJobCheck((c) => c + 1);
       router.refresh();
     } catch (error) {
       console.warn("Receipt upload failed:", error);
+      setActionError("receipt_failed");
+    }
+  }
+
+  // Turn a sideways receipt photo 90° clockwise and store the result as its replacement.
+  async function rotateReceipt() {
+    if (!receiptUrl || /\.pdf(\?|$)/i.test(receiptUrl)) return;
+    setActionError(null);
+    try {
+      const file = await rotateReceiptImage90(receiptUrl);
+      const form = new FormData();
+      form.append("file", file);
+      form.append("transactionId", String(row.id));
+      const res = await fetch("/api/transactions/receipt", { method: "POST", body: form });
+      if (!res.ok) {
+        setActionError("receipt_failed");
+        return;
+      }
+      const { receiptUrl: url } = await res.json();
+      setReceiptUrl(url);
+      setOcrJobCheck((c) => c + 1);
+      router.refresh();
+    } catch (error) {
+      console.warn("Receipt rotation failed:", error);
       setActionError("receipt_failed");
     }
   }
@@ -1212,14 +1287,23 @@ export function TransactionDetailPanel({
                 )}
               </FieldRow>
               {receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl) && (
-                <button
-                  type="button"
-                  onClick={() => setItemsOpen(true)}
-                  className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "mb-2.5 w-full")}
-                >
-                  <IconReceipt aria-hidden />
-                  {itemCount > 0 ? t("receiptItems.openCount", { count: itemCount }) : t("receiptItems.open")}
-                </button>
+                <div className="mb-2.5 flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setItemsOpen(true)}
+                    className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "w-full")}
+                  >
+                    <IconReceipt aria-hidden />
+                    {ocrJob?.status === "running"
+                      ? t("receiptItems.runningButton", { seconds: ocrJob.elapsedSec })
+                      : itemCount > 0
+                        ? t("receiptItems.openCount", { count: itemCount })
+                        : t("receiptItems.open")}
+                  </button>
+                  {ocrJob?.status === "done" && (
+                    <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -1647,6 +1731,7 @@ export function TransactionDetailPanel({
           </div>
         }
         onReplace={() => fileRef.current?.click()}
+        onRotate={rotateReceipt}
         onDigitize={() => {
           setViewingReceipt(false);
           setItemsOpen(true);
@@ -1660,9 +1745,20 @@ export function TransactionDetailPanel({
 
       <ReceiptItemsDialog
         open={itemsOpen}
-        onOpenChange={setItemsOpen}
+        onOpenChange={(v) => {
+          setItemsOpen(v);
+          // The dialog may have started, finished or cleared the job: re-read its state.
+          if (!v) setOcrJobCheck((c) => c + 1);
+        }}
         transactionId={row.id}
         expectedTotal={Math.abs(row.amount)}
+        receiptUrl={receiptUrl}
+        txMerchant={merchant?.name ?? null}
+        onRotateReceipt={rotateReceipt}
+        onJobStatusChange={(status) => {
+          if (status === "done") setOcrJob({ status: "done", elapsedSec: 0 });
+          if (status === "idle") setOcrJob(null);
+        }}
         onSaved={(count) => setItemCount(count)}
       />
     </>
@@ -2367,6 +2463,7 @@ function ReceiptViewer({
   name,
   transaction,
   onReplace,
+  onRotate,
   onDigitize,
   itemsCount,
   onRemove,
@@ -2378,12 +2475,15 @@ function ReceiptViewer({
   /** The transaction card: icon, name, meta line and amount, already rendered. */
   transaction: React.ReactNode;
   onReplace: () => void;
+  /** Rotate the stored photo 90° clockwise; only offered for images. */
+  onRotate?: () => Promise<void> | void;
   onDigitize: () => void;
   itemsCount: number;
   onRemove: () => void;
 }) {
   const t = useTranslations("activity.detail");
   const [zoom, setZoom] = useState(1);
+  const [landscape, setLandscape] = useState(false);
   const ZOOMS = [1, 1.5, 2, 3, 4];
   const level = ZOOMS.indexOf(zoom);
   const isPdf = !!url && /\.pdf(\?|$)/i.test(url);
@@ -2396,6 +2496,7 @@ function ReceiptViewer({
       onOpenChange={(v) => {
         onOpenChange(v);
         if (!v) setZoom(1);
+        if (!v) setLandscape(false);
       }}
     >
       <DialogContent
@@ -2428,9 +2529,16 @@ function ReceiptViewer({
                 alt={t("receipt.alt", { name })}
                 className={cn("m-auto shadow-clear-dialog", zoom === 1 && "max-h-full max-w-full object-contain")}
                 style={zoom === 1 ? undefined : { width: `${zoom * 100}%`, maxWidth: "none" }}
+                onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
               />
             ))}
           </div>
+          {landscape && !isPdf && (
+            <span className="pointer-events-auto absolute left-1/2 top-4 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-clear-butter px-3.5 py-2 text-[13px] font-semibold text-clear-butter-ink shadow-clear-float">
+              <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+              {t("receipt.landscape")}
+            </span>
+          )}
           {!isPdf && (
             <div
               role="toolbar"
@@ -2457,6 +2565,20 @@ function ReceiptViewer({
               >
                 <IconArrowsMinimize className="size-[18px]" stroke={2} />
               </button>
+              {onRotate && (
+                <>
+                  <span aria-hidden className="mx-1 h-6 w-px bg-clear-line" />
+                  <button
+                    type="button"
+                    onClick={() => void onRotate()}
+                    aria-label={t("receipt.rotate")}
+                    title={landscape ? t("receipt.rotateHint") : t("receipt.rotate")}
+                    className={roundBtn}
+                  >
+                    <IconRotateClockwise2 className="size-[18px]" stroke={2} />
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

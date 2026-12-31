@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { invalidateReceiptOcrJob } from "@/lib/receipt-ocr-jobs";
 import { getReceiptsDir, migrateLegacyReceipts, receiptFilenameFromUrl } from "@/lib/data-dir";
 
 // Receipt photos live in the persisted data dir (see src/lib/data-dir.ts) and are served
@@ -81,6 +82,10 @@ export async function POST(req: NextRequest) {
   const receiptUrl = `/uploads/receipts/${filename}`;
   await db.update(transactions).set({ receiptUrl }).where(eq(transactions.id, transactionId));
 
+  // Replace/rotate: any tracked OCR job for the previous photo is stale now, running or
+  // not; its outcome can never be shown for the new photo.
+  invalidateReceiptOcrJob(transactionId);
+
   return NextResponse.json({ receiptUrl }, { status: 201 });
 }
 
@@ -103,5 +108,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   await db.update(transactions).set({ receiptUrl: null }).where(eq(transactions.id, transactionId));
+
+  // The photo is gone: any tracked OCR job for it is stale, running or not.
+  invalidateReceiptOcrJob(transactionId);
   return NextResponse.json({ ok: true });
 }

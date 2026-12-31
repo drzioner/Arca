@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkReceiptMismatch,
   normalizeEan,
   parseCopAmount,
   parseReceiptTranscript,
@@ -201,5 +202,76 @@ EFECTIVO 0
     expect(parsed.declaredTotal).toBe(7000);
     expect(parsed.diff).toBe(0);
     expect(parsed.sumMatches).toBe(true);
+  });
+});
+
+describe("checkReceiptMismatch", () => {
+  const base = {
+    declaredTotal: 136060,
+    expectedTotal: 136060,
+    merchant: null as string | null,
+    description: null as string | null,
+  };
+
+  it("flags a D1 photo filed under an Ara transaction", () => {
+    const m = checkReceiptMismatch({
+      ...base,
+      chain: "ara",
+      merchant: "Tiendas D1",
+      description: "COMPRA TIENDAS D1",
+    });
+    expect(m.storeMismatch).toBe(true);
+    expect(m.detectedChain).toBe("ara");
+    expect(m.amountMismatch).toBe(false);
+  });
+
+  it("flags an Ara photo filed under a D1 (Koba) transaction", () => {
+    const m = checkReceiptMismatch({ ...base, chain: "d1", merchant: "Tiendas Ara" });
+    expect(m.storeMismatch).toBe(true);
+    const viaDescription = checkReceiptMismatch({
+      ...base,
+      chain: "d1",
+      description: "JERONIMO MARTINS",
+    });
+    expect(viaDescription.storeMismatch).toBe(true);
+    const viaKoba = checkReceiptMismatch({ ...base, chain: "ara", merchant: "Koba Express" });
+    expect(viaKoba.storeMismatch).toBe(true);
+  });
+
+  it("matches an accented Jerónimo Martins mention", () => {
+    expect(
+      checkReceiptMismatch({ ...base, chain: "d1", description: "Jerónimo Martins" }).storeMismatch,
+    ).toBe(true);
+  });
+
+  it("accepts a matching chain", () => {
+    expect(checkReceiptMismatch({ ...base, chain: "ara", merchant: "Tiendas Ara" }).storeMismatch).toBe(false);
+    expect(checkReceiptMismatch({ ...base, chain: "d1", merchant: "Tiendas D1" }).storeMismatch).toBe(false);
+  });
+
+  it("stays quiet on a generic chain or text naming both chains", () => {
+    expect(checkReceiptMismatch({ ...base, chain: "generic", merchant: "Tiendas D1" }).storeMismatch).toBe(false);
+    expect(checkReceiptMismatch({ ...base, chain: "ara", merchant: "Ara D1 mixes" }).storeMismatch).toBe(false);
+    expect(checkReceiptMismatch({ ...base, chain: "d1", merchant: null, description: "Compra de ejemplo" }).storeMismatch).toBe(false);
+  });
+
+  it("flags a declared total far from the transaction total", () => {
+    const m = checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 136060, expectedTotal: 100000 });
+    expect(m.amountMismatch).toBe(true);
+    expect(m.declaredTotal).toBe(136060);
+    expect(m.expectedTotal).toBe(100000);
+  });
+
+  it("tolerates differences within max(50, 2 %)", () => {
+    // 2 % of 100000 is 2000: a 1500 gap passes.
+    expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 101500, expectedTotal: 100000 }).amountMismatch).toBe(false);
+    // The 50 floor: a 40 gap on a small total passes, a 100 gap on 1000 does not.
+    expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 1040, expectedTotal: 1000 }).amountMismatch).toBe(false);
+    expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 1100, expectedTotal: 1000 }).amountMismatch).toBe(true);
+  });
+
+  it("needs both totals to judge the amount", () => {
+    expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: null, expectedTotal: 100000 }).amountMismatch).toBe(false);
+    expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 136060, expectedTotal: null }).amountMismatch).toBe(false);
   });
 });

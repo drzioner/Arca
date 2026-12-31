@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { IconAlertTriangle, IconCheck, IconPlus, IconReceipt, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconPlus, IconReceipt, IconRotateClockwise2, IconTrash } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { clearButtonVariants } from "@/components/clear/button-variants";
 import { CLEAR_INPUT_CLASS } from "@/components/clear/field";
-import { parseCopAmount } from "@/lib/receipt-items-parser";
+import { parseCopAmount, type ReceiptMismatch } from "@/lib/receipt-items-parser";
+import { isLandscapeReceipt } from "@/lib/receipt-image";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -125,6 +126,7 @@ function reviewLabel(t: ReturnType<typeof useTranslations>, reason: string | nul
 }
 
 function errorKeyFor(code: string | undefined): string {
+  if (code === "ocrBusy") return "ocrBusy";
   if (code === "notConfigured") return "ocrNotConfigured";
   if (code === "pdfNotSupportedYet") return "ocrPdfNotSupported";
   if (code === "modelUnavailable") return "ocrModelUnavailable";
@@ -134,61 +136,189 @@ function errorKeyFor(code: string | undefined): string {
   return "ocrFailed";
 }
 
+interface JobStatus {
+  status: "idle" | "running" | "done" | "error";
+  startedAt?: number;
+  elapsedMs?: number;
+  result?: {
+    items?: ApiItem[];
+    cleanupUsed?: boolean;
+    mismatch?: ReceiptMismatch | null;
+  };
+  error?: string;
+}
+
+const POLL_INTERVAL_MS = 2000;
+
 export function ReceiptItemsDialog({
   open,
   onOpenChange,
   transactionId,
   expectedTotal,
+  receiptUrl,
+  txMerchant,
+  onRotateReceipt,
+  onJobStatusChange,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   transactionId: number;
   expectedTotal: number;
+  receiptUrl?: string | null;
+  txMerchant?: string | null;
+  onRotateReceipt?: () => Promise<void>;
+  onJobStatusChange?: (status: "idle" | "running" | "done" | "error", elapsedSec?: number) => void;
   onSaved?: (count: number) => void;
 }) {
   const t = useTranslations("activity.detail.receiptItems");
   const keyRef = useRef(1);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Whether the dialog is currently open, and which dialog session async work belongs to
+  // (bumped on every open and close): results from a closed or superseded session are
+  // never applied to the UI.
+  const openRef = useRef(false);
+  const sessionRef = useRef(0);
+  // Stable closer so the effect cleanup does not touch ref values directly (the linter
+  // treats that as a DOM-node hazard; these are counters, but the shape stays clean).
+  const closeSession = useCallback(() => {
+    openRef.current = false;
+    sessionRef.current += 1;
+  }, []);
+  const statusCbRef = useRef(onJobStatusChange);
+  useEffect(() => {
+    statusCbRef.current = onJobStatusChange;
+  }, [onJobStatusChange]);
   const [rows, setRows] = useState<EditableRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [ocrRunning, setOcrRunning] = useState(false);
+  const [ocrElapsed, setOcrElapsed] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [cleanupUsed, setCleanupUsed] = useState(false);
+  const [mismatch, setMismatch] = useState<ReceiptMismatch | null>(null);
+  const [ocrEmpty, setOcrEmpty] = useState(false);
+  const [loadedSavedCount, setLoadedSavedCount] = useState(0);
+  const [landscape, setLandscape] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<"saved" | "cleared" | null>(null);
 
   const nextKey = useCallback(() => keyRef.current++, []);
 
+  const stopPolling = useCallback(() => {
+    if (pollRef.current != null) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  const applyDraft = useCallback(
+    (job: JobStatus) => {
+      const items = job.result?.items ?? [];
+      setRows(items.map((item) => toRow(item, nextKey())));
+      setCleanupUsed(!!job.result?.cleanupUsed);
+      setOcrEmpty(items.length === 0);
+      // A draft with no rows tells nothing about the receipt: the mismatch warnings
+      // (which compare parsed totals) would only add noise.
+      setMismatch(items.length > 0 ? (job.result?.mismatch ?? null) : null);
+    },
+    [nextKey],
+  );
+
+  const handleStatus = useCallback(
+    (job: JobStatus) => {
+      if (job.status === "running") {
+        const elapsedSec = Math.round((job.elapsedMs ?? 0) / 1000);
+        setOcrRunning(true);
+        setOcrElapsed(elapsedSec);
+        statusCbRef.current?.("running", elapsedSec);
+        return;
+      }
+      stopPolling();
+      setOcrRunning(false);
+      if (job.status === "done") {
+        applyDraft(job);
+        statusCbRef.current?.("done");
+      } else if (job.status === "error") {
+        setOcrError(errorKeyFor(job.error));
+        statusCbRef.current?.("error");
+      } else {
+        statusCbRef.current?.("idle");
+      }
+    },
+    [applyDraft, stopPolling],
+  );
+
+  const startPolling = useCallback(() => {
+    stopPolling();
+    if (!openRef.current) return;
+    pollRef.current = setInterval(() => {
+      const session = sessionRef.current;
+      fetch(`/api/transactions/${transactionId}/items/digitize`)
+        .then((res) => (res.ok ? (res.json() as Promise<JobStatus>) : null))
+        .then((job) => {
+          if (!openRef.current || sessionRef.current !== session) return;
+          if (job) handleStatus(job);
+        })
+        .catch(() => {
+          /* a transient poll failure: the next tick retries */
+        });
+    }, POLL_INTERVAL_MS);
+  }, [handleStatus, stopPolling, transactionId]);
+
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    openRef.current = true;
+    const session = ++sessionRef.current;
     queueMicrotask(() => {
-      if (cancelled) return;
+      if (sessionRef.current !== session) return;
       setLoading(true);
       setLoadError(false);
       setOcrError(null);
       setSaveError(null);
-      setSaved(false);
+      setSaveNotice(null);
       setCleanupUsed(false);
-      fetch(`/api/transactions/${transactionId}/items`)
-        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("load"))))
-        .then((data: { items?: ApiItem[] }) => {
-          if (cancelled) return;
-          setRows((data.items ?? []).map((item) => toRow(item, nextKey())));
-        })
-        .catch(() => {
-          if (!cancelled) setLoadError(true);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
+      setMismatch(null);
+      setOcrEmpty(false);
+      setLandscape(false);
+      void (async () => {
+        try {
+          const res = await fetch(`/api/transactions/${transactionId}/items`);
+          if (!res.ok) throw new Error("load");
+          const data = (await res.json()) as { items?: ApiItem[] };
+          if (!openRef.current || sessionRef.current !== session) return;
+          const loaded = (data.items ?? []).map((item) => toRow(item, nextKey()));
+          setRows(loaded);
+          setLoadedSavedCount(loaded.length);
+        } catch {
+          if (openRef.current && sessionRef.current === session) setLoadError(true);
+        } finally {
+          if (openRef.current && sessionRef.current === session) setLoading(false);
+        }
+        if (!openRef.current || sessionRef.current !== session) return;
+        try {
+          const res = await fetch(`/api/transactions/${transactionId}/items/digitize`);
+          if (!res.ok) return;
+          const job = (await res.json()) as JobStatus;
+          if (!openRef.current || sessionRef.current !== session) return;
+          handleStatus(job);
+          // A job the user started before closing the dialog keeps running server-side:
+          // resume watching it (the job itself is never aborted from here).
+          if (job.status === "running") startPolling();
+        } catch {
+          /* no tracked job: the dialog opens with the saved items */
+        }
+      })();
     });
     return () => {
-      cancelled = true;
+      closeSession();
+      stopPolling();
     };
-  }, [open, transactionId, nextKey]);
+  }, [open, transactionId, nextKey, handleStatus, startPolling, stopPolling, closeSession]);
+
+  // Timer safety on unmount, however the dialog was torn down.
+  useEffect(() => stopPolling, [stopPolling]);
 
   const itemsSum = useMemo(
     () => round2(rows.reduce((sum, row) => sum + (parseNumber(row.total) ?? 0), 0)),
@@ -198,12 +328,12 @@ export function ReceiptItemsDialog({
   const sumMatches = Math.abs(diff) <= SUM_TOLERANCE;
 
   function patchRow(key: number, patch: Partial<EditableRow>) {
-    setSaved(false);
+    setSaveNotice(null);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   }
 
   function addRow() {
-    setSaved(false);
+    setSaveNotice(null);
     setRows((current) => [
       ...current,
       {
@@ -224,36 +354,45 @@ export function ReceiptItemsDialog({
   }
 
   function removeRow(key: number) {
-    setSaved(false);
+    setSaveNotice(null);
     setRows((current) => current.filter((row) => row.key !== key));
   }
 
   async function runOcr() {
+    const session = sessionRef.current;
     setOcrRunning(true);
+    setOcrElapsed(0);
     setOcrError(null);
     setSaveError(null);
-    setSaved(false);
+    setSaveNotice(null);
+    setMismatch(null);
+    setOcrEmpty(false);
+    statusCbRef.current?.("running", 0);
     try {
-      const res = await fetch(`/api/transactions/${transactionId}/items/digitize`, { method: "POST" });
-      const payload = (await res.json().catch(() => null)) as
-        | { items?: ApiItem[]; cleanupUsed?: boolean; error?: string }
-        | null;
-      if (!res.ok) {
-        setOcrError(errorKeyFor(payload?.error));
+      // The job runs server-side and survives this dialog closing: it is only ever
+      // polled, never aborted from here.
+      const res = await fetch(`/api/transactions/${transactionId}/items/digitize?async=1`, { method: "POST" });
+      const payload = (await res.json().catch(() => null)) as JobStatus | { error?: string; activeTransactionId?: number } | null;
+      if (!openRef.current || sessionRef.current !== session) return;
+      if (res.status === 202) {
+        startPolling();
         return;
       }
-      setRows((payload?.items ?? []).map((item) => toRow(item, nextKey())));
-      setCleanupUsed(!!payload?.cleanupUsed);
-    } catch {
-      setOcrError("ocrFailed");
-    } finally {
       setOcrRunning(false);
+      setOcrError(errorKeyFor((payload as { error?: string } | null)?.error));
+      statusCbRef.current?.("idle");
+    } catch {
+      if (!openRef.current || sessionRef.current !== session) return;
+      setOcrRunning(false);
+      setOcrError("ocrFailed");
+      statusCbRef.current?.("idle");
     }
   }
 
   async function save() {
+    const session = sessionRef.current;
     setSaveError(null);
-    setSaved(false);
+    setSaveNotice(null);
     for (const row of rows) {
       if (!row.productName.trim()) {
         setSaveError("saveError");
@@ -273,20 +412,36 @@ export function ReceiptItemsDialog({
         body: JSON.stringify({ items }),
       });
       const payload = (await res.json().catch(() => null)) as { items?: ApiItem[] } | null;
+      if (!openRef.current || sessionRef.current !== session) return;
       if (!res.ok || !payload) {
         setSaveError("saveError");
         return;
       }
       const savedRows = (payload.items ?? []).map((item) => toRow(item, nextKey()));
       setRows(savedRows);
-      setSaved(true);
+      setLoadedSavedCount(savedRows.length);
+      setSaveNotice(savedRows.length > 0 ? "saved" : "cleared");
+      // The draft is now resolved in the database: forget the tracked job BEFORE the
+      // success report, so closing right after saving never surfaces a stale "done"
+      // banner (a still-running job simply refuses and stays).
+      try {
+        await fetch(`/api/transactions/${transactionId}/items/digitize`, { method: "DELETE" });
+      } catch {
+        /* nothing to clear */
+      }
+      if (!openRef.current || sessionRef.current !== session) return;
+      statusCbRef.current?.("idle");
       onSaved?.(savedRows.length);
     } catch {
-      setSaveError("saveError");
+      if (openRef.current && sessionRef.current === session) setSaveError("saveError");
     } finally {
       setSaving(false);
     }
   }
+
+  const showMismatch = mismatch != null && (mismatch.storeMismatch || mismatch.amountMismatch);
+  const chainLabel = mismatch == null ? "" : mismatch.detectedChain === "ara" ? t("chainAra") : mismatch.detectedChain === "d1" ? t("chainD1") : t("chainGeneric");
+  const receiptIsImage = !!receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -304,7 +459,7 @@ export function ReceiptItemsDialog({
               <button
                 type="button"
                 onClick={() => void save()}
-                disabled={saving || loading || ocrRunning}
+                disabled={saving || loading || ocrRunning || (rows.length === 0 && loadedSavedCount === 0)}
                 className={cn(clearButtonVariants(), "flex-1")}
               >
                 {saving ? t("saving") : t("save")}
@@ -344,14 +499,67 @@ export function ReceiptItemsDialog({
           )}
         </div>
 
+        {receiptIsImage && (
+          <div className="flex items-start gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt */}
+            <img
+              src={receiptUrl ?? ""}
+              alt=""
+              className="max-h-24 rounded-clear-row border border-clear-line object-contain"
+              onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
+            />
+            {landscape && (
+              <span className="flex flex-wrap items-center gap-2 rounded-clear-tile bg-clear-butter px-3 py-2 text-[13px] font-semibold text-clear-butter-ink">
+                <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+                {t("landscapeReceipt")}
+                {onRotateReceipt && (
+                  <button
+                    type="button"
+                    onClick={() => void onRotateReceipt().then(() => setLandscape(false))}
+                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    <IconRotateClockwise2 aria-hidden />
+                    {t("rotate90")}
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+
+        {showMismatch && (
+          <div role="alert" className="flex flex-col gap-1 rounded-clear-tile bg-clear-ember px-3 py-2.5 text-[13px] font-semibold text-clear-ember-ink">
+            {mismatch?.storeMismatch && (
+              <p className="m-0">
+                <IconAlertTriangle className="mr-1 inline size-4 align-text-bottom" aria-hidden />
+                {t("mismatchStore", { chain: chainLabel, merchant: txMerchant ?? t("unknownMerchant") })}
+              </p>
+            )}
+            {mismatch?.amountMismatch && mismatch.declaredTotal != null && mismatch.expectedTotal != null && (
+              <p className="m-0">
+                <IconAlertTriangle className="mr-1 inline size-4 align-text-bottom" aria-hidden />
+                {t("mismatchAmount", {
+                  receiptTotal: formatEur(mismatch.declaredTotal),
+                  txTotal: formatEur(mismatch.expectedTotal),
+                })}
+              </p>
+            )}
+          </div>
+        )}
+
         {ocrRunning && (
           <p role="status" className="m-0 rounded-clear-tile bg-clear-tile px-3 py-2 text-[13px] font-semibold text-clear-ink-2">
-            {t("ocrRunning")}
+            {t("ocrRunningElapsed", { seconds: ocrElapsed })}
           </p>
         )}
         {ocrError && (
           <p role="alert" className="m-0 rounded-clear-tile bg-clear-ember px-3 py-2 text-[13px] font-semibold text-clear-ember-ink">
             {t(ocrError as "ocrFailed")}
+          </p>
+        )}
+        {ocrEmpty && !ocrRunning && !ocrError && (
+          <p role="alert" className="m-0 rounded-clear-tile bg-clear-butter px-3 py-2 text-[13px] font-semibold text-clear-butter-ink">
+            {t("ocrEmpty")}
           </p>
         )}
         {cleanupUsed && !ocrRunning && (
@@ -360,8 +568,10 @@ export function ReceiptItemsDialog({
         {loadError && (
           <p role="alert" className="m-0 text-[13px] font-semibold text-clear-negative">{t("loadError")}</p>
         )}
-        {saved && (
-          <p role="status" className="m-0 text-[13px] font-semibold text-clear-positive">{t("saved")}</p>
+        {saveNotice && (
+          <p role="status" className="m-0 text-[13px] font-semibold text-clear-positive">
+            {saveNotice === "saved" ? t("saved") : t("cleared")}
+          </p>
         )}
 
         {loading ? (

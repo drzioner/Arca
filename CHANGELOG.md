@@ -4,6 +4,18 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.60.0 — 2026-12-31
+OCR de recibos en segundo plano, con alertas de tienda y total
+
+### ✨ Novedades
+- **Recibos:** la digitalización corre en segundo plano y sigue aunque cierres la ventana; el detalle del movimiento muestra los segundos en vivo y la ventana recupera el trabajo al volver a abrirla. Solo un recibo se digitaliza a la vez (la GPU local no admite dos).
+- **Recibos:** si la foto parece de otra cadena (un Ara con el movimiento a nombre de D1, o al revés) o el total del recibo no cuadra con el del movimiento, la ventana de productos lo avisa claramente antes de guardar.
+- **Recibos:** las fotos JPEG se guardan ya enderezadas (la rotación EXIF de la cámara se hornea en la imagen), y una foto acostada ofrece un botón «Girar 90°» desde el visor y desde la ventana de productos.
+
+### 🐛 Correcciones
+- **IA local:** la limpieza de nombres y la extracción de respaldo ahora piden al modelo una respuesta JSON con esquema estricto; `qwen3.5:2b` respondía mapas con índices en lugar de la lista pedida y se descartaba entera.
+- **Recibos:** «Guardar productos» ya no se puede pulsar con la lista vacía, así no queda un «guardado» verde sin productos; borrar todos los guardados avisa de que el recibo quedó sin productos.
+
 ## 1.59.1 — 2026-12-31
 El modelo local ya no pierde el tiempo pensando de más
 
