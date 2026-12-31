@@ -4873,6 +4873,7 @@
         "addRow": "Add line",
         "removeRow": "Remove line",
         "save": "Save items",
+ "saveShort": "Save",
         "saving": "Saving…",
         "saveError": "Could not save the items. Check names, quantities and totals.",
         "saved": "Items saved.",

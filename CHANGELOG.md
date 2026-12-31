@@ -4,6 +4,17 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.61.1 — 2026-12-31
+El resumen del recibo se lee completo en el móvil
+
+La tabla de productos del recibo ahora se adapta a las pantallas pequeñas y el estado del cuadre se ve de un vistazo, sin recorrer toda la lista.
+
+### 🐛 Correcciones
+- **Recibos:** en pantallas de menos de 640 px el resumen se muestra como lista compacta (producto y total en la primera línea; cantidad, precio unitario y descuento debajo, con el EAN cuando existe) y ya no se corta por la derecha ni exige desplazamiento lateral; la tabla de cinco columnas queda para pantallas medianas y grandes.
+- **Recibos:** el chip de cuadre («Cuadra exacto» o «Diferencia: -$12.190») aparece junto al estado de guardado, al inicio del resumen, y la diferencia lleva el signo antes del monto, igual que en la columna de descuento; la barra inferior conserva Productos, Descuentos, Suma y Movimiento sin duplicar el chip.
+- **Recibos:** los botones del pie de la ventana ya no parten su texto en dos líneas en pantallas angostas; en el móvil el botón principal dice «Guardar» y en escritorio conserva «Guardar productos».
+- **Recibos:** la miniatura del recibo usa un radio de esquina pequeño y consistente en lugar del radio de píldora, para que una foto alta y angosta no parezca una cápsula.
+
 ## 1.61.0 — 2026-12-31
 Los productos se leen como un resumen del recibo
 

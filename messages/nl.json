@@ -4873,6 +4873,7 @@
         "addRow": "Regel toevoegen",
         "removeRow": "Regel verwijderen",
         "save": "Producten opslaan",
+ "saveShort": "Opslaan",
         "saving": "Opslaan…",
         "saveError": "Kon de producten niet opslaan. Controleer namen, aantallen en totalen.",
         "saved": "Producten opgeslagen.",

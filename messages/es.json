@@ -4873,6 +4873,7 @@
         "addRow": "Agregar línea",
         "removeRow": "Eliminar línea",
         "save": "Guardar productos",
+ "saveShort": "Guardar",
         "saving": "Guardando…",
         "saveError": "No se pudieron guardar los productos. Revisa los nombres, cantidades y totales.",
         "saved": "Productos guardados.",

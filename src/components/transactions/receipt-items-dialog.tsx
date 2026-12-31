@@ -58,6 +58,14 @@ function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+// Sign before the amount ("-$12.190"), matching the discount column; formatEur alone
+// would put the minus after the currency symbol ("$-12.190").
+function formatSignedAmount(value: number): string {
+  if (value < 0) return `-${formatEur(Math.abs(value))}`;
+  if (value > 0) return `+${formatEur(value)}`;
+  return formatEur(0);
+}
+
 function parseNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -510,9 +518,14 @@ export function ReceiptItemsDialog({
                       type="button"
                       onClick={() => void save()}
                       disabled={saving || loading || ocrRunning}
-                      className={cn(clearButtonVariants(), "flex-1")}
+                      className={cn(clearButtonVariants(), "flex-1 whitespace-nowrap")}
                     >
-                      {saving ? t("saving") : t("save")}
+                      {saving ? t("saving") : (
+                        <>
+                          <span className="sm:hidden">{t("saveShort")}</span>
+                          <span className="hidden sm:inline">{t("save")}</span>
+                        </>
+                      )}
                     </button>
                   ) : (
                     <button
@@ -530,7 +543,7 @@ export function ReceiptItemsDialog({
                     type="button"
                     onClick={addRow}
                     disabled={ocrRunning || saving}
-                    className={cn(clearButtonVariants({ variant: "secondary" }), "flex-1")}
+                    className={cn(clearButtonVariants({ variant: "secondary" }), "flex-1 whitespace-nowrap")}
                   >
                     <IconPlus aria-hidden />
                     {t("addRow")}
@@ -539,9 +552,14 @@ export function ReceiptItemsDialog({
                     type="button"
                     onClick={() => void save()}
                     disabled={saving || loading || ocrRunning || (rows.length === 0 && loadedSavedCount === 0)}
-                    className={cn(clearButtonVariants(), "flex-1")}
+                    className={cn(clearButtonVariants(), "flex-1 whitespace-nowrap")}
                   >
-                    {saving ? t("saving") : t("save")}
+                    {saving ? t("saving") : (
+                      <>
+                        <span className="sm:hidden">{t("saveShort")}</span>
+                        <span className="hidden sm:inline">{t("save")}</span>
+                      </>
+                    )}
                   </button>
                 </>
               )}
@@ -563,7 +581,7 @@ export function ReceiptItemsDialog({
             <img
               src={receiptUrl ?? ""}
               alt=""
-              className="max-h-24 w-auto rounded-clear-tile border border-clear-line bg-clear-tile object-contain"
+              className="max-h-24 w-auto rounded-lg border border-clear-line bg-clear-tile object-contain"
               onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
             />
             {landscape && (
@@ -659,6 +677,13 @@ export function ReceiptItemsDialog({
             <h3 className="m-0 text-[13px] font-bold text-clear-muted">{t("summaryTitle")}</h3>
             <div className="flex flex-wrap items-center gap-2">
               <ClearChip tone="neutral">{dirty ? t("unsavedDraft") : t("sourceSaved")}</ClearChip>
+              {sumMatches ? (
+                <ClearChip tone="mint" icon={<IconCheck aria-hidden />}>{t("summaryExact")}</ClearChip>
+              ) : (
+                <ClearChip tone="butter" icon={<IconAlertTriangle aria-hidden />}>
+                  {t("summaryDiff", { diff: formatSignedAmount(diff) })}
+                </ClearChip>
+              )}
               <span className="flex-1" />
               <button
                 type="button"
@@ -679,7 +704,7 @@ export function ReceiptItemsDialog({
                 <IconPencil aria-hidden />
               </button>
             </div>
-            <div className="overflow-x-auto">
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full min-w-[520px] border-collapse text-sm">
                 <thead>
                   <tr className="text-left text-[13px] text-clear-muted">
@@ -736,18 +761,54 @@ export function ReceiptItemsDialog({
                 </tbody>
               </table>
             </div>
+            <ul className="flex list-none flex-col divide-y divide-clear-ground p-0 sm:hidden">
+              {rows.map((row) => {
+                const reason = effectiveReviewReason(row);
+                const qty = parseNumber(row.quantity);
+                const unit = row.unit.trim();
+                const unitPrice = parseNumber(row.unitPrice);
+                const discount = parseNumber(row.discount);
+                const total = parseNumber(row.total);
+                return (
+                  <li key={row.key} className="flex flex-col gap-0.5 py-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        {reason && (
+                          <span
+                            role="img"
+                            title={reviewLabel(t, reason)}
+                            aria-label={reviewLabel(t, reason)}
+                            className="inline-flex text-clear-ember-text"
+                          >
+                            <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+                          </span>
+                        )}
+                        <span>{row.productName || t("productPlaceholder")}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {total != null ? formatEur(total) : "—"}
+                      </span>
+                    </div>
+                    <div className="text-[12px] text-clear-muted tabular-nums">
+                      {qty != null ? `${row.quantity.trim()}${unit ? ` ${unit}` : ""}` : row.quantity.trim()}
+                      {" × "}
+                      {unitPrice != null ? formatEur(unitPrice) : "—"}
+                      {discount != null && discount > 0 && (
+                        <span className="ml-2 font-semibold text-clear-negative">-{formatEur(discount)}</span>
+                      )}
+                    </div>
+                    {row.eanCode.trim() && (
+                      <span className="text-[11px] text-clear-muted tabular-nums">{row.eanCode}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold">
               <span>{t("productsCount", { count: rows.length })}</span>
               {totalDiscount > 0 && <span>{t("discountsShort")}: {formatEur(totalDiscount)}</span>}
               <span>{t("sumShort")}: {formatEur(itemsSum)}</span>
               <span>{t("expectedShort")}: {formatEur(expectedTotal)}</span>
-              {sumMatches ? (
-                <ClearChip tone="mint" icon={<IconCheck aria-hidden />}>{t("summaryExact")}</ClearChip>
-              ) : (
-                <ClearChip tone="butter" icon={<IconAlertTriangle aria-hidden />}>
-                  {t("summaryDiff", { diff: formatEur(diff) })}
-                </ClearChip>
-              )}
             </div>
           </div>
         ) : (
