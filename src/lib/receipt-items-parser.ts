@@ -113,6 +113,145 @@ export function normalizeEan(raw: string | null | undefined): string | null {
   return trimmed;
 }
 
+/** GS1 restricted-circulation prefixes 200-299 (also 02xx as GTIN-14): store-specific barcodes. */
+export function isInStoreEan(ean: string): boolean {
+  return (ean.length === 13 && /^2\d{2}/.test(ean)) || (ean.length === 14 && /^02\d{2}/.test(ean));
+}
+
+/**
+ * Scope of a product_catalog entry: global barcodes share scope "", while in-store
+ * barcodes are keyed by chain ("ara", "d1", or a merchant/description slug) so one
+ * chain's internal code never resolves to another store's product.
+ */
+export function catalogScopeForEan(
+  ean: string,
+  ctx: { chain?: ReceiptChain; merchant?: string | null; description?: string | null },
+): string {
+  if (!isInStoreEan(ean)) return "";
+  if (ctx.chain === "ara" || ctx.chain === "d1") return ctx.chain;
+  const text = `${ctx.merchant ?? ""} ${ctx.description ?? ""}`.trim();
+  if (ARA_MENTION.test(text)) return "ara";
+  if (D1_MENTION.test(text)) return "d1";
+  const slug = (ctx.merchant?.trim() || ctx.description || "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  return slug || "unknown";
+}
+
+/** Readable fallback name for a printed receipt line when AI cleanup is absent or rejected. */
+export function formatRawProductName(rawName: string): string {
+  const collapsed = rawName.replace(/\s+/g, " ").trim();
+  const withoutTax = collapsed.replace(/\s+[A-Z]$/, "");
+  const cleaned =
+    withoutTax !== collapsed && (withoutTax.match(/\p{L}/gu) ?? []).length >= 3 ? withoutTax : collapsed;
+  const lower = cleaned.toLowerCase();
+  return lower ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+}
+
+const CLEANUP_IGNORE_TOKENS = new Set([
+  "c", "j", "x", "un", "kg", "gr", "ml", "lt", "g", "l", "de", "la", "el", "en", "y", "con",
+]);
+
+function cleanupTokens(text: string): string[] {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function isSubsequence(abbr: string, word: string): boolean {
+  let i = 0;
+  for (let j = 0; j < word.length && i < abbr.length; j++) {
+    if (word[j] === abbr[i]) i++;
+  }
+  return i === abbr.length;
+}
+
+/** True when two words differ by at most one insertion, deletion or substitution. */
+function isOneEditAway(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    let diffs = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i] && ++diffs > 1) return false;
+    }
+    return true;
+  }
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  let i = 0;
+  let j = 0;
+  let skipped = false;
+  while (i < shorter.length && j < longer.length) {
+    if (shorter[i] === longer[j]) {
+      i++;
+      j++;
+    } else if (skipped) {
+      return false;
+    } else {
+      skipped = true;
+      j++;
+    }
+  }
+  return true;
+}
+
+function tokenMatchesCleanup(rawTok: string, cleanTokens: string[]): boolean {
+  return cleanTokens.some((c) => {
+    if (c === rawTok) return true;
+    // Whole-token prefix: the raw abbreviation expands into the full word
+    // (ALUMI -> aluminio, TOMAT -> tomate, BOLS -> bolsa) but a different word
+    // sharing only the first letters never matches (LECHE -> lechuga).
+    if (rawTok.length >= 3 && c.startsWith(rawTok)) return true;
+    // Whole-token prefix the other way: the cleanup dropped a suffix
+    // (COSTALI -> costal).
+    if (c.length >= 4 && rawTok.startsWith(c)) return true;
+    if (
+      rawTok.length >= 3 &&
+      rawTok.length <= 6 &&
+      c.length >= rawTok.length &&
+      rawTok[0] === c[0] &&
+      isSubsequence(rawTok, c)
+    ) {
+      return true;
+    }
+    // OCR misreads one character in a word (e.g. LECDE for LECHE).
+    if (rawTok.length >= 4 && c.length >= 4 && isOneEditAway(rawTok, c)) return true;
+    return false;
+  });
+}
+
+/**
+ * Guards local-model name cleanup against hallucinated category swaps: anchor words
+ * (raw tokens of 5+ letters and the first token of 3+ letters) must still be recognizable
+ * in the suggested name, so CAMARON PRECOC cannot become "Carne de mariscos".
+ */
+export function isPlausibleCleanupName(rawName: string, cleanedName: string): boolean {
+  const trimmed = cleanedName.trim();
+  if (!trimmed || trimmed.length > 120) return false;
+  const cleanTokens = cleanupTokens(trimmed);
+  if (cleanTokens.length === 0) return false;
+
+  const tokens = cleanupTokens(rawName);
+  while (tokens.length > 0 && CLEANUP_IGNORE_TOKENS.has(tokens[tokens.length - 1])) {
+    tokens.pop();
+  }
+  if (tokens.length === 0) return false;
+
+  for (const token of tokens) {
+    if (token.length >= 5 && !tokenMatchesCleanup(token, cleanTokens)) return false;
+  }
+  const firstAnchor = tokens.find((token) => token.length >= 3);
+  if (firstAnchor && !tokenMatchesCleanup(firstAnchor, cleanTokens)) return false;
+  return true;
+}
+
 /**
  * Removes personal identifiers (C.C., IDENTIFICACION, CLIENTE) from a receipt header
  * before any OCR text is logged or sent to an optional local text model.

@@ -4,6 +4,19 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.62.0 — 2026-12-31
+Recibo y productos también en Detalles, sin mezclar códigos entre tiendas
+
+La pestaña Detalles ahora muestra el recibo adjunto y el acceso directo a sus productos, la miniatura conserva su forma rectangular, y el catálogo local separa los códigos internos de cada cadena.
+
+### ✨ Novedades
+- **Recibos:** la pestaña Detalles incluye una tarjeta de recibo con miniatura rectangular (o icono de PDF), el botón «Ver el recibo» y, para imágenes, el botón de productos con el aviso de revisión pendiente cuando la IA termina.
+
+### 🐛 Correcciones
+- **Catálogo de productos:** los códigos de uso interno de las tiendas (prefijos GS1 200–299) se guardan por cadena o comercio (`scope`), de modo que un producto de Ara con código interno ya no reutiliza ni sobrescribe el nombre en D1 u otra tienda; los EAN globales siguen compartidos entre comercios.
+- **Limpieza de nombres con IA:** se filtran los nombres sugeridos que cambian el producto por otra categoría (por ejemplo `CAMARON PRECOC C` convertido en «Carne de mariscos»); cuando una sugerencia no conserva las palabras clave del texto impreso se descarta y se usa una versión limpia del nombre original. El prompt local también prohíbe explícitamente esas sustituciones.
+- **Recibos:** la miniatura de la ventana de productos usa `rounded-[8px]` fijo para que el radio de esquina del tema (`--radius-lg` de 18 px) no la convierta en una cápsula.
+
 ## 1.61.1 — 2026-12-31
 El resumen del recibo se lee completo en el móvil
 

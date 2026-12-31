@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { productCatalog, receiptItems, transactions } from "@/db/schema";
+import { merchants, productCatalog, receiptItems, transactions } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
-import { normalizeEan } from "@/lib/receipt-items-parser";
+import { catalogScopeForEan, normalizeEan } from "@/lib/receipt-items-parser";
 
 const MAX_ITEMS = 300;
 
@@ -160,8 +160,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (transactionId === null) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const [tx] = await db
-    .select({ id: transactions.id, amount: transactions.amount })
+    .select({
+      id: transactions.id,
+      amount: transactions.amount,
+      description: transactions.description,
+      merchant: merchants.name,
+    })
     .from(transactions)
+    .leftJoin(merchants, eq(transactions.merchantId, merchants.id))
     .where(eq(transactions.id, transactionId))
     .limit(1);
   if (!tx) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
@@ -203,11 +209,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         })
         .run();
       if (item.eanCode && item.productName) {
+        const scope = catalogScopeForEan(item.eanCode, { merchant: tx.merchant, description: tx.description });
         txDb
           .insert(productCatalog)
-          .values({ eanCode: item.eanCode, productName: item.productName, unit: item.unit })
+          .values({ scope, eanCode: item.eanCode, productName: item.productName, unit: item.unit })
           .onConflictDoUpdate({
-            target: productCatalog.eanCode,
+            target: [productCatalog.scope, productCatalog.eanCode],
             set: { productName: item.productName, updatedAt: sql`(datetime('now'))` },
           })
           .run();

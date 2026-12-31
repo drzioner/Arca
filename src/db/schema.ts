@@ -1025,13 +1025,17 @@ export type ReceiptItem = typeof receiptItems.$inferSelect;
 export type NewReceiptItem = typeof receiptItems.$inferInsert;
 
 export const productCatalog = sqliteTable("product_catalog", {
-  eanCode: text("ean_code").primaryKey(),
+  // "" for global GS1 barcodes; chain/merchant slug for in-store 200-299 codes (1.62.0).
+  scope: text("scope").notNull().default(""),
+  eanCode: text("ean_code").notNull(),
   productName: text("product_name").notNull(),
   brand: text("brand"),
   unit: text("unit"),
   sizeValue: real("size_value"),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
-});
+}, (t) => [
+  primaryKey({ columns: [t.scope, t.eanCode] }),
+]);
 export type ProductCatalogEntry = typeof productCatalog.$inferSelect;
 export type NewProductCatalogEntry = typeof productCatalog.$inferInsert;
 

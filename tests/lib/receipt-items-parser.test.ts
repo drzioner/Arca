@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  catalogScopeForEan,
   checkReceiptMismatch,
+  formatRawProductName,
+  isInStoreEan,
+  isPlausibleCleanupName,
   normalizeEan,
   parseCopAmount,
   parseReceiptTranscript,
@@ -273,5 +277,102 @@ describe("checkReceiptMismatch", () => {
   it("needs both totals to judge the amount", () => {
     expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: null, expectedTotal: 100000 }).amountMismatch).toBe(false);
     expect(checkReceiptMismatch({ ...base, chain: "ara", declaredTotal: 136060, expectedTotal: null }).amountMismatch).toBe(false);
+  });
+});
+
+describe("isInStoreEan", () => {
+  it("recognizes GS1 restricted-circulation prefixes 200-299 in EAN-13 and GTIN-14", () => {
+    expect(isInStoreEan("2000000045672")).toBe(true);
+    expect(isInStoreEan("2991234567892")).toBe(true);
+    expect(isInStoreEan("02000000456720")).toBe(true);
+    expect(isInStoreEan("02991234567892")).toBe(true);
+  });
+
+  it("rejects global EANs, other prefixes and malformed lengths", () => {
+    expect(isInStoreEan("7702189057631")).toBe(false);
+    expect(isInStoreEan("7501234567890")).toBe(false);
+    expect(isInStoreEan("1991234567890")).toBe(false);
+    expect(isInStoreEan("200123")).toBe(false);
+    expect(isInStoreEan("0200000045672")).toBe(false);
+  });
+});
+
+describe("catalogScopeForEan", () => {
+  it("keeps global EANs in the shared empty scope", () => {
+    expect(catalogScopeForEan("7702189057631", { chain: "ara", merchant: "Tiendas Ara" })).toBe("");
+  });
+
+  it("uses the parsed chain when available for in-store EANs", () => {
+    expect(catalogScopeForEan("2000000045672", { chain: "ara" })).toBe("ara");
+    expect(catalogScopeForEan("2000000045672", { chain: "d1", merchant: "Ara" })).toBe("d1");
+  });
+
+  it("derives Ara or D1 from merchant or description when chain is generic", () => {
+    expect(catalogScopeForEan("2000000045672", { chain: "generic", merchant: "Jerónimo Martins" })).toBe("ara");
+    expect(catalogScopeForEan("2000000045672", { description: "Compra TIENDAS ARA" })).toBe("ara");
+    expect(catalogScopeForEan("2000000045672", { merchant: "Tiendas D1 SAS" })).toBe("d1");
+    expect(catalogScopeForEan("2000000045672", { description: "Pago en KOBA" })).toBe("d1");
+  });
+
+  it("falls back to a merchant/description slug, then unknown", () => {
+    expect(catalogScopeForEan("2000000045672", { merchant: "Supermercado Éxito" })).toBe("supermercado-exito");
+    expect(catalogScopeForEan("2000000045672", { merchant: "   ", description: "Frutería Central" })).toBe("fruteria-central");
+    expect(catalogScopeForEan("2000000045672", { merchant: null, description: null })).toBe("unknown");
+    expect(catalogScopeForEan("2000000045672", { merchant: "---" })).toBe("unknown");
+    expect(catalogScopeForEan("2000000045672", { merchant: "M".repeat(50) })).toHaveLength(40);
+  });
+});
+
+describe("formatRawProductName", () => {
+  it("strips the trailing tax indicator and sentence-cases cleanly", () => {
+    expect(formatRawProductName("CAMARON PRECOC C")).toBe("Camaron precoc");
+    expect(formatRawProductName("  LECHUGA   VERDE   C ")).toBe("Lechuga verde");
+  });
+
+  it("keeps short names intact and handles missing tax letters", () => {
+    expect(formatRawProductName("PAN")).toBe("Pan");
+    expect(formatRawProductName("QUESO MZRLL TJ")).toBe("Queso mzrll tj");
+  });
+});
+
+describe("isPlausibleCleanupName", () => {
+  it.each([
+    ["LECHUGA VERDE C", "Lechuga verde"],
+    ["CEBOLLA R M X C", "Cebolla roja"],
+    ["QUESO MZRLL TJ C", "Queso mozzarella"],
+    ["CAMARON PRECOC C", "Camarón precocido"],
+    ["CEBOLLA LGA X C", "Cebolla larga"],
+    ["MAIZ GIGANT TO J", "Maíz gigante"],
+    ["BOLS COSTALI C J", "Bolsa costal"],
+    ["CREMA DE LECHE C", "Crema de leche"],
+    ["PAPEL ALUMI SM J", "Papel aluminio"],
+    ["PAPAS FOSFORIT J", "Papas fósforitas"],
+    ["M TOMAT CH X 1 C", "Tomate cherry"],
+    ["LECDE DESAC", "Leche deslactosada"],
+    ["CARBON VEGETAL J", "Carbón vegetal"],
+    ["PAN TAJADO INTEGRAL", "Pan tajado integral"],
+  ])("accepts plausible cleanup %s -> %s", (raw, cleaned) => {
+    expect(isPlausibleCleanupName(raw, cleaned)).toBe(true);
+  });
+
+  it("rejects hallucinated product category substitutions", () => {
+    expect(isPlausibleCleanupName("CAMARON PRECOC C", "Carne de mariscos")).toBe(false);
+    expect(isPlausibleCleanupName("LECHUGA VERDE C", "Queso doble crema")).toBe(false);
+    expect(isPlausibleCleanupName("QUESO MZRLL TJ C", "Jamón de pavo")).toBe(false);
+  });
+
+  it("rejects a shared short prefix that is not a whole-token prefix", () => {
+    // LECHE and lechuga both start with "lech": the fixed 4-char prefix rule
+    // accepted this swap, so only the strict whole-token rules may pass it.
+    expect(isPlausibleCleanupName("LECHE ENTERA C", "Lechuga entera")).toBe(false);
+    expect(isPlausibleCleanupName("LECHE C", "Lechuga")).toBe(false);
+  });
+
+  it("rejects empty, overlong or non-matching suggestions", () => {
+    expect(isPlausibleCleanupName("LECHUGA VERDE C", "")).toBe(false);
+    expect(isPlausibleCleanupName("LECHUGA VERDE C", "   ")).toBe(false);
+    expect(isPlausibleCleanupName("LECHUGA VERDE C", `Lechuga ${"a".repeat(120)}`)).toBe(false);
+    // First 3+ letter token must also match even if a later anchor matched by luck.
+    expect(isPlausibleCleanupName("ZANAHORIA PAPA", "Papa criolla")).toBe(false);
   });
 });

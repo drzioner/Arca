@@ -581,7 +581,7 @@ export function ReceiptItemsDialog({
             <img
               src={receiptUrl ?? ""}
               alt=""
-              className="max-h-24 w-auto rounded-lg border border-clear-line bg-clear-tile object-contain"
+              className="max-h-24 w-auto rounded-[8px] border border-clear-line bg-clear-tile object-contain"
               onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
             />
             {landscape && (

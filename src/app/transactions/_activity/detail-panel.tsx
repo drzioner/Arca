@@ -1377,6 +1377,68 @@ export function TransactionDetailPanel({
           <p className="m-0 break-all rounded-clear-tile bg-clear-tile p-4 font-mono text-[13px] leading-relaxed text-clear-ink-2">{row.rawDescription}</p>
         </section>
       )}
+      {receiptUrl && (
+        <section className="flex flex-col gap-2">
+          <h3 className="m-0 text-[13px] font-bold text-clear-muted">{t("fields.receipt")}</h3>
+          <div className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-4">
+            {/\.pdf(\?|$)/i.test(receiptUrl) ? (
+              <div className="flex items-center gap-3">
+                <IconFileTypePdf className="size-8 shrink-0 text-clear-ember-text" stroke={1.5} aria-hidden />
+                <button
+                  type="button"
+                  onClick={() => setViewingReceipt(true)}
+                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  {t("viewReceipt")}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setViewingReceipt(true)}
+                    aria-label={t("viewReceipt")}
+                    className="self-start cursor-pointer"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded receipt */}
+                    <img
+                      src={receiptUrl}
+                      alt=""
+                      className="rounded-[8px] max-h-20 w-auto border border-clear-line object-contain"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewingReceipt(true)}
+                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    <IconReceipt aria-hidden />
+                    {t("viewReceipt")}
+                  </button>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setItemsOpen(true)}
+                    className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "self-start")}
+                  >
+                    <IconReceipt aria-hidden />
+                    {ocrJob?.status === "running"
+                      ? t("receiptItems.runningButton", { seconds: ocrJob.elapsedSec })
+                      : itemCount > 0
+                        ? t("receiptItems.openCount", { count: itemCount })
+                        : t("receiptItems.open")}
+                  </button>
+                  {ocrJob?.status === "done" && (
+                    <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 

@@ -8,6 +8,7 @@
  * existing deployed databases on boot. Any new column MUST be added in BOTH files.
  */
 import { PROVISIONAL_TEXT } from "../lib/provisional-patterns.ts";
+import { catalogScopeForEan, isInStoreEan } from "../lib/receipt-items-parser.ts";
 import type Database from "better-sqlite3";
 import { DEFAULT_CATEGORIES, defaultBudgetPart, defaultCategoriesFor, defaultCategoryKind, normalizeMatchingPattern } from "../config/categories.ts";
 import { ensureMonthLock } from "../lib/month-lock-sql.ts";
@@ -691,6 +692,7 @@ export function createSchema(sqlite: Database.Database): void {
   sqlite.exec(OIDC_TABLES_SQL);
   // 1.59.0: receipt line items and the local product catalog.
   sqlite.exec(RECEIPT_ITEM_TABLES_SQL);
+  migrateProductCatalogScope(sqlite);
   // 1.39.0: "For" spend tags (table, FK columns, indexes and single generic Household seed).
   ensureSpendTags(sqlite);
   // 1.24.0: month close and the lock triggers. After every table and backfill, so a
@@ -1198,14 +1200,87 @@ export const RECEIPT_ITEM_TABLES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_receipt_items_transaction ON receipt_items(transaction_id);
   CREATE INDEX IF NOT EXISTS idx_receipt_items_ean ON receipt_items(ean_code);
   CREATE TABLE IF NOT EXISTS product_catalog (
-    ean_code     TEXT PRIMARY KEY,
+    scope        TEXT NOT NULL DEFAULT '',
+    ean_code     TEXT NOT NULL,
     product_name TEXT NOT NULL,
     brand        TEXT,
     unit         TEXT,
     size_value   REAL,
-    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (scope, ean_code)
   );
 `;
+
+/**
+ * 1.62.0: rebuilds a legacy product_catalog keyed only by ean_code into a composite
+ * (scope, ean_code) key. Global EANs get scope ""; in-store EANs (200-299) get the unique
+ * scope of the transactions referencing them, or "" when ambiguous or unreferenced.
+ */
+export function migrateProductCatalogScope(sqlite: Database.Database): void {
+  const columns = sqlite.prepare(`PRAGMA table_info(product_catalog)`).all() as { name: string }[];
+  if (columns.length === 0 || columns.some((c) => c.name === "scope")) return;
+
+  const hasReceiptItems = !!sqlite
+    .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'receipt_items'`)
+    .get();
+  const hasTransactions = !!sqlite
+    .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'transactions'`)
+    .get();
+
+  sqlite.transaction(() => {
+    sqlite.exec(`
+      CREATE TABLE product_catalog_new (
+        scope        TEXT NOT NULL DEFAULT '',
+        ean_code     TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        brand        TEXT,
+        unit         TEXT,
+        size_value   REAL,
+        updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (scope, ean_code)
+      )
+    `);
+    const rows = sqlite
+      .prepare(`SELECT ean_code, product_name, brand, unit, size_value, updated_at FROM product_catalog`)
+      .all() as {
+        ean_code: string;
+        product_name: string;
+        brand: string | null;
+        unit: string | null;
+        size_value: number | null;
+        updated_at: string;
+      }[];
+    const insert = sqlite.prepare(`
+      INSERT INTO product_catalog_new (scope, ean_code, product_name, brand, unit, size_value, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    const findReferencing = hasReceiptItems && hasTransactions
+      ? sqlite.prepare(`
+          SELECT DISTINCT t.description, m.name AS merchant
+          FROM receipt_items ri
+          JOIN transactions t ON t.id = ri.transaction_id
+          LEFT JOIN merchants m ON m.id = t.merchant_id
+          WHERE ri.ean_code = ?
+        `)
+      : null;
+
+    for (const row of rows) {
+      let scope = "";
+      if (isInStoreEan(row.ean_code) && findReferencing) {
+        const scopes = new Set<string>();
+        for (const tx of findReferencing.all(row.ean_code) as { description: string; merchant: string | null }[]) {
+          scopes.add(catalogScopeForEan(row.ean_code, { merchant: tx.merchant, description: tx.description }));
+        }
+        if (scopes.size === 1) scope = [...scopes][0];
+      }
+      insert.run(scope, row.ean_code, row.product_name, row.brand, row.unit, row.size_value, row.updated_at);
+    }
+    sqlite.exec(`
+      DROP TABLE product_catalog;
+      ALTER TABLE product_catalog_new RENAME TO product_catalog;
+    `);
+  })();
+}
 
 /** 1.54.0: whether the ingest service is done with a bank SMS. */
 export function addBankReadColumn(sqlite: Database.Database): void {

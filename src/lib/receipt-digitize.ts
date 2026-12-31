@@ -14,7 +14,10 @@ import { parseJsonAnswer } from "@/lib/ai-schema";
 import { getReceiptsDir, receiptFilenameFromUrl } from "@/lib/data-dir";
 import { chatCompletion, type LocalAiConfig } from "@/lib/openai-compatible";
 import {
+  catalogScopeForEan,
   checkReceiptMismatch,
+  formatRawProductName,
+  isPlausibleCleanupName,
   normalizeEan,
   parseReceiptTranscript,
   redactReceiptHeader,
@@ -150,14 +153,27 @@ async function askLocalModelJson(
   return parsed.ok ? parsed.value : null;
 }
 
-async function loadCatalogNames(items: ParsedReceiptItem[]): Promise<Map<string, string>> {
+async function loadCatalogNames(
+  items: ParsedReceiptItem[],
+  ctx: { merchant?: string | null; description?: string | null },
+): Promise<Map<string, string>> {
   const eans = [...new Set(items.map((item) => item.eanCode).filter((ean): ean is string => !!ean))];
   if (eans.length === 0) return new Map();
   const rows = await db
-    .select({ eanCode: productCatalog.eanCode, productName: productCatalog.productName })
+    .select({
+      scope: productCatalog.scope,
+      eanCode: productCatalog.eanCode,
+      productName: productCatalog.productName,
+    })
     .from(productCatalog)
     .where(inArray(productCatalog.eanCode, eans));
-  return new Map(rows.map((row) => [row.eanCode, row.productName]));
+  const byPair = new Map(rows.map((row) => [`${row.scope}|${row.eanCode}`, row.productName]));
+  const result = new Map<string, string>();
+  for (const ean of eans) {
+    const name = byPair.get(`${catalogScopeForEan(ean, ctx)}|${ean}`);
+    if (name) result.set(ean, name);
+  }
+  return result;
 }
 
 async function cleanNamesWithLocalModel(
@@ -176,7 +192,7 @@ async function cleanNamesWithLocalModel(
     const payload = batch.map(({ item, index }) => ({ i: index, rawName: item.rawName }));
     const value = await askLocalModelJson(
       config,
-      "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names in normal sentence-case capitalization (for example LECDE DESAC -> Leche deslactosada, QUESO MZRLL TJ C -> Queso mozzarella, PAPEL ALUMI SM J -> Papel aluminio). Answer with JSON only: an object with key items holding an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).",
+      "You clean grocery product names from Colombian receipts. Fix OCR typos and expand common abbreviations into natural Spanish product names in normal sentence-case capitalization (for example LECDE DESAC -> Leche deslactosada, QUESO MZRLL TJ C -> Queso mozzarella, PAPEL ALUMI SM J -> Papel aluminio). Never substitute a product with a different word or a generic category (for example CAMARON -> Camarón, never Carne or Mariscos); every distinctive word printed in the name must still be recognizable in your answer. If you are unsure of an abbreviation, keep the printed word in natural Spanish capitalization. Answer with JSON only: an object with key items holding an array of objects with keys i (the given index) and name (the clean product name, at most 120 characters).",
       JSON.stringify(payload),
       CLEANUP_RESPONSE_FORMAT,
     );
@@ -190,7 +206,10 @@ async function cleanNamesWithLocalModel(
       if (!batch.some((entry) => entry.index === index)) continue;
       if (typeof row.name !== "string") continue;
       const name = row.name.trim();
-      if (!name || name.length > 120) continue;
+      if (!isPlausibleCleanupName(target.rawName, name)) {
+        target.productName = formatRawProductName(target.rawName);
+        continue;
+      }
       target.productName = name;
       applied = true;
     }
@@ -349,7 +368,13 @@ export async function digitizeReceipt(input: {
   }
 
   const items = parsed.items.map((item) => ({ ...item }));
-  const catalog = await loadCatalogNames(items);
+  // Same scope as PUT /api/transactions/[id]/items and migrateProductCatalogScope: the
+  // saved transaction merchant/description decide where the in-store EAN lives, never
+  // the chain parsed from this one receipt.
+  const catalog = await loadCatalogNames(items, {
+    merchant: input.txMerchant,
+    description: input.txDescription,
+  });
   for (const item of items) {
     if (!item.eanCode) continue;
     const known = catalog.get(item.eanCode);

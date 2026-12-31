@@ -65,6 +65,7 @@ beforeEach(async () => {
   await db.run(sql.raw("DELETE FROM receipt_items"));
   await db.run(sql.raw("DELETE FROM product_catalog"));
   await db.run(sql.raw("DELETE FROM transactions"));
+  await db.run(sql.raw("DELETE FROM merchants"));
   await db.run(sql.raw("DELETE FROM app_settings WHERE key LIKE 'ai_%'"));
 });
 
@@ -329,6 +330,183 @@ describe("receipt items API", () => {
     const catalog = await db.select().from(s.productCatalog);
     expect(catalog).toHaveLength(1);
   });
+
+  it("scopes in-store 200-299 barcodes by store while sharing global EANs", async () => {
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [araMerchant] = await db
+      .insert(s.merchants)
+      .values({ name: "Tiendas Ara", normalizedKey: "tiendasara" })
+      .returning();
+    const [d1Merchant] = await db
+      .insert(s.merchants)
+      .values({ name: "Tiendas D1", normalizedKey: "tiendasd1" })
+      .returning();
+
+    const araTx = await createTransaction({ amount: 10000 });
+    await db.update(s.transactions).set({ merchantId: araMerchant.id }).where(eq(s.transactions.id, araTx.id));
+    expect(
+      (
+        await putItems([
+          { ...SAMPLE_ITEMS[1], eanCode: "2000000045672", rawName: "QUESO INT", productName: "Queso interno Ara" },
+          { ...SAMPLE_ITEMS[1], eanCode: "7702189057631", rawName: "LECHE GLOBAL", productName: "Leche global marca" },
+        ], araTx.id)
+      ).status,
+    ).toBe(200);
+
+    const d1Tx = await createTransaction({ amount: 10000 });
+    await attachReceipt(d1Tx.id);
+    await db.update(s.transactions).set({ merchantId: d1Merchant.id }).where(eq(s.transactions.id, d1Tx.id));
+    await useLocalAi();
+
+    const d1Transcript = [
+      "TIENDAS D1 SAS",
+      "1 1 UN 5.000 2000000045672 PRODUCTO D1 FRESCO 5.000 C",
+      "2 1 UN 5.000 7702189057631 LECHE GLOBAL IMPRESA 5.000 C",
+      "VALOR PAGADO $10.000",
+    ].join("\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const firstContent = body.messages?.[0]?.content;
+        const content = Array.isArray(firstContent)
+          ? d1Transcript
+          : JSON.stringify({ items: [] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(d1Tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { chain: string; items: { eanCode: string | null; productName: string }[] };
+    expect(body.chain).toBe("d1");
+    const inStore = body.items.find((item) => item.eanCode === "2000000045672");
+    const globalItem = body.items.find((item) => item.eanCode === "7702189057631");
+    expect(inStore?.productName).toBe("PRODUCTO D1 FRESCO");
+    expect(globalItem?.productName).toBe("Leche global marca");
+
+    // Saving D1's own name for its internal code keeps Ara's entry intact under its own scope.
+    expect(
+      (
+        await putItems([
+          { ...SAMPLE_ITEMS[1], eanCode: "2000000045672", rawName: "PRODUCTO D1 FRESCO", productName: "Queso interno D1" },
+        ], d1Tx.id)
+      ).status,
+    ).toBe(200);
+
+    const rows = await db.select().from(s.productCatalog).where(eq(s.productCatalog.eanCode, "2000000045672"));
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => [r.scope, r.productName]).sort()).toEqual([
+      ["ara", "Queso interno Ara"],
+      ["d1", "Queso interno D1"],
+    ]);
+  });
+
+  it("reads back a saved in-store item under the transaction scope even when the receipt parses as Ara", async () => {
+    const tx = await createTransaction({ amount: 5000 });
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    // A bank-styled transaction: no merchant and a description that mentions no chain,
+    // so the transaction's own scope for an in-store EAN is the slug "visa".
+    await db.update(s.transactions).set({ description: "VISA" }).where(eq(s.transactions.id, tx.id));
+    await attachReceipt(tx.id);
+    await useLocalAi();
+
+    // Saving the in-store item through PUT files it under the transaction scope.
+    expect(
+      (
+        await putItems([
+          { ...SAMPLE_ITEMS[1], eanCode: "2000000045672", rawName: "PRODUCTO INTERNO", productName: "Producto tienda VISA" },
+        ], tx.id)
+      ).status,
+    ).toBe(200);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const firstContent = body.messages?.[0]?.content;
+        const content = Array.isArray(firstContent)
+          ? [
+              "TIENDAS Ara",
+              "1 2000000045672 PRODUCTO INTERNO C 1 UN 5.000 5.000",
+              "FACTURA= 5.000",
+            ].join("\n")
+          : JSON.stringify({ items: [] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { chain: string; items: { eanCode: string | null; productName: string }[] };
+    // The receipt itself parses as Ara, but the digitize draft must read the catalog
+    // with the same scope PUT wrote (merchant/description of the transaction), so the
+    // saved name comes back instead of a cleanup fallback for the printed name.
+    expect(body.chain).toBe("ara");
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].eanCode).toBe("2000000045672");
+    expect(body.items[0].productName).toBe("Producto tienda VISA");
+  });
+
+  it("migrateProductCatalogScope upgrades a legacy table preserving global rows and scoping Ara rows", async () => {
+    const { default: Database } = await import("better-sqlite3");
+    const { migrateProductCatalogScope } = await import("@/db/create-schema");
+    const sqlite = new Database(":memory:");
+    // The live connection runs with foreign_keys ON: the rebuild must survive it.
+    sqlite.pragma("foreign_keys = ON");
+    try {
+      sqlite.exec(`
+        CREATE TABLE merchants (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY, description TEXT NOT NULL, merchant_id INTEGER REFERENCES merchants(id));
+        CREATE TABLE receipt_items (id INTEGER PRIMARY KEY, transaction_id INTEGER NOT NULL, ean_code TEXT);
+        CREATE TABLE product_catalog (
+          ean_code TEXT PRIMARY KEY,
+          product_name TEXT NOT NULL,
+          brand TEXT,
+          unit TEXT,
+          size_value REAL,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO merchants (id, name) VALUES (1, 'Tiendas Ara'), (2, 'Tiendas D1');
+        INSERT INTO transactions (id, description, merchant_id) VALUES
+          (1, 'Compra en tienda', 1),
+          (2, 'Compra D1', 2);
+        INSERT INTO receipt_items (id, transaction_id, ean_code) VALUES
+          (1, 1, '2000000045672'),
+          (2, 1, '2010000012345'),
+          (3, 2, '2010000012345');
+        INSERT INTO product_catalog (ean_code, product_name, unit) VALUES
+          ('7702189057631', 'Leche global marca', 'UN'),
+          ('2000000045672', 'Producto interno Ara', 'UN'),
+          ('2010000012345', 'Codigo ambiguo', 'UN');
+      `);
+
+      migrateProductCatalogScope(sqlite);
+      migrateProductCatalogScope(sqlite);
+
+      const rows = sqlite.prepare(`SELECT scope, ean_code, product_name FROM product_catalog ORDER BY ean_code`).all();
+      expect(rows).toEqual([
+        { scope: "ara", ean_code: "2000000045672", product_name: "Producto interno Ara" },
+        { scope: "", ean_code: "2010000012345", product_name: "Codigo ambiguo" },
+        { scope: "", ean_code: "7702189057631", product_name: "Leche global marca" },
+      ]);
+      const info = sqlite.prepare(`PRAGMA table_info(product_catalog)`).all() as { name: string; pk: number }[];
+      expect(info.find((c) => c.name === "scope")?.pk).toBe(1);
+      expect(info.find((c) => c.name === "ean_code")?.pk).toBe(2);
+    } finally {
+      sqlite.close();
+    }
+  });
 });
 
 describe("POST /api/transactions/[id]/items/digitize", () => {
@@ -590,6 +768,47 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
       declaredTotal: 136060,
       expectedTotal: 100000,
     });
+  });
+
+  it("rejects hallucinated cleanup renames and accepts plausible ones", async () => {
+    const tx = await createTransaction({ amount: 13000 });
+    await attachReceipt(tx.id);
+    await useLocalAi();
+
+    const transcript = [
+      "TIENDAS Ara",
+      "1 2001111111117 CAMARON PRECOC C 1 UN 5.000 5.000",
+      "2 2002222222225 QUESO MZRLL TJ C 1 UN 8.000 8.000",
+      "FACTURA= 13.000",
+    ].join("\n");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const firstContent = body.messages?.[0]?.content;
+        const isOcr = Array.isArray(firstContent);
+        const content = isOcr
+          ? transcript
+          : JSON.stringify({ items: [{ i: 0, name: "Carne de mariscos" }, { i: 1, name: "Queso mozzarella" }] });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const res = await digitize(tx.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      cleanupUsed: boolean;
+      items: { rawName: string; productName: string }[];
+    };
+    expect(body.items).toHaveLength(2);
+    expect(body.items[0].rawName).toBe("CAMARON PRECOC");
+    expect(body.items[0].productName).toBe("Camaron precoc");
+    expect(body.items[1].productName).toBe("Queso mozzarella");
+    expect(body.cleanupUsed).toBe(true);
   });
 
   it("asks the fallback extractor with a strict JSON schema and no reasoning", async () => {
