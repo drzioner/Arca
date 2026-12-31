@@ -28,6 +28,10 @@ import {
 } from "@/lib/receipt-money";
 import { type ReceiptMismatch } from "@/lib/receipt-items-parser";
 import { isLandscapeReceipt } from "@/lib/receipt-image";
+import { normalizeNit } from "@/lib/dian-qr";
+import { scanReceiptQr } from "@/lib/receipt-qr-client";
+import type { ReceiptMeta } from "@/lib/receipt-meta";
+import { DianLookupButton } from "@/components/transactions/dian-lookup-button";
 import { formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -85,9 +89,11 @@ export function ReceiptItemsDialog({
   transactionId,
   expectedTotal,
   receiptUrl,
+  receiptMeta,
   txMerchant,
   onRotateReceipt,
   onJobStatusChange,
+  onReceiptMetaChange,
   onSaved,
 }: {
   open: boolean;
@@ -95,12 +101,16 @@ export function ReceiptItemsDialog({
   transactionId: number;
   expectedTotal: number;
   receiptUrl?: string | null;
+  receiptMeta?: ReceiptMeta | null;
   txMerchant?: string | null;
   onRotateReceipt?: () => Promise<void>;
   onJobStatusChange?: (status: "idle" | "running" | "done" | "error", elapsedSec?: number) => void;
+  onReceiptMetaChange?: (meta: ReceiptMeta | null) => void;
   onSaved?: (count: number) => void;
 }) {
   const t = useTranslations("activity.detail.receiptItems");
+  const receiptIsImage = !!receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl);
+  const receiptIsPdf = !!receiptUrl && !receiptIsImage;
   const keyRef = useRef(1);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Whether the dialog is currently open, and which dialog session async work belongs to
@@ -118,6 +128,20 @@ export function ReceiptItemsDialog({
   useEffect(() => {
     statusCbRef.current = onJobStatusChange;
   }, [onJobStatusChange]);
+  // The open effect below calls onReceiptMetaChange (after loading the items, after a
+  // silent QR scan and after a PDF digitize). If the callback or receiptMeta were in its
+  // dependency array, the parent re-render they trigger would re-run the open effect
+  // with a fresh session, wiping the freshly parsed draft and restarting the QR scan in
+  // an infinite loop. Both are read through refs instead: the open effect then only
+  // depends on what identifies the dialog session (open, transaction, receipt).
+  const receiptMetaRef = useRef(receiptMeta);
+  useEffect(() => {
+    receiptMetaRef.current = receiptMeta;
+  }, [receiptMeta]);
+  const onReceiptMetaChangeRef = useRef(onReceiptMetaChange);
+  useEffect(() => {
+    onReceiptMetaChangeRef.current = onReceiptMetaChange;
+  }, [onReceiptMetaChange]);
   const [rows, setRows] = useState<EditableRow[]>([]);
   const [mode, setMode] = useState<"summary" | "edit">("edit");
   const [dirty, setDirty] = useState(false);
@@ -137,6 +161,12 @@ export function ReceiptItemsDialog({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<"saved" | "cleared" | null>(null);
+  const [meta, setMeta] = useState<ReceiptMeta | null>(receiptMeta ?? null);
+  const [qrHint, setQrHint] = useState<{ nit: string | null; total: number | null; date: string | null } | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfPasswordPrompt, setPdfPasswordPrompt] = useState(false);
+  const [pdfPasswordError, setPdfPasswordError] = useState<"needs_password" | "wrong_password" | null>(null);
+  const [nitInput, setNitInput] = useState("");
 
   const nextKey = useCallback(() => keyRef.current++, []);
 
@@ -148,18 +178,24 @@ export function ReceiptItemsDialog({
   }, []);
 
   const applyDraft = useCallback(
-    (job: JobStatus) => {
-      const items = job.result?.items ?? [];
+    (draft: {
+      items?: ApiItem[];
+      declaredTax?: number | null;
+      cleanupUsed?: boolean;
+      cleanupSource?: "remote" | "local" | null;
+      mismatch?: ReceiptMismatch | null;
+    }) => {
+      const items = draft.items ?? [];
       setRows(items.map((item) => toRow(item, nextKey())));
       setDirty(items.length > 0);
       setMode(items.length > 0 ? "summary" : "edit");
-      setCleanupUsed(!!job.result?.cleanupUsed);
-      setCleanupSource(job.result?.cleanupSource ?? null);
-      setDeclaredTax(job.result?.declaredTax ?? null);
+      setCleanupUsed(!!draft.cleanupUsed);
+      setCleanupSource(draft.cleanupSource ?? null);
+      setDeclaredTax(draft.declaredTax ?? null);
       setOcrEmpty(items.length === 0);
       // A draft with no rows tells nothing about the receipt: the mismatch warnings
       // (which compare parsed totals) would only add noise.
-      setMismatch(items.length > 0 ? (job.result?.mismatch ?? null) : null);
+      setMismatch(items.length > 0 ? (draft.mismatch ?? null) : null);
     },
     [nextKey],
   );
@@ -176,7 +212,7 @@ export function ReceiptItemsDialog({
       stopPolling();
       setOcrRunning(false);
       if (job.status === "done") {
-        applyDraft(job);
+        applyDraft(job.result ?? {});
         statusCbRef.current?.("done");
       } else if (job.status === "error") {
         setOcrError(errorKeyFor(job.error));
@@ -227,11 +263,18 @@ export function ReceiptItemsDialog({
       setLandscape(false);
       setMode("edit");
       setDirty(false);
+      setMeta(receiptMetaRef.current ?? null);
+      setQrHint(null);
+      setPdfLoading(false);
+      setPdfPasswordPrompt(false);
+      setPdfPasswordError(null);
+      setNitInput("");
       void (async () => {
+        let savedMeta: ReceiptMeta | null = receiptMetaRef.current ?? null;
         try {
           const res = await fetch(`/api/transactions/${transactionId}/items`);
           if (!res.ok) throw new Error("load");
-          const data = (await res.json()) as { items?: ApiItem[]; declaredTax?: number | null };
+          const data = (await res.json()) as { items?: ApiItem[]; declaredTax?: number | null; receiptMeta?: ReceiptMeta | null };
           if (!openRef.current || sessionRef.current !== session) return;
           const loaded = (data.items ?? []).map((item) => toRow(item, nextKey()));
           setRows(loaded);
@@ -240,6 +283,9 @@ export function ReceiptItemsDialog({
           // The declared tax is persisted with the items: reload it so saving the rows
           // back unchanged does not wipe it.
           setDeclaredTax(data.declaredTax ?? null);
+          savedMeta = data.receiptMeta ?? null;
+          setMeta(savedMeta);
+          onReceiptMetaChangeRef.current?.(savedMeta);
           setDirty(false);
         } catch {
           if (openRef.current && sessionRef.current === session) setLoadError(true);
@@ -247,6 +293,33 @@ export function ReceiptItemsDialog({
           if (openRef.current && sessionRef.current === session) setLoading(false);
         }
         if (!openRef.current || sessionRef.current !== session) return;
+        // A photo without saved CUFE metadata gets a silent, non-blocking local QR scan.
+        if (receiptIsImage && receiptUrl && !savedMeta?.cufe) {
+          void (async () => {
+            try {
+              const qr = await scanReceiptQr(receiptUrl);
+              if (!qr || !openRef.current || sessionRef.current !== session) return;
+              const res = await fetch(`/api/transactions/${transactionId}/receipt-meta`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  cufe: qr.cufe,
+                  invoiceNumber: qr.invoiceNumber,
+                  issuerNit: qr.issuerNit,
+                  invoiceDate: qr.invoiceDate,
+                }),
+              });
+              if (!res.ok || !openRef.current || sessionRef.current !== session) return;
+              const data = (await res.json()) as { receiptMeta?: ReceiptMeta };
+              const nextMeta = data.receiptMeta ?? null;
+              setMeta(nextMeta);
+              onReceiptMetaChangeRef.current?.(nextMeta);
+              setQrHint({ nit: qr.issuerNit, total: qr.declaredTotal, date: qr.invoiceDate });
+            } catch {
+              /* QR reading is best-effort: the normal OCR/manual flow stays available */
+            }
+          })();
+        }
         try {
           const res = await fetch(`/api/transactions/${transactionId}/items/digitize`);
           if (!res.ok) return;
@@ -265,7 +338,7 @@ export function ReceiptItemsDialog({
       closeSession();
       stopPolling();
     };
-  }, [open, transactionId, nextKey, handleStatus, startPolling, stopPolling, closeSession]);
+  }, [open, transactionId, receiptUrl, receiptIsImage, nextKey, handleStatus, startPolling, stopPolling, closeSession]);
 
   // Timer safety on unmount, however the dialog was torn down.
   useEffect(() => stopPolling, [stopPolling]);
@@ -361,6 +434,64 @@ export function ReceiptItemsDialog({
     }
   }
 
+  async function readDianPdf(password?: string) {
+    const session = sessionRef.current;
+    setPdfLoading(true);
+    setOcrError(null);
+    setSaveError(null);
+    setSaveNotice(null);
+    setPdfPasswordError(null);
+    setMismatch(null);
+    setOcrEmpty(false);
+    try {
+      const res = await fetch(`/api/transactions/${transactionId}/items/digitize-pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: password ? JSON.stringify({ password }) : undefined,
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        items?: ApiItem[];
+        declaredTax?: number | null;
+        declaredTotal?: number | null;
+        mismatch?: ReceiptMismatch | null;
+        duplicateOfTransactionId?: number | null;
+        receiptMeta?: ReceiptMeta | null;
+        metadata?: { issuerNit?: string | null; invoiceDate?: string | null };
+      } | null;
+      if (!openRef.current || sessionRef.current !== session) return;
+      if (res.status === 422 && (payload?.error === "needs_password" || payload?.error === "wrong_password")) {
+        setPdfPasswordPrompt(true);
+        setPdfPasswordError(payload.error);
+        return;
+      }
+      if (!res.ok || !payload?.ok) {
+        setPdfPasswordPrompt(false);
+        setOcrError(payload?.error === "not_dian_pdf" ? "pdfNotDian" : "pdfFailed");
+        statusCbRef.current?.("idle");
+        return;
+      }
+      setPdfPasswordPrompt(false);
+      const nextMeta = payload.receiptMeta ?? null;
+      setMeta(nextMeta);
+      onReceiptMetaChangeRef.current?.(nextMeta);
+      setQrHint({
+        nit: payload.metadata?.issuerNit ?? nextMeta?.issuerNit ?? null,
+        total: payload.declaredTotal ?? null,
+        date: payload.metadata?.invoiceDate ?? nextMeta?.invoiceDate ?? null,
+      });
+      applyDraft({ items: payload.items, declaredTax: payload.declaredTax, mismatch: payload.mismatch });
+      statusCbRef.current?.("idle");
+    } catch {
+      if (!openRef.current || sessionRef.current !== session) return;
+      setOcrError("pdfFailed");
+      statusCbRef.current?.("idle");
+    } finally {
+      if (openRef.current && sessionRef.current === session) setPdfLoading(false);
+    }
+  }
+
   async function save() {
     const session = sessionRef.current;
     setSaveError(null);
@@ -378,12 +509,25 @@ export function ReceiptItemsDialog({
     setSaving(true);
     try {
       const items = rows.map((row) => toApiItem(row, effectiveReviewReason(row)));
+      const body: Record<string, unknown> = { items, declaredTax };
+      if (meta?.cufe) {
+        body.receiptMeta = {
+          cufe: meta.cufe,
+          invoiceNumber: meta.invoiceNumber,
+          issuerNit: meta.issuerNit,
+          invoiceDate: meta.invoiceDate,
+        };
+      }
       const res = await fetch(`/api/transactions/${transactionId}/items`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, declaredTax }),
+        body: JSON.stringify(body),
       });
-      const payload = (await res.json().catch(() => null)) as { items?: ApiItem[]; declaredTax?: number | null } | null;
+      const payload = (await res.json().catch(() => null)) as {
+        items?: ApiItem[];
+        declaredTax?: number | null;
+        receiptMeta?: ReceiptMeta | null;
+      } | null;
       if (!openRef.current || sessionRef.current !== session) return;
       if (!res.ok || !payload) {
         setSaveError("saveError");
@@ -393,6 +537,10 @@ export function ReceiptItemsDialog({
       setRows(savedRows);
       setLoadedSavedCount(savedRows.length);
       setDeclaredTax(payload.declaredTax ?? null);
+      if (payload.receiptMeta) {
+        setMeta(payload.receiptMeta);
+        onReceiptMetaChangeRef.current?.(payload.receiptMeta);
+      }
       setMode(savedRows.length > 0 ? "summary" : "edit");
       setDirty(false);
       setSaveNotice(savedRows.length > 0 ? "saved" : "cleared");
@@ -415,8 +563,16 @@ export function ReceiptItemsDialog({
   }
 
   const showMismatch = mismatch != null && (mismatch.storeMismatch || mismatch.amountMismatch);
-  const chainLabel = mismatch == null ? "" : mismatch.detectedChain === "ara" ? t("chainAra") : mismatch.detectedChain === "d1" ? t("chainD1") : t("chainGeneric");
-  const receiptIsImage = !!receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl);
+  const chainLabel =
+    mismatch == null
+      ? ""
+      : mismatch.detectedChain === "ara"
+        ? t("chainAra")
+        : mismatch.detectedChain === "d1"
+          ? t("chainD1")
+          : mismatch.detectedChain === "olimpica"
+            ? t("chainOlimpica")
+            : t("chainGeneric");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -441,7 +597,7 @@ export function ReceiptItemsDialog({
                     <button
                       type="button"
                       onClick={() => void save()}
-                      disabled={saving || loading || ocrRunning}
+                      disabled={saving || loading || ocrRunning || pdfLoading}
                       className={cn(clearButtonVariants(), "flex-1 whitespace-nowrap")}
                     >
                       {saving ? t("saving") : (
@@ -475,7 +631,7 @@ export function ReceiptItemsDialog({
                   <button
                     type="button"
                     onClick={() => void save()}
-                    disabled={saving || loading || ocrRunning || (rows.length === 0 && loadedSavedCount === 0)}
+                    disabled={saving || loading || ocrRunning || pdfLoading || (rows.length === 0 && loadedSavedCount === 0)}
                     className={cn(clearButtonVariants(), "flex-1 whitespace-nowrap")}
                   >
                     {saving ? t("saving") : (
@@ -492,6 +648,27 @@ export function ReceiptItemsDialog({
         }
       >
         <p className="m-0 text-[13px] text-clear-muted">{t("subtitle")}</p>
+
+        {meta?.cufe && meta.dianUrl && (
+          <div className="flex flex-wrap items-center gap-2 rounded-clear-tile bg-clear-tile px-3 py-2">
+            <DianLookupButton dianUrl={meta.dianUrl} issuerNit={meta.issuerNit} />
+            {meta.duplicateOfTransactionId != null && (
+              <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-clear-ember-text">
+                <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+                {t("duplicateWarning")}
+              </span>
+            )}
+            {qrHint && (
+              <span className="text-[12px] text-clear-muted">
+                {t("qrHint", {
+                  nit: qrHint.nit ?? "—",
+                  total: qrHint.total != null ? formatEur(qrHint.total) : "—",
+                  date: qrHint.date ?? "—",
+                })}
+              </span>
+            )}
+          </div>
+        )}
 
         {rows.length === 0 && !loading && (
           <p className="m-0 text-[13px] font-semibold text-clear-ink-2">
@@ -552,6 +729,38 @@ export function ReceiptItemsDialog({
             {t(ocrError as "ocrFailed")}
           </p>
         )}
+        {pdfPasswordPrompt && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void readDianPdf(normalizeNit(nitInput) || undefined);
+            }}
+            className="flex flex-col gap-2 rounded-clear-tile border border-clear-line bg-clear-card p-3"
+          >
+            <p className="m-0 text-[13px] font-semibold text-clear-ink-2">
+              {t(pdfPasswordError === "wrong_password" ? "pdfWrongPassword" : "pdfNeedsPassword")}
+            </p>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-bold text-clear-muted">{t("pdfPasswordHint")}</span>
+              <input
+                className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="890107487"
+                maxLength={20}
+                value={nitInput}
+                onChange={(event) => setNitInput(event.target.value)}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={pdfLoading || !nitInput.trim()}
+              className={clearButtonVariants({ size: "sm" })}
+            >
+              {pdfLoading ? t("loading") : t("pdfPasswordSubmit")}
+            </button>
+          </form>
+        )}
         {ocrEmpty && !ocrRunning && !ocrError && (
           <p role="alert" className="m-0 rounded-clear-tile bg-clear-butter px-3 py-2 text-[13px] font-semibold text-clear-butter-ink">
             {t("ocrEmpty")}
@@ -577,15 +786,20 @@ export function ReceiptItemsDialog({
             <p className="m-0 text-[13px] font-semibold text-clear-ink-2">{t("ocrRunningElapsed", { seconds: ocrElapsed })}</p>
             <p className="m-0 text-[12px] text-clear-muted">{t("ocrBackgroundHint")}</p>
           </div>
-        ) : loading ? (
+        ) : loading || pdfLoading ? (
           <p className="m-0 text-[13px] text-clear-muted">{t("loading")}</p>
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-clear-tile bg-clear-tile px-4 py-7 text-center">
             <p className="m-0 max-w-sm text-[13px] text-clear-muted">{t("chooseModeHint")}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button type="button" onClick={() => void runOcr()} disabled={ocrRunning || saving} className={clearButtonVariants()}>
+              <button
+                type="button"
+                onClick={() => void (receiptIsPdf ? readDianPdf() : runOcr())}
+                disabled={ocrRunning || saving}
+                className={clearButtonVariants()}
+              >
                 <IconReceipt aria-hidden />
-                {t("ocrPrimary")}
+                {receiptIsPdf ? t("readDianPdf") : t("ocrPrimary")}
               </button>
               <button
                 type="button"
@@ -613,8 +827,8 @@ export function ReceiptItemsDialog({
               <span className="flex-1" />
               <button
                 type="button"
-                onClick={() => void runOcr()}
-                disabled={ocrRunning || saving}
+                onClick={() => void (receiptIsPdf ? readDianPdf() : runOcr())}
+                disabled={ocrRunning || saving || pdfLoading}
                 className={clearButtonVariants({ variant: "secondary", size: "sm" })}
               >
                 <IconReceipt aria-hidden />

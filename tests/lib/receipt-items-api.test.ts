@@ -1536,8 +1536,188 @@ describe("fresh createSchema transactions columns", () => {
       const byName = new Map(columns.map((column) => [column.name, column.type]));
       expect(byName.get("receipt_url")).toBe("TEXT");
       expect(byName.get("receipt_declared_tax")).toBe("REAL");
+      expect(byName.get("receipt_cufe")).toBe("TEXT");
+      expect(byName.get("receipt_invoice_number")).toBe("TEXT");
+      expect(byName.get("receipt_issuer_nit")).toBe("TEXT");
+      expect(byName.get("receipt_invoice_date")).toBe("TEXT");
+      const indexes = fresh.prepare("PRAGMA index_list(transactions)").all() as { name: string; partial: number }[];
+      expect(indexes.some((index) => index.name === "idx_transactions_receipt_cufe" && index.partial === 1)).toBe(true);
     } finally {
       fresh.close();
+    }
+  });
+});
+
+describe("DIAN receipt metadata and PDF digitization", () => {
+  const CUFE = "c1d2e3f40516273849a5b6c7d8e9f001".repeat(3);
+
+  function patchMeta(id: number, body: unknown) {
+    return import("@/app/api/transactions/[id]/receipt-meta/route").then(({ PATCH }) =>
+      PATCH(
+        new NextRequest(`http://arca.test/api/transactions/${id}/receipt-meta`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ id: String(id) }) },
+      ),
+    );
+  }
+
+  function putItemsWithMeta(id: number, items: unknown[], meta: unknown, declaredTax?: number | null) {
+    return import("@/app/api/transactions/[id]/items/route").then(({ PUT }) =>
+      PUT(
+        new NextRequest(`http://arca.test/api/transactions/${id}/items`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ items, receiptMeta: meta, declaredTax }),
+        }),
+        { params: Promise.resolve({ id: String(id) }) },
+      ),
+    );
+  }
+
+  function postDigitizePdf(id: number, body?: unknown) {
+    return import("@/app/api/transactions/[id]/items/digitize-pdf/route").then(({ POST }) =>
+      POST(
+        new NextRequest(`http://arca.test/api/transactions/${id}/items/digitize-pdf`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ id: String(id) }) },
+      ),
+    );
+  }
+
+  async function attachPdf(id: number, bytes: Uint8Array) {
+    const filename = `900-${id}.pdf`;
+    writeReceipt(filename, bytes);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const receiptUrl = `/uploads/receipts/${filename}`;
+    await db.update(s.transactions).set({ receiptUrl }).where(eq(s.transactions.id, id));
+    return receiptUrl;
+  }
+
+  it("requires authentication on PATCH /receipt-meta and POST /digitize-pdf", async () => {
+    const tx = await createTransaction();
+    await attachPdf(tx.id, new TextEncoder().encode("%PDF-1.7\n"));
+    authDenied = true;
+    expect((await patchMeta(tx.id, { cufe: CUFE })).status).toBe(401);
+    expect((await postDigitizePdf(tx.id)).status).toBe(401);
+  });
+
+  it("persists validated CUFE metadata, derives dianUrl and reports duplicateOfTransactionId", async () => {
+    const first = await createTransaction({ amount: 360370 });
+    const second = await createTransaction({ amount: 360370 });
+
+    const res = await patchMeta(first.id, {
+      cufe: CUFE.toUpperCase(),
+      invoiceNumber: "08VD133649",
+      issuerNit: "890.107.487-5",
+      invoiceDate: "2026-12-30",
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { receiptMeta: Record<string, unknown>; duplicateOfTransactionId: number | null };
+    expect(body.duplicateOfTransactionId).toBeNull();
+    expect(body.receiptMeta).toEqual({
+      cufe: CUFE,
+      invoiceNumber: "08VD133649",
+      issuerNit: "890107487",
+      invoiceDate: "2026-12-30",
+      dianUrl: `https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=${CUFE}`,
+      duplicateOfTransactionId: null,
+    });
+
+    const dup = await patchMeta(second.id, { cufe: CUFE });
+    expect(dup.status).toBe(200);
+    expect((await dup.json()).duplicateOfTransactionId).toBe(first.id);
+    expect(((await (await getItems(second.id)).json()) as { receiptMeta: { duplicateOfTransactionId: number | null } }).receiptMeta.duplicateOfTransactionId).toBe(first.id);
+  });
+
+  it("rejects bad CUFE values and any docAdq / numAdq buyer identifier", async () => {
+    const tx = await createTransaction();
+    expect((await patchMeta(tx.id, { cufe: "not-a-cufe" })).status).toBe(400);
+    expect((await patchMeta(tx.id, { cufe: "z".repeat(96) })).status).toBe(400);
+    expect((await patchMeta(tx.id, { cufe: CUFE, docAdq: "1099998888" })).status).toBe(400);
+    expect((await patchMeta(tx.id, { cufe: CUFE, numAdq: "1099998888" })).status).toBe(400);
+    expect((await patchMeta(tx.id, { cufe: CUFE, invoiceDate: "2026-99-99" })).status).toBe(400);
+    expect((await putItemsWithMeta(tx.id, SAMPLE_ITEMS, { cufe: "bad" })).status).toBe(400);
+  });
+
+  it("persists meta through PUT /items and keeps it when items are emptied with a receipt attached", async () => {
+    const tx = await createTransaction({ amount: 360370, receiptUrl: "/uploads/receipts/900-1.png" });
+    const meta = { cufe: CUFE, invoiceNumber: "08VD133649", issuerNit: "890107487", invoiceDate: "2026-12-30" };
+    const res = await putItemsWithMeta(tx.id, SAMPLE_ITEMS, meta, 41439);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { receiptMeta: { cufe: string } };
+    expect(body.receiptMeta.cufe).toBe(CUFE);
+
+    const cleared = await putItemsWithMeta(tx.id, [], undefined);
+    expect(cleared.status).toBe(200);
+    const after = (await (await getItems(tx.id)).json()) as {
+      declaredTax: number | null;
+      receiptMeta: { cufe: string | null };
+    };
+    expect(after.declaredTax).toBeNull();
+    expect(after.receiptMeta.cufe).toBe(CUFE);
+  });
+
+  it("clears all metadata when the receipt is replaced or removed", async () => {
+    const tx = await createTransaction({ amount: 360370, receiptUrl: "/uploads/receipts/900-1.png" });
+    expect((await patchMeta(tx.id, { cufe: CUFE, issuerNit: "890107487" })).status).toBe(200);
+
+    const form = new FormData();
+    form.append("file", new File([PNG as BlobPart], `new-${tx.id}.png`, { type: "image/png" }));
+    form.append("transactionId", String(tx.id));
+    const { POST } = await import("@/app/api/transactions/receipt/route");
+    expect((await POST(new NextRequest("http://arca.test/api/transactions/receipt", { method: "POST", body: form }))).status).toBe(201);
+    expect(((await (await getItems(tx.id)).json()) as { receiptMeta: { cufe: string | null; issuerNit: string | null } }).receiptMeta).toMatchObject({ cufe: null, issuerNit: null });
+
+    expect((await patchMeta(tx.id, { cufe: CUFE })).status).toBe(200);
+    const { DELETE } = await import("@/app/api/transactions/receipt/route");
+    expect(
+      (
+        await DELETE(
+          new NextRequest("http://arca.test/api/transactions/receipt", {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ transactionId: tx.id }),
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(((await (await getItems(tx.id)).json()) as { receiptMeta: { cufe: string | null } }).receiptMeta.cufe).toBeNull();
+  });
+
+  it("enforces %PDF- magic bytes and returns 422 for needs_password and wrong_password", async () => {
+    const tx = await createTransaction({ amount: 360370 });
+    await attachPdf(tx.id, new TextEncoder().encode("NOT A PDF"));
+    const badMagic = await postDigitizePdf(tx.id);
+    expect(badMagic.status).toBe(400);
+    expect(await badMagic.json()).toMatchObject({ ok: false, error: "not_dian_pdf" });
+
+    await attachPdf(tx.id, new TextEncoder().encode("%PDF-1.7\nfake"));
+    vi.resetModules();
+    vi.doMock("@/lib/dian-pdf-parser", () => ({
+      parseDianPdf: vi.fn(async (_bytes: Uint8Array, password?: string) =>
+        password === "890107487"
+          ? { ok: false, error: "wrong_password" }
+          : { ok: false, error: "needs_password" },
+      ),
+    }));
+    try {
+      const needs = await postDigitizePdf(tx.id);
+      expect(needs.status).toBe(422);
+      expect(await needs.json()).toMatchObject({ ok: false, error: "needs_password" });
+      const wrong = await postDigitizePdf(tx.id, { password: "890.107.487-5" });
+      expect(wrong.status).toBe(422);
+      expect(await wrong.json()).toMatchObject({ ok: false, error: "wrong_password" });
+    } finally {
+      vi.doUnmock("@/lib/dian-pdf-parser");
+      vi.resetModules();
     }
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "arca",
-  "version": "1.63.0",
+  "version": "1.64.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "engines": {
@@ -34,6 +34,7 @@
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.45.4",
     "idb-keyval": "^6.3.0",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.7.0",
     "motion": "^15.0.3",

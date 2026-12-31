@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { invalidateReceiptOcrJob } from "@/lib/receipt-ocr-jobs";
 import { getReceiptsDir, migrateLegacyReceipts, receiptFilenameFromUrl } from "@/lib/data-dir";
+import { RECEIPT_META_COLUMNS } from "@/lib/receipt-meta";
 
 // Receipt photos live in the persisted data dir (see src/lib/data-dir.ts) and are served
 // behind authentication by src/app/uploads/receipts/[filename]/route.ts at the same
@@ -80,8 +81,11 @@ export async function POST(req: NextRequest) {
   }
 
   const receiptUrl = `/uploads/receipts/${filename}`;
-  // A new photo is a new receipt: the declared tax belonged to the old one.
-  await db.update(transactions).set({ receiptUrl, receiptDeclaredTax: null }).where(eq(transactions.id, transactionId));
+  // A new receipt invalidates the declared tax and every metadata field of the old one.
+  await db
+    .update(transactions)
+    .set({ receiptUrl, receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS })
+    .where(eq(transactions.id, transactionId));
 
   // Replace/rotate: any tracked OCR job for the previous photo is stale now, running or
   // not; its outcome can never be shown for the new photo.
@@ -108,8 +112,11 @@ export async function DELETE(req: NextRequest) {
     try { await unlink(/*turbopackIgnore: true*/ path.join(getReceiptsDir(), filename)); } catch { /* already gone */ }
   }
 
-  // The photo is gone, and with it the receipt that declared the tax.
-  await db.update(transactions).set({ receiptUrl: null, receiptDeclaredTax: null }).where(eq(transactions.id, transactionId));
+  // The photo is gone, and with it the declared tax and invoice metadata.
+  await db
+    .update(transactions)
+    .set({ receiptUrl: null, receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS })
+    .where(eq(transactions.id, transactionId));
 
   // The photo is gone: any tracked OCR job for it is stale, running or not.
   invalidateReceiptOcrJob(transactionId);

@@ -93,6 +93,8 @@ import { parseTransactionLocation } from "@/lib/parse-transaction-location";
 import { LinkDialog } from "../link-dialog";
 import { MerchantPickerDialog } from "./merchant-picker";
 import { ReceiptItemsDialog } from "@/components/transactions/receipt-items-dialog";
+import { DianLookupButton } from "@/components/transactions/dian-lookup-button";
+import type { ReceiptMeta } from "@/lib/receipt-meta";
 import { isLandscapeReceipt, normalizeUploadedReceiptImage, rotateReceiptImage90 } from "@/lib/receipt-image";
 import { buildRecurringPrefill, guessMerchant } from "@/lib/recurring-prefill";
 import type { TransactionRow } from "../transaction-types";
@@ -216,6 +218,7 @@ export function TransactionDetailPanel({
   const [excluded, setExcluded] = useState(!!row.excludeFromReports);
   const [provisional, setProvisional] = useState(!!row.isProvisional);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(row.receiptUrl);
+  const [receiptMeta, setReceiptMeta] = useState<ReceiptMeta | null>(null);
   const [itemsOpen, setItemsOpen] = useState(false);
   const [itemCount, setItemCount] = useState(0);
   // State of the background OCR job for this receipt (button label + review hint).
@@ -269,14 +272,13 @@ export function TransactionDetailPanel({
 
   useEffect(() => {
     if (!receiptUrl) return;
-    // A PDF receipt has no line items to count, and the button that opens them is hidden
-    // for PDFs too: there is nothing to fetch.
-    if (/\.pdf(\?|$)/i.test(receiptUrl)) return;
     let cancelled = false;
     fetch(`/api/transactions/${row.id}/items`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { items?: unknown[] } | null) => {
-        if (!cancelled) setItemCount(Array.isArray(data?.items) ? data.items.length : 0);
+      .then((data: { items?: unknown[]; receiptMeta?: ReceiptMeta | null } | null) => {
+        if (cancelled) return;
+        setItemCount(Array.isArray(data?.items) ? data.items.length : 0);
+        setReceiptMeta(data?.receiptMeta ?? null);
       })
       .catch(() => { /* the panel keeps working without the item count */ });
     return () => {
@@ -731,6 +733,7 @@ export function TransactionDetailPanel({
 
   async function removeReceipt() {
     setReceiptUrl(null);
+    setReceiptMeta(null);
     await fetch("/api/transactions/receipt", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -1023,6 +1026,19 @@ export function TransactionDetailPanel({
     </>
   );
 
+  const dianMetaRow =
+    receiptMeta?.cufe && receiptMeta.dianUrl ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <DianLookupButton dianUrl={receiptMeta.dianUrl} issuerNit={receiptMeta.issuerNit} />
+        {receiptMeta.duplicateOfTransactionId != null && (
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-clear-ember-text">
+            <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+            {t("receiptItems.duplicateWarning")}
+          </span>
+        )}
+      </div>
+    ) : null;
+
   const summary = (
     <div role="tabpanel" id="tx-panel-summary" aria-labelledby="tx-tab-summary" className="flex flex-col gap-4">
       {/* What it is and what it did to the budget */}
@@ -1286,7 +1302,7 @@ export function TransactionDetailPanel({
                   <span className={mutedValue}>{t("actions.receipt")}</span>
                 )}
               </FieldRow>
-              {receiptUrl && !/\.pdf(\?|$)/i.test(receiptUrl) && (
+              {receiptUrl && (
                 <div className="mb-2.5 flex flex-col gap-1">
                   <button
                     type="button"
@@ -1303,6 +1319,7 @@ export function TransactionDetailPanel({
                   {ocrJob?.status === "done" && (
                     <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
                   )}
+                  {dianMetaRow}
                 </div>
               )}
             </div>
@@ -1382,15 +1399,26 @@ export function TransactionDetailPanel({
           <h3 className="m-0 text-[13px] font-bold text-clear-muted">{t("fields.receipt")}</h3>
           <div className="flex flex-col gap-3 rounded-clear-tile bg-clear-tile p-4">
             {/\.pdf(\?|$)/i.test(receiptUrl) ? (
-              <div className="flex items-center gap-3">
-                <IconFileTypePdf className="size-8 shrink-0 text-clear-ember-text" stroke={1.5} aria-hidden />
-                <button
-                  type="button"
-                  onClick={() => setViewingReceipt(true)}
-                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  {t("viewReceipt")}
-                </button>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <IconFileTypePdf className="size-8 shrink-0 text-clear-ember-text" stroke={1.5} aria-hidden />
+                  <button
+                    type="button"
+                    onClick={() => setViewingReceipt(true)}
+                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    {t("viewReceipt")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setItemsOpen(true)}
+                    className={cn(clearButtonVariants({ variant: "secondary", size: "sm" }), "self-start")}
+                  >
+                    <IconReceipt aria-hidden />
+                    {itemCount > 0 ? t("receiptItems.openCount", { count: itemCount }) : t("receiptItems.readDianPdf")}
+                  </button>
+                </div>
+                {dianMetaRow}
               </div>
             ) : (
               <>
@@ -1433,6 +1461,7 @@ export function TransactionDetailPanel({
                   {ocrJob?.status === "done" && (
                     <span className="text-[12px] font-semibold text-clear-ember-text">{t("receiptItems.reviewHint")}</span>
                   )}
+                  {dianMetaRow}
                 </div>
               </>
             )}
@@ -1815,8 +1844,10 @@ export function TransactionDetailPanel({
         transactionId={row.id}
         expectedTotal={Math.abs(row.amount)}
         receiptUrl={receiptUrl}
+        receiptMeta={receiptMeta}
         txMerchant={merchant?.name ?? null}
         onRotateReceipt={rotateReceipt}
+        onReceiptMetaChange={setReceiptMeta}
         onJobStatusChange={(status) => {
           if (status === "done") setOcrJob({ status: "done", elapsedSec: 0 });
           if (status === "idle") setOcrJob(null);

@@ -4,6 +4,20 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.64.0 — 2026-12-31
+Facturas de la DIAN sin GPU, con código QR y aviso de duplicados
+
+Los recibos en PDF de la facturación electrónica colombiana ahora se leen en el servidor local sin usar la GPU ni ningún modelo de IA. También se lee el código QR de las fotos directamente en el navegador, sin enviar la imagen a ningún servicio, y se guardan los datos de la factura para verificarla en la DIAN y detectar facturas repetidas.
+
+### ✨ Novedades
+- **Facturas de la DIAN:** el botón «Leer PDF de la DIAN» abre las líneas de producto de los PDF cifrados de la Solución Gratuita DIAN con el NIT del emisor; si el PDF pide contraseña, aparece un campo para ingresarlo y el resumen queda listo para guardar con el IVA incluido y el CUFE.
+- **Verificación en la DIAN:** cuando el recibo trae CUFE, el detalle del movimiento y la ventana de productos ofrecen «Ver en la DIAN», que abre el enlace oficial en una pestaña nueva y copia el NIT del emisor al portapapeles.
+- **Código QR:** al abrir una foto de recibo se busca el QR localmente en el navegador y se guardan el CUFE, el número de factura, el NIT y la fecha, junto con una pista del total declarado. Nunca se conserva la identificación del adquiriente.
+- **Aviso de duplicados:** si otra transacción ya tiene el mismo CUFE, el detalle y la ventana de productos lo avisan antes de guardar.
+
+### 🐛 Correcciones
+- **Recibos de SAO y Olímpica:** el parser de respaldo lee sus líneas de dos renglones, normaliza los kilogramos impresos en gramos, descuenta los bloques de «AHORRO» sobre la línea anterior y toma el total y el IVA declarados; los movimientos bancarios a nombre de SAO ya no se señalan como tienda distinta cuando el recibo dice «OLIMPICA S.A.».
+
 ## 1.63.0 — 2026-12-31
 Nombres del recibo bajo demanda y totales como una factura
 

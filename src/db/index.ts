@@ -343,6 +343,12 @@ addColumnIfMissing("transactions", "budget_type_override", "TEXT");
 addColumnIfMissing("transactions", "receipt_url", "TEXT");
 // Auto-migrate: the tax the receipt declared, saved with the reviewed line items (1.63.0)
 addColumnIfMissing("transactions", "receipt_declared_tax", "REAL");
+// Auto-migrate: DIAN invoice metadata read from the QR or PDF (1.64.0)
+addColumnIfMissing("transactions", "receipt_cufe", "TEXT");
+addColumnIfMissing("transactions", "receipt_invoice_number", "TEXT");
+addColumnIfMissing("transactions", "receipt_issuer_nit", "TEXT");
+addColumnIfMissing("transactions", "receipt_invoice_date", "TEXT");
+sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_receipt_cufe ON transactions(receipt_cufe) WHERE receipt_cufe IS NOT NULL`);
 
 // Auto-migrate: bill payments (manual mark-as-paid overrides)
 sqlite.exec(`

@@ -230,6 +230,21 @@ export function createSchema(sqlite: Database.Database): void {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_declared_tax REAL`);
   } catch { /* column already exists */ }
   try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_cufe TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_invoice_number TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_issuer_nit TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN receipt_invoice_date TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_transactions_receipt_cufe ON transactions(receipt_cufe) WHERE receipt_cufe IS NOT NULL`);
+  } catch { /* index already exists */ }
+  try {
     sqlite.exec(`ALTER TABLE categories ADD COLUMN config_key TEXT`);
   } catch { /* column already exists */ }
   try {

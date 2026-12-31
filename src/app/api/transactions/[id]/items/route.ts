@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { merchants, productCatalog, receiptItems, transactions } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { catalogScopeForEan, normalizeEan } from "@/lib/receipt-items-parser";
+import { buildReceiptMeta, validateReceiptMetaInput, type ReceiptMetaColumns } from "@/lib/receipt-meta";
+import { findDuplicateCufe } from "@/lib/receipt-meta-db";
 
 const MAX_ITEMS = 300;
 
@@ -136,7 +138,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (transactionId === null) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const [tx] = await db
-    .select({ id: transactions.id, amount: transactions.amount, receiptDeclaredTax: transactions.receiptDeclaredTax })
+    .select({
+      id: transactions.id,
+      amount: transactions.amount,
+      receiptDeclaredTax: transactions.receiptDeclaredTax,
+      receiptCufe: transactions.receiptCufe,
+      receiptInvoiceNumber: transactions.receiptInvoiceNumber,
+      receiptIssuerNit: transactions.receiptIssuerNit,
+      receiptInvoiceDate: transactions.receiptInvoiceDate,
+    })
     .from(transactions)
     .where(eq(transactions.id, transactionId))
     .limit(1);
@@ -151,6 +161,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return NextResponse.json({
     items,
     declaredTax: tx.receiptDeclaredTax ?? null,
+    receiptMeta: buildReceiptMeta(tx, findDuplicateCufe(tx.receiptCufe, transactionId)),
     summary: buildSummary(items, tx.amount),
   });
 }
@@ -194,6 +205,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
   if (rawItems.length === 0) declaredTax = null;
 
+  // Optional DIAN invoice metadata: validated strictly and persisted with the items.
+  // Omitting it keeps the stored metadata (including when items are emptied while the
+  // receipt photo is still attached); explicit null clears it.
+  let metaColumns: ReceiptMetaColumns | null = null;
+  if ((body as { receiptMeta?: unknown }).receiptMeta !== undefined) {
+    const validatedMeta = validateReceiptMetaInput((body as { receiptMeta?: unknown }).receiptMeta);
+    if (!validatedMeta.ok) return NextResponse.json({ error: validatedMeta.error }, { status: 400 });
+    metaColumns = validatedMeta.columns;
+  }
+
   const validated: ValidatedItem[] = [];
   for (const raw of rawItems) {
     const item = validateInputItem(raw);
@@ -203,13 +224,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   db.transaction((txDb) => {
     txDb.delete(receiptItems).where(eq(receiptItems.transactionId, transactionId)).run();
+    const txPatch: Partial<typeof transactions.$inferInsert> = {};
     if (declaredTax !== undefined) {
       // Informational only: it changes no money figure, so a closed month stays open to it.
-      txDb
-        .update(transactions)
-        .set({ receiptDeclaredTax: declaredTax })
-        .where(eq(transactions.id, transactionId))
-        .run();
+      txPatch.receiptDeclaredTax = declaredTax;
+    }
+    if (metaColumns !== null) Object.assign(txPatch, metaColumns);
+    if (Object.keys(txPatch).length > 0) {
+      txDb.update(transactions).set(txPatch).where(eq(transactions.id, transactionId)).run();
     }
     for (let position = 0; position < validated.length; position++) {
       const item = validated[position];
@@ -252,13 +274,20 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     .orderBy(asc(receiptItems.position), asc(receiptItems.id));
   const items = rows.map(serializeItem);
   const [updated] = await db
-    .select({ receiptDeclaredTax: transactions.receiptDeclaredTax })
+    .select({
+      receiptDeclaredTax: transactions.receiptDeclaredTax,
+      receiptCufe: transactions.receiptCufe,
+      receiptInvoiceNumber: transactions.receiptInvoiceNumber,
+      receiptIssuerNit: transactions.receiptIssuerNit,
+      receiptInvoiceDate: transactions.receiptInvoiceDate,
+    })
     .from(transactions)
     .where(eq(transactions.id, transactionId))
     .limit(1);
   return NextResponse.json({
     items,
     declaredTax: updated?.receiptDeclaredTax ?? null,
+    receiptMeta: buildReceiptMeta(updated, findDuplicateCufe(updated?.receiptCufe ?? null, transactionId)),
     summary: buildSummary(items, tx.amount),
   });
 }

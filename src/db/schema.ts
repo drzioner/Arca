@@ -211,8 +211,16 @@ export const transactions = sqliteTable("transactions", {
   // closing and reopening the receipt items; cleared when the items are emptied or the
   // receipt photo is replaced or removed. Informational: never changes any total.
   receiptDeclaredTax: real("receipt_declared_tax"),
+  // DIAN electronic invoice metadata (CUFE, invoice number, issuer NIT and issue date),
+  // read from the QR code or the encrypted PDF (1.64.0). The CUFE detects duplicate invoices.
+  receiptCufe: text("receipt_cufe"),
+  receiptInvoiceNumber: text("receipt_invoice_number"),
+  receiptIssuerNit: text("receipt_issuer_nit"),
+  receiptInvoiceDate: text("receipt_invoice_date"),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
-});
+}, (t) => [
+  index("idx_transactions_receipt_cufe").on(t.receiptCufe).where(sql`${t.receiptCufe} IS NOT NULL`),
+]);
 
 // ─── Spend tags ("For" / "Para" / "Voor") ──────────────────────────────────
 // Household-editable list saying who an expense is for (e.g. Household, Person A,

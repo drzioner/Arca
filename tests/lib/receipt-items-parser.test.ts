@@ -570,3 +570,78 @@ describe("isPlausibleCleanupName", () => {
     expect(isPlausibleCleanupName("ZANAHORIA PAPA", "Papa criolla")).toBe(false);
   });
 });
+
+describe("parseReceiptTranscript SAO / Olímpica OCR fallback", () => {
+  const SAO_TRANSCRIPT = `OLIMPICA S.A.
+NIT 890.107.487-5
+SAO 127 LA GRAN MANZ
+11888 PIMENTON ROJ *
+1 kg 11.980 500 5.990
+45555 SUAVTE SUAVITEL B
+2 un 20.150 1 20.150
+45555 AHORRO SUAVTE 1.450-
+PRECIO FINAL 18.700
+12345 TOMATE CHONTO D
+3 kg 12.900 955 12.320
+99999 PAN TAJADO
+4 kg 10.900 1,015 11.064
+**SUBTOTAL/TOTAL ---> $ 360.370
+DETALLE DE IMPUESTOS IVA
+TOTAL 360.370 318.932 41.439`;
+
+  it("detects the chain, reads 2-line items and normalizes kg grams (500, 955, 1,015)", () => {
+    const parsed = parseReceiptTranscript(SAO_TRANSCRIPT);
+    expect(parsed.chain).toBe("olimpica");
+    expect(parsed.declaredTotal).toBe(360370);
+    expect(parsed.declaredTax).toBe(41439);
+    expect(parsed.items.map((item) => item.rawName)).toEqual([
+      "PIMENTON ROJ",
+      "SUAVTE SUAVITEL",
+      "TOMATE CHONTO",
+      "PAN TAJADO",
+    ]);
+    expect(parsed.items[0]).toMatchObject({ quantity: 0.5, unit: "KG", unitPrice: 11980, total: 5990 });
+    expect(parsed.items[2]).toMatchObject({ quantity: 0.955, unit: "KG", unitPrice: 12900, total: 12320 });
+    expect(parsed.items[3]).toMatchObject({ quantity: 1.015, unit: "KG", unitPrice: 10900, total: 11064 });
+  });
+
+  it("folds the AHORRO discount block onto the preceding item", () => {
+    const parsed = parseReceiptTranscript(SAO_TRANSCRIPT);
+    expect(parsed.items[1]).toMatchObject({ quantity: 1, unit: "UN", unitPrice: 20150, discount: 1450, total: 18700 });
+  });
+});
+
+describe("checkReceiptMismatch SAO ↔ Olímpica", () => {
+  it("treats SAO on the bank alert and OLIMPICA S.A. on the receipt as the same chain", () => {
+    const mismatch = checkReceiptMismatch({
+      chain: "olimpica",
+      declaredTotal: 360370,
+      expectedTotal: 360370,
+      merchant: "SAO 127 LA GRAN MANZ",
+      description: "Compra OLIMPICA S.A.",
+    });
+    expect(mismatch.storeMismatch).toBe(false);
+    expect(mismatch.amountMismatch).toBe(false);
+  });
+
+  it("still flags an Olímpica receipt filed under another chain", () => {
+    expect(
+      checkReceiptMismatch({
+        chain: "olimpica",
+        declaredTotal: 360370,
+        expectedTotal: 360370,
+        merchant: "D1",
+        description: null,
+      }).storeMismatch,
+    ).toBe(true);
+    expect(
+      checkReceiptMismatch({
+        chain: "ara",
+        declaredTotal: 360370,
+        expectedTotal: 360370,
+        merchant: "SAO 127",
+        description: null,
+      }).storeMismatch,
+    ).toBe(true);
+  });
+});

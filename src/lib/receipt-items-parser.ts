@@ -1,9 +1,9 @@
-// Deterministic parser for Colombian supermarket receipt transcripts (Ara, D1 and a
-// generic fallback). Pure, free of database and network: every number it returns comes
-// straight from the text, with arithmetic checks flagging suspicious rows instead of
-// silently rewriting them.
+// Deterministic parser for Colombian supermarket receipt transcripts (Ara, D1,
+// SAO/Olímpica and a generic fallback). Pure, free of database and network: every number
+// it returns comes straight from the text, with arithmetic checks flagging suspicious
+// rows instead of silently rewriting them.
 
-export type ReceiptChain = "ara" | "d1" | "generic";
+export type ReceiptChain = "ara" | "d1" | "olimpica" | "generic";
 export type ReceiptReviewReason = "line_math_mismatch" | "duplicate_row" | "missing_price";
 
 export interface ParsedReceiptItem {
@@ -130,10 +130,11 @@ export function catalogScopeForEan(
   ctx: { chain?: ReceiptChain; merchant?: string | null; description?: string | null },
 ): string {
   if (!isInStoreEan(ean)) return "";
-  if (ctx.chain === "ara" || ctx.chain === "d1") return ctx.chain;
+  if (ctx.chain === "ara" || ctx.chain === "d1" || ctx.chain === "olimpica") return ctx.chain;
   const text = `${ctx.merchant ?? ""} ${ctx.description ?? ""}`.trim();
   if (ARA_MENTION.test(text)) return "ara";
   if (D1_MENTION.test(text)) return "d1";
+  if (OLIMPICA_MENTION.test(text) || SAO_NIT_RE.test(text)) return "olimpica";
   const slug = (ctx.merchant?.trim() || ctx.description || "")
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -276,9 +277,13 @@ function normalizeName(raw: string): string {
   return raw.replace(/\s+/g, " ").trim();
 }
 
+const OLIMPICA_MENTION = /\b(ol[ií]mpica|sao\s*\d+|puntos\s+ol[ií]mpica)\b/i;
+const SAO_NIT_RE = /NIT.*890\.?107\.?487/i;
+
 function detectChain(text: string): ReceiptChain {
   if (/TIENDAS?\s*ARA\b/i.test(text) || /\bJERONIMO\b/i.test(text) || text.includes("900480569")) return "ara";
   if (/\bD1\s*SAS\b/i.test(text) || /\bTIENDAS?\s*D1\b/i.test(text) || text.includes("900276962")) return "d1";
+  if (OLIMPICA_MENTION.test(text) || SAO_NIT_RE.test(text)) return "olimpica";
   return "generic";
 }
 
@@ -468,7 +473,100 @@ function findD1Item(line: string): ParsedReceiptItem | null {
   });
 }
 
-const GENERIC_SKIP = /\b(TOTAL|SUBTOTAL|IVA|CAMBIO|TARJETA|CUFE|NIT|RESOLUCI[OÓ]N|RESOLUCION|EFECTIVO|FACTURA|CLIENTE|IDENTIFICACI[OÓ]N|IDENTIFICACION|C\.?\s*C\.?|FECHA|HORA|PAGADO)\b/i;
+const OLIMPICA_HEAD_RE = /^\s*(\d{2,8})\s+(.+?)\s*$/;
+const OLIMPICA_TAIL_RE = /^\s*(\d{1,4})\s+(un|kg)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/i;
+const OLIMPICA_DISCOUNT_RE = /^\s*\d{2,8}\s+AHORRO\b.*?([\d.,]+)-\s*$/i;
+const OLIMPICA_FINAL_RE = /^\s*PRECIO\s+FINAL\s+([\d.,]+)/i;
+const OLIMPICA_TOTAL_RE = /\bSUBTOTAL\s*\/\s*TOTAL\b[^\d]*([\d.,]+)/i;
+
+/** Reads SAO/Olímpica 2-line items and folds their 2-line AHORRO discount blocks. */
+function parseOlimpicaItems(lines: string[]): { items: ParsedReceiptItem[]; parsedLines: Set<number> } {
+  const items: ParsedReceiptItem[] = [];
+  const parsedLines = new Set<number>();
+
+  for (let i = 0; i < lines.length; i++) {
+    const head = OLIMPICA_HEAD_RE.exec(lines[i]);
+    if (!head) continue;
+    const tail = OLIMPICA_TAIL_RE.exec(lines[i + 1] ?? "");
+    if (!tail) continue;
+    const flag = /^(.*?)\s+([*BD])$/.exec(head[2]);
+    const rawName = (flag ? flag[1] : head[2]).trim();
+    if ((rawName.match(/\p{L}/gu) ?? []).length < 2) continue;
+    const unitPrice = parseCopAmount(tail[3]);
+    let qty = parseCopAmount(tail[4]);
+    const total = parseCopAmount(tail[5]);
+    if (unitPrice == null || qty == null || total == null || qty <= 0) continue;
+
+    // Printed `kg` quantities are grams: decide by which reading reproduces the line total.
+    const unit = tail[2].toUpperCase() === "KG" ? "KG" : "UN";
+    if (unit === "KG" && qty >= 10) {
+      const gramsError = Math.abs(unitPrice * (qty / 1000) - total);
+      const unitsError = Math.abs(unitPrice * qty - total);
+      if (gramsError < unitsError) qty /= 1000;
+    }
+
+    items.push(
+      makeItem({
+        eanCode: null,
+        rawName,
+        quantity: qty,
+        unit,
+        unitPrice,
+        total,
+      }),
+    );
+    parsedLines.add(i);
+    parsedLines.add(i + 1);
+    i++;
+
+    // A discount right after an item ("<PLU> AHORRO ... 1.450-" / "PRECIO FINAL 16.120")
+    // belongs to that item, not to a new one.
+    const discount = OLIMPICA_DISCOUNT_RE.exec(lines[i + 1] ?? "");
+    const finalPrice = OLIMPICA_FINAL_RE.exec(lines[i + 2] ?? "");
+    if (discount && finalPrice && items.length > 0) {
+      const target = items[items.length - 1];
+      const discountAmount = parseCopAmount(discount[1]);
+      const net = parseCopAmount(finalPrice[1]);
+      if (discountAmount != null && net != null) {
+        target.discount = Math.abs(discountAmount);
+        target.total = round2(net);
+      }
+      parsedLines.add(i + 1);
+      parsedLines.add(i + 2);
+      i += 2;
+    }
+  }
+  return { items, parsedLines };
+}
+
+function findOlimpicaTotal(lines: string[]): number | null {
+  for (const line of lines) {
+    const match = OLIMPICA_TOTAL_RE.exec(line);
+    if (!match) continue;
+    const value = parseCopAmount(match[1]);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+/** Last amount on the TOTAL row under "DETALLE DE IMPUESTOS IVA" is the declared tax. */
+function findOlimpicaTax(lines: string[]): number | null {
+  let inBlock = false;
+  for (const line of lines) {
+    if (/DETALLE\s+DE\s+IMPUESTOS\s+IVA/i.test(line)) {
+      inBlock = true;
+      continue;
+    }
+    if (!inBlock || !/^\s*TOTAL\b/i.test(line)) continue;
+    const amounts = line.match(/\d[\d.,]*/g);
+    if (!amounts || amounts.length < 2) continue;
+    const value = parseCopAmount(amounts[amounts.length - 1]);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+const GENERIC_SKIP = /\b(TOTAL|SUBTOTAL|IVA|CAMBIO|TARJETA|CUFE|NIT|RESOLUCI[OÓ]N|RESOLUCION|EFECTIVO|FACTURA|CLIENTE|IDENTIFICACI[OÓ]N|IDENTIFICACION|C\.?\s*C\.?|FECHA|HORA|PAGADO|AHORRO|PRECIO\s+FINAL|AUTORIZACI[OÓ]N)\b/i;
 
 function findGenericItem(line: string): ParsedReceiptItem | null {
   // Markdown tables: turn every pipe into a space so "| LECHE ENTERA | 4.200 |"
@@ -624,11 +722,15 @@ export function checkReceiptMismatch(input: {
   const text = `${input.merchant ?? ""} ${input.description ?? ""}`.trim();
   const mentionsD1 = D1_MENTION.test(text);
   const mentionsAra = ARA_MENTION.test(text);
+  // SAO is the store brand on bank alerts and Olímpica S.A. on the receipt header:
+  // both belong to the same chain.
+  const mentionsOlimpica = OLIMPICA_MENTION.test(text) || SAO_NIT_RE.test(text);
   // Only a one-sided contradiction counts: a generic chain or text naming both chains
   // is ambiguous and stays unflagged.
   let storeMismatch = false;
-  if (input.chain === "ara") storeMismatch = mentionsD1 && !mentionsAra;
-  else if (input.chain === "d1") storeMismatch = mentionsAra && !mentionsD1;
+  if (input.chain === "ara") storeMismatch = (mentionsD1 || mentionsOlimpica) && !mentionsAra;
+  else if (input.chain === "d1") storeMismatch = (mentionsAra || mentionsOlimpica) && !mentionsD1;
+  else if (input.chain === "olimpica") storeMismatch = (mentionsAra || mentionsD1) && !mentionsOlimpica;
 
   const { declaredTotal, expectedTotal } = input;
   const amountMismatch =
@@ -711,11 +813,21 @@ export function parseReceiptTranscript(
 ): ParsedReceipt {
   const lines = text.split(/\r?\n/);
   const chain = detectChain(text);
-  const declaredTotal = findLabeledTotal(lines, chain);
-  let declaredTax = findLabeledTax(lines);
+  const declaredTotal =
+    chain === "olimpica" ? (findOlimpicaTotal(lines) ?? findLabeledTotal(lines, chain)) : findLabeledTotal(lines, chain);
+  let declaredTax =
+    chain === "olimpica" ? (findOlimpicaTax(lines) ?? findLabeledTax(lines)) : findLabeledTax(lines);
   // A tax larger than the declared total is an OCR misread, never a real tax.
   if (declaredTax != null && declaredTotal != null && declaredTax > declaredTotal) declaredTax = null;
   const expectedTotal = opts.expectedTotal ?? null;
+
+  const olimpica = chain === "olimpica" ? parseOlimpicaItems(lines) : null;
+  const items: ParsedReceiptItem[] = olimpica ? olimpica.items : [];
+  const parsedLines = new Set<number>(olimpica ? olimpica.parsedLines : []);
+  const eansSeen = new Set<string>();
+  for (const item of items) {
+    if (item.eanCode != null) eansSeen.add(item.eanCode);
+  }
 
   // The detected chain's parser reads every line first; a line it cannot read may still
   // be one of the other layouts (OCR mashed two formats onto one receipt, or a plain
@@ -723,9 +835,6 @@ export function parseReceiptTranscript(
   // primary already parsed and never duplicating an EAN it already extracted.
   const primary = LINE_PARSERS.find((entry) => entry.chain === chain) ?? LINE_PARSERS[LINE_PARSERS.length - 1];
   const others = LINE_PARSERS.filter((entry) => entry !== primary);
-  const items: ParsedReceiptItem[] = [];
-  const parsedLines = new Set<number>();
-  const eansSeen = new Set<string>();
   for (const parser of [primary, ...others]) {
     // The chain's own parser is authoritative: its duplicates are flagged, not dropped.
     // The fallbacks must not re-extract what it already parsed, by line or by EAN.
