@@ -23,7 +23,8 @@ import {
 } from "@/lib/receipt-items-parser";
 
 const SCAN_TIMEOUT_MS = 180_000;
-const CLEANUP_TIMEOUT_MS = 30_000;
+/** The text model loads right after the vision one finished, so it needs more room. */
+const CLEANUP_TIMEOUT_MS = 60_000;
 const CLEANUP_BATCH_SIZE = 40;
 const MAX_TOKENS = 2048;
 
@@ -74,7 +75,8 @@ async function askLocalModelJson(config: LocalAiConfig, system: string, user: st
     ],
     { type: "json_object" },
     CLEANUP_TIMEOUT_MS,
-    { maxTokens: MAX_TOKENS },
+    // Mechanical JSON work (cleaning names, extracting lines as a fallback): the model doesn't need to think about it.
+    { maxTokens: MAX_TOKENS, reasoningEffort: "none" },
   );
   if (!result.ok) return null;
   const parsed = parseJsonAnswer(result.text);

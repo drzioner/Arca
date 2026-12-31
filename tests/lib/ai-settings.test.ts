@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { clearFixtures, migrateTestDb, removeTestDb } from "../helpers/test-db";
 import {
   effectiveFeatures,
+  generateJson,
   getAiSettings,
   getOrCreateOpenCodeSessionId,
   getReceiptScanConfig,
@@ -13,6 +14,7 @@ import {
   toAiSettingsView,
 } from "@/lib/ai-provider";
 import { OPENCODE_GO_DEFAULT_MODEL, isRemoteHostUrl, type SaveAiSettingsInput } from "@/lib/ai-shared";
+import type { AiSchema } from "@/lib/ai-schema";
 
 beforeAll(migrateTestDb);
 afterAll(removeTestDb);
@@ -230,5 +232,88 @@ describe("AI settings", () => {
     });
     expect(await isAiFeatureOn("categories")).toBe(true);
     expect(await isAiFeatureOn("summary")).toBe(true);
+  });
+});
+
+describe("reasoning effort of the local provider", () => {
+  const prompt = { system: "Answer.", user: "Reply." };
+  const schema: AiSchema = { type: "OBJECT", properties: { ok: { type: "BOOLEAN" } }, required: ["ok"] };
+  let calls: { body: Record<string, unknown> }[] = [];
+
+  beforeEach(() => {
+    calls = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+        return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: '{"ok": true}' } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks a local server not to think, and leaves the remote providers alone", async () => {
+    // The user's own server: no thinking, so a short JSON answer comes back in seconds.
+    await saveAiSettings({
+      ...blank,
+      provider: "local",
+      enabled: true,
+      local: { baseUrl: "http://192.168.2.10:11434", model: "qwen3.5:2b", visionModel: null },
+    });
+    await generateJson(prompt, schema);
+    expect(calls[0].body.reasoning_effort).toBe("none");
+
+    // A remote address saved as the local server keeps the provider's own defaults.
+    await saveAiSettings({
+      ...blank,
+      provider: "local",
+      enabled: true,
+      local: { baseUrl: "https://example.com/v1", model: "gpt-like", visionModel: null },
+    });
+    await generateJson(prompt, schema);
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+
+    // OpenCode Go: never asked not to think.
+    await saveAiSettings({
+      ...blank,
+      provider: "opencode",
+      enabled: true,
+      opencode: { apiKey: "sk-oc-test", model: "hy4-flash" },
+    });
+    await generateJson(prompt, schema);
+    expect(calls[2].body).not.toHaveProperty("reasoning_effort");
+
+    // Cloudflare: never asked not to think.
+    await saveAiSettings({
+      ...blank,
+      provider: "cloudflare",
+      enabled: true,
+      cloudflare: {
+        accountId: "0123456789abcdef0123456789abcdef",
+        apiKey: "invented-cf-token",
+        model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      },
+    });
+    await generateJson(prompt, schema);
+    expect(calls[3].body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("asks a typed local address not to think, but not a remote one", async () => {
+    await generateJson(prompt, schema, { provider: "local", baseUrl: "http://192.168.2.10:11434", model: "qwen3.5:2b", apiKey: null });
+    expect(calls[0].body.reasoning_effort).toBe("none");
+
+    await generateJson(prompt, schema, { provider: "local", baseUrl: "https://example.com/v1", model: "gpt-like", apiKey: null });
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("asks a local server behind a Docker bridge not to think", async () => {
+    await generateJson(prompt, schema, { provider: "local", baseUrl: "http://172.30.0.1:11435/v1", model: "qwen3.5:2b", apiKey: null });
+    expect(calls[0].body.reasoning_effort).toBe("none");
   });
 });

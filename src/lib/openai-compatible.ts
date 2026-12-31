@@ -25,7 +25,15 @@ export interface LocalAiConfig extends LocalAiConnection {
 
 /** Local CPUs are slow: a whole answer can take tens of seconds. */
 export const LOCAL_TIMEOUT_MS = 60_000;
+/** A connection test may hit a model that isn't loaded yet: it needs more headroom. */
+export const LOCAL_TEST_TIMEOUT_MS = 90_000;
 const LIST_TIMEOUT_MS = 10_000;
+
+/**
+ * How hard the model should think before answering. A local reasoning model thinks out
+ * loud by default, which turns a one-line JSON answer into a minute-long monologue.
+ */
+export type ReasoningEffort = "none" | "low";
 
 /** Descriptive generic User-Agent for OpenCode Go requests — no personal data or emails. */
 export const OPENCODE_USER_AGENT = `arca/${APP_VERSION}`;
@@ -74,6 +82,19 @@ function cloudflareErrorFor(status: number, code: number | null, message: string
 function refusesFormat(cloudflare: boolean, status: number | undefined, message: string): boolean {
   if (status === 400) return true;
   return cloudflare && (status === 422 || /json mode|response_format|json_schema/i.test(message));
+}
+
+/**
+ * A refusal that names the reasoning field: the server doesn't know `reasoning_effort`,
+ * either in the message or in the `param` of its error envelope.
+ */
+function refusesReasoning(status: number | undefined, message: string, param: string): boolean {
+  return (status === 400 || status === 422) && /reasoning/i.test(`${message} ${param}`);
+}
+
+/** A refusal that names the structured-output field, in the message or in the error's `param`. */
+function namesFormatError(message: string, param: string): boolean {
+  return /response_format|json_schema|json mode/i.test(`${message} ${param}`);
 }
 
 interface ChatAnswer {
@@ -181,19 +202,32 @@ type ChatResult = { ok: true; text: string } | { ok: false; error: AiError };
 /**
  * One chat-completions request. When the server refuses the request (400; Cloudflare also
  * 422 or a JSON mode error) and a `response_format` was sent, it is sent once more without one: older servers don't know
- * structured output, and the prompt asks for JSON anyway.
+ * structured output, and the prompt asks for JSON anyway. A server that rejects
+ * `reasoning_effort` is asked again without it. The offending field is looked for in the
+ * error message and in the error's `param`; when the server names nothing, `reasoning_effort`
+ * is the one dropped first. At most three requests go out.
  */
 export async function chatCompletion(
   config: LocalAiConfig,
   messages: { role: "system" | "user"; content: ChatContent }[],
   responseFormat: Record<string, unknown> | null,
   timeoutMs = LOCAL_TIMEOUT_MS,
-  options: { maxTokens?: number } = {},
+  options: { maxTokens?: number; reasoningEffort?: ReasoningEffort } = {},
 ): Promise<ChatResult> {
   const endpoint = `${apiBase(config.baseUrl)}/chat/completions`;
   const cloudflare = isCloudflareAiUrl(endpoint);
   const maxTokens = options.maxTokens ?? (cloudflare ? CLOUDFLARE_MAX_TOKENS : undefined);
-  const send = async (format: Record<string, unknown> | null): Promise<ChatResult & { status?: number; message?: string }> => {
+  // gpt-oss at its default effort takes about three times as long for the same answer.
+  const defaultEffort: ReasoningEffort | undefined = cloudflare && config.model.includes("gpt-oss") ? "low" : undefined;
+  let format = responseFormat;
+  let effort = options.reasoningEffort ?? defaultEffort;
+  let droppedFormat = false;
+  let droppedEffort = false;
+  // The effort the caller asked for, as opposed to the Cloudflare default: only an explicit
+  // one is dropped on a refusal that names no field.
+  const explicitEffort = options.reasoningEffort !== undefined;
+
+  const send = async (): Promise<ChatResult & { status?: number; message?: string; param?: string }> => {
     let res: Response;
     try {
       res = await fetch(endpoint, {
@@ -207,8 +241,7 @@ export async function chatCompletion(
           stream: false,
           ...(format ? { response_format: format } : {}),
           ...(maxTokens ? { max_tokens: maxTokens } : {}),
-          // gpt-oss at its default effort takes about three times as long for the same answer.
-          ...(cloudflare && config.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+          ...(effort ? { reasoning_effort: effort } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -219,27 +252,60 @@ export async function chatCompletion(
     }
     const data = (await res.json().catch(() => null)) as {
       choices?: { message?: ChatAnswer }[];
-      error?: { message?: string; code?: unknown } | string;
+      error?: { message?: string; code?: unknown; param?: string } | string;
       // Cloudflare's own envelope.
-      errors?: { message?: string; code?: unknown }[];
+      errors?: { message?: string; code?: unknown; param?: string }[];
     } | null;
     if (!res.ok) {
       const detail = typeof data?.error === "object" ? data.error : data?.errors?.[0];
       const message = typeof data?.error === "string" ? data.error : (detail?.message ?? "");
+      // Some servers name the offending field in `param` instead of in the message.
+      const param = typeof detail?.param === "string" ? detail.param : "";
       // The server's own words, for the server log — never the key.
       console.warn(`[local-ai] ${config.model}: HTTP ${res.status} ${message}`.trim());
       const error = cloudflare ? cloudflareErrorFor(res.status, Number(detail?.code) || null, message) : errorFor(res.status, message);
-      return { ok: false, error, status: res.status, message };
+      return { ok: false, error, status: res.status, message, param };
     }
     return { ok: true, text: answerText(data?.choices?.[0]?.message) };
   };
 
-  const first = await send(responseFormat);
-  if (!first.ok && responseFormat && refusesFormat(cloudflare, first.status, first.message ?? "")) {
-    const plain = await send(null);
-    return plain.ok ? plain : { ok: false, error: plain.error };
+  let lastError: AiError = "badResponse";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await send();
+    if (result.ok) return { ok: true, text: result.text };
+    lastError = result.error;
+    const status = result.status;
+    const message = result.message ?? "";
+    const param = result.param ?? "";
+    // The server doesn't know the field it names: ask once more without it.
+    if (!droppedEffort && effort !== undefined && refusesReasoning(status, message, param)) {
+      droppedEffort = true;
+      effort = undefined;
+      continue;
+    }
+    // The server doesn't know `response_format`: ask once more without it.
+    if (!droppedFormat && format !== null && namesFormatError(message, param)) {
+      droppedFormat = true;
+      format = null;
+      continue;
+    }
+    // A generic 400 without a name ("Extra inputs are not permitted", "unknown parameter"):
+    // the effort the caller asked for is the likelier unknown, so it goes first. The
+    // Cloudflare default ("low" for gpt-oss) stays: a Cloudflare 422 is its own JSON-mode
+    // refusal, and `refusesFormat` knows what to drop there.
+    if (!droppedEffort && explicitEffort && (status === 400 || (cloudflare && status === 422))) {
+      droppedEffort = true;
+      effort = undefined;
+      continue;
+    }
+    if (!droppedFormat && format !== null && refusesFormat(cloudflare, status, message)) {
+      droppedFormat = true;
+      format = null;
+      continue;
+    }
+    return { ok: false, error: result.error };
   }
-  return first.ok ? first : { ok: false, error: first.error };
+  return { ok: false, error: lastError };
 }
 
 /**
@@ -251,6 +317,7 @@ export async function generateLocalJson<T>(
   config: LocalAiConfig,
   prompt: { system: string; user: string },
   schema: AiSchema,
+  options?: { timeoutMs?: number; reasoningEffort?: ReasoningEffort },
 ): Promise<AiResult<T> & { model?: string }> {
   const wrapped = schema.type.toLowerCase() !== "object";
   const wireSchema: AiSchema = wrapped ? { type: "OBJECT", properties: { items: schema }, required: ["items"] } : schema;
@@ -260,7 +327,13 @@ export async function generateLocalJson<T>(
 
   let user = prompt.user;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await chatCompletion(config, [{ role: "system", content: system }, { role: "user", content: user }], format);
+    const result = await chatCompletion(
+      config,
+      [{ role: "system", content: system }, { role: "user", content: user }],
+      format,
+      options?.timeoutMs ?? LOCAL_TIMEOUT_MS,
+      { reasoningEffort: options?.reasoningEffort },
+    );
     if (!result.ok) return result;
 
     const parsed = parseJsonAnswer(result.text);

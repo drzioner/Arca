@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.59.1 — 2026-12-31
+El modelo local ya no pierde el tiempo pensando de más
+
+### 🐛 Correcciones
+- **IA local:** las llamadas al modelo local de texto ya no le piden «pensar» antes de responder (`reasoning_effort: "none"`), así que una respuesta JSON llega en segundos en lugar de en minutos. Si el servidor no acepta ese parámetro, se reintenta automáticamente sin él.
+- **Probar conexión:** la prueba contra un modelo local tiene más margen (90 s) para que el modelo arranque en frío.
+- **Recibos:** la limpieza de los nombres de productos con el modelo local tiene 60 s de margen, porque el modelo de texto acaba de cargar tras el OCR.
+
 ## 1.59.0 — 2026-12-31
 Productos del recibo digitalizados en tu servidor
 

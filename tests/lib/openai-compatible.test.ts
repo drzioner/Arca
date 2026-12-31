@@ -271,4 +271,112 @@ describe("reasoning effort", () => {
     await chatCompletion(config, [{ role: "user", content: "hola" }], null);
     expect(calls.map((c) => c.body?.reasoning_effort)).toEqual(["low", undefined, undefined]);
   });
+
+  it("sends the effort the caller asks for, and nothing when it doesn't", async () => {
+    const calls = fakeFetch(answer("ok"));
+    await chatCompletion(config, [{ role: "user", content: "hola" }], null, 1000, { reasoningEffort: "none" });
+    await chatCompletion(config, [{ role: "user", content: "hola" }], null, 1000);
+    expect(calls.map((c) => c.body?.reasoning_effort)).toEqual(["none", undefined]);
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it.each([400, 422])("asks again without reasoning_effort when the server rejects it (HTTP %i)", async (status) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(json({ error: { message: "reasoning_effort is not supported by this model" } }, status), answer("ok"));
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], null, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body?.reasoning_effort).toBe("none");
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("drops response_format too when the server rejects both in turn", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(
+      json({ error: { message: "reasoning_effort is not supported" } }, 400),
+      json({ error: { message: "response_format is not supported" } }, 400),
+      answer("ok"),
+    );
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], { type: "json_object" }, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(3);
+    expect(calls[0].body).toMatchObject({ reasoning_effort: "none", response_format: { type: "json_object" } });
+    expect(calls[1].body).toMatchObject({ response_format: { type: "json_object" } });
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+    expect(calls[2].body).not.toHaveProperty("response_format");
+    expect(calls[2].body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("gives up after three requests when the server refuses everything", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(
+      json({ error: { message: "reasoning_effort is not supported" } }, 400),
+      json({ error: { message: "response_format is not supported" } }, 400),
+      json({ error: { message: "still not supported" } }, 400),
+    );
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], { type: "json_object" }, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: false, error: "badResponse" });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("asks again without reasoning_effort when the error names it in `param`", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(json({ error: { message: "invalid value", param: "reasoning_effort" } }, 400), answer("ok"));
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], { type: "json_object" }, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body).toMatchObject({ reasoning_effort: "none", response_format: { type: "json_object" } });
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+    expect(calls[1].body?.response_format).toEqual({ type: "json_object" });
+  });
+
+  it("drops reasoning_effort first when the server names no field at all", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(json({ error: { message: "Extra inputs are not permitted" } }, 400), answer("ok"));
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], { type: "json_object" }, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body).toMatchObject({ reasoning_effort: "none", response_format: { type: "json_object" } });
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+    expect(calls[1].body?.response_format).toEqual({ type: "json_object" });
+  });
+
+  it("drops response_format first when the server names that field", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(json({ error: { message: "response_format is not supported" } }, 400), answer("ok"));
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], { type: "json_object" }, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body).toMatchObject({ reasoning_effort: "none", response_format: { type: "json_object" } });
+    expect(calls[1].body).not.toHaveProperty("response_format");
+    expect(calls[1].body?.reasoning_effort).toBe("none");
+  });
+
+  it("asks again without reasoning_effort on a generic error even without a response_format", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = fakeFetch(json({ error: { message: "Extra inputs are not permitted" } }, 400), answer("ok"));
+    const result = await chatCompletion(config, [{ role: "user", content: "hi" }], null, 1000, { reasoningEffort: "none" });
+    expect(result).toEqual({ ok: true, text: "ok" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body?.reasoning_effort).toBe("none");
+    expect(calls[1].body).not.toHaveProperty("reasoning_effort");
+  });
+});
+
+describe("generateLocalJson options", () => {
+  it("forwards the timeout and the reasoning effort", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const calls = fakeFetch(answer('{"ok": true}'));
+    await generateLocalJson(config, prompt, okSchema, { timeoutMs: 1234, reasoningEffort: "none" });
+    expect(timeout).toHaveBeenCalledWith(1234);
+    expect(calls[0].body?.reasoning_effort).toBe("none");
+  });
+
+  it("uses the default timeout and no effort when nothing is asked for", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const calls = fakeFetch(answer('{"ok": true}'));
+    await generateLocalJson(config, prompt, okSchema);
+    expect(timeout).toHaveBeenCalledWith(60_000);
+    expect(calls[0].body).not.toHaveProperty("reasoning_effort");
+  });
 });

@@ -325,6 +325,15 @@ export type AiOverride =
   | { provider: "opencode"; apiKey: string; model: string }
   | { provider: "cloudflare"; accountId: string; apiKey: string; model: string };
 
+/**
+ * A local reasoning model thinks out loud by default, which turns a one-line JSON
+ * answer into a minute-long monologue. Only the user's own server gets asked not to
+ * think: a remote address keeps whatever the provider does.
+ */
+function localReasoningEffort(baseUrl: string): "none" | undefined {
+  return isRemoteHostUrl(baseUrl) ? undefined : "none";
+}
+
 function generateCloudflareJson<T>(
   { accountId, apiKey, model }: { accountId: string; apiKey: string; model: string },
   prompt: { system: string; user: string },
@@ -343,12 +352,16 @@ export async function generateJson<T>(
   prompt: { system: string; user: string },
   schema: AiSchema,
   override?: AiOverride,
+  options?: { timeoutMs?: number },
 ): Promise<AiResult<T> & { model?: string }> {
   if (override?.provider === "gemini") return generateGeminiJson<T>(prompt, schema, { apiKey: override.apiKey, model: override.model });
   if (override?.provider === "local") {
     const normalized = normalizeBaseUrl(override.baseUrl) ?? override.baseUrl;
     const sessionId = isOpenCodeUrl(normalized) ? await getOrCreateOpenCodeSessionId() : null;
-    return generateLocalJson<T>({ ...override, baseUrl: normalized, opencodeSessionId: sessionId }, prompt, schema);
+    return generateLocalJson<T>({ ...override, baseUrl: normalized, opencodeSessionId: sessionId }, prompt, schema, {
+      timeoutMs: options?.timeoutMs,
+      reasoningEffort: localReasoningEffort(normalized),
+    });
   }
   if (override?.provider === "opencode") {
     const sessionId = await getOrCreateOpenCodeSessionId();
@@ -371,7 +384,10 @@ export async function generateJson<T>(
     const { baseUrl, model, apiKey } = settings.local;
     const normalized = normalizeBaseUrl(baseUrl!) ?? baseUrl!;
     const sessionId = isOpenCodeUrl(normalized) ? await getOrCreateOpenCodeSessionId() : null;
-    return generateLocalJson<T>({ baseUrl: normalized, model: model!, apiKey, opencodeSessionId: sessionId }, prompt, schema);
+    return generateLocalJson<T>({ baseUrl: normalized, model: model!, apiKey, opencodeSessionId: sessionId }, prompt, schema, {
+      timeoutMs: options?.timeoutMs,
+      reasoningEffort: localReasoningEffort(normalized),
+    });
   }
   if (settings.provider === "opencode") {
     const sessionId = await getOrCreateOpenCodeSessionId();

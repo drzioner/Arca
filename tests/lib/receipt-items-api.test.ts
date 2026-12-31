@@ -351,11 +351,11 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
       local: { baseUrl: "http://192.168.2.10:11434", model: "llama3.2:3b", visionModel: "glm-ocr", apiKey: null },
     });
 
-    const calls: { body: { messages?: { content?: unknown }[] } }[] = [];
+    const calls: { body: { messages?: { content?: unknown }[]; reasoning_effort?: string } }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[] };
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { content?: unknown }[]; reasoning_effort?: string };
         calls.push({ body });
         const firstContent = body.messages?.[0]?.content;
         const isOcr = Array.isArray(firstContent);
@@ -399,6 +399,10 @@ describe("POST /api/transactions/[id]/items/digitize", () => {
         expect.objectContaining({ type: "image_url" }),
       ]),
     );
+    // The vision OCR call reads a photo: no thinking asked of it. The cleanup call is
+    // mechanical, so the text model doesn't need to think either.
+    expect(calls[0].body.reasoning_effort).toBeUndefined();
+    expect(calls[1].body.reasoning_effort).toBe("none");
     const cleanupUser = String(calls[1].body.messages?.[1]?.content ?? "");
     // The cleanup only ever gets the index and the printed name: no prices, no quantities,
     // no EAN codes and nothing from the receipt header.

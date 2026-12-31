@@ -14,7 +14,7 @@ import {
   type AiSchema,
 } from "@/lib/ai-provider";
 import { listModels } from "@/lib/gemini";
-import { listLocalModels, normalizeBaseUrl } from "@/lib/openai-compatible";
+import { listLocalModels, LOCAL_TEST_TIMEOUT_MS, normalizeBaseUrl } from "@/lib/openai-compatible";
 import {
   AI_FEATURE_KEYS,
   cloudflareModel,
@@ -160,7 +160,7 @@ export async function testAiConnectionAction(input: TestConnectionInput): Promis
     if (!models.ok) return { error: models.error };
     const model = text(input.model)?.trim();
     if (!model) return { ok: true, model: null, modelCount: models.value.length };
-    const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "local", ...connection, model });
+    const result = await generateJson<{ ok: boolean }>(TEST_PROMPT, TEST_SCHEMA, { provider: "local", ...connection, model }, { timeoutMs: LOCAL_TEST_TIMEOUT_MS });
     return result.ok ? { ok: true, model } : { error: result.error };
   }
 
