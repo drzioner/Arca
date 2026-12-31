@@ -4,6 +4,20 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.61.0 — 2026-12-31
+Los productos se leen como un resumen del recibo
+
+La ventana de productos del recibo abre ahora en una tabla clara, con el mismo aspecto que la nómina, y deja elegir entre procesar con IA local o agregar las líneas a mano.
+
+### ✨ Novedades
+- **Recibos:** los productos se muestran en una tabla de resumen con cantidad, precio unitario, descuento y total, el código EAN bajo el nombre y un aviso ámbar en las filas que requieren revisión; debajo aparecen el número de productos, los descuentos, la suma y el total del movimiento con el estado de cuadre.
+- **Recibos:** la miniatura del recibo se muestra como una tarjeta rectangular en lugar de una píldora, para que las fotos altas se lean bien.
+- **Recibos:** con la lista vacía hay dos acciones claras («Procesar con IA local» y «Agregar a mano»), y mientras la IA trabaja un estado en vivo indica los segundos y que puedes cerrar la ventana sin interrumpir el proceso.
+- **Recibos:** en el modo de edición, las etiquetas de precio unitario, total y descuento muestran el valor formateado en vivo sin estorbar al escribir.
+
+### 🐛 Correcciones
+- **Recibos:** se retira el botón de OCR y el aviso de suma de la fila superior cuando la lista está vacía; «Volver a procesar» queda junto al resumen y «Editar» permite ajustar cualquier fila sin perder el borrador.
+
 ## 1.60.0 — 2026-12-31
 OCR de recibos en segundo plano, con alertas de tienda y total
 

@@ -2,9 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { IconAlertTriangle, IconCheck, IconPlus, IconReceipt, IconRotateClockwise2, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconLoader2,
+  IconPencil,
+  IconPlus,
+  IconReceipt,
+  IconRotateClockwise2,
+  IconTrash,
+} from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { clearButtonVariants } from "@/components/clear/button-variants";
+import { ClearChip } from "@/components/clear/chip";
 import { CLEAR_INPUT_CLASS } from "@/components/clear/field";
 import { parseCopAmount, type ReceiptMismatch } from "@/lib/receipt-items-parser";
 import { isLandscapeReceipt } from "@/lib/receipt-image";
@@ -136,6 +146,19 @@ function errorKeyFor(code: string | undefined): string {
   return "ocrFailed";
 }
 
+function amountFieldLabel(label: string, formatted: string | null) {
+  return (
+    <span className="flex items-baseline justify-between gap-2 text-[12px] font-bold text-clear-muted">
+      <span>{label}</span>
+      {formatted != null && (
+        <span aria-hidden className="tabular-nums text-clear-ink-2">
+          {formatted}
+        </span>
+      )}
+    </span>
+  );
+}
+
 interface JobStatus {
   status: "idle" | "running" | "done" | "error";
   startedAt?: number;
@@ -190,6 +213,8 @@ export function ReceiptItemsDialog({
     statusCbRef.current = onJobStatusChange;
   }, [onJobStatusChange]);
   const [rows, setRows] = useState<EditableRow[]>([]);
+  const [mode, setMode] = useState<"summary" | "edit">("edit");
+  const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [ocrRunning, setOcrRunning] = useState(false);
@@ -217,6 +242,8 @@ export function ReceiptItemsDialog({
     (job: JobStatus) => {
       const items = job.result?.items ?? [];
       setRows(items.map((item) => toRow(item, nextKey())));
+      setDirty(items.length > 0);
+      setMode(items.length > 0 ? "summary" : "edit");
       setCleanupUsed(!!job.result?.cleanupUsed);
       setOcrEmpty(items.length === 0);
       // A draft with no rows tells nothing about the receipt: the mismatch warnings
@@ -275,6 +302,8 @@ export function ReceiptItemsDialog({
       if (sessionRef.current !== session) return;
       setLoading(true);
       setLoadError(false);
+      setOcrRunning(false);
+      setSaving(false);
       setOcrError(null);
       setSaveError(null);
       setSaveNotice(null);
@@ -282,6 +311,8 @@ export function ReceiptItemsDialog({
       setMismatch(null);
       setOcrEmpty(false);
       setLandscape(false);
+      setMode("edit");
+      setDirty(false);
       void (async () => {
         try {
           const res = await fetch(`/api/transactions/${transactionId}/items`);
@@ -291,6 +322,8 @@ export function ReceiptItemsDialog({
           const loaded = (data.items ?? []).map((item) => toRow(item, nextKey()));
           setRows(loaded);
           setLoadedSavedCount(loaded.length);
+          setMode(loaded.length > 0 ? "summary" : "edit");
+          setDirty(false);
         } catch {
           if (openRef.current && sessionRef.current === session) setLoadError(true);
         } finally {
@@ -324,16 +357,23 @@ export function ReceiptItemsDialog({
     () => round2(rows.reduce((sum, row) => sum + (parseNumber(row.total) ?? 0), 0)),
     [rows],
   );
+  const totalDiscount = useMemo(
+    () => round2(rows.reduce((sum, row) => sum + (parseNumber(row.discount) ?? 0), 0)),
+    [rows],
+  );
   const diff = round2(itemsSum - expectedTotal);
   const sumMatches = Math.abs(diff) <= SUM_TOLERANCE;
 
   function patchRow(key: number, patch: Partial<EditableRow>) {
     setSaveNotice(null);
+    setDirty(true);
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   }
 
   function addRow() {
     setSaveNotice(null);
+    setDirty(true);
+    setMode("edit");
     setRows((current) => [
       ...current,
       {
@@ -355,6 +395,7 @@ export function ReceiptItemsDialog({
 
   function removeRow(key: number) {
     setSaveNotice(null);
+    setDirty(true);
     setRows((current) => current.filter((row) => row.key !== key));
   }
 
@@ -420,6 +461,8 @@ export function ReceiptItemsDialog({
       const savedRows = (payload.items ?? []).map((item) => toRow(item, nextKey()));
       setRows(savedRows);
       setLoadedSavedCount(savedRows.length);
+      setMode(savedRows.length > 0 ? "summary" : "edit");
+      setDirty(false);
       setSaveNotice(savedRows.length > 0 ? "saved" : "cleared");
       // The draft is now resolved in the database: forget the tracked job BEFORE the
       // success report, so closing right after saving never surfaces a stale "done"
@@ -452,52 +495,67 @@ export function ReceiptItemsDialog({
           <div className="flex flex-col gap-2">
             {saveError && <span role="alert" className="text-[13px] font-semibold text-clear-negative">{t("saveError")}</span>}
             <div className="flex items-center gap-2">
-              <button type="button" onClick={addRow} className={cn(clearButtonVariants({ variant: "secondary" }), "flex-1")}>
-                <IconPlus aria-hidden />
-                {t("addRow")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void save()}
-                disabled={saving || loading || ocrRunning || (rows.length === 0 && loadedSavedCount === 0)}
-                className={cn(clearButtonVariants(), "flex-1")}
-              >
-                {saving ? t("saving") : t("save")}
-              </button>
+              {mode === "summary" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMode("edit")}
+                    disabled={ocrRunning || saving}
+                    className={cn(clearButtonVariants({ variant: "secondary" }), "flex-1")}
+                  >
+                    {t("edit")}
+                  </button>
+                  {dirty ? (
+                    <button
+                      type="button"
+                      onClick={() => void save()}
+                      disabled={saving || loading || ocrRunning}
+                      className={cn(clearButtonVariants(), "flex-1")}
+                    >
+                      {saving ? t("saving") : t("save")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onOpenChange(false)}
+                      className={cn(clearButtonVariants(), "flex-1")}
+                    >
+                      {t("done")}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={addRow}
+                    disabled={ocrRunning || saving}
+                    className={cn(clearButtonVariants({ variant: "secondary" }), "flex-1")}
+                  >
+                    <IconPlus aria-hidden />
+                    {t("addRow")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void save()}
+                    disabled={saving || loading || ocrRunning || (rows.length === 0 && loadedSavedCount === 0)}
+                    className={cn(clearButtonVariants(), "flex-1")}
+                  >
+                    {saving ? t("saving") : t("save")}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         }
       >
         <p className="m-0 text-[13px] text-clear-muted">{t("subtitle")}</p>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void runOcr()}
-            disabled={ocrRunning || saving}
-            className={clearButtonVariants({ variant: "ember", size: "sm" })}
-          >
-            <IconReceipt aria-hidden />
-            {t("ocrButton")}
-          </button>
-          <span className="text-[13px] font-semibold text-clear-ink-2">
-            {t("sumLabel")}: {formatEur(itemsSum)}
-          </span>
-          <span className="text-[13px] font-semibold text-clear-ink-2">
+        {rows.length === 0 && !loading && (
+          <p className="m-0 text-[13px] font-semibold text-clear-ink-2">
             {t("expectedLabel")}: {formatEur(expectedTotal)}
-          </span>
-          {sumMatches ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-clear-mint px-2.5 py-1 text-[12px] font-bold text-clear-mint-ink">
-              <IconCheck className="size-3.5" aria-hidden />
-              {t("summaryExact")}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-clear-butter px-2.5 py-1 text-[12px] font-bold text-clear-butter-ink">
-              <IconAlertTriangle className="size-3.5" aria-hidden />
-              {t("summaryDiff", { diff: formatEur(diff) })}
-            </span>
-          )}
-        </div>
+          </p>
+        )}
 
         {receiptIsImage && (
           <div className="flex items-start gap-2">
@@ -505,7 +563,7 @@ export function ReceiptItemsDialog({
             <img
               src={receiptUrl ?? ""}
               alt=""
-              className="max-h-24 rounded-clear-row border border-clear-line object-contain"
+              className="max-h-24 w-auto rounded-clear-tile border border-clear-line bg-clear-tile object-contain"
               onLoad={(event) => setLandscape(isLandscapeReceipt(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))}
             />
             {landscape && (
@@ -547,11 +605,6 @@ export function ReceiptItemsDialog({
           </div>
         )}
 
-        {ocrRunning && (
-          <p role="status" className="m-0 rounded-clear-tile bg-clear-tile px-3 py-2 text-[13px] font-semibold text-clear-ink-2">
-            {t("ocrRunningElapsed", { seconds: ocrElapsed })}
-          </p>
-        )}
         {ocrError && (
           <p role="alert" className="m-0 rounded-clear-tile bg-clear-ember px-3 py-2 text-[13px] font-semibold text-clear-ember-ink">
             {t(ocrError as "ocrFailed")}
@@ -574,14 +627,144 @@ export function ReceiptItemsDialog({
           </p>
         )}
 
-        {loading ? (
+        {ocrRunning ? (
+          <div role="status" className="flex flex-col items-center gap-2 rounded-clear-tile bg-clear-tile px-4 py-6 text-center">
+            <IconLoader2 className="size-6 animate-spin text-clear-ink-2" aria-hidden />
+            <p className="m-0 text-[13px] font-semibold text-clear-ink-2">{t("ocrRunningElapsed", { seconds: ocrElapsed })}</p>
+            <p className="m-0 text-[12px] text-clear-muted">{t("ocrBackgroundHint")}</p>
+          </div>
+        ) : loading ? (
           <p className="m-0 text-[13px] text-clear-muted">{t("loading")}</p>
         ) : rows.length === 0 ? (
-          <p className="m-0 rounded-clear-tile bg-clear-tile px-3 py-4 text-center text-[13px] text-clear-muted">{t("empty")}</p>
+          <div className="flex flex-col items-center gap-3 rounded-clear-tile bg-clear-tile px-4 py-7 text-center">
+            <p className="m-0 max-w-sm text-[13px] text-clear-muted">{t("chooseModeHint")}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={() => void runOcr()} disabled={ocrRunning || saving} className={clearButtonVariants()}>
+                <IconReceipt aria-hidden />
+                {t("ocrPrimary")}
+              </button>
+              <button
+                type="button"
+                onClick={addRow}
+                disabled={ocrRunning || saving}
+                className={clearButtonVariants({ variant: "secondary" })}
+              >
+                <IconPlus aria-hidden />
+                {t("addManually")}
+              </button>
+            </div>
+          </div>
+        ) : mode === "summary" ? (
+          <div className="flex flex-col gap-3">
+            <h3 className="m-0 text-[13px] font-bold text-clear-muted">{t("summaryTitle")}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <ClearChip tone="neutral">{dirty ? t("unsavedDraft") : t("sourceSaved")}</ClearChip>
+              <span className="flex-1" />
+              <button
+                type="button"
+                onClick={() => void runOcr()}
+                disabled={ocrRunning || saving}
+                className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+              >
+                <IconReceipt aria-hidden />
+                {t("reprocess")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("edit")}
+                aria-label={t("edit")}
+                title={t("edit")}
+                className={cn(clearButtonVariants({ variant: "ghost", size: "icon" }))}
+              >
+                <IconPencil aria-hidden />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] border-collapse text-sm">
+                <thead>
+                  <tr className="text-left text-[13px] text-clear-muted">
+                    <th className="px-2 py-1.5 font-bold">{t("product")}</th>
+                    <th className="px-2 py-1.5 text-right font-bold">{t("quantity")}</th>
+                    <th className="px-2 py-1.5 text-right font-bold">{t("unitPrice")}</th>
+                    <th className="px-2 py-1.5 text-right font-bold">{t("discount")}</th>
+                    <th className="px-2 py-1.5 text-right font-bold">{t("total")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const reason = effectiveReviewReason(row);
+                    const qty = parseNumber(row.quantity);
+                    const unit = row.unit.trim();
+                    const unitPrice = parseNumber(row.unitPrice);
+                    const discount = parseNumber(row.discount);
+                    const total = parseNumber(row.total);
+                    return (
+                      <tr key={row.key} className="border-t border-clear-ground">
+                        <td className="px-2 py-1.5 font-semibold">
+                          <span className="inline-flex items-center gap-1.5">
+                            {reason && (
+                              <span
+                                role="img"
+                                title={reviewLabel(t, reason)}
+                                aria-label={reviewLabel(t, reason)}
+                                className="inline-flex text-clear-ember-text"
+                              >
+                                <IconAlertTriangle className="size-4 shrink-0" aria-hidden />
+                              </span>
+                            )}
+                            <span>{row.productName || t("productPlaceholder")}</span>
+                          </span>
+                          {row.eanCode.trim() && (
+                            <span className="block text-[11px] font-normal text-clear-muted tabular-nums">{row.eanCode}</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-clear-ink-2">
+                          {qty != null ? `${row.quantity.trim()}${unit ? ` ${unit}` : ""}` : row.quantity.trim()}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-clear-ink-2">
+                          {unitPrice != null ? formatEur(unitPrice) : "—"}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-clear-negative">
+                          {discount != null && discount > 0 ? `-${formatEur(discount)}` : ""}
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
+                          {total != null ? formatEur(total) : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold">
+              <span>{t("productsCount", { count: rows.length })}</span>
+              {totalDiscount > 0 && <span>{t("discountsShort")}: {formatEur(totalDiscount)}</span>}
+              <span>{t("sumShort")}: {formatEur(itemsSum)}</span>
+              <span>{t("expectedShort")}: {formatEur(expectedTotal)}</span>
+              {sumMatches ? (
+                <ClearChip tone="mint" icon={<IconCheck aria-hidden />}>{t("summaryExact")}</ClearChip>
+              ) : (
+                <ClearChip tone="butter" icon={<IconAlertTriangle aria-hidden />}>
+                  {t("summaryDiff", { diff: formatEur(diff) })}
+                </ClearChip>
+              )}
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
+            {rows.length > 0 && (
+              <div className="flex justify-end">
+                <button type="button" onClick={() => setMode("summary")} className={clearButtonVariants({ variant: "secondary", size: "sm" })}>
+                  <IconReceipt aria-hidden />
+                  {t("viewSummary")}
+                </button>
+              </div>
+            )}
             {rows.map((row) => {
               const reason = effectiveReviewReason(row);
+              const unitPrice = parseNumber(row.unitPrice);
+              const total = parseNumber(row.total);
+              const discount = parseNumber(row.discount);
               return (
                 <div key={row.key} className="flex flex-col gap-2 rounded-clear-tile border border-clear-line bg-clear-card p-3">
                   <div className="flex items-start gap-2">
@@ -637,7 +820,7 @@ export function ReceiptItemsDialog({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-bold text-clear-muted">{t("unitPrice")}</span>
+                      {amountFieldLabel(t("unitPrice"), unitPrice != null ? formatEur(unitPrice) : null)}
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
@@ -646,7 +829,7 @@ export function ReceiptItemsDialog({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-bold text-clear-muted">{t("total")}</span>
+                      {amountFieldLabel(t("total"), total != null ? formatEur(total) : null)}
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
@@ -667,7 +850,7 @@ export function ReceiptItemsDialog({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-bold text-clear-muted">{t("discount")}</span>
+                      {amountFieldLabel(t("discount"), discount != null ? formatEur(discount) : null)}
                       <input
                         className={cn(CLEAR_INPUT_CLASS, "h-10 px-3 text-sm tabular-nums")}
                         inputMode="decimal"
