@@ -4,6 +4,14 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.64.1 — 2026-12-31
+Lectura confiable del QR de las facturas DIAN
+
+El lector local del código QR usa ahora el motor zxing-cpp en WebAssembly, incluido en la propia app, y decodifica los QR densos de los recibos de SAO, Ara y D1.
+
+### 🐛 Correcciones
+- **Código QR de la DIAN:** el lector del navegador usa `zxing-wasm` en lugar de `jsQR` y prueba primero la imagen completa y luego bandas superpuestas si el QR está en un recibo muy largo; el archivo `zxing_reader.wasm` se sirve desde la propia app, sin peticiones a CDN externos.
+
 ## 1.64.0 — 2026-12-31
 Facturas de la DIAN sin GPU, con código QR y aviso de duplicados
 

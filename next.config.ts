@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
   // `pnpm smoke` reads a screenshot through the standalone build and fails loudly if
   // any of this drifts.
   outputFileTracingIncludes: {
+    // Client QR reader: the wasm binary is read from node_modules by this route.
+    "/wasm/zxing_reader.wasm": [
+      "./node_modules/zxing-wasm/dist/reader/zxing_reader.wasm",
+    ],
     "/api/transactions/parse-alert": [
       "./node_modules/tesseract.js/**",
       "./node_modules/tesseract.js-core/**",
