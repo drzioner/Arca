@@ -79,14 +79,16 @@ export async function POST(req: NextRequest) {
   }
 
   const receiptUrl = `/uploads/receipts/${filename}`;
-  // A new receipt invalidates the declared tax and every metadata field of the old one.
+  // A new receipt invalidates the declared tax and every metadata field of the old one,
+  // unless a legacy PDF in receipt_url was preserved: those values belong to the PDF,
+  // which is still attached.
   await db
     .update(transactions)
     .set({
       receiptUrl,
-      ...(preservedPdfUrl ? { receiptPdfUrl: preservedPdfUrl } : {}),
-      receiptDeclaredTax: null,
-      ...RECEIPT_META_COLUMNS,
+      ...(preservedPdfUrl
+        ? { receiptPdfUrl: preservedPdfUrl }
+        : { receiptDeclaredTax: null, ...RECEIPT_META_COLUMNS }),
     })
     .where(eq(transactions.id, transactionId));
 

@@ -2011,6 +2011,11 @@ describe("separate receipt photo and DIAN PDF slots", () => {
   it("preserves a legacy PDF in receipt_pdf_url when attaching a photo through /receipt", async () => {
     const tx = await createTransaction();
     const legacyPdfUrl = await attachReceipt(tx.id, `999-${tx.id}.pdf`, PDF);
+    // The metadata belongs to the PDF: a photo added on top must not wipe it.
+    expect(
+      (await patchMeta(tx.id, { cufe: CUFE, invoiceNumber: "08VD133649", issuerNit: "890107487", invoiceDate: "2026-12-30" })).status,
+    ).toBe(200);
+    expect((await putItems(SAMPLE_ITEMS, tx.id, 41439)).status).toBe(200);
 
     const res = await postReceipt(tx.id, PNG, "image/png", `nueva-${tx.id}.png`);
     expect(res.status).toBe(201);
@@ -2018,8 +2023,26 @@ describe("separate receipt photo and DIAN PDF slots", () => {
     const row = await getTxRow(tx.id);
     expect(row.receiptUrl).toBe(body.receiptUrl);
     expect(row.receiptPdfUrl).toBe(legacyPdfUrl);
+    expect(row.receiptDeclaredTax).toBe(41439);
+    expect(row.receiptCufe).toBe(CUFE);
+    expect(row.receiptInvoiceNumber).toBe("08VD133649");
+    expect(row.receiptIssuerNit).toBe("890107487");
+    expect(row.receiptInvoiceDate).toBe("2026-12-30");
     expect(fs.existsSync(path.join(dataDir, "receipts", path.basename(body.receiptUrl)))).toBe(true);
     expect(fs.existsSync(path.join(dataDir, "receipts", path.basename(legacyPdfUrl)))).toBe(true);
+
+    // Replacing the photo with another photo is a new receipt: meta goes away,
+    // while the preserved PDF stays attached.
+    const replace = await postReceipt(tx.id, PNG, "image/png", `reemplazo-${tx.id}.png`);
+    expect(replace.status).toBe(201);
+    const afterReplace = await getTxRow(tx.id);
+    expect(afterReplace.receiptUrl).not.toBe(body.receiptUrl);
+    expect(afterReplace.receiptPdfUrl).toBe(legacyPdfUrl);
+    expect(afterReplace.receiptDeclaredTax).toBeNull();
+    expect(afterReplace.receiptCufe).toBeNull();
+    expect(afterReplace.receiptInvoiceNumber).toBeNull();
+    expect(afterReplace.receiptIssuerNit).toBeNull();
+    expect(afterReplace.receiptInvoiceDate).toBeNull();
 
     // Deleting the photo leaves both the dedicated PDF and its file intact.
     expect((await deleteReceipt(tx.id)).status).toBe(200);

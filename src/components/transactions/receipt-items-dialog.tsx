@@ -726,15 +726,17 @@ export function ReceiptItemsDialog({
               <div className="flex flex-wrap items-center gap-2 rounded-clear-tile border border-clear-line bg-clear-card px-3 py-2">
                 <IconFileTypePdf className="size-5 shrink-0 text-clear-ember-text" aria-hidden />
                 <span className="text-[13px] font-semibold text-clear-ink-2">{t("pdfAttached")}</span>
-                <button
-                  type="button"
-                  onClick={() => void readDianPdf()}
-                  disabled={pdfLoading || saving}
-                  className={clearButtonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  <IconFileTypePdf aria-hidden />
-                  {t("readDianPdf")}
-                </button>
+                {rows.length > 0 && mode === "edit" && (
+                  <button
+                    type="button"
+                    onClick={() => void readDianPdf()}
+                    disabled={pdfLoading || saving}
+                    className={clearButtonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    <IconFileTypePdf aria-hidden />
+                    {t("readDianPdf")}
+                  </button>
+                )}
               </div>
             )}
           </div>

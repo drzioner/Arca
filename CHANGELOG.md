@@ -4,6 +4,16 @@ Every release of Arca, newest first. The same notes are on the GitHub releases p
 and in the app under Settings › About. Format: `## version — date`, one line with the
 release title, an intro paragraph, then `###` sections with bullets.
 
+## 1.65.1 — 2027-01-02
+Un solo «Leer PDF de la DIAN» y datos del PDF que sobreviven
+
+Correcciones pequeñas de la ventana de productos y de los datos que acompañan al PDF de la DIAN.
+
+### 🐛 Correcciones
+- **Botón duplicado:** en la ventana de productos, la fila compacta del PDF adjunto ya no repite «Leer PDF de la DIAN» cuando el selector vacío o el resumen ya lo muestran; en el modo de edición con productos guardados, esa fila compacta es el único sitio con el botón.
+- **Datos del PDF al añadir la foto:** al adjuntar una foto sobre un recibo antiguo que era un PDF (pasado a su campo propio), se conservan el IVA declarado, el CUFE, el número de factura, el NIT del emisor y la fecha; solo se borran cuando el recibo se reemplaza de verdad.
+- **Caché del lector de QR:** el archivo `zxing_reader.wasm` se sirve con `Cache-Control: private`, igual que el resto de rutas autenticadas.
+
 ## 1.65.0 — 2026-12-31
 Foto y PDF de la DIAN juntos, y lectura siempre a la vista
 
